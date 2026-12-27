@@ -21,7 +21,7 @@ cat > "$shell/extensions/lock-test@local/metadata.json" <<'JSON'
 {"uuid":"lock-test@local","name":"Lock test","description":"Private preview","shell-version":["51"],"session-modes":["user","unlock-dialog"]}
 JSON
 
-for size in 1440x900 640x720; do
+for size in 1440x900 640x720 800x480; do
     out=$PWD/dist/lock/$size
     mkdir -p "$out"
     if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 OUT="$out" SIZE="$size" \

@@ -1,4 +1,5 @@
 import AccountsService from 'gi://AccountsService';
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -61,6 +62,20 @@ function checkBounds(actor) {
         `Clipped or hidden actor ${actor}`);
 }
 
+function checkClock(clock, mark) {
+    check(mark.accessible_role === Atk.Role.STATIC && mark.accessible_name === 'A5OS' &&
+        !mark.reactive && !mark.can_focus, 'Expected a named, non-interactive wordmark');
+    let bottom = 0;
+    for (const child of [mark, clock._time, clock._date, clock._hint]) {
+        checkBounds(child);
+        const [x, y] = child.get_transformed_position();
+        const [width, height] = child.get_transformed_size();
+        check(Math.abs(x + width / 2 - global.stage.width / 2) <= 1, 'Clock row off center');
+        check(y >= bottom - 1, 'Clock rows overlap');
+        bottom = y + height;
+    }
+}
+
 async function capture(name) {
     const file = Gio.File.new_for_path(`${GLib.getenv('OUT')}/${name}.png`);
     const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
@@ -98,12 +113,16 @@ async function run() {
     check(!marks().length, 'Unexpected decoration in the desktop mode');
     Main.sessionMode.pushMode('unlock-dialog');
     await until(() => marks().length && clock._hint.opacity === 255, 'Missing wordmark or hint');
-    for (const child of clock.get_children())
-        checkBounds(child);
+    check(marks().length === 1, 'Expected one wordmark');
+    const [mark] = marks();
+    checkClock(clock, mark);
+    const normalWidth = mark.width;
+    const normalHintHeight = clock._hint.height;
+    const compact = Math.min(global.stage.width, global.stage.height) <= 720;
+    check(clock.has_style_class_name('a5os-lock-compact') === compact,
+        'Unexpected clock layout for the virtual monitor');
     const margin = () => clock.get_theme_node().get_length('margin-top');
     const styled = margin();
-    check(marks().length === 1 && !marks()[0].reactive && !marks()[0].can_focus,
-        'Expected one decorative wordmark');
     await capture('clock');
 
     const source = new MessageTray.Source({title: 'Mail', iconName: 'internet-mail'});
@@ -112,8 +131,16 @@ async function run() {
         source, title: 'Private subject', body: 'Private body', privacyScope: MessageTray.PrivacyScope.USER,
     }));
     const row = dialog._notificationsBox._sources.get(source);
-    await until(() => row.sourceBox.mapped, 'Missing notification summary');
+    await until(() => row.sourceBox.mapped && row.sourceBox.has_allocation(),
+        'Missing notification summary');
     check(!row.detailed, 'Private details exposed');
+    await capture('summary');
+    checkBounds(row.sourceBox);
+    const scroll = dialog._notificationsBox._scrollView;
+    check(row.sourceBox.get_transformed_position()[1] + row.sourceBox.height <=
+        scroll.get_transformed_position()[1] + scroll.height, 'Notification summary clipped');
+    check(clock._hint.get_transformed_position()[1] + clock._hint.height <=
+        row.sourceBox.get_transformed_position()[1], 'Notification covers the hint');
     const notifications = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
     notifications.set_boolean('show-in-lock-screen', false);
     await until(() => !row.sourceBox.mapped, 'Notifications still visible after opt-out');
@@ -124,13 +151,14 @@ async function run() {
     tap(Clutter.KEY_Return);
     await delay(900);
     check(!clock.visible && dialog._authPrompt?._userVerifier instanceof Verifier, 'Missing fake prompt');
+    check(!mark.mapped, 'Wordmark stayed visible on the prompt');
     checkBounds(dialog._authPrompt._entry);
     checkBounds(dialog._otherUserButton);
     check(dialog._authPrompt.contains(global.stage.key_focus), 'Prompt did not get focus');
     await capture('prompt');
     tap(Clutter.KEY_Escape);
     await delay(650);
-    check(clock.visible && !dialog._authPrompt, 'Cancellation did not restore the clock');
+    check(clock.visible && mark.mapped && !dialog._authPrompt, 'Cancellation did not restore the clock');
     global.settings.set_strv('disabled-extensions', ['lock@a5os']);
     await until(() => !marks().length && margin() !== styled, 'Stylesheet not removed');
     check(clock.style_class === originalStyle && original.every((c, i) => clock.get_child_at_index(i) === c),
@@ -143,17 +171,23 @@ async function run() {
 
     // Load Ubuntu's high-contrast theme in the desktop mode that owns it.
     const accessibility = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.interface'});
+    const desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+    desktop.set_double('text-scaling-factor', 1.25);
     accessibility.set_boolean('high-contrast', true);
     await until(() => St.Settings.get().high_contrast, 'High contrast did not activate');
     Main.sessionMode.pushMode('unlock-dialog');
     await until(() => marks().length === 1, 'Wordmark missing on second entry');
-    await delay(500);
-    for (const child of clock.get_children())
-        checkBounds(child);
+    await until(() => marks()[0].width > normalWidth && clock._hint.height > normalHintHeight,
+        'Large text did not enlarge the wordmark and hint');
+    const [largeMark] = marks();
+    checkClock(clock, largeMark);
+    check(largeMark.get_theme_node().get_background_color().alpha === 255,
+        'High contrast wordmark needs an opaque background');
     await capture('contrast');
     Main.sessionMode.popMode('unlock-dialog');
     await until(() => !marks().length && !shield.locked, 'Second mode exit failed');
     accessibility.reset('high-contrast');
+    desktop.reset('text-scaling-factor');
     dialog.destroy();
     shield._dialog = null;
     shield.actor.hide();

@@ -1,3 +1,4 @@
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -14,17 +15,42 @@ export default class LockScreen extends Extension {
         // primary display, notifications and prompt without an overlay.
         this._wordmark = new St.Widget({
             style_class: 'a5os-lock-wordmark',
+            accessible_role: Atk.Role.STATIC,
+            accessible_name: 'A5OS',
             x_align: Clutter.ActorAlign.CENTER,
-        });
-        this._wordmark.connect('destroy', () => {
-            this._wordmark = null;
         });
         clock.insert_child_at_index(this._wordmark, 0);
         clock.add_style_class_name('a5os-lock-clock');
+
+        const syncSize = () => {
+            const monitor = Main.layoutManager.primaryMonitor;
+            if (monitor && (monitor.width <= 720 || monitor.height <= 720))
+                clock.add_style_class_name('a5os-lock-compact');
+            else
+                clock.remove_style_class_name('a5os-lock-compact');
+        };
+        Main.layoutManager.connectObject('monitors-changed', syncSize, this._wordmark);
+        syncSize();
+
+        const settings = St.Settings.get();
+        const syncContrast = () => {
+            if (settings.high_contrast)
+                this._wordmark.add_style_class_name('a5os-lock-contrast');
+            else
+                this._wordmark.remove_style_class_name('a5os-lock-contrast');
+        };
+        settings.connectObject('notify::high-contrast', syncContrast, this._wordmark);
+        syncContrast();
+
+        this._wordmark.connect('destroy', () => {
+            this._wordmark = null;
+        });
     }
 
     disable() {
-        this._wordmark?.get_parent()?.remove_style_class_name('a5os-lock-clock');
+        const clock = this._wordmark?.get_parent();
+        clock?.remove_style_class_name('a5os-lock-compact');
+        clock?.remove_style_class_name('a5os-lock-clock');
         this._wordmark?.destroy();
     }
 }

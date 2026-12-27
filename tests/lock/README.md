@@ -4,14 +4,17 @@
 uses the same text-only [wordmark](../../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg)
 as sign-in. GNOME Shell 51 creates its unlock dialog before entering
 `unlock-dialog` mode. The extension runs only in that mode. It adds one
-non-interactive widget above the time, fitting it into the existing top
-margin. The wordmark follows the clock's native fade and primary monitor.
+non-interactive widget above the time. The wordmark follows the clock's
+native fade and primary monitor. It scales with text size, has the accessible
+name **A5OS** and gets a black backing in high contrast. On displays up to
+720 logical pixels wide or high, a smaller wordmark and tighter margins
+leave more room for the native notification list.
 Shell still draws the user's blurred wallpaper, clock, hint, notifications,
 accessibility controls, account switcher and authentication prompt.
 
 The extension only inspects the native clock container. If Shell changes the
 expected widget or style class, it skips the decoration. Disabling it removes
-its own class and widget. GNOME unloads its stylesheet. The extension has no
+its own classes and widget. GNOME unloads its stylesheet. The extension has no
 keyboard binding, service, verifier, or code that locks or unlocks a session.
 
 ## Integration
@@ -39,11 +42,14 @@ and a fake verifier, then pushes and pops the Shell mode directly. It
 does not call the screen lock service or submit a password. Private buses
 lack logind and other system services, so their startup warnings are expected.
 
-The test checks the native hint, notification detail privacy and opt-out,
-Return to open the prompt, keyboard focus, Escape to return, disable and
-re-enable, entry with high contrast enabled and cleanup on leaving the mode. Inspect
-`clock.png`, `prompt.png`, `stock.png` and `contrast.png` in
-`dist/lock/1440x900/` and `dist/lock/640x720/`. The fixture selects only the
+The test checks centering, row separation, the wordmark's accessible name,
+the native hint, a full notification summary with private details hidden
+and notification opt-out. It checks Return to open the prompt, keyboard
+focus, Escape to return, disable and re-enable, cleanup on exit and a
+second entry with high contrast and 125% text size.
+
+Inspect `clock.png`, `summary.png`, `prompt.png`, `stock.png` and `contrast.png`
+under `dist/lock/` for 1440×900, 640×720 and 800×480. The fixture selects only the
 test observer and this extension. Check packaged defaults separately.
 Real authentication, lock policy, suspend/resume and screen reader behavior
 need a disposable full desktop session.

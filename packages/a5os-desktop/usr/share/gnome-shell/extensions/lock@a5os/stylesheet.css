@@ -1,12 +1,46 @@
-/* Fit the wordmark in the clock's existing 150px of space above the time. */
+/* The native time and date already have leading. Give the wordmark and
+ * the hint their own breathing room without spacing every row apart. */
 .unlock-dialog .a5os-lock-clock {
-    margin-top: 102px;
-    spacing: 12px;
+    margin-top: 120px;
+    spacing: 0;
+    color: white;
 }
 
-.unlock-dialog .a5os-lock-wordmark {
-    width: 110px;
-    height: 36px;
+.a5os-lock-clock .a5os-lock-wordmark {
+    width: 8.25em;
+    height: 2.7em;
+    margin-bottom: 16px;
     background-image: url("../../../backgrounds/a5os/wordmark.svg");
     background-size: contain;
+}
+
+.a5os-lock-clock .a5os-lock-wordmark.a5os-lock-contrast {
+    background-color: black;
+    border-radius: 8px;
+}
+
+.a5os-lock-clock .unlock-dialog-clock-time,
+.a5os-lock-clock .unlock-dialog-clock-date,
+.a5os-lock-clock .unlock-dialog-clock-hint {
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.28);
+}
+
+.unlock-dialog .a5os-lock-clock .unlock-dialog-clock-hint {
+    font-size: 1.1em;
+    margin-top: 2em;
+}
+
+/* Leave room for a full notification summary on short displays. */
+.unlock-dialog .a5os-lock-compact {
+    margin-top: 104px;
+}
+
+.a5os-lock-compact .a5os-lock-wordmark {
+    width: 6.75em;
+    height: 2.2em;
+    margin-bottom: 8px;
+}
+
+.unlock-dialog .a5os-lock-compact .unlock-dialog-clock-hint {
+    margin-top: 1.25em;
 }
