@@ -16,7 +16,7 @@
 //!     "document-edit-symbolic", "No notes yet", "Create a note to get started.",
 //! )));
 //! ```
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, Orientation, accessible::Property, pango};
 
 /// Initialize GTK and libadwaita once, following the desktop appearance.
@@ -51,6 +51,23 @@ pub fn init() {
             refresh(&style);
             style.connect_dark_notify(refresh.clone());
             style.connect_high_contrast_notify(refresh);
+
+            let settings = gtk::Settings::for_display(&display);
+            let motion = gtk::CssProvider::new();
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &motion,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION - 1,
+            );
+            let update_motion = move |settings: &gtk::Settings| {
+                motion.load_from_string(if settings.is_gtk_enable_animations() {
+                    include_str!("motion.css")
+                } else {
+                    ""
+                });
+            };
+            update_motion(&settings);
+            settings.connect_gtk_enable_animations_notify(update_motion);
         };
     }
     STYLES.with(|_| ());
@@ -65,6 +82,39 @@ pub fn button(icon: &str, tooltip: &str) -> gtk::Button {
         .build();
     action.update_property(&[Property::Label(tooltip)]);
     action
+}
+
+/// The main text action on a page. For destructive actions use GTK's
+/// `destructive-action` style or [`confirm_discard`] instead.
+pub fn primary_button(label: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .label(label)
+        .css_classes(["suggested-action", "a5os-primary"])
+        .build()
+}
+
+/// A named, icon-only menu trigger. Attach a GMenuModel with
+/// `set_menu_model` or custom content with `set_popover`.
+pub fn menu_button(icon: &str, tooltip: &str) -> gtk::MenuButton {
+    let menu = gtk::MenuButton::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .has_frame(false)
+        .css_classes(["a5os-icon-button"])
+        .build();
+    menu.update_property(&[Property::Label(tooltip)]);
+    menu
+}
+
+/// Ask before discarding work. Respond only to the `discard` response.
+/// Escape, closing the dialog and the default action all cancel.
+pub fn confirm_discard(heading: &str, body: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+    dialog.add_responses(&[("cancel", "Cancel"), ("discard", "Discard")]);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog
 }
 
 /// Create a native title bar with a centered, single-line title. Keep GTK's

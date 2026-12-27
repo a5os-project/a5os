@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="rim" x2=".4" y2="1">
+      <stop stop-color="#f0ddff"/><stop offset=".4" stop-color="#ac8bff"/><stop offset="1" stop-color="#6541d9"/>
+    </linearGradient>
+    <linearGradient id="grip" x2="1" y2=".1">
+      <stop stop-color="#4221a1"/><stop offset=".45" stop-color="#9665f3"/><stop offset=".7" stop-color="#b99bff"/><stop offset="1" stop-color="#7141cc"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".28" cy=".2" r=".92">
+      <stop stop-color="#775bf4"/><stop offset=".68" stop-color="#3822a4"/><stop offset="1" stop-color="#150e64"/>
+    </radialGradient>
+    <linearGradient id="star" x2=".5" y2="1">
+      <stop stop-color="#fff"/><stop offset=".56" stop-color="#fff6c2"/><stop offset="1" stop-color="#ffa645"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(95 93) rotate(-45)">
+    <rect x="-10" y="-25" width="20" height="58" rx="10" fill="#21105d"/>
+    <rect x="-13" y="-11" width="26" height="44" rx="12" fill="#291071"/>
+    <rect x="-11" y="-14" width="24" height="44" rx="11" fill="url(#grip)"/>
+  </g>
+  <circle cx="53" cy="55" r="47" fill="#341977"/>
+  <circle cx="53" cy="51" r="47" fill="url(#rim)" stroke="#7150ce" stroke-width="1.5"/>
+  <circle cx="53" cy="51" r="38" fill="url(#glass)"/>
+  <path fill="#e1defe" opacity=".25" d="M15 51a38 38 0 0 1 68-23C55 20 48 61 15 57Z"/>
+  <path fill="url(#star)" d="M53 19C59 42 61 45 84 51 61 57 59 60 53 83 47 60 45 57 22 51 45 45 47 42 53 19Z"/>
+  <path fill="#ffb448" d="M104 6q2 12 14 14-12 2-14 14-2-12-14-14 12-2 14-14Z"/>
+</svg>

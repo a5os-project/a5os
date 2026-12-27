@@ -1,17 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="paper" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d8e6ff"/></linearGradient>
-    <linearGradient id="pencil"><stop stop-color="#ffc56b"/><stop offset=".5" stop-color="#ff9654"/><stop offset=".51" stop-color="#ee643e"/><stop offset="1" stop-color="#dc4543"/></linearGradient>
+    <linearGradient id="paper" x2=".2" y2="1">
+      <stop stop-color="#fffefa"/><stop offset="1" stop-color="#e4eefc"/>
+    </linearGradient>
+    <linearGradient id="binding" x2=".1" y2="1">
+      <stop stop-color="#4fcbcf"/><stop offset="1" stop-color="#007485"/>
+    </linearGradient>
+    <linearGradient id="lacquer">
+      <stop stop-color="#ffa01a"/><stop offset=".42" stop-color="#ffd557"/><stop offset=".43" stop-color="#ff8e27"/><stop offset=".84" stop-color="#fa5223"/><stop offset="1" stop-color="#b93130"/>
+    </linearGradient>
   </defs>
-  <rect x="14" y="12" width="87" height="110" rx="17" fill="#6682be"/>
-  <rect x="14" y="6" width="87" height="110" rx="17" fill="url(#paper)"/>
-  <path d="M32 29H81M32 46H75M32 63H59M32 80H48" stroke="#5878b1" stroke-width="6" stroke-linecap="round"/>
-  <g transform="translate(89 70) rotate(37)">
-    <path d="M-11 -28V32L0 51L11 32V-28Z" fill="#c7a6a6" opacity=".45" transform="translate(0 4)"/>
-    <rect x="-11" y="-49" width="22" height="22" rx="7" fill="#dd4866"/>
-    <path d="M-11 -34H11V30L0 50L-11 30Z" fill="#ffd797"/>
-    <path d="M-11 -32H11V30H-11Z" fill="url(#pencil)"/>
-    <path d="M-11 -36H11V-28H-11Z" fill="#444d68"/>
-    <path d="M-5 41H5L0 50Z" fill="#222b49"/>
+  <rect x="11" y="11" width="91" height="110" rx="15" fill="#174662"/>
+  <rect x="11" y="7" width="91" height="110" rx="15" fill="url(#binding)"/>
+  <path fill="#96aecb" d="M27 10h60q13 0 13 13v77q0 13-13 13H27Z"/>
+  <path fill="url(#paper)" stroke="#849bb8" stroke-opacity=".5" d="M27 7h60q13 0 13 13v76q0 13-13 13H27Z"/>
+  <path stroke="#527096" stroke-width="6" stroke-linecap="round" d="M42 28h39M42 46h32M42 64h21"/>
+  <path fill="#1e326b" opacity=".22" d="M100 31v41l-23 32-19 5h-9l7-25Z"/>
+  <g transform="translate(87 67) rotate(35)">
+    <rect x="-13" y="-56" width="26" height="29" rx="8" fill="#bd2647"/>
+    <path fill="#ff6372" d="M-13-37v-11q0-8 8-8h8q5 0 5 8v11Z"/>
+    <path fill="#253058" d="M-13-42h26v12h-26Z"/>
+    <path fill="#a5ceec" d="M-13-40H4v5h-17Z"/>
+    <path fill="#fcb479" d="M-13-32h26v65L0 56l-13-23Z"/>
+    <path fill="#ffeac3" d="M-13 33 0 56V24Z"/>
+    <path fill="url(#lacquer)" d="M-13-32h26v65L6 29l-6 4-6-4-7 4Z"/>
+    <path fill="#19264c" d="M-6 45H6L0 56Z"/>
   </g>
 </svg>
