@@ -18,6 +18,7 @@ struct Window {
     spinner: gtk::Spinner,
     title: adw::WindowTitle,
     disks: RefCell<Vec<Drive>>,
+    queries: RefCell<Rc<[view::Usage]>>,
     usage: RefCell<Option<glib::JoinHandle<()>>>,
     bus: RefCell<Option<gio::DBusConnection>>,
     watchers: RefCell<Vec<gio::SignalSubscription>>,
@@ -56,11 +57,18 @@ impl Window {
             None,
             gio::DBusSignalFlags::NONE,
             move |s| {
-                if matches!(
-                    s.signal_name,
-                    "InterfacesAdded" | "InterfacesRemoved" | "PropertiesChanged"
-                ) && let Some(this) = weak.upgrade()
-                {
+                // Job progress does not affect the drive model. ObjectManager
+                // signals carry the changed object's path in the first argument.
+                const JOBS: &str = "/org/freedesktop/UDisks2/jobs/";
+                let job = match s.signal_name {
+                    "PropertiesChanged" => s.object_path.starts_with(JOBS),
+                    "InterfacesAdded" | "InterfacesRemoved" => s
+                        .parameters
+                        .try_child_value(0)
+                        .is_some_and(|path| path.str().is_some_and(|p| p.starts_with(JOBS))),
+                    _ => return,
+                };
+                if !job && let Some(this) = weak.upgrade() {
                     this.schedule();
                 }
             },
@@ -121,12 +129,7 @@ impl Window {
             this.spinner.stop();
             this.page.set_sensitive(true);
             this.busy.set(false);
-            // UDisks job progress can change without altering the visible drives.
-            if !automatic
-                || !matches!(&result, Ok(devices) if !devices.is_empty() && *devices==*this.disks.borrow())
-            {
-                this.render(result);
-            }
+            this.render(result, automatic);
             if this.dirty.replace(false) {
                 this.schedule();
             }
@@ -140,18 +143,36 @@ impl Window {
         self.overlay.add_toast(toast);
     }
 
-    fn render(self: &Rc<Self>, result: Result<Vec<Drive>, String>) {
-        let selected = self.list.selected_row().and_then(|r| {
-            self.disks
-                .borrow()
-                .get(r.index() as usize)
-                .map(|d| d.id.clone())
-        });
+    fn render(self: &Rc<Self>, result: Result<Vec<Drive>, String>, automatic: bool) {
+        let previous = self.disks.take();
+        let selected = self.list.selected_row().map(|row| row.index() as usize);
+        // Keep the sidebar for volume and health changes. Only rebuild the
+        // page if the selected device (including action requests) changed.
+        let result = match result {
+            Ok(disks)
+                if let Some(index) = selected
+                    && index < disks.len()
+                    && disks
+                        .iter()
+                        .map(view::sidebar_key)
+                        .eq(previous.iter().map(view::sidebar_key)) =>
+            {
+                if previous[index] != disks[index] {
+                    self.show(&disks[index]);
+                } else if !automatic {
+                    self.refresh_usage();
+                }
+                self.disks.replace(disks);
+                return;
+            }
+            other => other,
+        };
+        let selected = selected.and_then(|i| previous.get(i)).map(|d| &d.id);
         let mut index = 0;
         let focused = self.list.focus_child().is_some();
         self.cancel_usage();
+        self.queries.take();
         self.list.remove_all();
-        self.disks.borrow_mut().clear();
         self.title.set_title("Disks");
         self.title.set_subtitle("");
         match result {
@@ -171,7 +192,7 @@ impl Window {
             ))),
             Ok(disks) => {
                 for (n, d) in disks.iter().enumerate() {
-                    if Some(&d.id) == selected.as_ref() {
+                    if Some(&d.id) == selected {
                         index = n as i32;
                     }
                     self.list.append(&view::sidebar_item(d));
@@ -299,6 +320,7 @@ fn activate(app: &adw::Application) {
         spinner,
         title,
         disks: Default::default(),
+        queries: Default::default(),
         usage: Default::default(),
         bus: Default::default(),
         watchers: Default::default(),

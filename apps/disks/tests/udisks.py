@@ -73,6 +73,15 @@ class Manager(dbus.service.Object):
 
     @dbus.service.method("org.a5os.Test", in_signature="s")
     def Change(self, mode):
+        if mode == "progress":
+            for i in range(50):
+                job.PropertiesChanged(name + ".Job", {"Progress": i / 50}, [])
+            self.InterfacesRemoved(job_path, [name + ".Job"])
+            return
+        if mode == "other":
+            objects[volume][block]["IdLabel"] = "Edited"
+        if mode == "normal" and self.mode == "other":
+            objects[volume][block]["IdLabel"] = "Studio"
         self.mode = mode
         for _ in range(3):
             self.InterfacesRemoved(system, [drive])
@@ -86,6 +95,16 @@ class Manager(dbus.service.Object):
         if self.mode == "empty":
             return {}
         return objects
+
+
+class Job(dbus.service.Object):
+    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+    def PropertiesChanged(self, interface, changed, invalidated):
+        pass
+
+
+job_path = path(root + "/jobs/1")
+job = Job(bus, job_path)
 
 
 class Volume(dbus.service.Object):

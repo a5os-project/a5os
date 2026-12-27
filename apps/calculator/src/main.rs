@@ -7,7 +7,10 @@ use gtk::{
     accessible::Property,
     gdk, glib, pango,
 };
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 fn main() -> glib::ExitCode {
     glib::set_application_name("Calculator");
@@ -52,6 +55,7 @@ struct Calculator {
     copy: gtk::Button,
     history: gtk::MenuButton,
     recent: gtk::Box,
+    result: RefCell<Result<math::Answer, &'static str>>,
     committed: Cell<bool>,
 }
 
@@ -72,7 +76,7 @@ impl Calculator {
             .label("0")
             .hexpand(true)
             .xalign(1.)
-            .css_classes(["answer"])
+            .css_classes(["answer", "large"])
             .build();
         Self {
             input,
@@ -80,6 +84,7 @@ impl Calculator {
             copy: a5os_ui::button("edit-copy-symbolic", "Copy Result (Ctrl+C)"),
             history: a5os_ui::menu_button("document-open-recent-symbolic", "History (Ctrl+H)"),
             recent: gtk::Box::new(Vertical, 0),
+            result: RefCell::new(math::evaluate("")),
             committed: Cell::new(false),
         }
     }
@@ -111,7 +116,7 @@ impl Calculator {
         page.append(&self.keypad());
         window.set_child(Some(&page));
         self.connect_input(window);
-        self.refresh();
+        self.copy.set_sensitive(false);
     }
 
     fn keypad(self: &Rc<Self>) -> gtk::Grid {
@@ -230,13 +235,25 @@ impl Calculator {
             }
             Err(msg) => (msg.to_string(), "error"),
         };
-        self.copy.set_sensitive(result.is_ok());
-        self.answer.set_css_classes(&["answer", class]);
-        self.answer.set_label(&text);
+        // Entry changes are synchronous. Keep the exact preview for Enter,
+        // copying and chaining until the next edit, including invalid input.
+        let valid = result.is_ok();
+        *self.result.borrow_mut() = result;
+        self.copy.set_sensitive(valid);
+        self.display(&text, class);
+    }
+
+    fn display(&self, text: &str, class: &str) {
+        if !self.answer.has_css_class(class) {
+            self.answer.set_css_classes(&["answer", class]);
+        }
+        if self.answer.label() != text {
+            self.answer.set_label(text);
+        }
     }
 
     fn copy_result(&self) {
-        if let Ok(result) = math::evaluate(&self.input.text()) {
+        if let Ok(result) = &*self.result.borrow() {
             copy_value(&self.copy, &result.value);
         }
     }
@@ -302,15 +319,12 @@ impl Calculator {
                 if expression.trim().is_empty() {
                     return;
                 }
-                match math::evaluate(&expression) {
+                match &*self.result.borrow() {
                     Ok(answer) if !self.committed.replace(true) => {
-                        self.remember(expression, answer)
+                        self.remember(expression, answer.value.clone())
                     }
                     Ok(_) => (),
-                    Err(msg) => {
-                        self.answer.set_css_classes(&["answer", "error"]);
-                        self.answer.set_label(msg);
-                    }
+                    Err(msg) => self.display(msg, "error"),
                 }
                 self.answer.announce(
                     &self.answer.text(),
@@ -331,14 +345,15 @@ impl Calculator {
             _ => {
                 if self.committed.replace(false) {
                     if matches!(key, "+" | "−" | "÷" | "×" | "%") {
-                        if let Ok(answer) = math::evaluate(&input.text()) {
+                        // Drop the borrow before set_text emits changed.
+                        let next = match &*self.result.borrow() {
                             // Preserve exact fractions across chained calculations.
-                            let next = if answer.rounded {
-                                format!("({})", input.text())
-                            } else {
-                                answer.value
-                            };
-                            input.set_text(&format!("{next}{key}"));
+                            Ok(a) if a.rounded => Some(format!("({}){key}", input.text())),
+                            Ok(a) => Some(format!("{}{key}", a.value)),
+                            Err(_) => None,
+                        };
+                        if let Some(next) = next {
+                            input.set_text(&next);
                             input.set_position(-1);
                             return;
                         }

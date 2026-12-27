@@ -1,5 +1,6 @@
-use num_bigint::{BigInt, Sign};
+use num_bigint::{BigInt, BigUint, Sign};
 use num_rational::BigRational as Number;
+use std::sync::LazyLock;
 
 pub const MAX_INPUT: usize = 256;
 const MAX_DEPTH: u8 = 24;
@@ -50,7 +51,10 @@ impl Parser<'_> {
             }
             // A standalone percentage after + or − refers to the subtotal.
             if percent {
-                value *= term + BigInt::from(1);
+                // Combine a/b × (1 + c/d) before reducing the fraction.
+                let (a, b) = value.into_raw();
+                let (c, d) = term.into_raw();
+                value = Number::new(a * (c + &d), b * d);
             } else {
                 value += term;
             }
@@ -108,6 +112,12 @@ impl Parser<'_> {
         if fraction.contains('.') {
             return Err("Extra decimal point");
         }
+        if fraction.is_empty() {
+            return whole
+                .parse()
+                .map(Number::from_integer)
+                .map_err(|_| "Enter a number");
+        }
         let digits = format!("{whole}{fraction}")
             .parse()
             .map_err(|_| "Enter a number")?;
@@ -130,25 +140,26 @@ fn decimal(value: Number) -> Result<Answer> {
             .to_string()
             .len()
             .saturating_sub(value.numer().magnitude().to_string().len());
-    let mut scaled = &value * BigInt::from(10).pow(places as u32);
-    if !scaled.is_integer() {
-        // Keep all digits when the fraction terminates within our limit.
-        let scale = BigInt::from(10).pow(MAX_INPUT as u32);
-        if (&scale % value.denom()).sign() == Sign::NoSign {
-            scaled = value * scale;
-            places = MAX_INPUT;
-        }
-    }
-    let rounded = !scaled.is_integer();
-    let digits = scaled.round().to_integer();
-    let mut text = format!(
-        "{:0>width$}",
-        digits.magnitude().to_string(),
-        width = places + 1
-    );
+    // The fraction is reduced, so it terminates at a given scale exactly
+    // when the denominator divides that scale. Avoid reducing another ratio.
+    static FULL_SCALE: LazyLock<BigUint> =
+        LazyLock::new(|| BigUint::from(10u8).pow(MAX_INPUT as u32));
+    let denom = value.denom().magnitude();
+    let scale = BigUint::from(10u8).pow(places as u32);
+    let mut rounded = &scale % denom != BigUint::ZERO;
+    let scale = if rounded && &*FULL_SCALE % denom == BigUint::ZERO {
+        places = MAX_INPUT;
+        rounded = false;
+        &*FULL_SCALE
+    } else {
+        &scale
+    };
+    // Round the magnitude to nearest, breaking ties away from zero.
+    let digits = (value.numer().magnitude() * scale + (denom >> 1usize)) / denom;
+    let mut text = format!("{:0>width$}", digits.to_string(), width = places + 1);
     text.insert(text.len() - places, '.');
     text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
-    if digits.sign() == Sign::Minus {
+    if value.numer().sign() == Sign::Minus {
         text.insert(0, '-');
     }
     checked_answer(text, rounded)
@@ -201,6 +212,8 @@ mod tests {
         exact("250×12%", "30");
         exact("240−15%", "204");
         exact("200+10%+10%", "242");
+        exact("200-100%+30%", "0");
+        exact("240-12.5%+25%", "262.5");
         exact("10 / 25%", "40");
         exact("100+2*5%", "100.1");
         exact("80+(2+3)%", "84");
@@ -211,6 +224,10 @@ mod tests {
         let answer = evaluate("-2/3").unwrap();
         assert!(answer.rounded);
         assert_eq!(answer.value, "-0.6666666666666667");
+        let third = evaluate("1/3").unwrap();
+        assert!(third.rounded);
+        assert_eq!(third.value, "0.3333333333333333");
+        exact("-1.00000000000000005", "-1.00000000000000005");
         let tiny = evaluate("1 / 300000000000000000000").unwrap();
         assert!(tiny.rounded);
         assert_ne!(tiny.value, "0");

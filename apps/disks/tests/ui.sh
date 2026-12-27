@@ -80,6 +80,18 @@ change() {
 }
 start "$1"
 capture normal
+before=$(grep -cx Read "$HOME/service.log")
+change progress
+sleep .4
+[[ $(grep -cx Read "$HOME/service.log") == "$before" ]]
+# Updating a different drive should leave this page and its usage queries alone.
+usage=$(grep -cx Usage "$HOME/app.log")
+change other
+sleep .4
+[[ $(grep -cx Read "$HOME/service.log") == $((before+1)) ]]
+[[ $(grep -cx Usage "$HOME/app.log") == "$usage" ]]
+change normal
+sleep .4
 click 876 374
 sleep .35
 grep -qx / "$HOME/open.log"
@@ -117,9 +129,11 @@ change error
 capture error
 change normal
 capture restored
+usage=$(grep -cx Usage "$HOME/app.log")
 xdotool key ctrl+r
 sleep .35
 [[ $(grep -cx Read "$HOME/service.log") == $((before+4)) ]]
+[[ $(grep -cx Usage "$HOME/app.log") == $((usage+2)) ]]
 xdotool key ctrl+q
 wait "$app"
 export ADW_DEBUG_COLOR_SCHEME=prefer-dark

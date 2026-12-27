@@ -74,6 +74,8 @@ result 500
 xdotool type '30/0'
 xdotool key Return
 capture "error-$3"
+# Copying an invalid expression must leave the previous clipboard untouched.
+result 500
 xdotool key BackSpace 2 Return Return
 result 15
 xdotool key Escape ctrl+h
@@ -87,6 +89,7 @@ capture "reuse-$3"
 result 15
 xdotool key Escape
 xdotool type '1/3'
+result 0.3333333333333333
 xdotool key Return
 xdotool type '*3'
 xdotool key Return

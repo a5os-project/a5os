@@ -39,6 +39,10 @@ fn label(text: &str, class: &str) -> gtk::Label {
     l
 }
 
+pub fn sidebar_key(d: &Drive) -> (&str, &str, u64, &str, bool) {
+    (&d.id, &d.name, d.size, &d.kind, d.removable)
+}
+
 pub fn sidebar_item(d: &Drive) -> gtk::Box {
     let row = gtk::Box::new(Horizontal, 12);
     row.add_css_class("disk-item");
@@ -270,7 +274,6 @@ impl Window {
     }
 
     pub fn show(self: &Rc<Self>, d: &Drive) {
-        self.cancel_usage();
         let mut queries = vec![];
         let page = gtk::Box::new(Vertical, 12);
         page.add_css_class("a5os-page");
@@ -351,11 +354,18 @@ impl Window {
         self.page.vadjustment().set_value(0.);
         // Show the map immediately. Probe mounted filesystems one at a time
         // and drop outstanding GIO work whenever the selection changes.
+        self.queries.replace(queries.into());
+        self.refresh_usage();
+    }
+
+    pub fn refresh_usage(&self) {
+        self.cancel_usage();
+        let queries = self.queries.borrow().clone();
         if !queries.is_empty() {
             self.usage
                 .replace(Some(glib::spawn_future_local(async move {
-                    for Usage { file, label, meter } in queries {
-                        if let Some((total, free)) = space(file).await
+                    for Usage { file, label, meter } in queries.iter() {
+                        if let Some((total, free)) = space(file.clone()).await
                             && total > 0
                             && free <= total
                         {
@@ -367,6 +377,7 @@ impl Window {
                             meter.set_fraction((total - free) as f64 / total as f64);
                             meter.set_visible(true);
                         } else {
+                            meter.set_visible(false);
                             label.set_label("Space unavailable");
                         }
                     }
@@ -375,7 +386,7 @@ impl Window {
     }
 }
 
-struct Usage {
+pub struct Usage {
     file: gio::File,
     label: gtk::Label,
     meter: gtk::ProgressBar,
@@ -398,6 +409,7 @@ async fn space(file: gio::File) -> Option<(u64, u64)> {
 
 #[cfg(test)]
 async fn space(file: gio::File) -> Option<(u64, u64)> {
+    eprintln!("Usage");
     match file.path()?.to_str()? {
         "/" => Some((640_000_000_000, 248_000_000_000)),
         "/mnt/projects" => Some((359_000_000_000, 290_000_000_000)),

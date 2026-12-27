@@ -64,7 +64,7 @@ impl Calculator {
         ));
     }
 
-    pub fn remember(self: &Rc<Self>, expression: glib::GString, answer: math::Answer) {
+    pub fn remember(self: &Rc<Self>, expression: glib::GString, value: String) {
         let row = gtk::Box::new(Horizontal, 4);
         let labels = gtk::Box::new(Vertical, 0);
         let summary = self.answer.text();
@@ -101,7 +101,7 @@ impl Calculator {
         row.append(&reuse);
         let copy = a5os_ui::button("edit-copy-symbolic", "Copy Result");
         copy.set_valign(gtk::Align::Center);
-        copy.connect_clicked(move |button| copy_value(button, &answer.value));
+        copy.connect_clicked(move |button| copy_value(button, &value));
         row.append(&copy);
         self.recent.prepend(&row);
         if self.recent.observe_children().n_items() > LIMIT
