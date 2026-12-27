@@ -9,6 +9,8 @@ mkdir -m 700 "$tmp"/{home,run,config,cache,data,state,schemas,shots}
 cp "$share/glib-2.0/schemas/org.a5os.osd.gschema.xml" "$tmp/schemas/"
 glib-compile-schemas --strict "$tmp/schemas"
 mkdir -p "$tmp/share/gnome-shell/modes"
+cp -R "$share/icons" "$tmp/share/"
+/usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$tmp/share/icons/A5OS"
 jq '.enabledExtensions = []' /usr/share/gnome-shell/modes/ubuntu.json >"$tmp/share/gnome-shell/modes/ubuntu.json"
 extensions="$tmp/data/gnome-shell/extensions"
 mkdir -p "$extensions/osd-test@local"
@@ -30,6 +32,8 @@ for size in 1280x720 360x640; do
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+gsettings set org.gnome.desktop.interface icon-theme A5OS
+gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
 gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.desktop.a11y.interface high-contrast false

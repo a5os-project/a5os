@@ -423,7 +423,6 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     window.set_child(Some(&body));
     let bar = gtk::HeaderBar::new();
-    bar.set_show_title_buttons(false);
     let title = gtk::Label::new(Some("Screen Capture"));
     title.add_css_class("title");
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -488,11 +487,6 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
         bar.pack_start(btn);
     }
     let result = Rc::new(Cell::new(None));
-    let cancel = gtk::Button::from_icon_name("window-close-symbolic");
-    cancel.set_tooltip_text(Some("Cancel  ·  Esc"));
-    let done = main_loop.clone();
-    cancel.connect_clicked(move |_| done.quit());
-    bar.pack_end(&cancel);
     for (name, action, tip) in [
         ("Save & Copy", Action::Both, "Save and copy  ·  Enter"),
         ("document-save-symbolic", Action::Save, "Save  ·  Ctrl+S"),

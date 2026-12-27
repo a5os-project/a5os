@@ -1,20 +1,19 @@
-.harbor-path { background: alpha(currentColor,.065); border-radius: 10px; padding: 2px 5px; }
+.harbor-path { background: transparent; border-radius: 8px; padding: 2px 5px; }
 .harbor-path button { padding: 3px 8px; min-height: 24px; min-width: 20px; }
 .harbor-path button.current { font-weight: 700; }
 .harbor-path image.separator { opacity: .46; }
-.harbor-status { padding: 6px 16px; font-size: .9em; border-top: 1px solid alpha(currentColor,.08); }
+.harbor-status { padding: 6px 16px; font-size: .9em; }
 .harbor-sidebar-title { font-weight: 700; font-size: 1.08em; }
 .harbor-files { padding: 6px; }
 gridview.harbor-files > child { border-radius: 12px; }
 .harbor-files image { -gtk-icon-shadow: 0 1px 2px alpha(black, .1); }
-.harbor-inspector { background-color: @window_bg_color; }
+.harbor-inspector { background-color: var(--window-bg-color); }
 .inspector-header { padding: 7px 10px; }
 .inspector-header button { min-width: 24px; min-height: 24px; padding: 4px; }
 .inspector-content { padding: 0 18px 16px; }
 .inspector-stage {
     background-color: alpha(currentColor,.045);
     border-radius: 12px;
-    box-shadow: inset 0 0 0 1px alpha(currentColor,.045);
 }
 .inspector-stage textview { font-size: .88em; }
 .inspector-details { border-top: 1px solid alpha(currentColor,.10); padding-top: 16px; }
@@ -36,10 +35,6 @@ columnview.harbor-files > listview > row:hover:not(:selected) {
     background-color: alpha(currentColor, .055);
 }
 
-gridview.harbor-files > child:selected {
-    box-shadow: inset 0 0 0 1px alpha(var(--accent-color), .22);
-}
-
 headerbar button.flat,
 headerbar .linked button,
 .harbor-path button,
@@ -55,3 +50,7 @@ headerbar button:active,
 .harbor-inspector button:active {
     transition-duration: 55ms;
 }
+
+/* Match Horizon while retaining native focus, high contrast and title actions. */
+headerbar { min-height: 42px; padding-top: 1px; padding-bottom: 1px; }
+headerbar windowcontrols button { min-width: 30px; min-height: 32px; padding: 0; }

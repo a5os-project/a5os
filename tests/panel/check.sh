@@ -9,6 +9,8 @@ share="$tmp/share"
 mkdir -p "$tmp"/{home/Desktop,run,config,cache,data,state} "$share"/gnome-shell/{extensions,modes}
 chmod 700 "$tmp/run"
 cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/panel@a5os "$share/gnome-shell/extensions/"
+cp -R packages/a5os-desktop/usr/share/icons "$share/"
+/usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
 cp -R tests/panel/observer "$share/gnome-shell/extensions/panel-test@local"
 jq '.enabledExtensions = ["panel@a5os"]' /usr/share/gnome-shell/modes/ubuntu.json >"$share/gnome-shell/modes/ubuntu.json"
 cp packages/a5os-desktop/usr/share/backgrounds/a5os/horizon-dusk.jpg "$tmp/home/dusk.jpg"
@@ -27,9 +29,10 @@ gsettings set org.gnome.shell enabled-extensions "['panel-test@local']"
 gsettings set org.gnome.desktop.wm.preferences num-workspaces 5
 gsettings set org.gnome.mutter dynamic-workspaces false
 gsettings set org.gnome.desktop.interface enable-animations true
+gsettings set org.gnome.desktop.interface icon-theme A5OS
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
-gsettings set org.gnome.desktop.interface accent-color red
+gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$HOME/dusk.jpg"
 gsettings set org.gnome.desktop.background picture-uri "file://$HOME/dusk.jpg"
 gnome-shell --mode=ubuntu --headless --no-x11 \

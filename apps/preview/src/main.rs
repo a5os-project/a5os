@@ -169,8 +169,6 @@ impl Viewer {
         let narrow =
             adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 520sp").unwrap());
         let toolbar = adw::ToolbarView::new();
-        toolbar.set_top_bar_style(adw::ToolbarStyle::RaisedBorder);
-        toolbar.set_bottom_bar_style(adw::ToolbarStyle::RaisedBorder);
         let header = adw::HeaderBar::new();
         header.add_css_class("a5os-header");
         let title = adw::WindowTitle::new("Preview", "");

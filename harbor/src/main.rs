@@ -66,12 +66,28 @@ fn main() -> glib::ExitCode {
     app.connect_startup(move |_| {
         extensions::discover();
         let css = gtk::CssProvider::new();
-        css.load_from_string(include_str!("style.css"));
+        let display = gtk::gdk::Display::default().unwrap();
         gtk::style_context_add_provider_for_display(
-            &gtk::gdk::Display::default().unwrap(),
+            &display,
             &css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+        let style = adw::StyleManager::for_display(&display);
+        let refresh = move |style: &adw::StyleManager| {
+            let source = match (style.is_high_contrast(), style.is_dark()) {
+                (true, _) => include_str!("style.css"),
+                (false, true) => concat!(
+                    include_str!("style.css"),
+                    include_str!("horizon.css"),
+                    include_str!("dark.css"),
+                ),
+                (false, false) => concat!(include_str!("style.css"), include_str!("horizon.css")),
+            };
+            css.load_from_string(source);
+        };
+        refresh(&style);
+        style.connect_dark_notify(refresh.clone());
+        style.connect_high_contrast_notify(refresh);
     });
     let settings = config.clone();
     app.connect_activate(move |app| {

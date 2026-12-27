@@ -442,17 +442,34 @@ class Welcome(Adw.ApplicationWindow):
         self.summary_text.set_label(f'{mode} appearance  ·  Dock on the {dock}')
 
 
+def install_style():
+    css = Gtk.CssProvider()
+    # Follow the live preview, including a choice made inside Welcome.
+    style = Adw.StyleManager.get_for_display(Gdk.Display.get_default())
+
+    def update_palette(style, *_):
+        css.props.prefers_color_scheme = (Gtk.InterfaceColorScheme.DARK if style.get_dark()
+                                          else Gtk.InterfaceColorScheme.LIGHT)
+        css.props.prefers_contrast = (Gtk.InterfaceContrast.MORE if style.get_high_contrast()
+                                      else Gtk.InterfaceContrast.NO_PREFERENCE)
+
+    update_palette(style)
+    style.connect('notify::dark', update_palette)
+    style.connect('notify::high-contrast', update_palette)
+    css.load_from_path(str(HERE / 'style.css'))
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    return css
+
+
 def activate(app):
     window = app.get_active_window()
     if not window:
-        css = Gtk.CssProvider()
-        css.load_from_path(str(HERE / 'style.css'))
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         window = Welcome(app)
     window.present()
 
 
 if __name__ == '__main__':
     application = Adw.Application(application_id='org.a5os.Welcome')
+    application.connect('startup', lambda _: install_style())
     application.connect('activate', activate)
     sys.exit(application.run([sys.argv[0]]))

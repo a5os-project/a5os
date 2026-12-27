@@ -1,8 +1,8 @@
 .a5os-calendar.datemenu-popover {
     padding: 12px;
-    border-radius: 24px;
-    background-color: #191a23;
-    color: #f7f6fc;
+    border-radius: 16px;
+    background-color: #17171f;
+    color: #f7f7fa;
     border: 1px solid rgba(255,255,255,0.14);
     font-family: Inter, sans-serif;
 }
@@ -14,56 +14,56 @@
 }
 .a5os-calendar .message-view { margin: 0; }
 .a5os-history-header {
-    font-size: 1.28em;
+    font-size: 1.2em;
     font-weight: bold;
     spacing: 10px;
-    padding: 6px 6px 15px;
+    padding: 8px 6px 16px;
 }
 .a5os-calendar .a5os-history-count {
-    color: #ffb6ac;
-    background-color: #493038;
+    color: #ff9566;
+    background-color: #492f29;
     border-radius: 20px;
     padding: 3px 8px;
     font-size: 0.7em;
 }
-.a5os-calendar .message-list-placeholder { color: #b7b7c8; font-size: 1em; }
+.a5os-calendar .message-list-placeholder { color: #bdbdc8; font-size: 1em; }
 .a5os-calendar .message-list-placeholder > StIcon { icon-size: 40px; }
 .a5os-calendar .message-list-controls { padding: 10px 0 0; spacing: 8px; }
 .a5os-calendar .a5os-quiet {
     padding: 6px 9px;
     spacing: 8px;
     font-weight: 600;
-    color: #f4f3fc;
+    color: #f7f7fa;
     border-radius: 12px;
 }
-.a5os-calendar .a5os-quiet > StIcon { color: #d3c4ff; }
+.a5os-calendar .a5os-quiet > StIcon { color: #bdbdc8; }
 .a5os-calendar .message-list-clear-button {
     padding: 7px 16px;
-    color: #f4f3fc;
-    background-color: #30313e;
+    color: #f7f7fa;
+    background-color: #24242e;
 }
 .a5os-calendar .message-list-clear-button:hover,
-.a5os-calendar .a5os-quiet:hover { background-color: #414353; }
+.a5os-calendar .a5os-quiet:hover { background-color: #383843; }
 
 .a5os-calendar .message, .a5os-banners .notification-banner {
-    color: #f7f6fc;
-    background-color: #2a2b38;
-    border-radius: 16px;
-    border: 1px solid rgba(255,255,255,0.07);
-    padding: 6px 8px;
+    color: #f7f7fa;
+    background-color: #24242e;
+    border-radius: 12px;
+    border: none;
+    padding: 8px 10px;
 }
 .a5os-banners .notification-banner {
     margin: 10px;
-    background-color: #232431;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.32);
+    background-color: #24242e;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.24);
     font-family: Inter, sans-serif;
 }
-.a5os-calendar .message:hover, .a5os-banners .notification-banner:hover { background-color: #353645; }
-.a5os-calendar .message:second-in-stack { background-color: #3e4052; }
-.a5os-calendar .message:lower-in-stack { background-color: #333443; }
+.a5os-calendar .message:hover, .a5os-banners .notification-banner:hover { background-color: #34343e; }
+.a5os-calendar .message:second-in-stack { background-color: #41414d; }
+.a5os-calendar .message:lower-in-stack { background-color: #35353f; }
 .a5os-calendar .message-header, .a5os-banners .message-header {
     font-size: 0.88em;
-    color: #dfdeed;
+    color: #dedee6;
 }
 .a5os-calendar .message-header .message-source-icon,
 .a5os-banners .message-header .message-source-icon {
@@ -74,58 +74,58 @@
 .a5os-calendar .message-header .message-expand-button,
 .a5os-banners .message-header .message-close-button {
     background-color: transparent;
-    color: #cbc9db;
+    color: #bdbdc8;
 }
 .a5os-calendar .message-header StButton:hover,
-.a5os-banners .message-header StButton:hover { background-color: #525366; }
-.a5os-calendar .message-body, .a5os-banners .message-body { color: #c9c8d8; font-size: 0.94em; }
+.a5os-banners .message-header StButton:hover { background-color: #484853; }
+.a5os-calendar .message-body, .a5os-banners .message-body { color: #c9c9d1; font-size: 0.94em; }
 .a5os-calendar .notification-button, .a5os-banners .notification-button {
-    background-color: #484456;
+    background-color: #373742;
     color: #fff;
     border-radius: 10px;
     padding: 8px;
 }
-.a5os-calendar .notification-button:hover, .a5os-banners .notification-button:hover { background-color: #625974; }
+.a5os-calendar .notification-button:hover, .a5os-banners .notification-button:hover { background-color: #494957; }
 
 .a5os-calendar .datemenu-calendar-column { margin: 0; spacing: 6px; }
 .a5os-calendar .datemenu-today-button {
-    background-image: url("horizon.svg");
-    background-size: cover;
-    border-radius: 14px;
-    color: white;
-    padding: 14px 16px;
+    background-color: transparent;
+    border-radius: 8px;
+    color: #f7f7fa;
+    padding: 6px 12px;
 }
-.a5os-calendar .datemenu-today-button .day-label { color: #ffb6ac; font-size: 0.92em; }
+.a5os-calendar .datemenu-today-button:hover { background-color: #24242e; }
+.a5os-calendar .datemenu-today-button .day-label { color: #ff9566; font-size: 0.92em; }
 .a5os-calendar .datemenu-today-button .date-label { font-size: 1.27em; }
-.a5os-calendar .calendar { background-color: transparent; color: #f7f6fc; }
+.a5os-calendar .calendar { background-color: transparent; color: #f7f7fa; }
 .a5os-calendar .calendar .calendar-day { width: 3.1em; height: 2.75em; font-weight: 600; }
 .a5os-calendar .calendar .calendar-month-header .calendar-month-label,
 .a5os-calendar .calendar .calendar-day,
 .a5os-calendar .calendar .calendar-day-heading { background-color: transparent; }
 .a5os-calendar .calendar .calendar-month-header .calendar-month-label { font-weight: bold; }
-.a5os-calendar .calendar .calendar-day-heading { color: #aaa9c3; }
-.a5os-calendar .calendar .calendar-day.calendar-weekend { color: #e6b7b1; }
-.a5os-calendar .calendar .calendar-day.calendar-other-month { color: #838398; }
-.a5os-calendar .calendar .calendar-day:hover { background-color: #404252; }
-.a5os-calendar .calendar .calendar-day:selected { background-color: #604651; }
+.a5os-calendar .calendar .calendar-day-heading { color: #bdbdc8; }
+.a5os-calendar .calendar .calendar-day.calendar-weekend { color: #c8c8d1; }
+.a5os-calendar .calendar .calendar-day.calendar-other-month { color: #93939d; }
+.a5os-calendar .calendar .calendar-day:hover { background-color: #383843; }
+.a5os-calendar .calendar .calendar-day:selected { background-color: #59392c; }
 .a5os-calendar .calendar .calendar-day.calendar-today {
-    background-color: #ffab9d;
-    color: #341f2d !important;
+    background-color: #ff9566;
+    color: #241a16 !important;
     font-weight: bold;
 }
 .a5os-calendar .calendar .calendar-month-header .pager-button {
-    background-color: #2a2b38;
+    background-color: transparent;
     color: #fff;
     width: 2em;
     height: 2em;
 }
-.a5os-calendar .calendar .calendar-month-header .pager-button:hover { background-color: #414353; }
-.a5os-calendar .datemenu-displays-box StButton { padding: 8px 12px; background-color: #2a2b38; color: #f7f6fc; border-radius: 14px; }
-.a5os-calendar .datemenu-displays-box StButton:hover { background-color: #353645; }
+.a5os-calendar .calendar .calendar-month-header .pager-button:hover { background-color: #383843; }
+.a5os-calendar .datemenu-displays-box StButton { padding: 8px 12px; background-color: transparent; color: #f7f7fa; border-radius: 8px; box-shadow: none; }
+.a5os-calendar .datemenu-displays-box StButton:hover { background-color: #34343e; }
 
 .a5os-calendar .events-button .events-box .events-list .event-box {
     spacing: 3px;
-    border-color: #ee908a;
+    border-color: #ff9566;
     border-radius: 0;
 }
 .a5os-calendar .events-button .event-box:ltr { border-left-width: 3px; padding-left: 9px; }
@@ -133,47 +133,53 @@
 .a5os-calendar .events-button .event-summary { font-weight: bold; }
 .a5os-calendar .message-list:rtl { padding: 0 0 0 12px; margin: 0 0 0 14px; }
 .a5os-calendar .message-header .message-header-content .event-time,
-.a5os-banners .message-header .message-header-content .event-time { color: #b6b5c6; }
+.a5os-banners .message-header .message-header-content .event-time { color: #bdbdc8; }
 
 .a5os-calendar-light.datemenu-popover {
-    background-color: #f5f4fa;
-    color: #282636;
+    background-color: #f7f7fa;
+    color: #24242e;
     border-color: rgba(37,34,53,0.12);
 }
+.a5os-calendar-light .datemenu-displays-box StButton,
+.a5os-calendar-light .datemenu-today-button { color: #24242e; }
+.a5os-calendar-light .datemenu-today-button:hover { background-color: #ebebf0; }
+.a5os-calendar-light .datemenu-today-button .day-label { color: #a23e0c; }
 .a5os-calendar-light .message-list { border-color: rgba(37,34,53,0.12); }
-.a5os-calendar-light .a5os-history-count { color: #913330; background-color: #fcdedb; }
+.a5os-calendar-light .a5os-history-count { color: #a23e0c; background-color: #ffe3d5; }
 .a5os-calendar-light .a5os-quiet, .a5os-calendar-light .a5os-quiet > StIcon,
-.a5os-calendar-light .calendar { color: #282636; }
+.a5os-calendar-light .calendar { color: #24242e; }
 .a5os-calendar-light .message-list-placeholder,
 .a5os-calendar-light .calendar .calendar-day-heading,
-.a5os-calendar-light .calendar .calendar-day.calendar-other-month { color: #686678; }
-.a5os-calendar-light .calendar .calendar-day.calendar-weekend { color: #a24042; }
-.a5os-calendar-light .calendar .calendar-day.calendar-other-month.calendar-weekend { color: #686678; }
-.a5os-calendar-light .calendar .calendar-day:selected { background-color: #ffd7ce; color: #572221; }
-.a5os-calendar-light .calendar .calendar-day.calendar-today { background-color: #ffab9d; }
-.a5os-calendar-light .message, .a5os-calendar-light .datemenu-displays-box StButton {
+.a5os-calendar-light .calendar .calendar-day.calendar-other-month { color: #666671; }
+.a5os-calendar-light .calendar .calendar-day.calendar-weekend { color: #595963; }
+.a5os-calendar-light .calendar .calendar-day.calendar-other-month.calendar-weekend { color: #666671; }
+.a5os-calendar-light .calendar .calendar-day:selected { background-color: #ffdfcf; color: #482610; }
+.a5os-calendar-light .calendar .calendar-day.calendar-today { background-color: #ff9566; }
+.a5os-calendar-light .notification-banner,
+.a5os-calendar-light .message {
     background-color: white;
-    color: #282636;
+    color: #24242e;
     border-color: rgba(37,34,53,0.09);
 }
 .a5os-calendar-light .message-header, .a5os-calendar-light .message-body,
 .a5os-calendar-light .message-header .message-expand-button,
 .a5os-calendar-light .message-header .message-close-button,
-.a5os-calendar-light .message-header .message-header-content .event-time { color: #565366; }
-.a5os-calendar-light .calendar .calendar-month-header .pager-button,
+.a5os-calendar-light .message-header .message-header-content .event-time { color: #595963; }
+.a5os-calendar-light .calendar .calendar-month-header .pager-button { color: #24242e; }
 .a5os-calendar-light .message-list-clear-button, .a5os-calendar-light .notification-button {
-    background-color: #e7e5ef;
-    color: #282636;
+    background-color: #eaeaf0;
+    color: #24242e;
 }
-.a5os-calendar-light .message:second-in-stack { background-color: #dad8e3; }
-.a5os-calendar-light .message:lower-in-stack { background-color: #e6e5ec; }
+.a5os-calendar-light .message:second-in-stack { background-color: #d8d8e0; }
+.a5os-calendar-light .message:lower-in-stack { background-color: #e5e5ec; }
+.a5os-calendar-light .notification-banner:hover,
 .a5os-calendar-light .message:hover, .a5os-calendar-light .a5os-quiet:hover,
 .a5os-calendar-light .calendar .calendar-day:hover,
-.a5os-calendar-light .datemenu-displays-box StButton:hover { background-color: #eae8f1; }
+.a5os-calendar-light .datemenu-displays-box StButton:hover { background-color: #eaeaef; }
 .a5os-calendar-light .message-header StButton:hover,
 .a5os-calendar-light .calendar .calendar-month-header .pager-button:hover,
 .a5os-calendar-light .message-list-clear-button:hover,
-.a5os-calendar-light .notification-button:hover { background-color: #d7d4e4; }
+.a5os-calendar-light .notification-button:hover { background-color: #dcdce4; }
 .a5os-calendar .calendar .calendar-day.calendar-today.calendar-day-with-events {
     background-image: url("event.svg") !important;
 }
@@ -181,25 +187,25 @@
 .a5os-calendar .a5os-group-count {
     font-size: 0.94em;
     font-weight: bold;
-    color: #e3dcff;
-    background-color: #514762;
+    color: #f7f7fa;
+    background-color: #41414d;
     border-radius: 12px;
     padding: 1px 6px;
 }
-.a5os-calendar-light .a5os-group-count { color: #493562; background-color: #e9e1fa; }
+.a5os-calendar-light .a5os-group-count { color: #24242e; background-color: #e7e7ee; }
 .a5os-calendar .message-group-title { font-weight: bold; }
 .a5os-calendar .message-header .message-header-content .event-time,
 .a5os-banners .message-header .message-header-content .event-time { font-size: 0.94em; }
 .a5os-calendar .message:focus, .a5os-calendar .notification-button:focus,
 .a5os-calendar .a5os-quiet:focus, .a5os-calendar .calendar-month-label:focus {
-    box-shadow: inset 0 0 0 2px #ffb6ac;
+    box-shadow: inset 0 0 0 2px #ff9566;
 }
 .a5os-calendar-light .message:focus, .a5os-calendar-light .notification-button:focus,
 .a5os-calendar-light .a5os-quiet:focus, .a5os-calendar-light .calendar-month-label:focus {
-    box-shadow: inset 0 0 0 2px #943d42;
+    box-shadow: inset 0 0 0 2px #a23e0c;
 }
-.a5os-calendar .notification-button:focus { background-color: #625974; }
-.a5os-calendar-light .notification-button:focus { background-color: #e9e1fa; }
+.a5os-calendar .notification-button:focus { background-color: #494957; }
+.a5os-calendar-light .notification-button:focus { background-color: #e7e7ee; }
 
 .a5os-calendar-compact.datemenu-popover { padding: 7px; }
 .a5os-calendar-compact .message-list { width: 23em; }

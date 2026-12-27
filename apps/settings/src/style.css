@@ -1,13 +1,13 @@
 .a5os button.style-card {
   background: var(--card-bg-color);
   color: var(--card-fg-color);
-  border-radius: 16px;
+  border-radius: var(--a5os-radius-card);
   padding: 5px 5px 10px;
-  box-shadow: 0 1px 3px #0002;
+  box-shadow: none;
 }
 .a5os button.style-card:hover { background: alpha(var(--accent-bg-color), .12); }
-.a5os button.style-card:checked { box-shadow: inset 0 0 0 3px var(--accent-bg-color); }
-.a5os .landscape { border-radius: 12px; background: var(--window-bg-color); }
+.a5os button.style-card:checked { box-shadow: inset 0 0 0 2px var(--accent-bg-color); }
+.a5os .landscape { border-radius: var(--a5os-radius-control); background: var(--window-bg-color); }
 .a5os .swatches flowboxchild { padding: 5px 2px; }
 .a5os button.swatch {
   min-width: 34px;
@@ -31,13 +31,13 @@
 .a5os button.swatch.brown { background: #986a44; }
 
 .a5os .a5os-sidebar .navigation-sidebar > row {
-  min-height: 31px;
+  min-height: 34px;
   padding-top: 0; padding-bottom: 0;
 }
 .a5os .a5os-sidebar .navigation-sidebar > separator {
   margin: 4px 12px;
 }
-.a5os .shortcut-icon { color: var(--a5os-sky); }
+.a5os .shortcut-icon { color: var(--accent-color); }
 .a5os .wallpaper-scenes > button {
   min-width: 0;
   padding-left: 6px;

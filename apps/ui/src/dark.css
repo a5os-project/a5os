@@ -1,12 +1,10 @@
 window.a5os {
-    --window-bg-color: #1c1c29;
-    --window-fg-color: #f7f5ff;
-    --headerbar-bg-color: #222230;
-    --a5os-sunset: #ffb18b;
-    --a5os-sky: #b7a3ff;
-    --a5os-tint: #ffa176;
-    --a5os-focus: #c3adff;
-    --a5os-secondary: #c0bdcf;
-    --a5os-surface: #2a293b;
-    --a5os-outline: #424155;
+    --window-bg-color: #17171f;
+    --window-fg-color: #f7f7fa;
+    --view-bg-color: #17171f;
+    --sidebar-bg-color: #1e1e27;
+    --a5os-sunset: var(--a5os-tint);
+    --a5os-secondary: #bdbdc8;
+    --a5os-surface: #24242e;
+    --a5os-outline: #373741;
 }

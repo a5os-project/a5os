@@ -76,7 +76,13 @@ export default class Panel extends Extension {
         });
         this._strip.connect('scroll-event', (_actor, event) =>
             Main.wm.handleWorkspaceScroll(event));
-        this._marker = new St.Widget({
+        this._marker = new St.Bin({
+            child: new St.Widget({
+                style_class: 'a5os-underline',
+                x_expand: true, y_expand: true,
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.END,
+            }),
             style_class: 'a5os-marker',
             x_align: Clutter.ActorAlign.START,
             x_expand: true,

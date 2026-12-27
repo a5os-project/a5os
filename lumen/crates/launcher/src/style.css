@@ -2,15 +2,15 @@
 window.lumen {
     background: @theme_bg_color;
     color: @theme_fg_color;
-    border-radius: 25px;
+    border-radius: 16px;
     border: 1px solid alpha(currentColor, .18);
-    box-shadow: 0 16px 42px -4px rgba(4, 6, 20, .36), 0 3px 9px rgba(4, 6, 20, .16);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .24);
 }
 .lumen .query {
     padding: 10px 22px;
 }
 .lumen .results {
-    border-top: 1px solid alpha(currentColor, .105);
+    border-top: 1px solid alpha(currentColor, .07);
 }
 .lumen .query > image { color: @theme_selected_bg_color; }
 .lumen .query entry {
@@ -38,7 +38,7 @@ window.lumen {
 .lumen listview row {
     background: transparent;
     color: inherit;
-    border-radius: 13px;
+    border-radius: 8px;
     padding: 0;
     margin: 0;
 }
@@ -59,7 +59,7 @@ window.lumen {
 .lumen .shortcuts {
     font-size: .94em;
     padding: 9px 22px 12px;
-    border-top: 1px solid alpha(currentColor, .105);
+    border-top: 1px solid alpha(currentColor, .07);
 }
 .lumen .shortcuts .hint { font-size: 1em; }
 .lumen .shortcuts > box + box { margin-left: 10px; }
@@ -68,7 +68,6 @@ window.lumen {
     font-size: .95em;
     background: alpha(currentColor, .07);
     border: 1px solid alpha(currentColor, .18);
-    border-bottom-width: 2px;
     border-radius: 6px;
     padding: 2px 6px;
 }

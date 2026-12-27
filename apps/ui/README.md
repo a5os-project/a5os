@@ -36,19 +36,20 @@ Use CSS variables from [layout.css](src/layout.css),
 For example, use `padding: var(--a5os-space-md)` for 12 px of inset.
 The spacing suffixes `xs`, `sm`, `md`, `lg` and `xl` correspond to 4, 8, 12,
 16 and 24 px. The `--a5os-radius-` suffixes `control`, `card` and `large`
-give 10, 16 and 24 px corners.
+give 8, 12 and 16 px corners. Headers use a 42 px minimum height plus
+1 px of padding above and below. Keep native window buttons and let the
+header grow if the desktop text size requires it.
 
 | Variable | Day | Dusk | Role |
 | --- | --- | --- | --- |
-| `--window-bg-color` | `#f7f6fa` | `#1c1c29` | Page |
-| `--window-fg-color` | `#242236` | `#f7f5ff` | Text |
-| `--a5os-secondary` | `#625e71` | `#c0bdcf` | Supporting text |
-| `--a5os-surface` | `#ffffff` | `#2a293b` | Cards, popovers and dialogs |
-| `--a5os-outline` | `#dfdce5` | `#424155` | Separators |
-| `--a5os-focus` | `#6650bd` | `#c3adff` | Keyboard focus |
-| `--a5os-tint` | `#ff905f` | `#ffa176` | Primary fill with `#311a24` text |
-| `--a5os-sunset` | `#a43811` | `#ffb18b` | Symbolic illustration |
-| `--a5os-sky` | `#7661bf` | `#b7a3ff` | Header and menu tints |
+| `--window-bg-color` | `#f7f7fa` | `#17171f` | Page |
+| `--window-fg-color` | `#24242e` | `#f7f7fa` | Text |
+| `--a5os-secondary` | `#595963` | `#bdbdc8` | Supporting text |
+| `--a5os-surface` | `#ffffff` | `#24242e` | Cards, popovers and dialogs |
+| `--a5os-outline` | `#dfdfe5` | `#373741` | Separators |
+| `--a5os-focus` | `#a23e0c` | `#ff9566` | Keyboard focus |
+| `--a5os-tint` | `#ff9566` | `#ff9566` | Primary fill with `#241a16` text |
+| `--a5os-sunset` | `#a23e0c` | `#ff9566` | Symbolic illustration |
 
 Ordinary selection, switches and destructive actions keep native colors.
 High contrast keeps the geometry and uses the desktop palette and focus
@@ -79,7 +80,9 @@ lists space-separated names, a stroke path and an optional solid path,
 separated by vertical bars. [Aliases](../../packages/a5os-desktop/icons/aliases) map
 additional desktop and toolkit names to those glyphs. Run
 `/usr/bin/python3 -I tests/icons.py` from the project root to verify GTK
-lookups and render the whole set.
+lookups and render the whole set. The generator expands strokes into filled
+paths with GSK so GTK 4 can recolor them. After building, run
+`bash tests/apps-wayland.sh` for a pixel check of the packaged symbols.
 
 ## Verification
 

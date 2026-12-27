@@ -33,11 +33,11 @@ window.calculator .keypad button {
 }
 window.calculator .keypad .digit {
     background-color: var(--a5os-surface);
-    box-shadow: 0 1px 3px rgba(27,21,54,.08);
+    box-shadow: none;
 }
 window.calculator .keypad .operator {
     font-size: 2em;
-    background-color: color-mix(in srgb, var(--a5os-sky) 18%, var(--window-bg-color));
+    background-color: color-mix(in srgb, var(--a5os-tint) 13%, var(--window-bg-color));
     color: var(--a5os-focus);
 }
 window.calculator .keypad .function {
@@ -46,8 +46,8 @@ window.calculator .keypad .function {
     color: var(--a5os-secondary);
 }
 window.calculator .keypad .clear {
-    background-color: color-mix(in srgb, var(--a5os-tint) 16%, var(--window-bg-color));
-    color: var(--a5os-sunset);
+    background-color: color-mix(in srgb, var(--window-fg-color) 7%, var(--window-bg-color));
+    color: var(--window-fg-color);
 }
 window.calculator .keypad .a5os-primary {
     font-size: 2em;
