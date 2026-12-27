@@ -56,4 +56,19 @@ window.lumen {
 }
 .lumen .error { padding: 8px 22px 14px; }
 .lumen .empty { font-size: 1.03em; }
-.lumen .shortcuts { font-size: .94em; padding: 2px 22px 13px; opacity: .8; }
+.lumen .shortcuts {
+    font-size: .94em;
+    padding: 9px 22px 12px;
+    border-top: 1px solid alpha(currentColor, .105);
+}
+.lumen .shortcuts .hint { font-size: 1em; }
+.lumen .shortcuts > box + box { margin-left: 10px; }
+.lumen .keycap {
+    font-weight: 600;
+    font-size: .95em;
+    background: alpha(currentColor, .07);
+    border: 1px solid alpha(currentColor, .18);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 2px 6px;
+}

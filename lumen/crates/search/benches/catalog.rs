@@ -64,6 +64,11 @@ fn main() {
     time_queries("1000 synthetic apps and 100 windows", &queries, |q| {
         index.search_all(q, &windows)
     });
+    time_queries(
+        "100 windows across 5 workspaces",
+        &["@", "@2", "@3 plan", "@5 team", "@1 missing"],
+        |q| index.search_all(q, &windows),
+    );
 }
 
 fn time_queries<T>(label: &str, queries: &[&str], search: impl Fn(&str) -> T) {

@@ -39,6 +39,25 @@ impl Row {
     }
 }
 
+// Many clients append their name to the title. Keep it visible even when
+// the document name is ellipsized, without showing the same name twice.
+fn window_labels<'a>(title: &'a str, app: &'a str) -> (&'a str, &'a str) {
+    match (title, app) {
+        ("", "") => ("Untitled window", ""),
+        ("", _) => (app, ""),
+        (_, "") => (title, ""),
+        _ if title == app => (title, ""),
+        _ => {
+            let document = title.strip_suffix(app).and_then(|prefix| {
+                [" — ", " – ", " - "]
+                    .into_iter()
+                    .find_map(|sep| prefix.strip_suffix(sep))
+            });
+            (document.filter(|s| !s.is_empty()).unwrap_or(title), app)
+        }
+    }
+}
+
 pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(move |_, object| {
@@ -48,14 +67,23 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
         let image = gtk::Image::new();
         image.set_pixel_size(32);
         row.append(&image);
-        let name = gtk::Label::builder()
-            .xalign(0.0)
-            .hexpand(true)
-            .single_line_mode(true)
-            .ellipsize(pango::EllipsizeMode::End)
-            .build();
+        let labels = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        labels.set_valign(gtk::Align::Center);
+        let label = || {
+            gtk::Label::builder()
+                .xalign(0.0)
+                .hexpand(true)
+                .single_line_mode(true)
+                .ellipsize(pango::EllipsizeMode::End)
+                .build()
+        };
+        let name = label();
         name.add_css_class("name");
-        row.append(&name);
+        labels.append(&name);
+        let app_name = label();
+        app_name.add_css_class("hint");
+        labels.append(&app_name);
+        row.append(&labels);
         let badge = gtk::Label::builder()
             .max_width_chars(24)
             .ellipsize(pango::EllipsizeMode::End)
@@ -107,7 +135,10 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
         let target = data.borrow::<Row>();
         let row = item.child().unwrap();
         let image = row.first_child().and_downcast::<gtk::Image>().unwrap();
-        let name = image.next_sibling().and_downcast::<gtk::Label>().unwrap();
+        let labels = image.next_sibling().unwrap();
+        let name = labels.first_child().and_downcast::<gtk::Label>().unwrap();
+        let app_name = labels.last_child().and_downcast::<gtk::Label>().unwrap();
+        app_name.set_visible(false);
         let badge = row.last_child().and_downcast::<gtk::Label>().unwrap();
         badge.set_visible(!matches!(*target, Row::App(..)));
         let icon = target.application().and_then(|(_, app)| app.icon());
@@ -122,40 +153,49 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
                 let (icon, title, hint) = action.presentation();
                 image.set_icon_name(Some(icon));
                 name.set_text(title);
-                name.reset_property(gtk::AccessibleProperty::Description);
                 row.set_tooltip_text(None);
                 badge.set_text(hint);
             }
             Row::App(_, app) => {
                 let title = app.display_name();
                 name.set_text(&title);
-                name.reset_property(gtk::AccessibleProperty::Description);
                 row.set_tooltip_text(app.description().as_deref());
             }
             Row::Window(window, _) => {
-                let title = match (window.title.as_str(), window.app_name.as_str()) {
-                    ("", "") => "Untitled window",
-                    ("", app) => app,
-                    (title, _) => title,
-                };
+                let (title, app) = window_labels(&window.title, &window.app_name);
                 name.set_text(title);
-                // Keep the application name available without repeating
-                // it below each window of the same application.
-                name.update_property(&[gtk::accessible::Property::Description(&window.app_name)]);
+                app_name.set_text(app);
+                app_name.set_visible(!app.is_empty());
                 if window.workspace == 0 {
                     badge.set_text("All workspaces");
                 } else {
                     badge.set_text(&format!("Workspace {}", window.workspace));
                 }
-                if window.app_name.is_empty() || title == window.app_name {
+                if app.is_empty() {
                     row.set_tooltip_text(Some(title));
                 } else {
-                    row.set_tooltip_text(Some(&format!("{title} — {}", window.app_name)));
+                    row.set_tooltip_text(Some(&format!("{title} — {app}")));
                 }
             }
         }
     });
     factory
+}
+
+#[test]
+fn window_labels_keep_the_app_visible_once() {
+    assert_eq!(
+        window_labels("Outline — Editor", "Editor"),
+        ("Outline", "Editor")
+    );
+    assert_eq!(
+        window_labels("Open Editor", "Editor"),
+        ("Open Editor", "Editor")
+    );
+    assert_eq!(window_labels("Files", "Files"), ("Files", ""));
+    assert_eq!(window_labels("", "Files"), ("Files", ""));
+    assert_eq!(window_labels("Draft", ""), ("Draft", ""));
+    assert_eq!(window_labels("", ""), ("Untitled window", ""));
 }
 
 // Let GTK own the complete Wayland drag, including Escape and off-dock

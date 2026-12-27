@@ -127,6 +127,16 @@ def check_windows(keys, log, binary, app=None):
     wait_for(birch.is_active, 'App search did not activate its most recent window')
     print('App search returned to the most recent window on workspace 4')
 
+    search(keys, log, '@1 paperclip')
+    keys.tap(keys.ENTER)
+    switched(log, '1')
+    wait_for(maple.is_active, 'Workspace search selected the more recent sibling')
+    search(keys, log, '@4')
+    keys.tap(keys.ENTER)
+    switched(log, '4')
+    wait_for(birch.is_active, 'Workspace browse did not switch back to Birch')
+    print('Workspace filter and browse switched between windows of the same app')
+
     birch.minimize()
     wait_for(lambda: not birch.is_active(), 'Birch did not minimize')
     search(keys, log, 'maple')

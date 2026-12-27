@@ -49,6 +49,35 @@ fn browse_follows_mru_then_remaining_apps_and_skips_duplicate_windows() {
 }
 
 #[test]
+fn workspace_filter_preserves_snapshot_positions_mru_and_sticky_windows() {
+    let catalog = Index::new(vec![app("editor", "Editor", &["Notes"])]);
+    let windows = WindowIndex::new(vec![
+        window("a", "editor.desktop", "Editor", "Project 3", 1),
+        window("b", "", "Viewer", "Résumé draft", 3),
+        window("c", "", "Terminal", "Shell", 0),
+        window("d", "editor.desktop", "Editor", "Résumé 2026", 3),
+        window("e", "", "Browser", "3D design", 10),
+    ]);
+    assert_eq!(
+        catalog.search_all("@3", &windows),
+        [hit(1, None), hit(2, None), hit(3, Some(0))]
+    );
+    for query in [" @3   notes res ", "@2026"] {
+        assert_eq!(catalog.search_all(query, &windows), [hit(3, Some(0))]);
+    }
+    assert_eq!(
+        catalog.search_all("@10", &windows),
+        [hit(2, None), hit(4, None)]
+    );
+    assert_eq!(catalog.search_all("@3D", &windows), [hit(4, None)]);
+    assert_eq!(
+        catalog.search_all("@ 3", &windows),
+        [hit(4, None), hit(0, Some(0))]
+    );
+    assert!(catalog.search_all("@2 editor", &windows).is_empty());
+}
+
+#[test]
 fn matching_spans_title_and_app_metadata_without_crossing_windows() {
     let catalog = Index::new(vec![app("editor", "Text Editor", &["gedit", "Notes"])]);
     let windows = WindowIndex::new(vec![

@@ -88,7 +88,10 @@ struct Launcher {
     panel: gtk::Overlay,
     empty: gtk::Label,
     error: gtk::Label,
-    shortcuts: gtk::Label,
+    shortcuts: gtk::Box,
+    position: gtk::Label,
+    primary: gtk::Label,
+    secondary: gtk::Label,
     alternate: Cell<bool>,
     reviewing: Cell<bool>,
     catalog_results: Cell<bool>,
@@ -165,9 +168,27 @@ impl Launcher {
         panel.add_overlay(&empty);
         body.append(&panel);
 
-        let shortcuts = gtk::Label::new(None);
+        let shortcuts = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         shortcuts.add_css_class("shortcuts");
-        shortcuts.set_halign(gtk::Align::End);
+        let position = gtk::Label::builder()
+            .hexpand(true)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        position.add_css_class("hint");
+        shortcuts.append(&position);
+        let shortcut = |key| {
+            let group = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+            let key = gtk::Label::new(Some(key));
+            key.add_css_class("keycap");
+            let action = gtk::Label::new(None);
+            group.append(&key);
+            group.append(&action);
+            shortcuts.append(&group);
+            action
+        };
+        let primary = shortcut("Enter");
+        let secondary = shortcut("Tab");
         shortcuts.set_visible(false);
         body.append(&shortcuts);
 
@@ -188,6 +209,9 @@ impl Launcher {
             panel,
             error,
             shortcuts,
+            position,
+            primary,
+            secondary,
             alternate: Cell::new(false),
             reviewing: Cell::new(false),
             catalog_results: Cell::new(false),
@@ -353,23 +377,45 @@ impl Launcher {
             self.shortcuts.set_visible(false);
             return;
         };
-        let (primary, secondary) = match &*item.borrow::<Row>() {
+        let row = item.borrow::<Row>();
+        let (primary, secondary) = match &*row {
             Row::Action(action) => action.shortcuts(self.reviewing.get()),
             Row::App(..) => ("Open", Some("New window")),
             Row::Window(_, app) => ("Switch", app.is_some().then_some("New window")),
         };
-        let text = if let Some(secondary) = secondary {
+        let total = self.selection.n_items();
+        let mut position = if total > 1 {
+            format!("{} of {total}", self.selection.selected() + 1)
+        } else {
+            String::new()
+        };
+        if let Row::Window(window, _) = &*row
+            && window.workspace != 0
+            && self.entry.text().trim() == "@"
+        {
+            if !position.is_empty() {
+                position.push_str("     ·     ");
+            }
+            let n = window.workspace;
+            position.push_str(&format!("@{n} for workspace {n}"));
+        }
+        self.position.set_text(&position);
+        self.secondary
+            .parent()
+            .unwrap()
+            .set_visible(secondary.is_some());
+        if let Some(secondary) = secondary {
             self.alternate.set(alternate);
             let (active, other) = if alternate {
                 (secondary, primary)
             } else {
                 (primary, secondary)
             };
-            format!("<b>Enter</b>   {active}       ·       <b>Tab</b>   {other}")
+            self.primary.set_text(active);
+            self.secondary.set_text(other);
         } else {
-            format!("<b>Enter</b>   {primary}")
-        };
-        self.shortcuts.set_markup(&text);
+            self.primary.set_text(primary);
+        }
         self.shortcuts.set_visible(true);
     }
 

@@ -61,22 +61,41 @@ enum Source {
     Title,
 }
 
+// GNOME numbers fixed workspaces 1–36. Leave years and other numeric
+// titles searchable. A space after @ always starts a literal query.
+fn workspace_filter(text: &str) -> (Option<u32>, &str) {
+    let (first, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    if first.starts_with(|c: char| matches!(c, '1'..='9'))
+        && let Ok(number @ 1..=36) = first.parse()
+    {
+        return (Some(number), rest);
+    }
+    (None, text)
+}
+
 impl Index {
-    /// Search across all workspaces. Prefix with @ to show only windows.
+    /// Prefix with @ for windows only, or @3 to limit them to workspace 3.
     pub fn search_all(&self, query: &str, windows: &WindowIndex) -> Vec<Match> {
         let query = query.trim_start();
         let window_query = query.strip_prefix('@');
-        let query = normalize(window_query.unwrap_or(query));
+        let (workspace, text) = window_query.map_or((None, query), workspace_filter);
+        let query = normalize(text);
         let query = strip_desktop_suffix(&query);
         let terms: Vec<_> = query.split_whitespace().collect();
-        let mut running = vec![false; self.records.len()];
+        // Only mixed results need to suppress launch rows for running apps.
+        let mut running = window_query
+            .is_none()
+            .then(|| vec![false; self.records.len()]);
         let mut hits = Vec::new();
 
         for (index, (window, fields)) in windows.windows.iter().zip(&windows.fields).enumerate() {
+            if window.workspace != 0 && workspace.is_some_and(|n| n != window.workspace) {
+                continue;
+            }
             // Resolve again after every catalog change. A matching display
             // name alone is never permission to launch another application.
             let app = self.by_id.get(&window.desktop_id).copied();
-            if let Some(i) = app {
+            if let (Some(i), Some(running)) = (app, &mut running) {
                 running[i] = true;
             }
             let linked = app.map(|i| &self.records[i]);
@@ -85,7 +104,7 @@ impl Index {
             }
         }
 
-        if window_query.is_none() {
+        if let Some(running) = running {
             for &i in &self.alphabetical {
                 if running[i] {
                     continue;
