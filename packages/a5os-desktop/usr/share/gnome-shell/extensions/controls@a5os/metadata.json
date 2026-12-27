@@ -1,0 +1,7 @@
+{
+  "uuid": "controls@a5os",
+  "name": "A5OS Control Center",
+  "description": "Control devices, app volume, media and privacy from the system menu.",
+  "shell-version": ["51"],
+  "version": 1
+}
