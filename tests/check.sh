@@ -154,7 +154,7 @@ cp -R /usr/lib/systemd/user units
 cp -R /usr/lib/systemd/system system-units
 mkdir -p share/{backgrounds,icons,fastfetch/presets}
 if [[ -d deps/usr/share/fastfetch ]]; then cp -R deps/usr/share/fastfetch share/; fi
-cp -R /usr/share/{ubuntu,dbus-1,gnome-shell} share/
+cp -R /usr/share/{ubuntu,dbus-1,gnome-shell,themes} share/
 if [[ -d /usr/share/a5os-greeter ]]; then cp -R /usr/share/a5os-greeter share/; fi
 # An A5OS development host keeps the original Ubuntu session in this tree.
 if [[ -d /usr/share/a5os/stock ]]; then cp -R /usr/share/a5os share/; fi

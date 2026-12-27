@@ -46,7 +46,7 @@ openbox >/dev/null 2>&1 &
 broker=$!
 trap 'kill "$broker" 2>/dev/null || true' EXIT
 gdbus wait --session --timeout 20 org.freedesktop.portal.Desktop
-printf opened >"$HOME/input"
+printf opened >"$HOME/Itinerary.md"
 request() {
     local method=$1 title=$2 file=$3
     shift 3
@@ -55,7 +55,7 @@ request() {
     window=$(timeout 8s xdotool search --onlyvisible --sync --name "^$title$" | head -1)
     test -n "$window"
     xdotool windowactivate --sync "$window"
-    if [[ $title == Native ]]; then
+    if [[ $title == "Open File" ]]; then
         sleep .3
         import -window "$window" "$tmp/chooser.png"
     fi
@@ -70,10 +70,10 @@ request() {
     wait "$client"
 }
 native() { /usr/bin/python3 -I "$root/tests/file-portal.py" "$@"; }
-request OpenFile Native "$HOME/input" native
+request OpenFile "Open File" "$HOME/Itinerary.md" native
 request SaveFile Save "$HOME/output" native
 test "$(cat "$HOME/output")" = saved
-request OpenFile Cancel "$HOME/input" native
+request OpenFile Cancel "$HOME/Itinerary.md" native
 # Give a sandboxed client a private root, a Flatpak identity, the session
 # socket and the exported document mount. It cannot see the original file.
 socket=${DBUS_SESSION_BUS_ADDRESS#unix:path=}
@@ -86,7 +86,7 @@ sandbox() {
         --bind "$XDG_RUNTIME_DIR/doc/by-app/org.a5os.ChooserTest" "$XDG_RUNTIME_DIR/doc" \
         --ro-bind "$socket" "$socket" -- /usr/bin/python3 -I /client.py "$@" 3>"$XDG_RUNTIME_DIR/.flatpak/1234/bwrapinfo.json"
 }
-request OpenFile Sandbox "$HOME/input" sandbox
+request OpenFile Sandbox "$HOME/Itinerary.md" sandbox
 request SaveFile SandboxSave "$HOME/new" sandbox
 test "$(cat "$HOME/new")" = saved
 SESSION
@@ -99,4 +99,4 @@ cd "$root"
 mkdir -p dist/portal
 cp "$tmp/chooser.png" dist/portal/
 grep -F 'Using gtk.portal for org.freedesktop.impl.portal.FileChooser (interface specific config)' "$tmp/log"
-grep -E '^(Native|Save|Sandbox|SandboxSave) ' "$tmp/log"
+grep -E '^(Open File|Save|Sandbox|SandboxSave) ' "$tmp/log"

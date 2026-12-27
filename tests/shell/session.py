@@ -6,7 +6,7 @@ import time
 
 from gi.repository import Gio, GLib
 from keys import Keys
-from pinning import capture
+from pinning import button, capture, motion
 from stock import until
 from windows import Gtk, make_window, switched, wait_for as gtk_wait
 
@@ -92,15 +92,29 @@ def editor_dialog(keys, log):
     capture(keys, 'actions')
     keys.tap(keys.ESC)
     time.sleep(.3)
-    chord(keys, 'w')
-    time.sleep(.5)
-    capture(keys, 'confirm')
+    # Right-click in the text view on the disposable 1440 × 900 output.
+    motion(keys, -2000, -2000)
+    motion(keys, 508, 297)
+    button(keys, True, 273)
+    button(keys, False, 273)
+    time.sleep(.4)
+    capture(keys, 'context')
     keys.tap(keys.ESC)
     time.sleep(.3)
+
+    def close_document():
+        keys.send(0xffe3, True)  # Ctrl+W invokes Editor's Close Window action.
+        keys.tap(ord('w'))
+        keys.send(0xffe3, False)
+        time.sleep(.6)
+
+    close_document()
+    capture(keys, 'confirm')
+    keys.tap(keys.ESC)
+    time.sleep(.4)
     assert editor.poll() is None and note.read_text() == original
     # Cancel must leave the unsaved buffer intact. Enter on the next prompt saves.
-    chord(keys, 'w')
-    time.sleep(.5)
+    close_document()
     keys.tap(keys.ENTER)
     editor.wait(timeout=6)
     assert editor.returncode == 0 and 'return by dusk' in note.read_text(), (editor.returncode, note.read_text())

@@ -104,6 +104,17 @@ else
     xdotool mousemove --window "$window" 180 310 click --repeat 6 5
     capture narrow-bottom
 fi
+# The same error dialog must fit a narrow window and honor high contrast.
+xdotool key ctrl+e
+capture "error-$ADW_DEBUG_HIGH_CONTRAST"
+xdotool key Escape
+sleep .4
+logged 'Error response = close'
+xdotool key ctrl+e
+sleep .5
+xdotool key Return
+sleep .4
+[[ $(grep -cx 'Error response = close' "$HOME/app.log") == 2 ]]
 # GTK 4.24 on Xvfb also emits this on the first plain GtkPopover. Keep the
 # full log visible and reject all other diagnostics from the application.
 if grep -E 'WARNING|CRITICAL|ERROR|parser error' "$HOME/app.log" |

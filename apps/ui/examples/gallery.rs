@@ -226,6 +226,7 @@ fn show(app: &adw::Application) {
     let model = gio::Menu::new();
     model.append(Some("New Note"), Some("win.new"));
     model.append(Some("Show Empty State"), Some("win.empty"));
+    model.append(Some("Show Error"), Some("win.error"));
     menu.set_menu_model(Some(&model));
     menu.set_primary(true);
     header.pack_end(&menu);
@@ -315,6 +316,21 @@ fn show(app: &adw::Application) {
         });
     }
     app.set_accels_for_action("win.new", &["<Control>n"]);
+    let error = gio::SimpleAction::new("error", None);
+    error.connect_activate(glib::clone!(
+        #[weak]
+        window,
+        move |_, _| {
+            let dialog = a5os_ui::error_dialog(
+                "Couldn’t open the note",
+                "“Maps & routes.txt” has moved. Choose the file again.",
+            );
+            dialog.connect_response(None, |_, response| println!("Error response = {response}"));
+            dialog.present(Some(&window));
+        }
+    ));
+    window.add_action(&error);
+    app.set_accels_for_action("win.error", &["<Control>e"]);
     let return_home = glib::clone!(
         #[weak]
         stack,

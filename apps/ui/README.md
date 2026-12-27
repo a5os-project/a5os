@@ -61,6 +61,21 @@ The [120 ms transitions](src/motion.css) follow live changes to GTK's
 `gtk-enable-animations`. Use GTK's own transitions for navigation so
 they also honor reduced motion.
 
+## Menus and dialogs
+
+Use GTK menu models for [application menus](../../artwork/previews/actions.png)
+and [context menus](../../artwork/previews/context.png). Register shortcuts on
+the action so GTK can show the hint and handle keyboard input. Menus use
+6 px insets, 34 px rows and 8 px row corners.
+
+The [active window](../../artwork/previews/windows.png) uses a deeper shadow
+than the window behind it. Leave tiled and maximized edges to the compositor.
+Keep [confirmation actions](../../artwork/previews/confirm.png) explicit and
+give [errors](../../artwork/previews/error.png) one way to dismiss the message.
+The desktop handles the [file chooser](../../artwork/previews/chooser.png)
+and permission requests. The [permission test](../../artwork/previews/permission.png)
+uses a Shell dialog with simulated actions and never shares the screen.
+
 ## App icons
 
 The [nine original SVGs](../data/) use a 128 × 128 view box. Use flat
@@ -101,7 +116,8 @@ bash apps/ui/tests/gallery.sh
 
 The [gallery check](tests/gallery.sh) uses private X11 and D-Bus sessions,
 temporary XDG directories and memory-backed preferences. It exercises
-typing, cancellation, discard, keyboard focus, the menu, empty state,
+typing, cancellation, discard, error dismissal with Escape and Enter,
+keyboard focus, the menu, empty state,
 palette popover, icon sizes, live appearance changes and narrow scrolling.
 The high-contrast run disables animations through a private GTK settings file.
 GTK 4.24 can report a frame timing warning for the first X11 popover.

@@ -122,7 +122,7 @@ fi
 if grep -E 'Theme parser error|Theme parsing error|Error loading theme' "$tmp/session.log"; then exit 1; fi
 if grep -E '^POWER request|JS ERROR|Extension .*@a5os:|Could not open A5OS power controls' "$tmp/shell.log"; then exit 1; fi
 mkdir -p dist/shell
-cp "$tmp/home/"{desktop,controls,calendar,light,dark,shortcuts,power,overview,actions,confirm,windows}.png dist/shell/
+cp "$tmp/home/"{desktop,controls,calendar,light,dark,shortcuts,power,overview,actions,context,confirm,windows}.png dist/shell/
 grep 'first visible frame' "$tmp/session.log" > dist/shell/frames.txt
 echo 'Super+3, Control Center and calendar shortcuts passed, including disable and recovery.'
 bash tests/shell/displays.sh "$tmp/usr/bin/a5os-settings"
