@@ -3,10 +3,13 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from threading import Thread
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parents[1] / 'backgrounds/a5os'
 STEPS = ('Welcome', 'Appearance', 'Hardware', 'Accounts', 'Finish')
+WALLPAPERS = {'picture-uri': (ART / 'horizon-day.jpg').as_uri(),
+              'picture-uri-dark': (ART / 'horizon-dusk.jpg').as_uri()}
 
 
 def state_path():
@@ -55,9 +58,10 @@ if __name__ == '__main__':
         sys.exit('Usage: welcome.py [--autostart]')
 
 import gi
+gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, Gio, GioUnix, GLib, Gtk
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GioUnix, GLib, GObject, Gtk
 
 
 def column(spacing=0, **kwargs):
@@ -74,16 +78,35 @@ def button(text, callback, style=''):
     return widget
 
 
-def picture(name):
-    image = Gtk.Picture.new_for_filename(str(ART / name))
-    image.set_content_fit(Gtk.ContentFit.COVER)
-    image.set_can_shrink(True)
+def wordmark(width):
+    mark = Gtk.Overlay(child=Gtk.Box(), halign=Gtk.Align.START)
+    mark.set_size_request(width, round(width * 56 / 172))
+    logo = Gtk.Picture.new_for_filename(str(ART / 'wordmark.svg'))
+    logo.set_alternative_text('A5OS')
+    mark.add_overlay(logo)
+    return mark
+
+
+def load_preview(filename, target):
+    # Decode each 4K background once off the UI thread, at preview resolution.
+    try:
+        pixels = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ART / filename), 1920, -1, True)
+    except GLib.Error:
+        return  # Keep the solid background if the optional artwork is missing.
+    texture = Gdk.MemoryTexture.new(pixels.get_width(), pixels.get_height(), Gdk.MemoryFormat.R8G8B8,
+                                    pixels.read_pixel_bytes(), pixels.get_rowstride())
+    GLib.idle_add(target.set_paintable, texture)
+
+
+def picture(source):
+    image = Gtk.Picture(content_fit=Gtk.ContentFit.COVER)
+    source.bind_property('paintable', image, 'paintable', GObject.BindingFlags.SYNC_CREATE)
     return image
 
 
-def landscape(style):
-    overlay = Gtk.Overlay(child=Gtk.Box())
-    overlay.add_overlay(picture('horizon-dusk.jpg'))
+def landscape(source, style):
+    overlay = Gtk.Overlay(child=Gtk.Box(), css_classes=['landscape'])
+    overlay.add_overlay(picture(source))
     overlay.add_overlay(Gtk.Box(css_classes=[style]))
     return overlay
 
@@ -105,11 +128,14 @@ class Welcome(Adw.ApplicationWindow):
         self.ui = Gio.Settings.new('org.gnome.desktop.interface')
         self.dock = Gio.Settings.new('org.gnome.shell.extensions.dash-to-dock')
         self.background = Gio.Settings.new('org.gnome.desktop.background')
-        self.ui.connect('changed::color-scheme', self.sync_style)
-        self.sync_style()
         self.connect('close-request', self.on_close)
         self.toasts = Adw.ToastOverlay()
         self.set_content(self.toasts)
+        self.dock_previews = []
+        self.day = Gtk.Picture()
+        self.dusk = Gtk.Picture()
+        for filename, target in [('horizon-dusk.jpg', self.dusk), ('horizon-day.jpg', self.day)]:
+            Thread(target=load_preview, args=(filename, target), daemon=True).start()
         self.stack = Gtk.Stack()
         self.stack.set_transition_duration(180)
         layout = Gtk.Overlay(child=self.stack)
@@ -124,58 +150,60 @@ class Welcome(Adw.ApplicationWindow):
         handle.set_child(bar)
         layout.add_overlay(handle)
         self.stack.add_named(self.intro(), 'intro')
-        self.stack.add_named(self.wizard(), 'wizard')
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse('max-width: 700px'))
-        narrow.add_setter(self.sidebar, 'visible', False)
-        narrow.add_setter(self.counter, 'visible', True)
-        narrow.connect('apply', lambda _: self.hero.add_css_class('compact'))
-        narrow.connect('unapply', lambda _: self.hero.remove_css_class('compact'))
-        self.add_breakpoint(narrow)
+        short = Adw.Breakpoint.new(Adw.BreakpointCondition.parse('max-height: 480px'))
+        self.stack.add_named(self.wizard(short), 'wizard')
+        for rule in (narrow, short):
+            rule.add_setter(self.sidebar, 'visible', False)
+            rule.add_setter(self.counter, 'visible', True)
+            rule.connect('apply', lambda _: self.add_css_class('compact'))
+            rule.connect('unapply', lambda _: self.remove_css_class('compact'))
+            self.add_breakpoint(rule)
+        short.connect('apply', lambda _: self.add_css_class('short'))
+        short.connect('unapply', lambda _: self.remove_css_class('short'))
+        self.sync_style()
+        self.ui.connect('changed::color-scheme', self.sync_style)
+        self.sync_dock()
+        self.dock.connect('changed::dock-position', self.sync_dock)
         self.goto(0 if self.completed else STEPS.index(state))
 
     def sync_style(self, *_):
+        value = self.ui.get_string('color-scheme')
         scheme = {'prefer-dark': Adw.ColorScheme.FORCE_DARK,
                   'prefer-light': Adw.ColorScheme.FORCE_LIGHT,
-                  'default': Adw.ColorScheme.DEFAULT}[self.ui.get_string('color-scheme')]
+                  'default': Adw.ColorScheme.DEFAULT}[value]
         Adw.StyleManager.get_default().set_color_scheme(scheme)
+        for choice, mode in zip(self.modes, ('prefer-light', 'prefer-dark'), strict=True):
+            choice.set_active(value == mode)
+        self.sync_summary()
 
     def toast(self, message):
         self.toasts.add_toast(Adw.Toast(title=message, timeout=3))
 
     def intro(self):
-        hero = landscape('shade')
-        self.hero = hero
+        hero = landscape(self.dusk, 'shade')
         panel = column(0, halign=Gtk.Align.START, valign=Gtk.Align.CENTER, css_classes=['greeting'])
         panel.append(label('Welcome to', 'hello'))
-        title = Gtk.Overlay(child=Gtk.Box(), halign=Gtk.Align.START, css_classes=['wordmark'])
-        title.set_size_request(240, 80)
-        logo = picture('wordmark.svg')
-        logo.set_content_fit(Gtk.ContentFit.CONTAIN)
-        logo.set_alternative_text('A5OS')
-        title.add_overlay(logo)
-        panel.append(title)
-        panel.append(label('Personalize your desktop, check your hardware, and connect your accounts.',
+        panel.append(wordmark(240))
+        panel.append(label('Choose a look, check your devices and connect your accounts.',
                            'tagline', max_width_chars=32))
-        actions = Gtk.Box(spacing=8, css_classes=['greeting-actions'])
-        actions.append(button('Get started', lambda: self.goto(1), 'primary pill'))
-        actions.append(button('Skip setup', self.finish, 'flat pill skip'))
+        actions = Adw.WrapBox(child_spacing=8, line_spacing=4, css_classes=['greeting-actions'])
+        self.start = button('Get started', lambda: self.goto(1), 'primary pill')
+        actions.append(self.start)
+        self.skip = button('Skip setup', self.finish, 'flat pill skip')
+        actions.append(self.skip)
         panel.append(actions)
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=panel)
         hero.add_overlay(scroll)
         return hero
 
-    def wizard(self):
+    def wizard(self, short):
         container = Gtk.Box()
-        self.sidebar = landscape('rail-shade')
+        self.sidebar = landscape(self.dusk, 'rail-shade')
         self.sidebar.set_size_request(214, -1)
         self.sidebar.set_hexpand(False)
         side = column(6, css_classes=['rail'])
-        mark = Gtk.Overlay(child=Gtk.Box())
-        logo = picture('wordmark.svg')
-        logo.set_content_fit(Gtk.ContentFit.CONTAIN)
-        mark.add_overlay(logo)
-        mark.set_size_request(106, 40)
-        mark.set_halign(Gtk.Align.START)
+        mark = wordmark(114)
         mark.set_margin_bottom(22)
         side.append(mark)
         self.nav = []
@@ -197,13 +225,15 @@ class Welcome(Adw.ApplicationWindow):
         builders = (self.appearance, self.hardware, self.accounts, self.summary)
         for name, builder in zip(STEPS[1:], builders, strict=True):
             page = builder()
+            short.add_setter(page, 'spacing', 10)
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             scroll.set_child(Adw.Clamp(child=page, maximum_size=640, tightening_threshold=590))
             self.pages.add_named(scroll, name)
         main.append(self.pages)
         main.append(Gtk.Separator())
         self.footer = Gtk.Box(spacing=8, css_classes=['footer'])
-        self.footer.append(button('Back', lambda: self.goto(self.index-1), 'pill'))
+        self.back = button('Back', lambda: self.goto(self.index - 1), 'pill')
+        self.footer.append(self.back)
         self.footer.append(Gtk.Box(hexpand=True))
         self.next = button('Continue', self.advance, 'primary pill')
         self.footer.append(self.next)
@@ -212,10 +242,10 @@ class Welcome(Adw.ApplicationWindow):
         return container
 
     def page(self, title, hint):
-        page = column(14, css_classes=['page'])
+        page = column(16, css_classes=['page'])
         heading = column(5)
         heading.append(label(title, 'setup-heading'))
-        heading.append(label(hint, 'hint'))
+        heading.append(hint)
         page.append(heading)
         return page
 
@@ -233,6 +263,7 @@ class Welcome(Adw.ApplicationWindow):
         self.index = index
         self.stack.set_visible_child_name('intro' if not index else 'wizard')
         if not index:
+            self.start.grab_focus()
             return
         step = STEPS[index]
         self.pages.set_visible_child_name(step)
@@ -244,9 +275,8 @@ class Welcome(Adw.ApplicationWindow):
                 item.remove_css_class('current')
         if step == 'Accounts':
             self.github.set_visible(Path('/usr/bin/gh').is_file())
-        if step == 'Finish':
-            self.summary_text.set_label(self.summary_details())
         self.next.set_label('Finish setup' if step == 'Finish' else 'Continue')
+        self.next.grab_focus()
 
     def on_close(self, *_):
         if not self.completed:
@@ -264,52 +294,83 @@ class Welcome(Adw.ApplicationWindow):
         else:
             self.goto(self.index + 1)
 
+    def desktop_preview(self, image, style):
+        frame = Gtk.Overlay(child=Gtk.Box(), overflow=Gtk.Overflow.HIDDEN, css_classes=[style])
+        frame.add_overlay(image)
+        dock = Gtk.Box(spacing=3, css_classes=['mini-dock'])
+        for _ in range(5):
+            dock.append(Gtk.Box())
+        frame.add_overlay(dock)
+        self.dock_previews.append(dock)
+        return frame
+
+    def sync_dock(self, *_):
+        edge = self.dock.get_string('dock-position')
+        for dock in self.dock_previews:
+            dock.set_orientation(Gtk.Orientation.VERTICAL if edge in ('LEFT', 'RIGHT')
+                                 else Gtk.Orientation.HORIZONTAL)
+            dock.set_halign({'LEFT': Gtk.Align.START, 'RIGHT': Gtk.Align.END}.get(edge, Gtk.Align.CENTER))
+            dock.set_valign({'TOP': Gtk.Align.START, 'BOTTOM': Gtk.Align.END}.get(edge, Gtk.Align.CENTER))
+        self.sync_summary()
+
     def appearance(self):
-        page = self.page('Make it yours', 'Changes apply immediately to your account.')
-        options = Gtk.Box(spacing=14, homogeneous=True)
+        page = self.page('Make it yours', label('Changes apply to your desktop right away.', 'hint'))
+        options = Gtk.Box(spacing=12, homogeneous=True)
         page.append(options)
         self.modes = []
-        for mode, name, filename in [('prefer-light', 'Light', 'horizon-day.jpg'),
-                                     ('prefer-dark', 'Dark', 'horizon-dusk.jpg')]:
-            preview = column(0)
-            frame = Gtk.Overlay(child=Gtk.Box(), overflow=Gtk.Overflow.HIDDEN, css_classes=['sample'])
-            frame.set_size_request(-1, 136)
-            frame.add_overlay(picture(filename))
-            preview.append(frame)
-            preview.append(label(name, 'option-label', halign=Gtk.Align.CENTER))
+        for mode, name, source in [('prefer-light', 'Light', self.day), ('prefer-dark', 'Dark', self.dusk)]:
+            preview = column()
+            preview.append(self.desktop_preview(picture(source), 'sample'))
+            caption = Gtk.Overlay(child=label(name, 'option-label', xalign=0.5))
+            check = Gtk.Image(icon_name='object-select-symbolic', halign=Gtk.Align.END,
+                              css_classes=['selected-mark'])
+            caption.add_overlay(check)
+            preview.append(caption)
             choice = Gtk.ToggleButton(child=preview, css_classes=['preview'])
+            choice.bind_property('active', check, 'visible', GObject.BindingFlags.SYNC_CREATE)
             if self.modes:
                 choice.set_group(self.modes[0])
-            choice.set_active(self.ui.get_string('color-scheme') == mode)
             choice.set_sensitive(self.ui.is_writable('color-scheme'))
             choice.connect('clicked', lambda _, value=mode: self.change(self.ui, 'color-scheme', value))
             options.append(choice)
             self.modes.append(choice)
+
+        position = column(5)
+        title = label('Dock position', 'heading')
+        position.append(title)
+        self.positions = Adw.ToggleGroup(homogeneous=True, css_classes=['positions'])
+        title.set_mnemonic_widget(self.positions)
+        for edge in ('LEFT', 'BOTTOM', 'RIGHT', 'TOP'):
+            self.positions.add(Adw.Toggle(name=edge, label=edge.title()))
+        self.dock.bind('dock-position', self.positions, 'active-name', Gio.SettingsBindFlags.DEFAULT)
+        position.append(self.positions)
+        page.append(position)
+
         group = Adw.PreferencesGroup()
         page.append(group)
-        positions = ['LEFT', 'BOTTOM', 'RIGHT', 'TOP']
-        position = Adw.ComboRow(title='Dock position', model=Gtk.StringList.new([p.title() for p in positions]))
-        position.set_selected(positions.index(self.dock.get_string('dock-position')))
-        position.set_sensitive(self.dock.is_writable('dock-position'))
-        position.connect('notify::selected', lambda widget, _: self.change(
-            self.dock, 'dock-position', positions[widget.get_selected()]))
-        group.add(position)
+        self.apply_wallpaper = button('Apply', self.wallpaper, 'wallpaper')
         group.add(row('preferences-desktop-wallpaper', 'A5OS wallpaper',
-                      'Use the day and dusk pair shown above.', button('Apply', self.wallpaper)))
+                      'Day and dusk pair', self.apply_wallpaper))
+        for key in WALLPAPERS:
+            self.background.connect('changed::' + key, self.sync_wallpaper)
+        self.sync_wallpaper()
         return page
 
     def change(self, settings, key, value):
         if not settings.set_string(key, value):
             self.toast('This setting is managed by your administrator.')
 
+    def sync_wallpaper(self, *_):
+        applied = all(self.background.get_string(k) == uri for k, uri in WALLPAPERS.items())
+        self.apply_wallpaper.set_label('Applied' if applied else 'Apply')
+        self.apply_wallpaper.set_sensitive(not applied)
+
     def wallpaper(self):
-        keys = {'picture-uri': 'horizon-day.jpg', 'picture-uri-dark': 'horizon-dusk.jpg'}
-        if not all(self.background.is_writable(k) for k in keys):
+        if not all(self.background.is_writable(k) for k in WALLPAPERS):
             self.toast('Your wallpaper is managed by your administrator.')
             return
-        for key, name in keys.items():
-            self.change(self.background, key, (ART / name).as_uri())
-        self.toast('A5OS wallpaper applied.')
+        for key, uri in WALLPAPERS.items():
+            self.change(self.background, key, uri)
 
     def launch(self, argv):
         try:
@@ -329,31 +390,31 @@ class Welcome(Adw.ApplicationWindow):
         return item
 
     def hardware(self):
-        page = self.page('Set up your hardware', 'Open any tool you need, then return here to continue.')
+        page = self.page('Check your hardware', label('All checks are optional.', 'hint'))
         group = Adw.PreferencesGroup()
         page.append(group)
-        self.link(group, 'video-display', 'Displays', 'Display scaling, Night Light and screen options',
+        self.link(group, 'video-display', 'Displays', 'Adjust scale and Night Light',
                   ['/usr/bin/a5os-settings', 'display'])
-        self.link(group, 'preferences-system-network', 'Network', 'Check your connection and network settings',
+        self.link(group, 'preferences-system-network', 'Network', 'Check your connection',
                   ['/usr/bin/a5os-settings', 'network'])
-        self.link(group, 'computer', 'Additional drivers', 'Review recommended drivers in Terminal',
+        self.link(group, 'computer', 'Additional drivers', 'Review recommendations in Terminal',
                   ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
         if Path('/snap/bin/firmware-updater').exists():
             self.link(group, 'application-x-firmware', 'Firmware', 'Check for device updates',
                       ['/snap/bin/firmware-updater'])
-        self.link(group, 'software-update-available', 'Software Updater', 'Review system and security updates',
+        self.link(group, 'software-update-available', 'Software Updater', 'Check for system and security updates',
                   ['/usr/bin/update-manager'])
         return page
 
     def accounts(self):
-        page = self.page('Connect your accounts', 'Use Settings or the app itself to sign in. You can also do this later.')
+        page = self.page('Your accounts', label('Sign in through each app now or later.', 'hint'))
         group = Adw.PreferencesGroup()
         page.append(group)
-        self.link(group, 'system-users', 'Online Accounts', 'Connect calendars, mail and cloud storage',
+        self.link(group, 'system-users', 'Online Accounts', 'Mail, calendars and cloud storage',
                   ['/usr/bin/gnome-online-accounts-gtk'])
-        self.link(group, 'user-info', 'My account', 'View your account and change your password',
+        self.link(group, 'user-info', 'My account', 'Manage your profile and password',
                   ['/usr/bin/a5os-settings', 'system', 'users'])
-        self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Authorize the command line in your browser',
+        self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Sign in using your browser',
                                 ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/gh', 'auth', 'login', '--web'])
         for desktop, name in [('chatgpt', 'ChatGPT'), ('com.anthropic.Claude', 'Claude'),
                               ('t3code', 'T3 Code'), ('p2-signins', 'Workstation Sign-ins')]:
@@ -361,25 +422,24 @@ class Welcome(Adw.ApplicationWindow):
                 info = GioUnix.DesktopAppInfo.new(desktop + '.desktop')
             except TypeError:
                 continue
-            self.link(group, 'user-available', name, 'Open the installed app to sign in', info)
+            self.link(group, 'user-available', name, '', info)
         return page
 
     def summary(self):
-        page = self.page('Your desktop is ready', 'You can reopen A5OS Welcome from Applications at any time.')
-        frame = Gtk.Overlay(child=Gtk.Box(), overflow=Gtk.Overflow.HIDDEN, css_classes=['summary'])
-        frame.set_size_request(-1, 210)
-        self.finish_image = picture('horizon-dusk.jpg')
-        frame.add_overlay(self.finish_image)
-        page.append(frame)
         self.summary_text = label('', 'hint')
-        page.append(self.summary_text)
+        page = self.page('Your desktop is ready', self.summary_text)
+        self.finish_image = Gtk.Stack()
+        self.finish_image.add_named(picture(self.day), 'day')
+        self.finish_image.add_named(picture(self.dusk), 'dusk')
+        page.append(self.desktop_preview(self.finish_image, 'summary'))
+        page.append(label('Press Super and search for A5OS Welcome to return here.', 'hint'))
         return page
 
-    def summary_details(self):
+    def sync_summary(self):
         mode = {'prefer-dark': 'Dark', 'prefer-light': 'Light', 'default': 'System'}[self.ui.get_string('color-scheme')]
-        self.finish_image.set_filename(str(ART / ('horizon-day.jpg' if mode == 'Light' else 'horizon-dusk.jpg')))
+        self.finish_image.set_visible_child_name('day' if mode == 'Light' else 'dusk')
         dock = self.dock.get_string('dock-position').lower()
-        return f'{mode} appearance  ·  Dock on the {dock}'
+        self.summary_text.set_label(f'{mode} appearance  ·  Dock on the {dock}')
 
 
 def activate(app):

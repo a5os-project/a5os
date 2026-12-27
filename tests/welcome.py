@@ -33,12 +33,21 @@ class TestWelcome(unittest.TestCase):
     def test_resume_and_finish(self):
         window = self.window
         self.assertEqual(window.index, 0)
-        window.goto(1)
+        window.start.emit('clicked')
+        self.assertEqual(window.pages.get_visible_child_name(), 'Appearance')
+        self.assertEqual(window.get_focus(), window.next)
         window.modes[0].emit('clicked')
         self.assertEqual(window.ui.get_string('color-scheme'), 'prefer-light')
-        window.wallpaper()
+        window.background.set_string('picture-uri', 'file:///custom.jpg')
+        self.assertTrue(window.apply_wallpaper.get_sensitive())
+        with patch.object(window, 'toast') as toast:
+            window.apply_wallpaper.emit('clicked')
+            toast.assert_not_called()
         self.assertTrue(window.background.get_string('picture-uri-dark').endswith('horizon-dusk.jpg'))
-        window.advance()
+        self.assertTrue(window.background.get_string('picture-uri').endswith('horizon-day.jpg'))
+        self.assertFalse(window.apply_wallpaper.get_sensitive())
+        self.assertEqual(window.apply_wallpaper.get_label(), 'Applied')
+        window.next.emit('clicked')
         window.close()
         self.assertEqual(self.state.read_text(), 'Hardware')
         window = welcome['Welcome'](app)
@@ -62,7 +71,55 @@ class TestWelcome(unittest.TestCase):
         self.assertEqual(self.state.read_text(), 'done')
 
     def test_skip(self):
-        self.window.finish()
+        self.window.skip.emit('clicked')
+        self.assertEqual(self.state.read_text(), 'done')
+
+    def test_dock_and_summary(self):
+        window = self.window
+        window.start.emit('clicked')
+        Gtk = welcome['Gtk']
+        for edge, horizontal, vertical in [
+            ('RIGHT', Gtk.Align.END, Gtk.Align.CENTER),
+            ('TOP', Gtk.Align.CENTER, Gtk.Align.START),
+            ('LEFT', Gtk.Align.START, Gtk.Align.CENTER),
+            ('BOTTOM', Gtk.Align.CENTER, Gtk.Align.END),
+        ]:
+            with self.subTest(edge=edge):
+                window.positions.set_active_name(edge)
+                self.assertEqual(window.dock.get_string('dock-position'), edge)
+                for dock in window.dock_previews:
+                    self.assertEqual((dock.get_halign(), dock.get_valign()), (horizontal, vertical))
+
+        window.modes[0].emit('clicked')
+        window.nav[-1].emit('clicked')
+        self.assertEqual(window.finish_image.get_visible_child_name(), 'day')
+        self.assertEqual(window.summary_text.get_label(), 'Light appearance  ·  Dock on the bottom')
+        window.back.emit('clicked')
+        self.assertEqual(window.pages.get_visible_child_name(), 'Accounts')
+        window.nav[0].emit('clicked')
+        window.dock.set_string('dock-position', 'RIGHT')
+        self.assertEqual(window.positions.get_active_name(), 'RIGHT')
+        window.modes[1].emit('clicked')
+        window.nav[-1].emit('clicked')
+        self.assertEqual(window.finish_image.get_visible_child_name(), 'dusk')
+        self.assertEqual(window.summary_text.get_label(), 'Dark appearance  ·  Dock on the right')
+        window.ui.set_string('color-scheme', 'prefer-light')
+        self.assertTrue(window.modes[0].get_active())
+        self.assertEqual(window.finish_image.get_visible_child_name(), 'day')
+
+    def test_back_and_retry_skip(self):
+        window = self.window
+        window.start.emit('clicked')
+        window.back.emit('clicked')
+        self.assertEqual(window.stack.get_visible_child_name(), 'intro')
+        self.assertEqual(window.get_focus(), window.start)
+        with patch.object(welcome['GLib'], 'file_set_contents', side_effect=OSError), \
+                patch.object(window, 'toast') as toast:
+            window.skip.emit('clicked')
+            toast.assert_called_once()
+            self.assertTrue(window.get_visible())
+            self.assertFalse(window.completed)
+        window.skip.emit('clicked')
         self.assertEqual(self.state.read_text(), 'done')
 
     def test_resume_after_removed_step(self):
