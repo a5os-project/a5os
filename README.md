@@ -9,6 +9,7 @@
   <a href="#install-a5os">Install</a> ·
   <a href="#first-login">First login</a> ·
   <a href="#desktop-tour">Desktop tour</a> ·
+  <a href="#everyday-apps">Apps</a> ·
   <a href="#screen-capture">Screen Capture</a> ·
   <a href="#agent-tools">Agent tools</a> ·
   <a href="#updates">Updates</a> ·
@@ -48,7 +49,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 
 | Area | Included by default |
 | --- | --- |
-| Desktop | A5OS Welcome, Files, Lumen, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
+| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
 | Development | Git, Git LFS, GitHub CLI, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -60,7 +61,7 @@ Open Terminal as your regular desktop user. The build uses the checked-in Cargo 
 ```sh
 sudo apt-get update
 sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-file-utils \
-  cargo rustc pkg-config libgtk-4-dev libadwaita-1-dev \
+  cargo rustc pkg-config libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
   python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner snapd gnupg gpgv
 
 git clone https://github.com/andershfranzen/a5os.git
@@ -84,7 +85,7 @@ Review the desktop defaults, browser changes and APT simulation. Allow extra dis
 | Omitted by default | What stays |
 | --- | --- |
 | GNOME Software, its shared data and Debian and Flatpak plugins | Ubuntu App Center and any existing Flatpak CLI |
-| Ubuntu Insights | GNOME Settings, security updates and required system libraries |
+| Ubuntu Insights | GNOME Shell dependencies, security updates and required system libraries |
 | LLVM 22 headers, static libraries, IR interpreter, command-line tools and clang-tools-22 | Clang, clangd, Rust, the linker tools and shared libLLVM |
 | GNOME Initial Setup | A5OS Welcome and the existing desktop account |
 | Sysprof and Openbox Configuration Manager | Openbox and ImageMagick for isolated agent sessions |
@@ -155,6 +156,29 @@ A5OS Welcome is the first-run wizard for each desktop account. The transformatio
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
 
 ## Desktop tour
+
+### Everyday apps
+
+Press **Super** and type the name of an app. These four Rust applications use [shared GTK controls](apps/ui/README.md). See the [app guide and measured launch times](apps/README.md). Their [package](apps/scripts/build-deb) is part of every A5OS installation starting with build 0.10.0.
+
+<p align="center">
+  <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Settings with light and dark wallpapers, preview and crop controls"></a>
+  <a href="artwork/previews/preview.png"><img src="artwork/previews/preview.png" width="48%" alt="Copying a selection from a PDF in Preview"></a><br>
+  <a href="artwork/previews/editor.png"><img src="artwork/previews/editor.png" width="48%" alt="Editor after formatting JSON"></a>
+  <a href="artwork/previews/player.png"><img src="artwork/previews/player.png" width="48%" alt="Player showing a paused landscape video"></a>
+</p>
+
+| App | Try it |
+| --- | --- |
+| [Settings](apps/settings/README.md) | Search with **Ctrl+F**, switch themes, choose a dock edge or configure workspaces. Pick separate light and dark wallpapers, preview a crop and apply it when ready. |
+| [Preview](apps/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
+| [Editor](apps/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
+| [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
+| [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
+
+The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
+
+Ubuntu 26.10 requires the `gnome-control-center` package for GNOME Shell. A5OS redirects its launcher, command and panel requests to the native Settings app. Removing the desktop package restores the original command. See the [Settings guide](apps/settings/README.md) for panel coverage.
 
 ### Screen Capture
 
@@ -256,11 +280,11 @@ The 4K wallpapers follow light and dark mode. GDM uses a dusk mountain scene. Or
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 
-**Settings → System → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Desktop** controls dock hiding, icon size and position. Welcome also offers the top edge. GNOME retains its desktop icons and tiling controls. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
+**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. GNOME retains its desktop icons and tiling controls. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
-Display scaling stays per monitor. On a high-density screen, try **200%** in **Settings → Displays**.
+With one display, adjust resolution, refresh rate and scaling in **Settings → Hardware**. Confirm changes before the timeout or they revert. Multi-monitor layouts are currently read-only.
 
 [A5OS Dock](lumen/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
 
@@ -291,7 +315,7 @@ Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser ca
 
 ## Updates
 
-**Upgrading from an earlier release?** Starting with 0.8.0, upgrading `a5os-desktop` also installs the development tools and Sculta. If you use an older APT channel configuration, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) before upgrading so APT can find `a5os-sculta`. The old `a5os-workstation` package can stay installed.
+**Upgrading from an earlier release?** For APT channel configurations from before 0.10.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find `a5os-apps` and `a5os-sculta`. The old `a5os-workstation` package can stay installed.
 
 **From source**, pull a newer version, rebuild and review the plan before applying the update.
 
@@ -363,7 +387,7 @@ make vm BASE=/absolute/path/to/ubuntu-26.10.qcow2
 
 The last command needs an existing powered-off VM disk. It boots a disposable snapshot and exposes the tested packages read-only. Publishing and installation are separate operations.
 
-Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds six packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow and Sculta target amd64 and each has its own version. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb) and [Screen Capture](screen-capture/scripts/build-deb) builders target the build machine’s architecture.
+Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds seven packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow and Sculta target amd64 and each has its own version. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
 
 `plan` and `apply` rebuild the desktop package. They reuse matching native packages after checking their local SHA-256 sums, or build them when missing. Run `./a5os build` after changing a native app.
 
@@ -386,6 +410,7 @@ bash tests/sculta-default.sh
 bash tests/harbor-default.sh
 bash tests/lumen-default.sh
 bash tests/screen-capture-default.sh
+bash tests/apps-default.sh
 ```
 
 | Check | Coverage |
@@ -396,10 +421,11 @@ bash tests/screen-capture-default.sh
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline GLB export, mesh inspection and PNG rendering from `dist/` |
 | [Files](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
+| [Desktop apps](tests/apps-default.sh) | Packaged file associations, per-user choices, Settings activation, Editor saves, playback and logout on X11, plus [Wayland frame checks](tests/apps-wayland.sh) |
 | [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
-The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon and xdg-utils for the agent and graphical tests. It may download `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
+The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon and xdg-utils for the agent and graphical tests. It may download `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
 
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>
@@ -422,6 +448,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 3 · First run | A5OS Welcome, appearance, hardware setup and account shortcuts |
 | 4 · Updates | [Signed APT archive tooling](release.py), testing and stable channels, version management |
 | 5 · Bootable ISO | [Rust console installer](installer/README.md) with a dedicated boot target and no live desktop |
+| 6 · Desktop applications | [Shared UI, Settings, Preview, Editor and Player](#everyday-apps), plus archive handling in Files |
 
 Run `make installer-preview` in a terminal to try the keyboard-driven wizard. The preview uses a simulated disk. Use invented credentials and press Ctrl+C to cancel. The planned real installation erases the entire selected disk and currently uses an unencrypted layout. A full installation has yet to be verified in a VM.
 

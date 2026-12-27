@@ -41,7 +41,7 @@ gpg --show-keys --with-fingerprint "$key"
 
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
-`a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`,
+`a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`,
 `flow-torrent` and `a5os-sculta`.
 The key stays out of the system-wide trusted keyring.
 
@@ -58,14 +58,14 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
-Before upgrading from 0.7 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
+Before upgrading from 0.9 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
 to make the new packages available.
 
 Review the changes in Software Updater, or use APT directly.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
-  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture flow-torrent a5os-sculta
+  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps flow-torrent a5os-sculta
 ```
 
 The `--only-upgrade` option skips named packages that are absent. APT can
@@ -78,14 +78,19 @@ installed build.
 ### Upgrading from an earlier release
 
 **APT subscribers should regenerate the managed source before upgrading.**
-Sources from 0.7 and earlier include the retired `a5os-workstation`
+Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
 package and omit `a5os-sculta`. Use the updated checkout to
 repeat the [subscription steps](#subscribe-an-installed-machine) with your
 existing channel and verified publisher key. After `sudo apt-get update`,
-check `apt-cache policy a5os-sculta` for a candidate from the expected
+check `apt-cache policy a5os-apps a5os-sculta` for candidates from the expected
 archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
+
+Starting with 0.10.0, `a5os-desktop` depends on `a5os-apps`. This adds
+Settings, Preview, Editor and Player. APT resolves libmpv and the rendering
+tools on the target. Existing MIME preferences and pinned apps take
+precedence over the new session defaults.
 
 Starting with 0.9.2, the [cleanup policy](../README.md#package-cleanup)
 ships with `a5os-desktop`. A package-only upgrade leaves locally installed

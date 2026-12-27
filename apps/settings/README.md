@@ -40,7 +40,7 @@ Use `a5os-settings background`, `a5os-settings dock`, `a5os-settings network`,
 `a5os-settings applications` or `a5os-settings system about` to open a section.
 A second invocation switches the existing window. The [route table](src/activation.rs)
 maps related Shell requests to the nearest supported section. Some advanced
-panels, including printers, color profiles, tablets, account administration
+panels, including printers, color profiles, tablets, account administration,
 regional formats, Bluetooth pairing and VPN configuration, do not have
 a dedicated A5OS editor yet.
 

@@ -26,11 +26,26 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | 3. First run | A5OS Welcome | Per-user progress, appearance, optional driver review and sign-in through the relevant app |
 | 4. Updates | [`release.py`](release.py) and signed APT channels | Immutable package versions and promotion of the exact tested artifacts |
 | 5. Installation media | [Rust console installer](installer/README.md) | Boot directly into the wizard and validate the installed desktop separately |
+| 6. Applications | [Shared Rust GTK workspace](apps/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
 
 Report local archive builds, public hosting and installable media separately.
 Describe only what is actually deployed and tested.
 
 ## Engineering principles
+
+Each app should make a specific everyday task easier. Start with one action
+that saves a user steps, such as copying a PDF region directly from Preview.
+Keep the main view simple, make shortcuts discoverable and leave advanced
+controls out of the way until needed. Avoid extra services or background
+work for features that only run on demand. Check empty, error, cancellation
+and recovery paths before adding more controls.
+
+For performance, keep the UI thread free during file operations, decoding,
+formatting and service calls. Bound memory and concurrency, avoid polling
+when event notifications are available and measure with real inputs. Report
+the operation timed, test conditions and any limitations. During parallel
+UI work, share an early capture from an isolated session, then show the
+working interaction and the result of its checks as they become available.
 
 Build new applications, services and performance-sensitive logic in Rust whenever
 possible. Use C or C++ when required by platform constraints. Keep GNOME Shell
@@ -140,6 +155,7 @@ telemetry.
 | Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
 | A5OS Dock | [Rust GTK4 client](lumen/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [association helper](packages/a5os-desktop/usr/share/a5os/flow.py) |
+| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md) and [Player](apps/player/README.md) ship through [one builder](apps/scripts/build-deb) |
 | Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the Ubuntu session |
 | Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
@@ -153,8 +169,8 @@ telemetry.
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders and [repository tests](tests/repository.sh) |
 
 Keep a single installation path. Every build ships `a5os-desktop`,
-`a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `flow-torrent` and `a5os-sculta`. The first
-four use [`VERSION`](VERSION). Flow and Sculta each have an independent
+`a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`, `flow-torrent` and `a5os-sculta`. The first
+five use [`VERSION`](VERSION). Flow and Sculta each have an independent
 package version. Declare the common desktop and development dependencies
 in `a5os-desktop`. Keep installation commands free of profile arguments.
 
@@ -282,6 +298,25 @@ Leave internal artwork filenames alone unless all references move together.
   **Show in Folder** and existing handler overrides. GNOME Files can remain
   installed. Avoid duplicate Shell search results.
 
+### Desktop application workspace
+
+- Run `cargo test --locked --workspace --manifest-path apps/Cargo.toml` and
+  each app’s isolated UI checks. Use `bash apps/ui/tests/gallery.sh` to see
+  shared light, dark, narrow and high-contrast layouts after a style change.
+- Keep the installed executable, GTK application ID, scalable icon and launcher
+  aligned. The session override for GNOME Shell opens A5OS Settings. Keep the
+  original GNOME binary diverted for rollback. Ubuntu 26.10 requires its
+  package. Route its command and launch-panel action to the same Rust window.
+  Keep native panels independent of GNOME Settings and avoid invoking
+  gnome-control-center from inside them.
+- Check every session default against the advertised MIME types. Do not write
+  personal associations from package scripts. Test existing user choices and
+  fresh accounts. Keep HTML in Chromium and retain Files for archives.
+- Exercise canceled and conflicting saves, document conversion failures and
+  unavailable media. Check Player on an accelerated display with audio and
+  subtitles separately from virtual display tests. Changes to runtime tools
+  or dynamically loaded libraries must update the app package dependencies.
+
 ### Sculta
 
 - Install the headless Rust engine from [Sculta](https://sculta.app/) by
@@ -396,7 +431,7 @@ actual session, GNOME versions, enabled Ubuntu archives and APT indexes.
 
 `build` recompiles native packages. `plan` and `apply` can reuse native
 packages in `dist/` after checksum verification. Rebuild after editing
-Harbor or Lumen. An older archive with a matching version can otherwise
+native application code. An older archive with a matching version can otherwise
 mask a source change. Use `dist/SHA256SUMS` to identify the current build.
 The directory can also contain older versions.
 
@@ -415,6 +450,7 @@ dpkg-deb --contents "$deb"
 | --- | --- |
 | `bash tests/check.sh` | Lint, desktop entry and unit validation, installation plan, Welcome navigation and saved progress under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
+| `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
 | `bash tests/flow-default.sh` | Offline Flow launch and fresh and customized torrent and magnet associations |
 | `bash tests/screen-capture-default.sh` | Capture, annotation and GNOME shortcuts in a private Wayland session |
 | `bash tests/sculta-default.sh` | Offline CLI, GLB export and PNG preview from the package in `dist/` |
@@ -433,7 +469,7 @@ tree, signing home, APT configuration and rootless Podman transaction.
 Run `tests/repository.sh` through that harness. The repository test modifies
 fixture files deliberately to check rejection of corrupted metadata and
 packages. The integration test expects the combined desktop and development
-dependencies locally. It may download `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, Ghostty, its layer shell library and Ptyxis before the offline phase. Keep the host package database
+dependencies locally. It may download `libmpv2`, `gnome-online-accounts-gtk` and dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, Ghostty, its layer shell library and Ptyxis before the offline phase. Keep the host package database
 read-only.
 
 The Snap fixture simulates snapd. A private GNOME session exercises the GUI
@@ -467,7 +503,7 @@ separate actions.
 5. The client takes an independently verified full fingerprint and public
    key. Preserve scoped `Signed-By` and package selection. Preview the source
    without `--apply`. A failed channel change must leave the previous
-   configuration usable. A pre-0.8 source includes the retired Workstation
+   configuration usable. A pre-0.10 source omits `a5os-apps`. A pre-0.8 source includes the retired Workstation
    package and lacks `a5os-sculta`. Regenerate the managed source with
    the current client before upgrading. Returning to stable can leave
    newer packages installed until stable catches up.

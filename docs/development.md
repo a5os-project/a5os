@@ -15,11 +15,11 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 
 | Command | What it does |
 | --- | --- |
-| `make quick` | Tests the account selector, driver decisions, installer, Rust search engine and dock model |
+| `make quick` | Tests the account selector, driver decisions, installer, Rust apps, search engine and dock model |
 | `make greeter` | Opens isolated GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
-| `make build` | Builds the six packages and checks their manifest |
-| `make desktop` | Builds and tests sign-in, Super search, the dock, Files, Screen Capture and Flow |
+| `make build` | Builds the seven packages and checks their manifest |
+| `make desktop` | Builds and tests sign-in, Super search, the dock, Files, Screen Capture, Flow and the four desktop applications |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
 | `make vm BASE=/absolute/path/ubuntu.qcow2` | Boots a disposable UEFI guest with the candidate mounted as a read-only 9p share |
@@ -34,6 +34,28 @@ For [dock](../lumen/crates/dock/README.md) or launcher changes, run
 Wayland captures in `dist/dock/`. Check pinning from Super search, cancellation,
 focus, app launch, minimize and restore, every edge and intelligent hiding.
 The dock and Lumen share a Cargo workspace and a native Debian package.
+
+### Desktop application checks
+
+Use the [Rust workspace](../apps/README.md) for the four apps and the shared
+GTK library. Run the package tests from the project root. They use isolated
+displays, test files, private settings and temporary bus sessions.
+
+```sh
+cargo fmt --manifest-path apps/Cargo.toml --all --check
+cargo clippy --manifest-path apps/Cargo.toml --locked --workspace --all-targets -- -D warnings
+cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
+bash apps/ui/tests/gallery.sh
+make build
+bash tests/apps-default.sh
+```
+
+The [Settings](../apps/settings/README.md), [Editor](../apps/editor/README.md)
+and [Player](../apps/player/README.md) guides cover interactive tests for
+those binaries. Check [Preview](../apps/preview/README.md) with a large photo
+and a multi-page PDF. Test cancellation, file and clipboard integrity, and
+existing default handlers alongside successful actions. For hardware changes
+use mock services before testing a disposable desktop with physical devices.
 
 ## Work in parallel
 
@@ -63,7 +85,7 @@ temporary copy of EFI variables and QEMU snapshot mode. It exposes no host
 devices or personal home and enables user-mode networking. Guest changes survive
 guest reboots until the QEMU process exits. Keep the base disk offline.
 
-In the guest, mount the read-only share and verify all six packages.
+In the guest, mount the read-only share and verify all seven packages.
 
 ```sh
 sudo mkdir -p /mnt/a5os

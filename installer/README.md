@@ -105,7 +105,11 @@ this installer into an installed desktop or put any user data on the ISO.
 
 ### Desktop package selection
 
-Build the target separately with the matching A5OS Debian packages. Omit
+Build the target separately with all seven matching A5OS Debian packages.
+Include `a5os-apps` and its runtime dependencies in the target, including
+libmpv, Poppler, ImageMagick and Tesseract. Check the packaged launchers
+and file associations on the first desktop login. Keep graphical apps out
+of the installer console root. Omit
 Firefox from both the package list and the signed Snap seed. Include Chromium
 and Ubuntu App Center. Never copy a workstation's Snap data or snapshots.
 Remove Ptyxis after verifying Ghostty in the target.
