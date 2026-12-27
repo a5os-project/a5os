@@ -1,17 +1,71 @@
 """Expand Horizon's original vector paths into a standalone freedesktop theme."""
+from functools import lru_cache
+from math import hypot
 from pathlib import Path
 import subprocess
 import sys
 
+import gi
+gi.require_version('Gsk', '4.0')
+from gi.repository import Gsk
+
+
+@lru_cache(maxsize=None)
+def outline(stroke, width):
+    """Expand rounded strokes into a single nonzero fill for symbolic GTK icons.
+
+    GTK 4.24 removes strokes during recoloring, even inside SVG masks. Let
+    GSK flatten the original curves, then give each segment round ends.
+    All subpaths wind the same way so overlaps form solid, rounded joins.
+    """
+    # Flatten at a larger size so curved icons stay round at 2x and above.
+    scale = 16
+    builder = Gsk.PathBuilder.new()
+    op = Gsk.PathOperation
+    draw = {op.MOVE: builder.move_to, op.LINE: builder.line_to, op.QUAD: builder.quad_to,
+            op.CUBIC: builder.cubic_to, op.CONIC: builder.conic_to}
+
+    def enlarge(kind, points, count, weight):
+        if kind == op.CLOSE:
+            builder.close()
+        else:
+            targets = points if kind == op.MOVE else points[1:]
+            coords = [n * scale for point in targets for n in (point.x, point.y)]
+            if kind == op.CONIC:
+                coords.append(weight)
+            draw[kind](*coords)
+        return True
+
+    segments = []
+    radius = width / 2
+
+    def append(op, points, count, weight):
+        if op == Gsk.PathOperation.MOVE:
+            return True
+        (x, y), (u, v) = [(p.x / scale, p.y / scale) for p in points]
+        dx, dy = u - x, v - y
+        length = hypot(dx, dy)
+        if length:
+            nx, ny = dy * radius / length, -dx * radius / length
+            arc = f'A{radius:g} {radius:g} 0 0 1 '
+            segments.append(
+                f'M{x+nx:.3f} {y+ny:.3f}L{u+nx:.3f} {v+ny:.3f}'
+                f'{arc}{u-nx:.3f} {v-ny:.3f}L{x-nx:.3f} {y-ny:.3f}'
+                f'{arc}{x+nx:.3f} {y+ny:.3f}Z')
+        return True
+
+    path = Gsk.Path.parse(stroke)
+    flags = Gsk.PathForeachFlags
+    if not path or not path.foreach(flags.QUAD | flags.CUBIC | flags.CONIC, enlarge):
+        raise ValueError(f'Cannot parse {stroke}')
+    if not builder.to_path().foreach(flags(0), append) or not segments:
+        raise ValueError(f'Cannot outline {stroke}')
+    return ''.join(segments)
+
 
 def shape(stroke='', fill='', width=1.65):
-    result = ''
-    if stroke:
-        result += (f'<path fill="none" stroke="#2e3436" stroke-width="{width}" '
-                   f'stroke-linecap="round" stroke-linejoin="round" d="{stroke}"/>')
-    if fill:
-        result += f'<path fill="#2e3436" d="{fill}"/>'
-    return result
+    paths = (outline(stroke, width) if stroke else '', fill)
+    return ''.join(f'<path fill="#2e3436" d="{path}"/>' for path in paths if path)
 
 
 def group(icon, transform):
@@ -147,12 +201,6 @@ def indicators(icons):
 
 
 def write(directory, name, body, size=16):
-    # GTK and Shell recolor fills, including paths originally marked fill="none".
-    # Use the drawing as a mask so both strokes and fills follow the foreground.
-    if size == 16:
-        mask = body.replace('fill="none"', 'fill-opacity="0"')
-        body = (f'<defs><mask id="ink" mask-type="alpha">{mask}</mask></defs>'
-                '<rect width="16" height="16" fill="#2e3436" mask="url(#ink)"/>')
     directory.mkdir(parents=True, exist_ok=True)
     (directory / (name+'.svg')).write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '

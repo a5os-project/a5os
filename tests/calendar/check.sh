@@ -50,7 +50,7 @@ gsettings set org.gnome.shell enabled-extensions "['calendar-test@local']"
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
 gsettings set org.gnome.desktop.interface icon-theme A5OS
-gsettings set org.gnome.desktop.interface accent-color red
+gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.background picture-uri "file://$HOME/day.jpg"
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$HOME/dusk.jpg"
 gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor "${monitor}@60" --wayland-display="$WAYLAND_DISPLAY" &

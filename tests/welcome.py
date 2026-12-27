@@ -17,6 +17,7 @@ welcome = runpy.run_path(str(source), run_name="a5os_welcome")
 Adw = welcome['Adw']
 app = Adw.Application(application_id='org.a5os.Welcome.Test')
 app.register(None)
+css = welcome['install_style']()
 
 
 class TestWelcome(unittest.TestCase):
@@ -69,6 +70,12 @@ class TestWelcome(unittest.TestCase):
         reopened.present()
         reopened.close()
         self.assertEqual(self.state.read_text(), 'done')
+
+    def test_preview_palette(self):
+        scheme = welcome['Gtk'].InterfaceColorScheme
+        for index, expected in ((0, scheme.LIGHT), (1, scheme.DARK)):
+            self.window.modes[index].emit('clicked')
+            self.assertEqual(css.props.prefers_color_scheme, expected)
 
     def test_skip(self):
         self.window.skip.emit('clicked')

@@ -4,7 +4,7 @@ font-antialiasing='grayscale'
 font-hinting='slight'
 color-scheme='prefer-dark'
 enable-animations=true
-accent-color='red'
+accent-color='orange'
 icon-theme='A5OS'
 font-name='Inter 11'
 document-font-name='Inter 11'
@@ -148,7 +148,7 @@ font-rendering='manual'
 font-antialiasing='grayscale'
 font-hinting='slight'
 font-name='Inter 11'
-accent-color='red'
+accent-color='orange'
 
 [org.gnome.desktop.search-providers:ubuntu]
 disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop']

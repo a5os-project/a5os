@@ -1,0 +1,18 @@
+window {
+    --window-bg-color: #f7f7fa;
+    --window-fg-color: #24242e;
+    --view-bg-color: #fff;
+    --view-fg-color: var(--window-fg-color);
+    --sidebar-bg-color: #efeff3;
+    --sidebar-fg-color: var(--window-fg-color);
+    --headerbar-bg-color: var(--window-bg-color);
+    --headerbar-fg-color: var(--window-fg-color);
+}
+headerbar windowcontrols button:not(:hover):not(:active) > image {
+    background: transparent;
+}
+.inspector-actions button { border-radius: 8px; }
+.inspector-actions button.suggested-action {
+    --accent-bg-color: #ff9566;
+    --accent-fg-color: #241a16;
+}

@@ -73,6 +73,7 @@ shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 15 org.gnome.Shell
 sleep 1
+/usr/bin/python3 -I tests/shell/icons.py
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lumen/tests/gnome" /usr/bin/python3 tests/shell/session.py
 gdbus call --session --dest org.gnome.Settings --object-path /org/gnome/Settings --method org.gtk.Actions.Activate launch-panel "[<('ubuntu', @av [])>]" '{}'
 gio open "$HOME/Trial.md"

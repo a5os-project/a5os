@@ -747,12 +747,12 @@ impl Tile {
             self.button.remove_css_class("focused");
         }
         use gtk::Align::{Center, End, Start};
-        let length = if focused { 18 } else { 4 };
+        let length = if focused { 11 } else { 3 };
         let (x, y, w, h) = match position {
-            "RIGHT" => (End, Center, 4, length),
-            "TOP" => (Center, Start, length, 4),
-            "BOTTOM" => (Center, End, length, 4),
-            _ => (Start, Center, 4, length),
+            "RIGHT" => (End, Center, 3, length),
+            "TOP" => (Center, Start, length, 3),
+            "BOTTOM" => (Center, End, length, 3),
+            _ => (Start, Center, 3, length),
         };
         self.marker.set_halign(x);
         self.marker.set_valign(y);

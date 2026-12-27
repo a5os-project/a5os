@@ -5,19 +5,28 @@ window.a5os {
     --a5os-space-md: 12px;
     --a5os-space-lg: 16px;
     --a5os-space-xl: 24px;
-    --a5os-radius-control: 10px;
-    --a5os-radius-card: 16px;
-    --a5os-radius-large: 24px;
+    --a5os-radius-control: 8px;
+    --a5os-radius-card: 12px;
+    --a5os-radius-large: 16px;
     --a5os-focus: var(--window-fg-color);
     --a5os-sunset: currentColor;
     --a5os-tint: var(--accent-bg-color);
-    --a5os-sky: var(--accent-color);
     --a5os-secondary: currentColor;
     --a5os-surface: var(--card-bg-color);
     --a5os-outline: var(--border-color);
 }
-window.a5os .a5os-header {
-    min-height: 48px;
+window.a5os headerbar {
+    min-height: 42px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+}
+window.a5os headerbar windowcontrols button {
+    min-width: 30px;
+    min-height: 32px;
+    padding: 0;
+}
+window.a5os .boxed-list {
+    border-radius: var(--a5os-radius-card);
 }
 window.a5os .a5os-header .title,
 window.a5os .a5os-section {
@@ -44,12 +53,12 @@ window.a5os button.a5os-icon-button,
 window.a5os menubutton.a5os-icon-button > button {
     min-width: 24px;
     min-height: 24px;
-    padding: 6px;
+    padding: 5px;
     border-radius: var(--a5os-radius-control);
 }
 window.a5os button.a5os-primary {
-    min-height: 32px;
-    padding: var(--a5os-space-xs) 20px;
+    min-height: 26px;
+    padding: var(--a5os-space-xs) var(--a5os-space-lg);
     border-radius: var(--a5os-radius-control);
     font-weight: 700;
 }
@@ -80,11 +89,10 @@ window.a5os .a5os-empty > button {
 }
 window.a5os .a5os-toolbar {
     padding: 6px var(--a5os-space-md);
-    border-bottom: 1px solid var(--a5os-outline);
 }
 window.a5os .a5os-status {
     padding: var(--a5os-space-sm) var(--a5os-space-lg);
-    border-top: 1px solid var(--a5os-outline);
+    color: var(--a5os-secondary);
 }
 window.a5os .a5os-page {
     padding: var(--a5os-space-xl);
@@ -98,13 +106,13 @@ window.a5os .a5os-card {
 }
 
 .a5os .a5os-sidebar {
-  background: color-mix(in srgb, var(--a5os-surface) 60%, var(--window-bg-color));
+  background: var(--sidebar-bg-color);
 }
 .a5os .a5os-sidebar .navigation-sidebar > row:selected {
   font-weight: bold;
-  background: alpha(var(--a5os-sky), .18);
+  background: alpha(var(--accent-bg-color), .12);
   color: var(--window-fg-color);
 }
 .a5os .a5os-sidebar .navigation-sidebar > row:selected image {
-  color: var(--a5os-sky);
+  color: var(--accent-color);
 }

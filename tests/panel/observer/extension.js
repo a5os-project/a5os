@@ -103,6 +103,10 @@ export default class TestObserver extends Extension {
         const selected = buttons()[2];
         check(selected.checked && Math.abs(marker.get_transformed_position()[0] -
             selected.get_transformed_position()[0]) <= 2, 'Indicator missed workspace 3');
+        const line = marker.child;
+        const number = selected.child.get_first_child();
+        check(line.get_transformed_position()[1] >= number.get_transformed_position()[1] + number.height - 1,
+            'Active marker overlaps workspace number');
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), 480, 340);
         await delay(200);
         await capture('panel');

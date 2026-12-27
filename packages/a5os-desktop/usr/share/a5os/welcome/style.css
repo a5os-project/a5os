@@ -13,7 +13,7 @@
 .greeting-actions button { padding-left: 22px; padding-right: 22px; }
 .hello { font-size: 24px; font-weight: 500; }
 .tagline { margin-top: 10px; font-size: 17px; line-height: 1.4; margin-bottom: 30px; color: #f7e9e4; }
-button.primary { background-color: #ff8758; color: #231527; font-weight: 800; }
+button.primary { border-radius: 8px; background-color: #ff9566; color: #241a16; font-weight: 800; }
 button.primary:hover { background-color: #ffa77d; }
 button.primary:active { background-color: #ee7147; }
 button.skip { color: #fff6ef; }
@@ -24,7 +24,7 @@ button.nav { padding: 10px; border-radius: 12px; color: #dfdfeb; font-weight: 60
 button.nav:hover { background-color: rgba(255,255,255,.09); }
 button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
 .number { font-size: 13px; font-weight: 800; min-width: 26px; min-height: 26px; border-radius: 50%; background-color: rgba(225,227,255,.12); }
-.current .number { background: #ff8758; color: #231527; }
+.current .number { background: #ff9566; color: #241a16; }
 .page { padding: 38px 32px 24px; }
 .setup-heading { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
 .hint { opacity: .76; font-size: 15px; line-height: 1.35; }
@@ -32,15 +32,15 @@ button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
 .wallpaper:disabled { background: none; color: inherit; opacity: .8; }
 .page row .subtitle { opacity: .75; }
 .footer { padding: 16px 26px; }
-.preview { border-radius: 16px; padding: 3px; border: 2px solid transparent; }
-.preview:checked { border-color: #ff8758; background-color: rgba(255,135,88,.13); }
+.preview { border-radius: 12px; padding: 3px; border: 2px solid transparent; }
+.preview:checked { border-color: #ff9566; background-color: rgba(255,149,102,.13); }
 .option-label { padding: 7px; font-weight: bold; }
 .selected-mark { margin-right: 8px; }
-.summary { min-height: 238px; border-radius: 16px; }
+.summary { min-height: 238px; border-radius: 12px; }
 .sample { min-height: 126px; border-radius: 11px; }
 .mini-dock { margin: 5px; padding: 4px; background-color: rgba(17,18,30,.85); border-radius: 6px; }
 .mini-dock > box { min-width: 5px; min-height: 5px; border-radius: 2px; background: #fff6ef; }
-.mini-dock > box:first-child { background: #ff8758; }
+.mini-dock > box:first-child { background: #ff9566; }
 .summary .mini-dock { margin: 9px; padding: 6px; border-radius: 9px; }
 .summary .mini-dock > box { min-width: 9px; min-height: 9px; border-radius: 3px; }
 
@@ -57,3 +57,11 @@ button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
 .short .summary { min-height: 128px; }
 .compact .option-label { padding: 4px; }
 .compact .positions button { padding-left: 6px; padding-right: 6px; }
+
+@media not (prefers-contrast: more) {
+  window { --window-bg-color: #f7f7fa; --window-fg-color: #24242e; }
+  .page .boxed-list { border-radius: 12px; box-shadow: none; }
+}
+@media (prefers-color-scheme: dark) and (not (prefers-contrast: more)) {
+  window { --window-bg-color: #17171f; --window-fg-color: #f7f7fa; --card-bg-color: #24242e; }
+}

@@ -40,7 +40,7 @@ gsettings set org.gnome.desktop.background picture-uri "file://$PWD/packages/a5o
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$PWD/packages/a5os-desktop/usr/share/backgrounds/a5os/horizon-dusk.jpg"
 gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
-gsettings set org.gnome.desktop.interface accent-color red
+gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.interface icon-theme A5OS
 gsettings set org.gnome.mutter dynamic-workspaces false
 gsettings set org.gnome.mutter workspaces-only-on-primary false

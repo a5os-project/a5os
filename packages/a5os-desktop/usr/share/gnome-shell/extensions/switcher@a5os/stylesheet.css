@@ -3,8 +3,8 @@
 }
 
 .switcher-list.horizon-switcher {
-    background-color: rgba(25, 26, 35, 0.96);
-    color: #f7f6fc;
+    background-color: rgba(23, 23, 31, 0.96);
+    color: #f7f7fa;
     border: 1px solid rgba(255,255,255,0.18);
     border-radius: 26px;
     box-shadow: 0 16px 48px rgba(0,0,0,0.38);
@@ -25,7 +25,7 @@
 }
 
 .horizon-switcher .item-box:selected {
-    background-color: st-mix(-st-accent-color, #2a2b38, 21%);
+    background-color: st-mix(-st-accent-color, #24242e, 21%);
     border-color: st-mix(-st-accent-color, white, 70%);
     color: white;
 }

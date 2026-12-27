@@ -1,6 +1,6 @@
 .disk-item { padding: 6px 4px; }
 .disk-map {
-    border-radius: 6px;
+    border-radius: var(--a5os-radius-control);
     background: var(--a5os-outline);
 }
 window.a5os .volumes { padding: 0 var(--a5os-space-lg); }
@@ -13,9 +13,9 @@ window.a5os .volumes { padding: 0 var(--a5os-space-lg); }
     background-color: currentColor;
 }
 .part0 { --disk-color: var(--a5os-secondary); }
-.part1 { --disk-color: var(--a5os-sky); }
+.part1 { --disk-color: var(--a5os-teal, var(--accent-color)); }
 .part2 { --disk-color: var(--a5os-tint); }
-.part3 { --disk-color: color-mix(in srgb, var(--a5os-sky) 54%, var(--a5os-tint)); }
+.part3 { --disk-color: var(--a5os-blue, var(--window-fg-color)); }
 .disk-usage progress { background-color: var(--disk-color); }
 .disk-usage trough { background-color: var(--a5os-outline); }
 window.a5os.compact .a5os-page { padding: var(--a5os-space-lg); }

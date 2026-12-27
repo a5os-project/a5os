@@ -1,6 +1,6 @@
 .quick-settings.a5os-controls {
-    padding: 14px;
-    border-radius: 24px;
+    padding: 16px;
+    border-radius: 16px;
     spacing: 8px;
 }
 .a5os-controls .quick-settings-grid {
@@ -14,15 +14,15 @@
     padding: 8px;
 }
 .a5os-controls .cc-title {
-    font-size: 1.24em;
+    font-size: 1.2em;
     font-weight: bold;
-    padding: 0 6px;
+    padding: 0 4px;
 }
 .a5os-controls .quick-toggle,
 .a5os-controls .quick-toggle-has-menu {
     min-width: 13em;
     max-width: 13em;
-    border-radius: 14px;
+    border-radius: 12px;
 }
 .a5os-controls .quick-toggle-has-menu .quick-toggle,
 .a5os-controls .quick-settings-system-item .power-item {
@@ -43,8 +43,7 @@
     min-height: 3.25em;
 }
 .a5os-controls .cc-links {
-    border-radius: 12px;
-    background-color: rgba(128,128,128,0.10);
+    spacing: 2px;
 }
 .a5os-controls .cc-action {
     spacing: 6px;
@@ -63,20 +62,17 @@
 }
 .a5os-controls .cc-heading {
     font-weight: bold;
-    padding: 2px 6px;
+    padding: 6px 6px 2px;
 }
 .a5os-controls .cc-player {
-    border-radius: 16px;
-    background-color: st-mix(-st-accent-color, rgba(128,128,128,0.12), 14%);
-    padding: 9px;
+    border-radius: 12px;
+    padding: 10px;
     spacing: 6px;
 }
 .a5os-controls .cc-note {
     icon-size: 20px;
     padding: 8px;
     margin-right: 4px;
-    background-color: rgba(128,128,128,0.18);
-    border-radius: 12px;
 }
 .a5os-controls .cc-track {
     font-weight: bold;
@@ -114,66 +110,92 @@
     border-radius: 12px;
 }
 
-/* Horizon surfaces. High contrast keeps Shell's own palette. */
+/* High contrast omits both palette classes. Keep the native button focus ring. */
 .a5os-controls.cc-dark {
-    color: #f7f6fc;
-    background-color: #191a23;
-    border-color: rgba(255,255,255,0.14);
+    color: #f7f7fa;
+    background-color: #17171f;
+    border-color: rgba(255,255,255,0.10);
 }
 .a5os-controls.cc-light {
-    color: #282636;
-    background-color: #f5f4fa;
-    border-color: rgba(37,34,53,0.12);
+    color: #24242e;
+    background-color: #f7f7fa;
+    border-color: rgba(23,23,31,0.10);
 }
 .a5os-controls.cc-dark .button,
+.a5os-controls.cc-dark .quick-toggle-menu-button,
+.a5os-controls.cc-dark .cc-player {
+    color: #f7f7fa;
+    background-color: #24242e;
+}
+.a5os-controls.cc-light .button,
+.a5os-controls.cc-light .quick-toggle-menu-button,
+.a5os-controls.cc-light .cc-player {
+    color: #24242e;
+    background-color: white;
+}
+.a5os-controls.cc-dark .button:checked,
+.a5os-controls.cc-dark .quick-toggle-menu-button:checked {
+    background-color: st-mix(-st-accent-color, #24242e, 22%);
+}
+.a5os-controls.cc-light .button:checked,
+.a5os-controls.cc-light .quick-toggle-menu-button:checked {
+    background-color: st-mix(-st-accent-color, white, 21%);
+}
+.a5os-controls.cc-dark .button:checked StIcon {
+    color: st-mix(-st-accent-color, white, 60%);
+}
+.a5os-controls.cc-light .button:checked StIcon {
+    color: st-mix(-st-accent-color, black, 70%);
+}
+
+/* These rows share the menu surface. Only the hovered action needs a fill. */
 .a5os-controls.cc-dark .icon-button,
-.a5os-controls.cc-dark .quick-toggle-menu-button {
-    color: #f7f6fc;
-    background-color: #2a2b38;
+.a5os-controls.cc-dark .button.cc-button,
+.a5os-controls.cc-dark .button.cc-mute {
+    background-color: transparent;
+    color: #f7f7fa;
+}
+.a5os-controls.cc-light .icon-button,
+.a5os-controls.cc-light .button.cc-button,
+.a5os-controls.cc-light .button.cc-mute {
+    background-color: transparent;
+    color: #24242e;
 }
 .a5os-controls.cc-dark .button:hover,
 .a5os-controls.cc-dark .icon-button:hover,
 .a5os-controls.cc-dark .quick-toggle-menu-button:hover {
-    background-color: #414353;
+    background-color: #383843;
 }
-.a5os-controls.cc-dark .button:checked,
-.a5os-controls.cc-dark .quick-toggle-menu-button:checked {
-    color: -st-accent-fg-color;
-    background-color: -st-accent-color;
+.a5os-controls.cc-light .button:hover,
+.a5os-controls.cc-light .icon-button:hover,
+.a5os-controls.cc-light .quick-toggle-menu-button:hover {
+    background-color: #e7e7ee;
 }
-.a5os-controls.cc-light .button.cc-button,
-.a5os-controls.cc-light .button.cc-mute,
-.a5os-controls.cc-dark .quick-slider .icon-button,
-.a5os-controls.cc-dark .button.cc-button,
-.a5os-controls.cc-dark .button.cc-mute {
-    background-color: transparent;
+.a5os-controls.cc-dark .button:checked:hover,
+.a5os-controls.cc-dark .quick-toggle-menu-button:checked:hover {
+    background-color: st-mix(-st-accent-color, #24242e, 32%);
 }
-.a5os-controls.cc-light .button.cc-button:hover,
-.a5os-controls.cc-light .button.cc-mute:hover {
-    background-color: rgba(37,34,53,0.12);
-}
-.a5os-controls.cc-dark .quick-slider .icon-button:hover,
-.a5os-controls.cc-dark .button.cc-button:hover,
-.a5os-controls.cc-dark .button.cc-mute:hover {
-    background-color: #414353;
+.a5os-controls.cc-light .button:checked:hover,
+.a5os-controls.cc-light .quick-toggle-menu-button:checked:hover {
+    background-color: st-mix(-st-accent-color, white, 31%);
 }
 .a5os-controls.cc-dark .cc-artist,
-.a5os-controls.cc-dark .cc-level {
-    color: #cbc9db;
+.a5os-controls.cc-dark .cc-level { color: #bdbdc8; }
+.a5os-controls.cc-light .cc-artist,
+.a5os-controls.cc-light .cc-level { color: #595963; }
+.a5os-controls.cc-dark .cc-note { color: #ff9566; }
+.a5os-controls.cc-light .cc-note { color: #a23e0c; }
+.a5os-controls.cc-dark .cc-player .cc-play,
+.a5os-controls.cc-light .cc-player .cc-play {
+    color: #241a16;
+    background-color: #ff9566;
 }
-.a5os-controls.cc-dark .cc-player {
-    background-color: #2a2b38;
-    background-gradient-direction: horizontal;
-    background-gradient-start: #423043;
-    background-gradient-end: #292a3c;
+.a5os-controls.cc-dark .cc-player .cc-play:hover,
+.a5os-controls.cc-light .cc-player .cc-play:hover {
+    background-color: #ffaf8a;
 }
-.a5os-controls.cc-dark .cc-note,
-.a5os-controls.cc-dark .cc-player .cc-play {
-    color: #341f2d;
-    background-color: #ffab9d;
-}
-.a5os-controls.cc-dark .cc-player .cc-play:hover {
-    background-color: #ffc0b5;
+.a5os-controls.cc-dark .slider {
+    -barlevel-active-background-color: st-mix(-st-accent-color, white, 72%);
 }
 .a5os-controls .cc-scroll {
     -st-vfade-offset: 10px;

@@ -180,7 +180,7 @@ A5OS Welcome is the first-run wizard for each desktop account. The transformatio
 </p>
 
 Click a workspace number at the top left or scroll over the numbers to
-switch workspaces. The active marker follows your desktop accent color.
+switch workspaces. A short underline in your accent color marks the active workspace.
 If you use more than five workspaces, the strip follows the selection
 and keeps the clock clear. A maximized window gives the bar a solid
 background. Fullscreen hides it.
@@ -383,6 +383,11 @@ A5OS ships the CLI from [Sculta 0.5.1](https://github.com/wrong-nebula/sculta/re
 In **Settings → Appearance → Wallpaper**, choose the original Horizon mountain lake, the rocket launch in Ascent or the lighthouse in Beacon. Each 4K pair follows light and dark mode. You can also choose an image for each style separately.
 
 Sign-in uses a black background and unlock shows the desktop wallpaper. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Horizon uses flat app, file and folder icons and monochrome symbols for actions, devices and status indicators. The desktop and sign-in screen use the A5OS icon theme. Its only inherited theme is hicolor, where applications install their own artwork. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
+
+Horizon pairs midnight windows and graphite menus in dark mode with porcelain
+and white in light mode. Sunset orange highlights primary actions. Change the
+desktop accent in **Settings → Appearance** to personalize workspace indicators,
+selections and switches.
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 
