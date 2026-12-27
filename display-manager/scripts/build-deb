@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# An optional payload. Never select a display manager from a package script.
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+cargo build --locked --release
+out=${1:-"$PWD/target/dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pkg="$tmp/a5os-greeter"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-greeter" "$pkg/usr/bin/a5os-greeter"
+install -Dm755 packaging/launch "$pkg/usr/lib/a5os-greeter/launch"
+install -Dm644 packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
+install -Dm644 README.md "$pkg/usr/share/doc/a5os-greeter/README.md"
+echo 'Source: a5os-greeter' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-greeter")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-greeter
+Version: $version
+Architecture: $arch
+Section: x11
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: cage (>= 0.3.1), ubuntu-session, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Suggests: greetd (>= 0.10.3)
+Description: A5OS Wayland sign-in frontend for greetd
+ Keyboard-first GTK greeter for the Ubuntu GNOME session.
+ Activation requires separate configuration of greetd by an administrator.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"
+if (( $# == 0 )); then
+  (cd "$out" && sha256sum "a5os-greeter_${version}_${arch}.deb" > SHA256SUMS)
+fi
