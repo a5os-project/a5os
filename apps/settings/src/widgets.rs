@@ -101,13 +101,3 @@ pub fn launch(
     });
     group.add(&row);
 }
-
-pub fn panel(group: &adw::PreferencesGroup, title: &'static str, args: &'static [&'static str]) {
-    launch(
-        group,
-        title,
-        "Open in GNOME Settings",
-        "/usr/bin/gnome-control-center",
-        args,
-    );
-}

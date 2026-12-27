@@ -1,5 +1,5 @@
 [workspace]
-members = ["ui"]
+members = ["ui", "editor", "player", "preview", "settings"]
 exclude = ["target", "scripts", "tests", "data"]
 resolver = "3"
 

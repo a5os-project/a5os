@@ -3,43 +3,6 @@ use adw::prelude::*;
 use gtk::glib;
 use std::{fs, path::Path};
 
-pub fn connections(page: &adw::PreferencesPage) {
-    let network = group(page, "Network");
-    panel(&network, "Wi-Fi", &["wifi"]);
-    panel(&network, "Wired Networks and VPN", &["network"]);
-    panel(&network, "Mobile Broadband", &["wwan"]);
-    let nearby = group(page, "Devices and Sharing");
-    panel(&nearby, "Bluetooth", &["bluetooth"]);
-    panel(&nearby, "Sharing", &["sharing"]);
-}
-
-pub fn hardware(page: &adw::PreferencesPage) {
-    let devices = group(page, "Displays and Sound");
-    panel(&devices, "Displays", &["display"]);
-    panel(&devices, "Color Profiles", &["color"]);
-    panel(&devices, "Sound", &["sound"]);
-    let input = group(page, "Input and Output");
-    panel(&input, "Keyboard", &["keyboard"]);
-    panel(&input, "Mouse and Touchpad", &["mouse"]);
-    panel(&input, "Graphics Tablets", &["wacom"]);
-    panel(&input, "Printers", &["printers"]);
-    let power = group(page, "Power");
-    if let Some(prefs) = settings(
-        &power,
-        "org.gnome.desktop.interface",
-        &["show-battery-percentage"],
-    ) {
-        switch(
-            &power,
-            &prefs,
-            "show-battery-percentage",
-            "Battery Percentage",
-            "Show the charge level beside the battery icon",
-        );
-    }
-    panel(&power, "Power and Sleep", &["power"]);
-}
-
 pub fn privacy(page: &adw::PreferencesPage) {
     let alerts = group(page, "Notifications");
     if let Some(prefs) = settings(
@@ -62,18 +25,69 @@ pub fn privacy(page: &adw::PreferencesPage) {
             "Show notifications when the screen is locked",
         );
     }
-    panel(&alerts, "Per-App Notifications", &["notifications"]);
-    let apps = group(page, "Applications");
-    panel(&apps, "Apps and Permissions", &["applications"]);
-    panel(&apps, "Search Providers", &["search"]);
-    panel(&apps, "Privacy and Security", &["privacy"]);
-    panel(&apps, "Wellbeing", &["wellbeing"]);
+    for (title, schema, rows) in [
+        (
+            "History",
+            "org.gnome.desktop.privacy",
+            &[
+                ("remember-recent-files", "Remember Recent Files"),
+                ("remember-app-usage", "Remember Frequently Used Apps"),
+                (
+                    "remove-old-temp-files",
+                    "Automatically Remove Old Temporary Files",
+                ),
+            ][..],
+        ),
+        (
+            "Device Access",
+            "org.gnome.desktop.privacy",
+            &[
+                ("disable-camera", "Block Camera Access"),
+                ("disable-microphone", "Block Microphone Access"),
+            ][..],
+        ),
+        (
+            "Location",
+            "org.gnome.system.location",
+            &[("enabled", "Location Services")][..],
+        ),
+        (
+            "Screen Lock",
+            "org.gnome.desktop.screensaver",
+            &[("lock-enabled", "Lock After Screen Blanks")][..],
+        ),
+    ] {
+        let controls = group(page, title);
+        let keys = rows.iter().map(|r| r.0).collect::<Vec<_>>();
+        if let Some(prefs) = settings(&controls, schema, &keys) {
+            for &(key, label) in rows {
+                switch(&controls, &prefs, key, label, "");
+            }
+        }
+    }
 }
 
 pub fn system(page: &adw::PreferencesPage) {
     let people = group(page, "Accounts");
-    panel(&people, "Users", &["system", "users"]);
-    panel(&people, "Online Accounts", &["online-accounts"]);
+    info(
+        &people,
+        "Current Account",
+        &glib::user_name().to_string_lossy(),
+    );
+    launch(
+        &people,
+        "Change Password",
+        "Use the secure system prompt in Terminal",
+        "/usr/bin/ghostty",
+        &["--gtk-single-instance=false", "-e", "/usr/bin/passwd"],
+    );
+    launch(
+        &people,
+        "Online Accounts",
+        "Connect calendars, mail and cloud storage",
+        "/usr/bin/gnome-online-accounts-gtk",
+        &[],
+    );
     let clock = group(page, "Clock");
     if let Some(prefs) = settings(
         &clock,
@@ -88,10 +102,35 @@ pub fn system(page: &adw::PreferencesPage) {
         switch(&clock, &prefs, "clock-show-date", "Show Date", "");
         switch(&clock, &prefs, "clock-show-seconds", "Show Seconds", "");
     }
-    panel(&clock, "Date and Time", &["system", "datetime"]);
-    let options = group(page, "Language and Access");
-    panel(&options, "Region and Language", &["system", "region"]);
-    panel(&options, "Accessibility", &["universal-access"]);
+    let access = group(page, "Accessibility");
+    if let Some(prefs) = settings(
+        &access,
+        "org.gnome.desktop.a11y.interface",
+        &["high-contrast", "reduced-motion"],
+    ) {
+        switch(&access, &prefs, "high-contrast", "High Contrast", "");
+        switch(&access, &prefs, "reduced-motion", "Reduce Motion", "");
+    }
+    if let Some(prefs) = settings(
+        &access,
+        "org.gnome.desktop.a11y.applications",
+        &["screen-keyboard-enabled", "screen-reader-enabled"],
+    ) {
+        switch(
+            &access,
+            &prefs,
+            "screen-keyboard-enabled",
+            "On-Screen Keyboard",
+            "",
+        );
+        switch(
+            &access,
+            &prefs,
+            "screen-reader-enabled",
+            "Screen Reader",
+            "",
+        );
+    }
 }
 
 fn channel(source: &str) -> &'static str {
@@ -236,7 +275,6 @@ pub fn about(page: &adw::PreferencesPage) {
             &format!("{:.1} GiB", kib as f64 / 1048576.),
         );
     }
-    panel(&device, "System Details", &["system", "about"]);
 }
 
 #[cfg(test)]

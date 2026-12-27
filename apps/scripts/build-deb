@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+out=${1:-"$PWD/../dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+cargo build --locked --release --workspace
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg="$tmp/a5os-apps"
+share="$pkg/usr/share"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+for name in Settings Preview Editor Player; do
+  app=${name,,}
+  id="org.a5os.$name"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
+  install -Dm644 "$app/data/$id.desktop" -t "$share/applications/"
+  install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
+  grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
+done
+desktop-file-validate "$share"/applications/*.desktop
+echo 'Source: a5os-apps' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O "$pkg"/usr/bin/*)
+# libmpv is loaded dynamically. Preview invokes the document and OCR tools.
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-apps
+Version: $version
+Architecture: $arch
+Section: utils
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: libmpv2, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, ${deps#shlibs:Depends=}
+Description: A5OS desktop applications
+ Settings, Preview, Editor and Player built with Rust and GTK 4.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

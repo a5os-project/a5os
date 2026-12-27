@@ -1,4 +1,8 @@
+mod activation;
+mod connections;
 mod desktop;
+mod handlers;
+mod hardware;
 mod system;
 mod widgets;
 
@@ -49,25 +53,31 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Connections",
         icon: "preferences-system-network-symbolic",
-        keywords: "network wi-fi wifi wired ethernet vpn bluetooth sharing mobile broadband",
-        populate: system::connections,
+        keywords: "network wi-fi wifi wired ethernet bluetooth paired devices",
+        populate: connections::connections,
     },
     Section {
         name: "Hardware",
         icon: "preferences-system-devices-symbolic",
-        keywords: "displays screen scale monitor color sound audio volume microphone keyboard mouse touchpad printers power battery percentage tablet wacom",
-        populate: system::hardware,
+        keywords: "displays screen scale monitor sound audio volume microphone keyboard mouse touchpad power battery percentage night light",
+        populate: hardware::hardware,
     },
     Section {
-        name: "Apps & Privacy",
+        name: "Default Apps",
+        icon: "application-x-executable-symbolic",
+        keywords: "applications files open with default email music photo pdf text video archive",
+        populate: handlers::defaults,
+    },
+    Section {
+        name: "Privacy",
         icon: "preferences-system-privacy-symbolic",
-        keywords: "applications permissions notifications banners search security lock location wellbeing",
+        keywords: "permissions notifications banners security lock location history camera microphone",
         populate: system::privacy,
     },
     Section {
         name: "System",
         icon: "preferences-system-symbolic",
-        keywords: "users online accounts date time clock seconds weekday region language accessibility universal access",
+        keywords: "password users online accounts date time clock seconds weekday accessibility contrast screen reader",
         populate: system::system,
     },
     Section {
@@ -101,8 +111,11 @@ fn display(split: &adw::NavigationSplitView, index: usize) {
     split.set_show_content(true);
 }
 
-fn activate(app: &adw::Application) {
+fn activate(app: &adw::Application, index: usize) {
     if let Some(window) = app.active_window() {
+        window
+            .activate_action("win.section", Some(&(index as u32).to_variant()))
+            .ok();
         window.present();
         return;
     }
@@ -114,7 +127,7 @@ fn activate(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Settings")
-        .icon_name("preferences-system")
+        .icon_name("org.a5os.Settings")
         .default_width(980)
         .default_height(740)
         .width_request(340)
@@ -206,8 +219,25 @@ fn activate(app: &adw::Application) {
     window.add_action(&find);
     app.set_accels_for_action("win.find", &["<Control>f"]);
     app.set_accels_for_action("window.close", &["<Control>w"]);
-    list.select_row(list.row_at_index(0).as_ref());
-    display(&split, 0);
+    let select = gio::SimpleAction::new("section", Some(glib::VariantTy::UINT32));
+    select.connect_activate(glib::clone!(
+        #[weak]
+        list,
+        #[weak]
+        search,
+        move |_, value| {
+            if let Some(i) = value.and_then(|v| v.get::<u32>())
+                && let Some(row) = list.row_at_index(i as i32)
+            {
+                search.set_text("");
+                list.select_row(Some(&row));
+                row.activate();
+            }
+        }
+    ));
+    window.add_action(&select);
+    list.select_row(list.row_at_index(index as i32).as_ref());
+    display(&split, index);
     window.present();
 }
 
@@ -215,7 +245,8 @@ fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id("org.a5os.Settings")
         .build();
-    app.connect_startup(|_| {
+    app.connect_startup(|app| {
+        activation::compatibility(app);
         a5os_ui::init();
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("style.css"));
@@ -225,7 +256,21 @@ fn main() -> glib::ExitCode {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     });
-    app.connect_activate(activate);
+    app.connect_activate(|app| activate(app, 0));
+    app.set_flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    app.connect_command_line(|app, command| {
+        let args = command.arguments();
+        let mut words = args
+            .iter()
+            .skip(1)
+            .filter_map(|s| s.to_str())
+            .filter(|s| !s.starts_with('-'));
+        activate(
+            app,
+            activation::section(words.next().unwrap_or_default(), words.next()),
+        );
+        glib::ExitCode::SUCCESS
+    });
     app.run()
 }
 
