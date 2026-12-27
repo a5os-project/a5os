@@ -1,6 +1,6 @@
 # A5OS updates
 
-A5OS uses APT for the desktop, Harbor, Lumen, Screen Capture, Flow and Sculta.
+A5OS uses APT for the desktop, Files, Lumen, Screen Capture, Flow and Sculta.
 Ubuntu continues to supply the base system and security updates. Snapd updates
 Chromium. The A5OS transformation leaves Ubuntu's sources in place.
 
@@ -87,10 +87,38 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
+Starting with 0.9.2, the [cleanup policy](../README.md#package-cleanup)
+ships with `a5os-desktop`. A package-only upgrade leaves locally installed
+software and Snap backups alone. To apply only the package cleanup, run the
+following as your desktop account. Review the first command before proceeding.
+
+```sh
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py plan
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
+```
+
+The standard transformation performs these steps automatically. Back up
+Firefox separately before migrating. A successful migration removes its
+temporary snapshot. Backups created earlier remain available.
+
+Starting with 0.9.0, update `a5os-desktop` and `a5os-lumen` together.
+The former supplies the GNOME 51 bridge and removes the packaged Dash to Dock.
+The latter supplies the Rust dock and Lumen. Sign out and back in to load
+the new session. Check `gnome-extensions info dock@a5os` and your favorites.
+The upgrade preserves GNOME favorites and the existing settings schema.
+Disable any independently installed Dash to Dock if it also appears.
+
 Starting with 0.8.0, `a5os-desktop` brings in Sculta and the development
 tools that previously required Workstation. An installed upstream `sculta`
 Debian package already supplies the CLI and stays in place. Otherwise APT
 can install `a5os-sculta` as a new desktop dependency.
+
+The desktop package installs Ghostty from Ubuntu Universe
+and sets the Ubuntu session defaults. A package-only upgrade leaves Ptyxis
+installed. Run `./a5os apply` as your desktop user to replace existing Ptyxis
+dock pins and remove Ptyxis before running `./a5os verify`. Review the full
+transformation with `./a5os plan` first.
 
 For a [source update](../README.md#updates), omit the old profile argument
 from `./a5os plan`, `./a5os apply` and `./a5os verify`.

@@ -51,7 +51,7 @@ def install(enable):
     DESKTOP.parent.mkdir(parents=True, exist_ok=True)
     DESKTOP.write_text(f"""[Desktop Entry]
 Type=Application
-Name=Lumen
+Name=App and Window Search
 Comment=Find applications and switch windows with Super
 Exec="{BINARY}"
 Icon={APP}

@@ -1,0 +1,47 @@
+/* A5OS Horizon. Opaque gradients keep the first paint inexpensive. */
+@media not (prefers-contrast: more) {
+    window.lumen {
+        --ink: #211d30;
+        --muted: #585264;
+        --accent: #c94b22;
+        --rim: rgba(255,255,255,.77);
+        --top: #fcf8f5;
+        --base: #e6e5f0;
+        --glow: rgba(255,174,132,.12);
+        --active: linear-gradient(110deg, rgba(255,154,96,.37), rgba(255,129,91,.25));
+        --active-ink: #301a20;
+        --rule: rgba(30,18,40,.12);
+        color: var(--ink);
+        background: radial-gradient(ellipse at 72% 5%, var(--glow), transparent 65%),
+                    linear-gradient(160deg, var(--top), var(--base));
+        border-color: var(--rim);
+        font-family: Lato, sans-serif;
+    }
+    .lumen .query > image { color: var(--accent); }
+    .lumen entry { caret-color: var(--accent); }
+    .lumen .query entry placeholder { color: var(--muted); opacity: .88; }
+    .lumen .empty { color: var(--muted); }
+    .lumen .error { color: var(--accent); }
+    .lumen .results { border-color: var(--rule); }
+    .lumen listview row:selected {
+        background: var(--active);
+        color: var(--active-ink);
+    }
+    .lumen listview row:selected .hint {
+        opacity: .86;
+    }
+}
+@media (prefers-color-scheme: dark) and (not (prefers-contrast: more)) {
+    window.lumen {
+        --active: linear-gradient(110deg, rgba(255,146,101,.33), rgba(247,131,112,.20));
+        --active-ink: #fffaf7;
+        --ink: #fcf8f6;
+        --muted: #c0bdcd;
+        --accent: #ff9a6b;
+        --rim: rgba(255,255,255,.23);
+        --top: #28273f;
+        --base: #121428;
+        --glow: rgba(255,156,117,.095);
+        --rule: rgba(254,240,255,.115);
+    }
+}

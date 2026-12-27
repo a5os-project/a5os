@@ -1,6 +1,6 @@
 # A faster application overview for Ubuntu
 
-**Sprint 1** — Tap Super, type an application name and press Enter. Super+A and Show Applications keep GNOME’s grid. Disabling Lumen restores the stock overview shortcut. Super+1 through Super+5 switch to five fixed workspaces using Mutter’s built-in shortcuts, independently of Lumen.
+**Sprint 1** — Tap Super, type an application name and press Enter. A5OS hides Show Apps and leaves Super+A unassigned. Standalone installations preserve the system grid settings. Disabling Lumen restores the stock overview shortcut. Super+1 through Super+5 switch to five fixed workspaces using Mutter’s built-in shortcuts, independently of Lumen.
 
 **Sprint 2** — Search running windows by app and title across all five workspaces. Enter switches to a window or launches a closed app. Shift+Enter requests a new window. Prefix the search with `@` for windows only.
 
@@ -14,7 +14,8 @@ Target Ubuntu 26.10, GNOME Shell 51 and Wayland first. Keep the Rust launcher us
 
 | User intent | Starting point | Default action |
 | --- | --- | --- |
-| Browse apps | Open with an empty query | Show recent windows and remaining apps alphabetically |
+| Start a search | Tap Super | Show only the search bar until typing starts |
+| View workspaces | Press Super+Alt+Up | Open the window picker |
 | Open an app | Type a name, keyword or abbreviation | Enter switches to an existing window or launches through GIO |
 | Request a new window | Select a result for an installed app | Shift+Enter uses its desktop action or ordinary launch |
 | Return to work | Type @ followed by a window title | Enter activates the window on its workspace |
@@ -51,7 +52,7 @@ Ship an installable desktop entry, single-instance activation and a compact sear
 
 Intercept Mutter’s overlay-key signal only for a tap in the normal desktop. Preserve chords, sticky keys, the hot corner and stock overview behavior while the overview is open. Use asynchronous session D-Bus activation with a bounded timeout. If activation fails, show the stock overview and reject stale activation requests. Restore hooks and disconnect signals on disable.
 
-The GNOME 51 application grid is shared with internal app selection flows. Keep its handlers intact. Revisit optional grid integration only after the standalone grid is ready.
+The GNOME 51 application grid is shared with internal app selection flows. Keep those internal handlers intact. The A5OS package hides the dock entry and removes the shortcut. Its extension limits the overview to the picker while enabled. Revisit optional grid integration only after the standalone grid is ready.
 
 **Done when** repeated toggles, immediate typing, launch, fallback, focus restoration, overview transitions and extension enable/disable pass in an isolated GNOME session. Check lock/unlock, input methods and multiple physical monitors before broad distribution.
 

@@ -3,7 +3,7 @@
 //! a command, or chooses a destination. Rust owns every file descriptor.
 use super::*;
 use std::{
-    ffi::{CStr, CString, c_char, c_int, c_uint, c_void},
+    ffi::{CStr, c_char, c_int, c_uint, c_void},
     io,
     os::fd::AsRawFd,
     ptr::NonNull,
@@ -59,9 +59,6 @@ const EOF: c_int = 1;
 unsafe extern "C" {
     fn archive_error_string(a: Handle) -> *const c_char;
     fn archive_read_new() -> Handle;
-    fn archive_read_support_format_7zip(a: Handle) -> c_int;
-    fn archive_read_support_format_rar(a: Handle) -> c_int;
-    fn archive_read_support_format_rar5(a: Handle) -> c_int;
     fn archive_read_support_format_cab(a: Handle) -> c_int;
     fn archive_read_support_format_cpio(a: Handle) -> c_int;
     fn archive_read_support_format_ar(a: Handle) -> c_int;
@@ -89,32 +86,16 @@ unsafe extern "C" {
     fn archive_entry_hardlink(entry: Handle) -> *const c_char;
     fn archive_entry_symlink(entry: Handle) -> *const c_char;
     fn archive_entry_is_encrypted(entry: Handle) -> c_int;
-    fn archive_entry_new() -> Handle;
-    fn archive_entry_free(entry: Handle);
-    fn archive_entry_set_pathname_utf8(entry: Handle, path: *const c_char);
-    fn archive_entry_set_filetype(entry: Handle, kind: c_uint);
-    fn archive_entry_set_perm(entry: Handle, mode: c_uint);
-    fn archive_entry_set_size(entry: Handle, size: i64);
-    fn archive_write_new() -> Handle;
-    fn archive_write_set_format_7zip(a: Handle) -> c_int;
-    fn archive_write_set_bytes_per_block(a: Handle, bytes: c_int) -> c_int;
-    fn archive_write_open_fd(a: Handle, fd: c_int) -> c_int;
-    fn archive_write_header(a: Handle, entry: Handle) -> c_int;
-    fn archive_write_data(a: Handle, data: *const c_void, len: usize) -> isize;
-    fn archive_write_finish_entry(a: Handle) -> c_int;
-    fn archive_write_close(a: Handle) -> c_int;
-    fn archive_write_free(a: Handle) -> c_int;
 }
 
 struct Archive {
     handle: NonNull<c_void>,
-    free: unsafe extern "C" fn(Handle) -> c_int,
 }
 impl Drop for Archive {
     fn drop(&mut self) {
         // SAFETY: this wrapper owns the live handle and its matching destructor.
         unsafe {
-            (self.free)(self.handle.as_ptr());
+            archive_read_free(self.handle.as_ptr());
         }
     }
 }
@@ -162,17 +143,9 @@ fn reader(input: &fs::File, suffix: &str) -> Result<Reader> {
     // reader configuration calls. The caller retains the fd until reader drop.
     unsafe {
         let handle = NonNull::new(archive_read_new()).context("Cannot allocate archive reader")?;
-        let reader = Archive {
-            handle,
-            free: archive_read_free,
-        };
+        let reader = Archive { handle };
         let a = handle.as_ptr();
         let kind = match suffix {
-            ".7z" | ".cb7" => archive_read_support_format_7zip(a),
-            ".rar" | ".cbr" => {
-                reader.check(archive_read_support_format_rar(a))?;
-                archive_read_support_format_rar5(a)
-            }
             ".ar" | ".deb" => archive_read_support_format_ar(a),
             ".cab" => archive_read_support_format_cab(a),
             ".iso" => archive_read_support_format_iso9660(a),
@@ -253,126 +226,15 @@ pub(super) fn extract(job: &Job, input: &fs::File, suffix: &str, output: &Path) 
 }
 
 pub(super) fn decompress(
-    job: &mut Job,
+    job: &Job,
     input: &fs::File,
     suffix: &str,
-    target: &File,
-) -> Result<()> {
+    parent: &Path,
+) -> Result<tempfile::NamedTempFile> {
     let _locale = Utf8Locale::enter()?;
     let mut reader = reader(input, suffix)?;
     reader.next_header()?.context("The archive is empty.")?;
-    let path = target.path().context("Choose a local directory.")?;
-    let mut output =
-        tempfile::NamedTempFile::new_in(path.parent().context("No output directory")?)?;
+    let mut output = tempfile::NamedTempFile::new_in(parent)?;
     job.stream(&mut reader, &mut output)?;
-    output.as_file().sync_all()?;
-    job.check()?;
-    output.persist_noclobber(path)?;
-    job.record_created(target);
-    Ok(())
-}
-
-struct Entry(NonNull<c_void>);
-impl Drop for Entry {
-    fn drop(&mut self) {
-        // SAFETY: only entries allocated by archive_entry_new are owned here.
-        unsafe {
-            archive_entry_free(self.0.as_ptr());
-        }
-    }
-}
-
-struct Writer(Archive);
-impl Write for Writer {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        // SAFETY: buf remains live for this call and the exact length is given.
-        let n =
-            unsafe { archive_write_data(self.0.handle.as_ptr(), buf.as_ptr().cast(), buf.len()) };
-        usize::try_from(n).map_err(|_| self.0.error())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Writer {
-    fn append(&mut self, job: &Job, source: &Path, relative: &Path) -> Result<()> {
-        job.progress(&File::for_path(source))?;
-        let metadata = fs::symlink_metadata(source)?;
-        ensure!(
-            metadata.is_file() || metadata.is_dir(),
-            "Choose regular files and folders to compress."
-        );
-        let name = CString::new(relative.to_str().context("7z requires UTF-8 filenames")?)?;
-        let size = if metadata.is_dir() {
-            0
-        } else {
-            i64::try_from(metadata.len())?
-        };
-        let a = self.0.handle.as_ptr();
-        // SAFETY: both the entry owner and the name are live until write_header returns.
-        unsafe {
-            let entry =
-                Entry(NonNull::new(archive_entry_new()).context("Cannot allocate archive entry")?);
-            let e = entry.0.as_ptr();
-            archive_entry_set_pathname_utf8(e, name.as_ptr());
-            archive_entry_set_filetype(
-                e,
-                if metadata.is_dir() {
-                    DIRECTORY
-                } else {
-                    REGULAR
-                },
-            );
-            archive_entry_set_perm(e, if metadata.is_dir() { 0o755 } else { 0o644 });
-            archive_entry_set_size(e, size);
-            self.0.check(archive_write_header(a, e))?;
-        }
-        if metadata.is_file() {
-            let mut f = fs::File::open(source)?;
-            job.tracker.set_size(metadata.len());
-            job.stream(&mut f, &mut *self)?;
-            ensure!(
-                f.metadata()?.len() == metadata.len(),
-                "File size changed during compression."
-            );
-        }
-        // SAFETY: header succeeded and the writer is still open.
-        self.0.check(unsafe { archive_write_finish_entry(a) })?;
-        if metadata.is_dir() {
-            for item in fs::read_dir(source)? {
-                let item = item?;
-                self.append(job, &item.path(), &relative.join(item.file_name()))?;
-            }
-        }
-        Ok(())
-    }
-}
-
-pub(super) fn compress(job: &Job, output: &mut fs::File, files: &[File]) -> Result<()> {
-    let _locale = Utf8Locale::enter()?;
-    // SAFETY: the fd remains owned by the caller through close and free.
-    let mut writer = unsafe {
-        let handle = NonNull::new(archive_write_new()).context("Cannot allocate archive writer")?;
-        let writer = Archive {
-            handle,
-            free: archive_write_free,
-        };
-        let a = handle.as_ptr();
-        writer.check(archive_write_set_format_7zip(a))?;
-        writer.check(archive_write_set_bytes_per_block(a, 0))?;
-        writer.check(archive_write_open_fd(a, output.as_raw_fd()))?;
-        Writer(writer)
-    };
-    for file in files {
-        writer.append(
-            job,
-            &file.path().context("Choose a local file")?,
-            &file.basename().context("No filename")?,
-        )?;
-    }
-    // SAFETY: close once, before the owning wrapper frees the handle.
-    writer
-        .0
-        .check(unsafe { archive_write_close(writer.0.handle.as_ptr()) })
+    Ok(output)
 }

@@ -9,8 +9,8 @@ trap 'rm -rf -- "$root"' EXIT
 mkdir -p "$root"/{home/Drops,run,config/harbor,data,cache,state}
 chmod 700 "$root/run"
 echo 'Wayland file transfer' > "$root/home/External file.txt"
-echo '{"width":900,"height":550}' > "$root/config/harbor/settings.json"
-timeout 40s env -i HOME="$root/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+echo '{"width":900,"height":550,"list":false}' > "$root/config/harbor/settings.json"
+timeout 40s env -i HARBOR_DISABLE_TAILSCALE=1 HOME="$root/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$root/run" XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data" \
     XDG_CACHE_HOME="$root/cache" XDG_STATE_HOME="$root/state" XDG_SESSION_TYPE=wayland \
     XDG_CURRENT_DESKTOP=GNOME GDK_BACKEND=wayland WAYLAND_DISPLAY=wayland-harbor-drop \

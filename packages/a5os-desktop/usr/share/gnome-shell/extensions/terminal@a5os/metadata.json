@@ -1,0 +1,8 @@
+{
+  "uuid": "terminal@a5os",
+  "name": "A5OS Terminal",
+  "description": "Open Ghostty and toggle a persistent drop-down terminal.",
+  "settings-schema": "org.a5os.terminal",
+  "shell-version": ["51"],
+  "version": 1
+}

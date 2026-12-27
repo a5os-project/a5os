@@ -6,7 +6,7 @@ version=$(<VERSION)
 arch=$(dpkg --print-architecture)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-for package in "desktop_${version}_all" "screen-capture_${version}_${arch}"; do
+for package in "desktop_${version}_all" "lumen_${version}_${arch}" "screen-capture_${version}_${arch}"; do
   dpkg-deb -x "dist/a5os-$package.deb" "$tmp"
 done
 share="$tmp/usr/share"
@@ -21,6 +21,7 @@ mode = dock['session'](dock['MODE'])
 assert 'screen-capture@a5os' in mode['enabledExtensions']
 (share / 'gnome-shell/modes/ubuntu.json').write_text(json.dumps(mode))
 PY
+sed -i "s|/usr/bin/a5os-dock|$tmp/usr/bin/a5os-dock|g" "$share/gnome-shell/extensions/dock@a5os/extension.js"
 sed -i "s|/usr/bin/a5os-screen-capture|$tmp/usr/bin/a5os-screen-capture|g" "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
 if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH="$tmp/usr/bin:/usr/bin:/bin" GTK_A11Y=none LANG=C.UTF-8 \
   GSK_RENDERER=cairo XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \

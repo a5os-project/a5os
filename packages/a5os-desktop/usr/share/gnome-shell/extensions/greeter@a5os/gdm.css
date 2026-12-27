@@ -1,0 +1,30 @@
+/* GDM only. Keep the system's normal layout, error messages and focus cues. */
+.login-dialog .user-widget.vertical {
+    spacing: 16px;
+}
+.login-dialog .user-widget.vertical .user-icon {
+    icon-size: 104px;
+    background-color: rgba(32, 24, 27, 0.84);
+    border: 2px solid rgba(255, 201, 168, 0.50);
+}
+.login-dialog .user-widget.vertical .user-icon StIcon {
+    padding: 22px;
+}
+.login-dialog .user-widget.vertical .user-widget-label {
+    color: #fff5ec;
+    font-weight: 600;
+    font-size: 1.65em;
+    margin-bottom: 0.45em;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+.login-dialog .login-dialog-prompt-entry {
+    background-color: rgba(16, 13, 16, 0.88);
+    border: 2px solid rgba(255, 235, 219, 0.30);
+    border-radius: 16px;
+    color: #fff5ec;
+    padding: 12px 16px;
+}
+.login-dialog .login-dialog-prompt-entry:focus {
+    border-color: #ff955e;
+    box-shadow: none;
+}

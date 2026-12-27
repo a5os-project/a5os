@@ -29,16 +29,16 @@ def drivers():
     if not sys.stdin.isatty():
         return 1
     tool = '/usr/bin/ubuntu-drivers'
-    print('Checking for recommended Ubuntu drivers…', flush=True)
+    print('Checking for recommended drivers…', flush=True)
     result = subprocess.run([tool, 'list', '--recommended'], stdout=subprocess.PIPE, text=True)
     if result.returncode:
         print('Driver check failed. Check your connection and package sources.')
     elif not result.stdout.strip():
-        print('Ubuntu found no additional recommended drivers.')
+        print('No additional drivers are recommended.')
     else:
         print('Recommended packages\n', result.stdout)
         print('Installation requires administrator access and may require a restart.')
-        if input('Install Ubuntu’s recommended drivers? [y/N] ').strip().lower() in ('y', 'yes'):
+        if input('Install the recommended drivers? [y/N] ').strip().lower() in ('y', 'yes'):
             result = subprocess.run(['/usr/bin/sudo', tool, 'install', '--recommended'])
             print('Driver installation failed.' if result.returncode else 'Driver check complete. Restart if needed.')
     input('Press Enter to close. ')
@@ -336,8 +336,8 @@ class Welcome(Adw.ApplicationWindow):
                   ['/usr/bin/gnome-control-center', 'display'])
         self.link(group, 'preferences-system-network', 'Network', 'Check your connection and network settings',
                   ['/usr/bin/gnome-control-center', 'network'])
-        self.link(group, 'computer', 'Additional drivers', 'Check Ubuntu recommendations in Terminal',
-                  ['/usr/bin/ptyxis', '--standalone', '--', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
+        self.link(group, 'computer', 'Additional drivers', 'Review recommended drivers in Terminal',
+                  ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
         if Path('/snap/bin/firmware-updater').exists():
             self.link(group, 'application-x-firmware', 'Firmware', 'Check for device updates',
                       ['/snap/bin/firmware-updater'])
@@ -354,7 +354,7 @@ class Welcome(Adw.ApplicationWindow):
         self.link(group, 'user-info', 'Local users', 'Manage profiles and passwords on this computer',
                   ['/usr/bin/gnome-control-center', 'system', 'users'])
         self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Authorize the command line in your browser',
-                                ['/usr/bin/ptyxis', '--standalone', '--', '/usr/bin/gh', 'auth', 'login', '--web'])
+                                ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/gh', 'auth', 'login', '--web'])
         for desktop, name in [('chatgpt', 'ChatGPT'), ('com.anthropic.Claude', 'Claude'),
                               ('t3code', 'T3 Code'), ('p2-signins', 'Workstation Sign-ins')]:
             try:

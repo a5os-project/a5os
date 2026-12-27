@@ -1,0 +1,343 @@
+use crate::{
+    auth::{self, Event, Outcome, Prompt},
+    ipc::Answer,
+};
+use futures_channel::mpsc::{self, UnboundedSender};
+use futures_util::StreamExt;
+use gtk::{Align, Orientation, gdk, glib, prelude::*};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::mpsc::Sender,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Username,
+    Secret,
+    Visible,
+    Confirm,
+    Busy,
+    Retry,
+    Complete,
+}
+
+struct Form {
+    users: Vec<String>,
+    preview: bool,
+    attempted: Cell<bool>,
+    events: UnboundedSender<Event>,
+    reply: RefCell<Option<Sender<Answer>>>,
+    page: Cell<Page>,
+    identity: gtk::Label,
+    prompt: gtk::Label,
+    password: gtk::PasswordEntry,
+    plain: gtk::Entry,
+    submit: gtk::Button,
+    other: gtk::Button,
+    status: gtk::Label,
+}
+
+fn label(class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes([class])
+        .wrap(true)
+        .max_width_chars(32)
+        .justify(gtk::Justification::Center)
+        .build()
+}
+
+pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &glib::MainLoop) {
+    let overlay = gtk::Overlay::new();
+    let column = gtk::Box::new(Orientation::Vertical, 0);
+    column.set_halign(Align::Center);
+    column.set_valign(Align::Center);
+    column.set_width_request(286);
+    overlay.set_child(Some(&column));
+    window.set_child(Some(&overlay));
+
+    let brand = label("brand");
+    brand.set_markup("A<span foreground=\"#ff8758\">5</span><span weight=\"normal\">OS</span>");
+    column.append(&brand);
+    let identity = label("identity");
+    column.append(&identity);
+    let prompt = label("prompt");
+    column.append(&prompt);
+
+    let line = gtk::Box::new(Orientation::Horizontal, 0);
+    line.add_css_class("line");
+    let password = gtk::PasswordEntry::builder()
+        .hexpand(true)
+        .placeholder_text("Password")
+        .build();
+    let plain = gtk::Entry::builder().hexpand(true).max_length(256).build();
+    let submit = gtk::Button::with_label("→");
+    submit.update_property(&[gtk::accessible::Property::Label("Continue")]);
+    submit.set_tooltip_text(Some("Continue (Enter)"));
+    line.append(&password);
+    line.append(&plain);
+    line.append(&submit);
+    column.append(&line);
+    let status = label("status");
+    status.set_accessible_role(gtk::AccessibleRole::Status);
+    column.append(&status);
+
+    let other = gtk::Button::with_label("Other account   ·   F2");
+    other.add_css_class("other");
+    other.set_halign(Align::Center);
+    other.set_valign(Align::End);
+    overlay.add_overlay(&other);
+
+    if preview {
+        let banner = label("preview");
+        banner.set_text("Preview  ·  Use sample input only  ·  Esc to exit");
+        banner.set_max_width_chars(48);
+        banner.set_valign(Align::Start);
+        overlay.add_overlay(&banner);
+    }
+
+    let (events, mut incoming) = mpsc::unbounded();
+    let form = Rc::new(Form {
+        users,
+        preview,
+        attempted: Cell::new(false),
+        events,
+        reply: RefCell::default(),
+        page: Cell::new(Page::Busy),
+        identity,
+        prompt,
+        password,
+        plain,
+        submit,
+        other,
+        status,
+    });
+    form.password.connect_activate(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.submit()
+    ));
+    form.plain.connect_activate(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.submit()
+    ));
+    form.submit.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.submit()
+    ));
+    form.other.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.switch()
+    ));
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        form,
+        #[strong]
+        loop_,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, _| {
+            match key {
+                gdk::Key::F2 => form.switch(),
+                gdk::Key::Escape if preview => loop_.quit(),
+                gdk::Key::Escape => form.clear(),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    window.add_controller(keys);
+    if let [only] = form.users.as_slice() {
+        form.begin(only);
+    } else {
+        form.username();
+    }
+    let loop_ = loop_.clone();
+    glib::spawn_future_local(async move {
+        while let Some(event) = incoming.next().await {
+            match event {
+                Event::Ask(prompt, reply) => {
+                    form.reply.replace(Some(reply));
+                    match prompt {
+                        Prompt::Secret(text) => form.display(Page::Secret, &text),
+                        Prompt::Visible(text) => form.display(Page::Visible, &text),
+                        Prompt::Confirm => form.display(Page::Confirm, ""),
+                    }
+                }
+                Event::Notice(message) => form.status.set_text(&message),
+                Event::Finished(Outcome::Started) => {
+                    loop_.quit();
+                    break;
+                }
+                Event::Finished(Outcome::Rejected) => {
+                    form.begin(&form.identity.text());
+                    form.status.set_text("Sign-in failed. Try again.");
+                }
+                Event::Finished(Outcome::Unavailable) => {
+                    form.display(Page::Retry, "Sign-in unavailable")
+                }
+                Event::Finished(Outcome::Cancelled) => form.username(),
+            }
+        }
+    });
+}
+
+impl Form {
+    fn clear(&self) {
+        self.password.set_text("");
+        self.plain.set_text("");
+    }
+
+    fn display(&self, page: Page, prompt: &str) {
+        self.clear();
+        self.page.set(page);
+        let prompt = prompt.trim();
+        let standard = page == Page::Secret
+            && prompt
+                .trim_end_matches(':')
+                .eq_ignore_ascii_case("password");
+        self.prompt.set_visible(!standard && !prompt.is_empty());
+        self.prompt.set_text(prompt);
+        self.password.set_visible(page == Page::Secret);
+        self.plain
+            .set_visible(matches!(page, Page::Username | Page::Visible));
+        self.other.set_visible(page != Page::Username);
+        self.other.set_sensitive(page != Page::Busy);
+        self.submit.set_sensitive(page != Page::Busy);
+        self.submit.set_hexpand(!matches!(
+            page,
+            Page::Username | Page::Visible | Page::Secret
+        ));
+        self.submit.set_label(match page {
+            Page::Busy => "Please wait…",
+            Page::Confirm => "Sign in",
+            Page::Retry => "Try again",
+            Page::Complete => "Restart preview",
+            _ => "→",
+        });
+        match page {
+            Page::Secret => {
+                let name = if standard { "Password" } else { prompt };
+                self.password.set_placeholder_text(Some(if standard {
+                    "Password"
+                } else {
+                    "Response"
+                }));
+                self.password
+                    .update_property(&[gtk::accessible::Property::Label(name)]);
+                self.password.grab_focus();
+            }
+            Page::Username | Page::Visible => {
+                let name = if page == Page::Username {
+                    "Username"
+                } else {
+                    "Response"
+                };
+                self.plain.set_placeholder_text(Some(name));
+                self.plain
+                    .update_property(&[gtk::accessible::Property::Label(
+                        if page == Page::Username { name } else { prompt },
+                    )]);
+                self.plain.grab_focus();
+            }
+            _ => {
+                self.submit.grab_focus();
+            }
+        }
+    }
+
+    fn username(&self) {
+        self.identity.set_text("Sign in");
+        self.status
+            .set_text(if self.preview && self.users.len() > 1 {
+                "Sample accounts: mira, leo"
+            } else if self.preview {
+                "Sample account: mira"
+            } else {
+                "Local username · Ctrl+Alt+F3 opens a recovery console"
+            });
+        self.display(Page::Username, "");
+    }
+
+    fn begin(&self, user: &str) {
+        self.status.set_text("");
+        self.identity.set_text(user);
+        if self.preview {
+            self.display(Page::Secret, "Password:");
+        } else {
+            self.display(Page::Busy, "");
+            auth::begin(user.to_owned(), self.events.clone());
+        }
+    }
+
+    fn switch(&self) {
+        match self.page.get() {
+            Page::Busy | Page::Username => (),
+            _ if self.reply.borrow_mut().take().is_some() => self.display(Page::Busy, ""),
+            _ => self.username(),
+        }
+    }
+
+    fn submit(&self) {
+        let page = self.page.get();
+        match page {
+            Page::Busy => (),
+            Page::Username => {
+                let name = self.plain.text();
+                if self.users.iter().any(|u| u == name.as_str()) {
+                    self.begin(&name);
+                } else {
+                    self.clear();
+                    self.status.set_text("Check your local username.");
+                    self.plain.grab_focus();
+                }
+            }
+            Page::Retry | Page::Complete => {
+                self.attempted.set(false);
+                self.begin(&self.identity.text());
+            }
+            _ if self.preview => {
+                // Deliberately never read password text or contact a daemon.
+                if self.attempted.replace(true) {
+                    self.display(Page::Complete, "Signed in · Preview only");
+                    self.status.set_text("No session was started.");
+                } else {
+                    self.display(Page::Secret, "Password:");
+                    self.status.set_text("Sign-in failed. Try again.");
+                }
+            }
+            _ => {
+                let answer = match page {
+                    Page::Secret => secret(&self.password),
+                    Page::Visible => Answer::new(self.plain.text().to_string()),
+                    _ => Answer::default(),
+                };
+                self.display(Page::Busy, "");
+                self.status.set_text("");
+                if let Some(reply) = self.reply.borrow_mut().take() {
+                    let _ = reply.send(answer);
+                }
+            }
+        }
+    }
+}
+
+fn secret(entry: &gtk::PasswordEntry) -> Answer {
+    use glib::translate::ToGlibPtr;
+    let editable: &gtk::Editable = entry.upcast_ref();
+    // gtk_editable_get_text borrows valid UTF-8 until the next edit. Copy directly
+    // into the zeroizing reply to avoid gtk-rs creating an extra owned GString.
+    unsafe {
+        let text = gtk::ffi::gtk_editable_get_text(editable.to_glib_none().0);
+        Answer::new(
+            std::ffi::CStr::from_ptr(text)
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+}

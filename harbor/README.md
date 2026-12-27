@@ -1,12 +1,14 @@
-# Harbor
+# Files
 
-Harbor is the default file manager for A5OS. It is an independent Rust application built on GTK 4, libadwaita and GIO. It contains no Nautilus source code and runs without linking to Nautilus. Desktop services, toolkits, system artwork and Rust dependencies retain their own licenses.
+Files is the default file manager for A5OS. It is an independent Rust application built on GTK 4, libadwaita and GIO. It contains no Nautilus source code and runs without linking to Nautilus. Desktop services, toolkits, system artwork and Rust dependencies retain their own licenses.
 
-![Harbor in grid view](docs/grid.png)
+![Files previewing an A5OS wallpaper, with sample Tailscale devices in the sidebar](docs/preview.png)
+
+The launcher, dock, windows and search results use **Files**. The project keeps the command `harbor`, desktop ID `io.github.andershfranzen.Harbor`, package `a5os-harbor` and existing configuration paths so upgrades preserve settings, bookmarks and desktop associations.
 
 ## Open files and folders
 
-Launch **Harbor** from the app grid or run `harbor ~/Documents`. An open tab for that folder is reused. Multiple locations open as tabs in a new window. A local regular file is selected in its parent folder.
+Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for that folder is reused. Multiple locations open as tabs in a new window. A local regular file is selected in its parent folder.
 
 | Task | Shortcut |
 | --- | --- |
@@ -22,7 +24,8 @@ Launch **Harbor** from the app grid or run `harbor ~/Documents`. An open tab for
 | New folder | Ctrl+Shift+N |
 | Rename selection | F2 |
 | New folder with selection | Ctrl+G |
-| Preview or properties | Space or Alt+Enter |
+| Toggle the preview pane | F8 |
+| Larger preview or properties | Space or Alt+Enter |
 | Previous or next preview | Left or Right |
 | Full-screen preview | F or F11 |
 | Bookmark | Ctrl+D |
@@ -30,38 +33,69 @@ Launch **Harbor** from the app grid or run `harbor ~/Documents`. An open tab for
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
 | Keyboard shortcuts | F1 |
 
-Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home.
+Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
+
+## Preview a selection
+
+Click once in the [grid](docs/grid.png) or list. A panel slides in on the right and follows the selection as you browse. Use its arrows to step through the folder. F8 and the toolbar button toggle the pane across windows. The setting persists between sessions. A narrow window shows the panel over the file view.
+
+- Click a color below a photo to copy its hex value. The panel respects portrait orientation and shows dimensions and available camera information.
+- Page through PDFs, read text and code, or inspect extracted text from OpenDocument and Office Open XML files. Office previews omit layout and images. Audio and video wait for you to start playback.
+- A folder shows an item count up to 100. Supported archives show up to five entries without extracting anything. A partial listing is labeled. Encrypted headers stay private.
+- Remote locations show metadata on selection to avoid downloading each file you pass. Press Space to request a larger preview. Available formats depend on the backend, file size and installed tools.
+
+## Inspect properties
+
+Right-click a file or folder and choose **Properties**, or press Alt+Enter. The [properties pane](docs/properties.png) works even with automatic previews switched off. Press Escape to return to the preview or file list.
+
+Folder size includes nested files on the same filesystem. Hover over the size for exact bytes. Select several items for their combined size. Changing the selection or closing the pane stops the calculation. Storage, ownership, permissions and available actions depend on the location and access rights.
+
+## Machines and drives
+
+Select **Browse Network** under **Locations** to discover servers and shared folders. To enter an address, open the [three-dot menu beside Browse Network](docs/network.png) and choose **Connect to Server…**. Right-clicking the row or pressing Shift+F10 also opens the menu.
+
+If the local Tailscale client is connected, **Tailscale** appears in the sidebar. Online machines have green dots. Expand **Offline** to see the rest. The screenshot uses fictional names. Select a machine to open its filesystem over SFTP or middle-click to open a tab. Right-click or press Shift+F10 for SMB, **Connect As…** or **Copy IP Address**.
+
+Files reads the local `tailscale status --json` about every ten seconds while windows are open. Discovery never probes remote ports or mounts shares. The chosen machine needs a reachable SFTP service or SMB share and permission for your account. GVfs handles authentication. Set `HARBOR_DISABLE_TAILSCALE=1` before starting the application to turn discovery off.
+
+Right-click a storage device for the controls its driver supports, including mount, unmount, unlock, lock, check for media, start, stop and eject.
 
 ## Everyday workflows
 
-- **Views**. Choose **Remember View for This Folder** in the sort menu to keep a local folder’s layout, zoom, list columns and sort order separate. **Use Shared View Settings** clears its override. Configure thumbnails, captions, item counts and expandable lists in Preferences.
+- **Views**. New profiles start in List. Open [View Options](docs/layout.png) in the toolbar to switch between List and Grid, sort or zoom. Existing settings are preserved. Choose **Remember View for This Folder** to keep a local folder’s layout, zoom, list columns and sort order separate. **Use Shared View Settings** clears its override. Configure thumbnails, captions, item counts and expandable lists in Preferences. Folder and layout transitions follow the desktop animation preference.
 - **Search**. Search words in any order. [Filter by general category](docs/search.png) or search the list of registered MIME types. Select a relative period or calendar day using modified, created or accessed dates. Filters work without a filename query. Turn on **File contents** for indexed and local document text.
-- **Transfers**. Within the same filesystem a drag normally moves items. A different filesystem normally gets a copy. Use Ctrl to copy, Shift to move, Ctrl+Shift to link or Alt to choose. Holding over an unselected folder opens it when enabled. The progress menu shows the current file and item count. Closing the browser lets an active operation finish in a separate progress window.
-- **Organization**. Drag onto Starred or choose **Star**. Right-click Starred for **Import GNOME Stars**. Bookmark edits update the shared GTK list. Drag bookmarks to reorder them.
+- **Transfers**. Within the same filesystem a drag normally moves items. A different filesystem normally gets a copy. Use Ctrl to copy, Shift to move, Ctrl+Shift to link or Alt to choose. Holding over an unselected folder opens it when enabled. Independent transfers can run together. The progress menu shows the current file and item count for each operation and lets you cancel one at a time. Windows share undo history. Wait for active transfers to finish before undoing or restoring items. Closing the browser lets an active operation finish in a separate progress window.
+- **Organization**. Drag items onto **Favorites** or choose **Add to Favorites**. Right-click Favorites for a one-time **Import GNOME Favorites…** or choose **Follow GNOME Favorites…** for ongoing one-way updates. Removing a followed favorite only hides it here. Stopping updates keeps favorites you added in Files. Bookmark edits update the shared GTK list. Drag bookmarks to reorder them.
 - **Rename**. Select multiple files and press F2. Use a pattern such as `Trip ###` or replace text. Number by selection, filename or available dates. The Add menu offers shared tags such as artist and photo capture date. Check the preview before applying.
-- **Archives**. Open a local ZIP, TAR, 7z or RAR to extract it next to the original. This can be disabled in Preferences. Use **Open With** to choose an archive viewer. **Extract to…** and **More Actions → Compress…** accept remote inputs and require a local destination.
-- **Scripts**. The Scripts menu discovers executables under `$XDG_DATA_HOME/harbor/scripts` and `$XDG_DATA_HOME/nautilus/scripts`. Run only scripts you trust. Harbor runs them as your user with local selections as arguments. It supplies `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`, `NAUTILUS_SCRIPT_SELECTED_URIS` and `NAUTILUS_SCRIPT_CURRENT_URI`.
+- **Archives**. Open a ZIP, TAR, 7z or RAR to extract it next to the original. This can be disabled in Preferences. Use **Open With** to choose an archive viewer. Choose **Extract to…** or **Compress to…** for another folder, including remote destinations. Remote output needs local temporary space and a server that supports renaming without overwriting an existing item. ZIP and 7z support password protection. To extract multipart files, keep all parts together and select the first RAR volume, a `.001` part, or the `.z01` or final `.zip` of a spanned ZIP set.
+- **Scripts**. The Scripts menu discovers executables under `$XDG_DATA_HOME/harbor/scripts` and `$XDG_DATA_HOME/nautilus/scripts`. Run only scripts you trust. Files runs them as your user with local selections as arguments. It supplies `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`, `NAUTILUS_SCRIPT_SELECTED_URIS` and `NAUTILUS_SCRIPT_CURRENT_URI`.
 
-![Harbor in list view](docs/list.png)
+![Files in list view](docs/list.png)
+
+## Optional native extensions
+
+Place a **trusted** GNOME 4.1 file manager provider (`.so`) in `$XDG_DATA_HOME/harbor/extensions-4/` (normally `~/.local/share/harbor/extensions-4/`) and restart Files. Remove it and restart to disable it. System extension directories are never scanned automatically.
+
+A separate Rust helper implements the provider interfaces for actions, properties, metadata, emblems and list columns. Each query runs in a new process. Providers run with your user permissions and can access your files. The process boundary is **not a sandbox**. Plugins that require persistent state, a language runtime or direct access to Nautilus internals may not work.
 
 ## Build and installation
 
-Use Rust 2024 edition tooling and the checked-in lockfile. On Ubuntu 26.10, install `cargo`, `rustc`, `pkg-config`, `libgtk-4-dev`, `libadwaita-1-dev`, `libarchive13t64` and `desktop-file-utils`. Harbor targets GTK 4.16 or later, libadwaita 1.6 or later and Linux libarchive.so.13.
+Use Rust 2024 edition tooling and the checked-in lockfile. On Ubuntu 26.10, install `cargo`, `rustc`, `pkg-config`, `libgtk-4-dev`, `libadwaita-1-dev`, `libarchive13t64` and `desktop-file-utils`. Files targets GTK 4.16 or later, libadwaita 1.6 or later and Linux libarchive.so.13.
 
-GVfs and its backends provide network browsing, Recent, mounts and Trash. The GNOME desktop thumbnail factory uses installed thumbnailers and the desktop cache. Optional tools include Poppler utilities for PDF text, metadata and previews, ffprobe for media tags, GTK media backends and codecs for playback, and TinySPARQL and LocalSearch for indexed content.
+GVfs and its backends provide network browsing, Recent, mounts and Trash. The GNOME desktop thumbnail factory uses installed thumbnailers and the desktop cache. Optional tools include Poppler utilities for PDF text, metadata and previews, ffprobe for media tags, GTK media backends and codecs for playback, TinySPARQL and LocalSearch for indexed content, and the Tailscale CLI for device discovery.
 
 ```sh
 cargo build --locked --release
 ./install.sh
 ```
 
-The standalone installer places Harbor in `~/.local/bin` and registers its launcher, icon, GNOME Shell search provider and D-Bus service under the user data directory. It leaves the existing default folder handler in place. Harbor settings, stars and tracking records live in `$XDG_CONFIG_HOME/harbor`, normally `~/.config/harbor`. Explicit bookmark edits write `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`. Star import reads a disposable copy of the GNOME database.
+The standalone installer writes `~/.local/bin/harbor` and its private helper in `~/.local/lib/harbor/` and registers its launcher, icon, GNOME Shell search provider and D-Bus service under the user data directory. It leaves the existing default folder handler in place. Files settings, favorites and tracking records live in `$XDG_CONFIG_HOME/harbor`, normally `~/.config/harbor`. Explicit bookmark edits write `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`. Importing favorites reads a disposable copy of the GNOME database.
 
-For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor` and its desktop files. `a5os-desktop` depends on `a5os-harbor` and supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. A user’s explicit preferences can override system defaults.
+For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor`, `/usr/lib/harbor/harbor-extension-host` and the desktop files. `a5os-desktop` depends on `a5os-harbor` and supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. The Ubuntu session hides the extra Nautilus launcher. Desktop Icons can still use Nautilus for its private file operations. When Files is the default, the session starts FileManager1 first to keep Show in Folder and Properties in Files. You can still run `nautilus` if installed. A user’s explicit preferences override system defaults.
 
 ## Verification
 
-Run the following from the Harbor directory. On workstations with `agent-job`, prefix the build and suite commands with it.
+Run the following from the `harbor/` directory. On workstations with `agent-job`, prefix the build and suite commands with it.
 
 ```sh
 cargo fmt --check
@@ -70,18 +104,19 @@ cargo test --locked
 cargo test --locked isolated_trash_round_trip -- --ignored
 cargo test --locked gvfs_archive_round_trip -- --ignored
 cargo build --locked --release
-shellcheck install.sh scripts/build-deb tests/*.sh
+shellcheck -x install.sh scripts/build-deb tests/*.sh
 tests/cut.sh
-for mode in basic groups filters content archive folder-view remote remote-auth hover preview; do
+tests/jobs.sh
+for mode in basic groups filters content archive folder-view remote remote-auth remote-archive hover preview; do
     tests/desktop.sh target/release/harbor "$mode"
 done
-for test in defaults integration drops wayland wayland-drop; do
+for test in defaults integration drops wayland wayland-drop inspector properties layout tailscale tailscale-sftp extensions extension-ui archive-password gnome-stars; do
     tests/"$test".sh target/release/harbor
 done
 (cd .. && ./a5os build && bash tests/harbor-default.sh)
 ```
 
-The separate Trash, archive and clipboard tests include isolated child processes. Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, PyGObject, Python Cairo and Poppler. For screenshots, install ImageMagick and set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
+The Trash, GVfs, clipboard and jobs commands exercise all seven opt-in Rust tests, including the reduced motion test in `tests/cut.sh`. Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, PyGObject, Python Cairo, Poppler and ImageMagick. Extension fixtures require a C compiler, binutils and GIO development files. The sidebar test uses a stub Tailscale CLI and local VFS. The SFTP test runs an isolated loopback server and requires rootless Podman, OpenSSH client, GVfs backends and `python3-asyncssh`. The UI tests also require AT-SPI. For screenshots set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
 
 ## GNOME Files 51 compatibility
 
@@ -90,14 +125,14 @@ The tests cover the workflows below. Complete feature parity has not been establ
 | Area | Implemented workflows | Known limits or further verification |
 | --- | --- | --- |
 | Navigation | Windows, tabs, folder reuse, paths, history, bookmarks, grid and expandable lists, per-folder views | Manual screen-reader review and uncommon keyboard layouts remain outstanding. |
-| Search | Multiword names, recursion policy, date and type filters, indexed text, local text, PDF and Office text | Direct scans limit text to 8 MiB, documents to 32 MiB, parsed text or XML to 8 MiB and PDF pages to 100. Index coverage varies. |
+| Search | Multiword names, recursion policy, date and type filters, indexed text, local text, PDF and Office text | Local scans bound text prefixes, PDF inputs and extracted PDF text to 128 MiB each, with time limits. Office documents have a 32 MiB input and 8 MiB XML limit. Index coverage varies. |
 | Shell search | Ranked recursive matches, GIO names and icons, cancellation, launch and reveal | At most 24 results within a 450 ms walk plus up to 150 ms for optional index lookup. Direct Shell content fallback covers text up to 2 MiB. |
-| Organization | Shared GTK bookmarks, stars, Recent, Trash, templates, batch rename, date and media tokens | GNOME star import is one-way. Offline move recovery searches a limited area and needs an unambiguous file identity. |
-| Operations | Copy, move, cut feedback, links, conflicts, folder merge, progress, cancellation, undo and redo | Jobs serialize per window. History belongs to that window and depends on backend identity and Trash support. Permanent deletion is irreversible. Cancellation can leave completed items. |
-| Archives | ZIP with optional AES, TAR and compressed TAR variants, 7z, RAR extraction, standalone compressed streams and other libarchive readers | Output is local. Encrypted 7z and RAR, multipart sets, links and special entries are unsupported. |
-| Properties and preview | Permissions, ownership, filesystem capacity, media and document metadata, app selection, custom icons and multipage PDF preview | Capabilities depend on permissions, codecs, backend and file type. |
-| Networking and devices | GVfs browsing, authentication, transfer both ways on loopback WebDAV, mount and unmount controls | Physical drive ejection, encrypted volumes and other server authentication methods need hardware or service tests. |
-| Desktop integration | FileManager1, SearchProvider2, executable scripts, X11 and native GTK Wayland file drops in both directions | No native Nautilus extension ABI. Third-party desktop extensions need separate checks. |
+| Organization | Shared GTK bookmarks, Favorites, Recent, Trash, templates, batch rename, date and media tokens | GNOME favorites import and following are one-way. Offline move recovery searches a limited area and needs an unambiguous file identity. |
+| Operations | Copy, move, cut feedback, links, conflicts, folder merge, progress, cancellation, undo and redo | Overlapping writes are protected. History and Trash operations require idle workers. Undo depends on backend identity and Trash support. Permanent deletion is irreversible. Cancellation can leave completed items. |
+| Archives | Password-protected ZIP and 7z, TAR variants, encrypted RAR extraction, multipart sets, standalone streams and other libarchive readers | No RAR or multipart creation. Links and special entries are refused during extraction. Remote output requires local staging and server rename support. |
+| Properties and preview | Recursive folder sizes, permissions, ownership, filesystem capacity, media and document metadata, app selection, custom icons, single-click pane, multipage PDF preview and copyable colors | Capabilities depend on permissions, codecs, backend and file type. |
+| Networking and devices | GVfs browsing and authentication, WebDAV transfers, Tailscale device discovery and drive controls | Physical drives, encrypted volumes and live Tailscale SFTP or SMB connections need hardware or service tests. |
+| Desktop integration | FileManager1, SearchProvider2, executable scripts, X11 and native GTK Wayland file drops in both directions | Native 4.1 providers are opt-in. Persistent notifications, live property models and other third-party extensions need individual verification. |
 
 ![Batch rename preview](docs/rename.png)
 

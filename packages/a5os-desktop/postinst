@@ -2,10 +2,13 @@
 set -e
 if [ "$1" = configure ] || [ "$1" = triggered ] || [ "$1" = abort-remove ]; then
     /usr/bin/python3 -I /usr/share/a5os/dock.py configure
+    /usr/bin/python3 -I /usr/share/a5os/settings.py configure
     # GLib may have compiled the Ubuntu override before this package configured.
     dpkg-trigger --no-await /usr/share/glib-2.0/schemas
 fi
 if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/a5os-ghostty 100 \
+        --slave /usr/share/man/man1/x-terminal-emulator.1.gz x-terminal-emulator.1.gz /usr/share/man/man1/ghostty.1.gz
     themes=/usr/share/plymouth/themes
     update-alternatives --install "$themes/default.plymouth" default.plymouth \
         "$themes/a5os/a5os.plymouth" 120

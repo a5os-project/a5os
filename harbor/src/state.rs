@@ -45,6 +45,7 @@ pub struct Settings {
     pub descending: bool,
     pub folders_first: bool,
     pub sidebar: bool,
+    pub preview_pane: bool,
     pub width: i32,
     pub height: i32,
     pub stars: BTreeSet<String>,
@@ -72,7 +73,7 @@ impl Default for Settings {
             maximize: false,
             permanent: false,
             hidden: false,
-            list: false,
+            list: true,
             zoom: 80,
             sort: "name".into(),
             trash_order: ("deleted".into(), true),
@@ -80,6 +81,7 @@ impl Default for Settings {
             descending: false,
             folders_first: true,
             sidebar: true,
+            preview_pane: true,
             width: 1100,
             height: 720,
             stars: BTreeSet::new(),
@@ -233,7 +235,7 @@ pub fn name(file: &gio::File) -> String {
     }
     match file.uri().as_str() {
         "file:///" => "File System".into(),
-        "starred:///" => "Starred".into(),
+        "starred:///" => "Favorites".into(),
         "recent:///" => "Recent".into(),
         "trash:///" => "Trash".into(),
         "network:///" => "Network".into(),
@@ -274,20 +276,29 @@ mod tests {
         assert_eq!(h.current, 2);
     }
     #[test]
+    fn new_profiles_use_list_view_and_saved_grid_choices_survive() {
+        let fresh: Settings = serde_json::from_str("{}").unwrap();
+        assert!(fresh.list);
+        let saved: Settings = serde_json::from_str(r#"{"list":false}"#).unwrap();
+        assert!(!saved.list);
+    }
+
+    #[test]
     fn folder_settings_follow_renames_and_reset_to_shared_defaults() {
         let mut prefs = Settings::default();
         let folder = gio::File::for_path("/tmp/album/selected");
         let other = gio::File::for_path("/tmp/album/other");
         prefs.toggle_folder_view(&folder);
         prefs.change_view(&folder, |v| {
-            v.list = true;
+            v.list = false;
             v.zoom = 144;
             v.columns.clear();
         });
         prefs.sort_by(&folder, "sort-size");
         prefs.sort_by(&folder, "descending");
         assert_eq!(prefs.order(&other), ("name", false));
-        assert!(!prefs.folder_view(&other).list);
+        assert!(prefs.folder_view(&other).list);
+        assert!(!prefs.folder_view(&folder).list);
         let mut loaded: Settings =
             serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
         let target = gio::File::for_path("/tmp/photos");
@@ -297,7 +308,7 @@ mod tests {
         assert_eq!(loaded.folder_view(&moved), prefs.folder_view(&folder));
         loaded.toggle_folder_view(&moved);
         assert_eq!(loaded.folder_view(&moved), prefs.folder_view(&other));
-        loaded.toggle_folder_view(&gio::File::for_uri("sftp://example.invalid/a"));
+        loaded.toggle_folder_view(&gio::Vfs::local().file_for_uri("sftp://example.invalid/a"));
         assert!(loaded.folder_views.is_empty());
     }
     #[test]
@@ -396,8 +407,9 @@ mod move_tests {
 #[test]
 fn special_views_preserve_explicit_order() {
     let mut s = Settings::default();
-    let trash = gio::File::for_uri("trash:///");
-    let recent = gio::File::for_uri("recent:///");
+    let vfs = gio::Vfs::local();
+    let trash = vfs.file_for_uri("trash:///");
+    let recent = vfs.file_for_uri("recent:///");
     assert_eq!(s.order(&trash), ("deleted", true));
     s.sort_by(&trash, "sort-name");
     s.sort_by(&trash, "descending");

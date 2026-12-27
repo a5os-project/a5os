@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nautilus
+Comment=GNOME file manager
+TryExec=nautilus
+Exec=nautilus --new-window %U
+Icon=org.gnome.Nautilus
+NoDisplay=true
+Terminal=false
+MimeType=inode/directory;

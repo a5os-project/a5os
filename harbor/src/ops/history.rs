@@ -42,7 +42,8 @@ impl Job {
             }
             gio::FileType::Regular => {
                 payload.update(b"F");
-                self.tracker.begin(file, info.size().max(0) as u64, true);
+                self.tracker
+                    .begin(file, info.attribute_uint64("standard::size"), true);
                 let input = file.read(Some(&self.cancel))?;
                 let mut buffer = vec![0u8; 128 * 1024];
                 loop {

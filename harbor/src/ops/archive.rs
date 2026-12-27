@@ -1,5 +1,13 @@
 //! Archive readers accept local files and GVfs downloads. Stage output in a
 //! private local directory. Reject links and special files on extract.
+mod multipart;
+mod publish;
+mod rar;
+mod seven;
+mod spanned_zip;
+#[cfg(test)]
+mod tests;
+
 use super::*;
 use std::{io::Seek, os::unix::fs::PermissionsExt};
 
@@ -8,6 +16,16 @@ fn private_stage(parent: &Path) -> Result<tempfile::TempDir> {
         .prefix(".harbor-")
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(parent)?)
+}
+
+pub(super) fn check_destination(dir: &File) -> Result<()> {
+    ensure!(
+        !["recent", "starred", "trash", "network"]
+            .iter()
+            .any(|scheme| dir.has_uri_scheme(scheme)),
+        "Choose a writable folder for the archive."
+    );
+    Ok(())
 }
 
 type Secret = Zeroizing<String>;
@@ -26,6 +44,9 @@ pub(super) fn suffix(filename: &str) -> Option<&'static str> {
         ".tzst",
         ".tar",
         ".zip",
+        ".zip.001",
+        ".z01",
+        ".7z.001",
         ".cbz",
         ".jar",
         ".7z",
@@ -99,10 +120,11 @@ pub(super) async fn compress_prompt(
         "TAR.ZST",
         "TAR",
         "7z",
+        "7z with password (AES-256)",
     ]);
     let password = password_field("Password");
     let confirm = password_field("Confirm password");
-    let note = gtk::Label::new(Some("File names remain visible without the password."));
+    let note = gtk::Label::new(None);
     note.set_wrap(true);
     note.add_css_class("dim-label");
     panel.append(&name);
@@ -121,7 +143,12 @@ pub(super) async fn compress_prompt(
         );
         move || {
             let Some(dlg) = weak.upgrade() else { return };
-            let protected = formats.selected() == 1;
+            let protected = matches!(formats.selected(), 1 | 8);
+            note.set_label(if formats.selected() == 8 {
+                "File names and contents are encrypted."
+            } else {
+                "File names remain visible without the password."
+            });
             password.set_visible(protected);
             confirm.set_visible(protected);
             note.set_visible(protected);
@@ -161,15 +188,15 @@ pub(super) async fn compress_prompt(
     password.disconnect(c);
     confirm.disconnect(d);
     let index = formats.selected() as usize;
-    let secret =
-        (index == 1 && response == "apply").then(|| Zeroizing::new(password.text().to_string()));
+    let secret = (matches!(index, 1 | 8) && response == "apply")
+        .then(|| Zeroizing::new(password.text().to_string()));
     password.set_text("");
     confirm.set_text("");
     if response != "apply" {
         return None;
     }
     let ext = [
-        ".zip", ".zip", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar", ".7z",
+        ".zip", ".zip", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar", ".7z", ".7z",
     ][index];
     let mut filename = name.text().to_string();
     if !filename.to_ascii_lowercase().ends_with(ext) {
@@ -278,16 +305,13 @@ impl Job {
     pub(super) fn compress(&self, files: &[File], target: &File, suffix: &str) -> Result<()> {
         self.check()?;
         ensure!(
-            target.has_uri_scheme("file"),
-            "Choose a local folder to save the archive."
+            !files
+                .iter()
+                .any(|file| target.equal(file) || target.has_prefix(file)),
+            "An archive cannot contain itself."
         );
-        let path = target
-            .path()
-            .context("Archives require a local destination")?;
-        let parent = path
-            .parent()
-            .context("No archive destination")?
-            .canonicalize()?;
+        let (parent, _workspace) = publish::workspace(target)?;
+        let parent = parent.canonicalize()?;
         for file in files.iter().filter(|f| f.has_uri_scheme("file")) {
             let from = file.path().context("No local path")?.canonicalize()?;
             ensure!(
@@ -319,7 +343,7 @@ impl Job {
         let mut staging = tempfile::NamedTempFile::new_in(&parent)?;
         let output = staging.as_file_mut();
         match suffix {
-            ".7z" => libarchive::compress(self, output, files)?,
+            ".7z" => seven::compress(self, output, files)?,
             ".zip" => {
                 let mut archive = zip::ZipWriter::new(output);
                 for file in files {
@@ -361,10 +385,7 @@ impl Job {
             }
             _ => bail!("Unsupported output format."),
         }
-        staging.as_file().sync_all()?;
-        self.check()?;
-        staging.persist_noclobber(path)?;
-        Ok(())
+        self.publish_file(staging, target)
     }
 
     fn write_tar<W: Write>(&self, writer: W, files: &[File]) -> Result<W> {
@@ -452,15 +473,26 @@ impl Job {
         Ok(())
     }
 
+    fn request_password(&self, filename: &str) -> Result<Secret> {
+        self.check()?;
+        let (send, recv) = mpsc::channel();
+        self.notices
+            .send(Notice::Password(filename.to_owned(), send))
+            .map_err(|_| anyhow!("Window closed"))?;
+        let Some(value) = recv.recv()? else {
+            self.cancel.cancel();
+            bail!("Cancelled");
+        };
+        self.check()?;
+        Ok(value)
+    }
+
     pub(super) fn extract(&mut self, file: &File, dest: &File) -> Result<()> {
         self.check()?;
-        ensure!(
-            dest.has_uri_scheme("file"),
-            "Choose a local folder for extraction."
-        );
+        check_destination(dest)?;
         let filename = name(file)?;
         let suffix = suffix(&filename).context("Choose a supported archive.")?;
-        let name = &filename[..filename.len() - suffix.len()];
+        let name = rar::set_name(&filename).unwrap_or(&filename[..filename.len() - suffix.len()]);
         let target = dest.child(if validate(name).is_ok() {
             name
         } else {
@@ -469,23 +501,34 @@ impl Job {
         let Some(target) = self.target(target, false)? else {
             return Ok(());
         };
-        let destination = target.path().context("Extract into a local directory")?;
-        let input = if file.has_uri_scheme("file") {
+        let (parent, _workspace) = publish::workspace(&target)?;
+        let parent = parent.as_path();
+        let input = if matches!(suffix, ".zip" | ".z01") {
+            spanned_zip::open(self, file, &filename, parent)?
+        } else if matches!(suffix, ".zip.001" | ".7z.001") {
+            multipart::join(self, file, &filename, parent)?
+        } else if file.has_uri_scheme("file") {
             fs::File::open(file.path().context("No local archive path")?)?
         } else {
-            let mut input =
-                tempfile::tempfile_in(destination.parent().context("No destination directory")?)?;
+            let mut input = tempfile::tempfile_in(parent)?;
             self.download(file, &self.remote_info(file)?, &mut input)?;
             input.rewind()?;
             self.progress(file)?;
             input
         };
         if libarchive::raw(suffix) {
-            return libarchive::decompress(self, &input, suffix, &target);
+            let output = libarchive::decompress(self, &input, suffix, parent)?;
+            self.publish_file(output, &target)?;
+            self.record_created(&target);
+            return Ok(());
         }
-        let staging = private_stage(destination.parent().context("No destination directory")?)?;
+        let staging = private_stage(parent)?;
         let output = staging.path();
-        if matches!(suffix, ".zip" | ".jar" | ".cbz") {
+        if matches!(suffix, ".7z" | ".7z.001" | ".cb7") {
+            seven::extract(self, input, &filename, output)?;
+        } else if matches!(suffix, ".rar" | ".cbr") {
+            rar::extract(self, input, file, &filename, output)?;
+        } else if matches!(suffix, ".zip" | ".z01" | ".zip.001" | ".jar" | ".cbz") {
             let mut secret = None;
             let mut archive = zip::ZipArchive::new(input)?;
             for i in 0..archive.len() {
@@ -493,15 +536,7 @@ impl Job {
                 let encrypted = archive.by_index_raw(i)?.encrypted();
                 let mut entry = if encrypted {
                     if secret.is_none() {
-                        let (send, recv) = mpsc::channel();
-                        self.notices
-                            .send(Notice::Password(filename.clone(), send))
-                            .map_err(|_| anyhow!("Window closed"))?;
-                        let Some(value) = recv.recv()? else {
-                            self.cancel.cancel();
-                            bail!("Cancelled");
-                        };
-                        secret = Some(value);
+                        secret = Some(self.request_password(&filename)?);
                     }
                     archive
                         .by_index_decrypt(i, secret.as_ref().unwrap().as_bytes())
@@ -548,6 +583,12 @@ impl Job {
             libarchive::extract(self, &input, suffix, output)?;
         }
         self.check()?;
+        if !target.has_uri_scheme("file") {
+            self.publish_remote(output, &target)?;
+            self.record_created(&target);
+            return Ok(());
+        }
+        let destination = target.path().context("No local output path")?;
         let digest = self.snapshot(&File::for_path(output))?;
         self.check()?;
         use rustix::fs::{CWD, RenameFlags, renameat_with};
@@ -565,6 +606,21 @@ impl Job {
         size: u64,
         reader: impl Read,
     ) -> Result<()> {
+        if let Some(file) = self.create_entry(output, relative, is_dir, size)? {
+            self.stream(reader, file)?;
+        }
+        Ok(())
+    }
+
+    // RAR pushes data to a writer, while other decoders give us a reader.
+    // Both paths share the same validation, staging, and no-overwrite rules.
+    fn create_entry(
+        &self,
+        output: &Path,
+        relative: &Path,
+        is_dir: bool,
+        size: u64,
+    ) -> Result<Option<fs::File>> {
         ensure!(
             relative
                 .components()
@@ -576,10 +632,10 @@ impl Job {
         self.tracker.set_size(size);
         if is_dir {
             fs::create_dir_all(path)?;
+            Ok(None)
         } else {
             fs::create_dir_all(path.parent().context("Invalid archive path")?)?;
-            self.stream(reader, fs::File::create_new(path)?)?;
+            Ok(Some(fs::File::create_new(path)?))
         }
-        Ok(())
     }
 }

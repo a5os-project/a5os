@@ -2,6 +2,7 @@
 name = "harbor"
 version = "0.1.0"
 edition = "2024"
+default-run = "harbor"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
@@ -16,12 +17,18 @@ lzma-rust2 = "0.16"
 zstd = "0.13"
 zeroize = "1"
 blake3 = "1"
-rustix = {version = "1", features = ["fs", "process"]}
+rustix = {version = "1", features = ["fs", "process", "stdio"]}
 kamadak-exif = "0.6"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 tempfile = "3"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress", "aes256", "bzip2", "deflate", "ppmd", "zstd"] }
+rars = { version = "0.13.6", default-features = false, features = ["encryption"] }
+
 [profile.dev]
 debug = 0
+
+[dev-dependencies]
+rars = { version = "0.13.6", default-features = false, features = ["encryption", "write"] }

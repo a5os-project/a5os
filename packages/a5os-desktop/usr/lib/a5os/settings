@@ -1,0 +1,4 @@
+#!/bin/sh
+# Limit the GNOME resource overlay to Settings and its descendants.
+export G_RESOURCE_OVERLAYS="/org/gnome/control-center=/usr/share/a5os/settings${G_RESOURCE_OVERLAYS:+:$G_RESOURCE_OVERLAYS}"
+exec /usr/bin/gnome-control-center.gnome "$@"

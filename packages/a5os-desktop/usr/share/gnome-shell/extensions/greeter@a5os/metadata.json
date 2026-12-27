@@ -1,0 +1,8 @@
+{
+  "uuid": "greeter@a5os",
+  "name": "A5OS Sign In",
+  "description": "Open the normal sign-in prompt when GDM offers a single local account.",
+  "shell-version": ["51"],
+  "session-modes": ["gdm"],
+  "version": 1
+}

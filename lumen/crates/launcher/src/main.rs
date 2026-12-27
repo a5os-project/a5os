@@ -1,4 +1,5 @@
 mod catalog;
+mod chrome;
 mod rows;
 mod ui;
 

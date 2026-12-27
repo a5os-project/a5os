@@ -6,7 +6,7 @@ a5os=$(realpath "$(dirname "$0")/../..")
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache
-export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=ubuntu:GNOME
+export HARBOR_DISABLE_TAILSCALE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=ubuntu:GNOME
 unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
 mkdir -p "$HOME"/{Documents,Downloads} "$root"/{run,config,data,cache,ubuntu/applications,ubuntu/dbus-1/services,share/applications}
 chmod 700 "$root/run"
@@ -23,15 +23,15 @@ openbox --sm-disable >/dev/null 2>&1 &
 [[ $(xdg-mime query default inode/directory) == "$app.desktop" ]]
 fm(){ gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method "$@"; }
 fm org.freedesktop.FileManager1.ShowItems "['file://$HOME/Documents/highlight.txt', 'file://$HOME/Downloads/second.txt']" ''
-xdotool search --sync --onlyvisible --name 'Downloads — Harbor' >/dev/null
+xdotool search --sync --onlyvisible --name 'Downloads — Files' >/dev/null
 locations=$(fm org.freedesktop.DBus.Properties.Get org.freedesktop.FileManager1 OpenLocations)
 [[ $locations == *Documents* && $locations == *Downloads* ]]
 gio open "$HOME/Documents"
-xdotool search --sync --onlyvisible --name 'Documents — Harbor' >/dev/null
-[[ $(xdotool search --onlyvisible --name '— Harbor' | wc -l) == 1 ]]
+xdotool search --sync --onlyvisible --name 'Documents — Files' >/dev/null
+[[ $(xdotool search --onlyvisible --name '— Files' | wc -l) == 1 ]]
 "$binary" --new-window "$HOME/Documents"
 sleep .5
-[[ $(xdotool search --onlyvisible --name 'Documents — Harbor' | wc -l) == 2 ]]
+[[ $(xdotool search --onlyvisible --name 'Documents — Files' | wc -l) == 2 ]]
 "$binary" --quit
 echo 'Default file manager checks passed'
 INNER

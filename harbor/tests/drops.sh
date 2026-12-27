@@ -9,7 +9,7 @@ root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export binary root
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache XDG_STATE_HOME=$root/state
-export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory LC_ALL=C.UTF-8 GDK_SCALE=1 GDK_DPI_SCALE=1
+export HARBOR_DISABLE_TAILSCALE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory LC_ALL=C.UTF-8 GDK_SCALE=1 GDK_DPI_SCALE=1
 unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS XAUTHORITY GNOME_DESKTOP_SESSION_ID
 mkdir -p "$HOME/Drops/Target" "$root"/{run,config/harbor,data,cache,state}
 chmod 700 "$root/run"
@@ -31,7 +31,7 @@ cleanup() {
     if [[ -f $root/peer.log ]]; then cat "$root/peer.log"; fi
 }
 trap cleanup EXIT
-window=$(xdotool search --sync --onlyvisible --name 'Drops — Harbor' | head -1)
+window=$(xdotool search --sync --onlyvisible --name 'Drops — Files' | head -1)
 xdotool windowactivate --sync "$window"
 xdotool windowmove "$window" 12 30
 sleep .65

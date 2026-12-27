@@ -1,0 +1,21 @@
+#!/bin/sh
+# Use a private banner on local virtual consoles. Leave the base-files
+# conffile, custom login notices, serial consoles and SSH untouched.
+set -eu
+[ -f /etc/issue ] && [ ! -L /etc/issue ] || exit 0
+cmp -s /etc/issue - <<'STOCK' || exit 0
+Ubuntu 26.10 \n \l
+
+STOCK
+for dir in /etc/systemd/system /run/systemd/system; do
+    [ ! -e "$dir/getty@.service" ] && [ ! -d "$dir/getty@.service.d" ] || exit 0
+done
+# Only override the exact command from the supported Ubuntu release.
+grep -Fxq "ExecStart=-/usr/sbin/agetty --noreset --noclear - \${TERM}" \
+    /usr/lib/systemd/system/getty@.service || exit 0
+mkdir -p "$1/getty@.service.d"
+cat > "$1/getty@.service.d/05-a5os-issue.conf" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=-/usr/sbin/agetty --noreset --noclear --issue-file /usr/share/a5os/issue:/etc/issue.d:/run/issue:/run/issue.d:/usr/lib/issue:/usr/lib/issue.d - ${TERM}
+UNIT

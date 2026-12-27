@@ -10,6 +10,7 @@ else
     cargo build --locked --release
 fi
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/harbor" "$bin/harbor"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/harbor-extension-host" "$HOME/.local/lib/harbor/harbor-extension-host"
 install -Dm644 "data/$app.svg" "$data/icons/hicolor/scalable/apps/$app.svg"
 mkdir -p "$data/applications"
 # GNOME's launcher may not inherit the interactive PATH.

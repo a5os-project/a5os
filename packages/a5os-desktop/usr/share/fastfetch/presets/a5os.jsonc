@@ -1,23 +1,33 @@
 {
-  "logo": { "type": "none" },
+  "logo": {
+    "type": "data",
+    "position": "left",
+    "padding": { "right": 3 },
+    "color": {
+      "1": "38;2;255;135;88",
+      "2": "38;2;255;192;119",
+      "3": "38;2;232;106;119",
+      "4": "38;2;175;137;198",
+      "5": "38;2;129;174;219"
+    },
+    "source": "$5       .       |        +\n$5   +      \\    |    /       .\n$2            .-\"\"\"-.\n$2     --   .'       '.   --\n$1  _______/___________\\_______\n$2     ___    ______ ____  _____\n$2    /   |  / ____// __ \\/ ___/\n$1   / /| | /___ \\ / / / /\\__ \\\n$1  / ___ |____/ // /_/ /___/ /\n$3 /_/  |_/_____/ \\____//____/\n$3  ________   =====   ________\n$4      ---  =========  ---\n$5        --   =====   --\n$5              ---"
+  },
   "display": {
     "separator": "  ",
     "color": { "keys": "38;2;255;135;88" }
   },
   "modules": [
     "break",
-    { "type": "custom", "format": "{#1}A5OS{#}" },
-    { "type": "custom", "format": "{#38;2;255;192;119}━━━━━━{#38;2;255;135;88}━━━━━━{#38;2;221;93;105}━━━━━━{#38;2;128;92;143}━━━━━━{#38;2;92;105;154}━━━━━━{#}" },
+    { "type": "os", "key": "OS        ", "format": "A5OS · {arch}" },
     { "type": "custom", "key": "Release   ", "format": "Horizon" },
-    { "type": "os", "key": "Base      ", "format": "{pretty-name} · {arch}" },
     { "type": "kernel", "key": "Kernel    " },
     { "type": "uptime", "key": "Uptime    " },
     { "type": "de", "key": "Desktop   " },
     { "type": "terminal", "key": "Terminal  " },
     { "type": "shell", "key": "Shell     " },
     "break",
-    { "type": "cpu", "key": "Processor ", "keyColor": "38;2;129;174;219" },
-    { "type": "gpu", "key": "Graphics  ", "keyColor": "38;2;129;174;219" },
+    { "type": "cpu", "key": "Processor ", "format": "{name} ({cores-logical})", "keyColor": "38;2;129;174;219" },
+    { "type": "gpu", "key": "Graphics  ", "format": "{vendor} {name}", "keyColor": "38;2;129;174;219" },
     { "type": "memory", "key": "Memory    ", "keyColor": "38;2;129;174;219" },
     { "type": "disk", "key": "Storage   ", "folders": "/", "keyColor": "38;2;129;174;219" },
     "break"

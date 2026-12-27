@@ -1,20 +1,30 @@
 # Lumen for A5OS
 
-Tap **Super**, type an app name or a window title, and press **Enter**. Typing `harbor` returns to your most recent Harbor window. If Harbor is closed, Enter opens it. Each open window has its own row showing its title and workspace.
+Tap **Super**, type an app name or a window title, and press **Enter**. Typing `files` returns to your most recent Files window. If Files is closed, Enter opens it. Each open window has its own row showing its title and workspace.
 
-![Lumen showing windows on three workspaces in an isolated GNOME session](assets/window-switching.png)
+![The search bar immediately after pressing Super](assets/search-bar.png)
+
+GNOME lists the component as **App and Window Search**. Only the search bar appears at first. Results open below it as you type. Clearing the query hides them. Type `@` to [see all open windows](assets/window-switching.png). Hover over a window title to see its app, or click the × in the field to clear the query.
+
+The panel follows the desktop’s [light appearance](assets/search-light.png) and dark appearance on A5OS. High contrast and GTK versions before 4.20 use the system palette.
 
 | Shortcut | Action |
 | --- | --- |
-| Super | Show recent windows followed by other installed apps. Tap again to dismiss. |
+| Super | Show the search bar. Tap again to dismiss. |
 | `@` or `@notes` | List open windows only, optionally filtered by title or app name. |
 | Enter | Switch to a window, restoring it if minimized, or launch an app. |
 | Shift+Enter | Request a new window for the selected app. |
 | Up / Down | Select a result. Page Up and Page Down move six rows. |
 | Escape | Clear the search, then dismiss. |
 | Super+1 through Super+5 | Switch workspaces on A5OS. |
-| Super+A | Open GNOME’s application grid. |
+| Super+Alt+Up | Show the window picker on A5OS. |
 | Ctrl+Q | Quit the background process. |
+
+On A5OS, drag an installed app from a result row to pin it. The dock
+appears as you drag. Drop at the insertion marker to save the pin, or press
+Escape to cancel. Lumen sends the installed desktop ID to the native
+[A5OS Dock](crates/dock/README.md) using GTK drag and drop. The personal
+launcher installation does not install a dock.
 
 Shift+Enter uses the app's new-window desktop action when available. Otherwise it launches the desktop entry, which can reuse an existing window in a single-instance app. A window with no corresponding installed app supports switching only.
 
@@ -37,7 +47,10 @@ Use `lumen launch org.gnome.Calculator.desktop` to launch by exact ID. The launc
 
 ## Personal installation
 
-A5OS installs Lumen and the workspace defaults automatically.
+A5OS installs Lumen and the workspace defaults automatically. Its packaged
+dock keeps the search panel out of running apps and favorites. A5OS hides
+Show Apps, leaves Super+A unassigned and limits the overview to the window
+picker. A standalone installation keeps GNOME’s existing grid shortcuts.
 Use these scripts only for a separate, per-user installation on Ubuntu.
 
 ```sh
@@ -60,9 +73,9 @@ To keep Lumen installed and return bare Super to GNOME, use `gnome-extensions di
 
 ## A5OS images
 
-Run `./a5os build` from the [A5OS root](../README.md) to build all packages. `a5os-desktop` depends on `a5os-lumen` and configures five fixed workspaces. Lumen ships the launcher, D-Bus service and GNOME extension and enables it by default in Ubuntu sessions. Existing users with a saved extension list can run `gnome-extensions enable lumen@local` after signing in.
+Run `./a5os build` from the [A5OS root](../README.md) to build all packages. `a5os-desktop` depends on `a5os-lumen` and configures five fixed workspaces. The Lumen package ships the launcher, the native dock, the D-Bus service and the launcher extension and enables it by default in Ubuntu sessions. Existing users with a saved extension list can run `gnome-extensions enable lumen@local` after signing in.
 
-To build only Lumen, run `scripts/build-deb` from this directory with dpkg-dev and desktop-file-utils installed. It uses the parent A5OS version and writes a native package and checksum list under `lumen/dist/`. File search and a new grid are in the [roadmap](PLAN.md).
+To build the launcher and dock package, run `scripts/build-deb` from this directory with dpkg-dev and desktop-file-utils installed. It uses the parent A5OS version and writes a native package and checksum list under `lumen/dist/`. File search and a new grid are in the [roadmap](PLAN.md).
 
 ## Verification
 

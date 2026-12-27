@@ -25,10 +25,25 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | 2. Desktop identity | GNOME defaults, original art, GDM and Plymouth | A coherent experience for fresh accounts, editable by each user |
 | 3. First run | A5OS Welcome | Per-user progress, appearance, optional driver review and sign-in through the relevant app |
 | 4. Updates | [`release.py`](release.py) and signed APT channels | Immutable package versions and promotion of the exact tested artifacts |
-| 5. Installation media | Future live desktop and graphical installer | Reuse the released packages and validate the installed system independently of the live session |
+| 5. Installation media | [Rust console installer](installer/README.md) | Boot directly into the wizard and validate the installed desktop separately |
 
 Report local archive builds, public hosting and installable media separately.
 Describe only what is actually deployed and tested.
+
+## Engineering principles
+
+Build new applications, services and performance-sensitive logic in Rust whenever
+possible. Use C or C++ when required by platform constraints. Keep GNOME Shell
+and GDM integration in small GJS modules, and use existing packaging and test
+tools for their native tasks. Keep shell callbacks nonblocking. Measure startup,
+input latency, steady CPU and memory in release builds. Record the test hardware,
+display scale and cold and warm runs before claiming a performance improvement.
+
+[The development workflow](docs/development.md) covers the test loop. Use
+`make quick` for focused changes, `make desktop` for the packaged session and
+`make candidate` to validate and retain a complete versioned package set.
+Use `make vm BASE=/path/to/ubuntu.qcow2` for disposable UEFI boots. An ISO
+rebuild is unnecessary for normal desktop iteration.
 
 ## Start a task
 
@@ -123,13 +138,17 @@ telemetry.
 | Desktop and development tools | [`packages/a5os-desktop/control.in`](packages/a5os-desktop/control.in) declares the desktop, compilers, runtimes, CLI tools and rootless container dependencies. Its adjacent `usr/` tree mirrors installed system paths |
 | Harbor | [`harbor/`](harbor/README.md) contains the file manager, search provider and desktop integration. Its Debian builder is `harbor/scripts/build-deb` |
 | Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
+| A5OS Dock | [Rust GTK4 client](lumen/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [association helper](packages/a5os-desktop/usr/share/a5os/flow.py) |
 | Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the Ubuntu session |
 | Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
 | First run | [`welcome.py`](packages/a5os-desktop/usr/share/a5os/welcome/welcome.py), adjacent `style.css`, `org.a5os.Welcome.desktop` and the [systemd user unit](packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service) |
+| Console installer | [Rust wizard, media guards and Subiquity integration](installer/README.md) |
+| Sign-in prototype | [Rust greeter, greetd configuration and isolated tests](display-manager/README.md) |
 | GNOME and GDM | [`90_a5os.gschema.override`](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) and [`check-defaults.py`](check-defaults.py) |
 | Lifecycle | [`postinst`](packages/a5os-desktop/postinst), [`prerm`](packages/a5os-desktop/prerm), [`triggers`](packages/a5os-desktop/triggers) and [`dock.py`](packages/a5os-desktop/usr/share/a5os/dock.py) |
+| Package cleanup | [`cleanup.py`](packages/a5os-desktop/usr/share/a5os/cleanup.py) shares the named purge list between the transformation and installer. Exercise [its tests](tests/cleanup.py) and the offline package transaction |
 | Browser | [`browser.py`](packages/a5os-desktop/usr/share/a5os/browser.py) and [Ubuntu MIME defaults](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) |
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders and [repository tests](tests/repository.sh) |
 
@@ -180,17 +199,53 @@ Leave internal artwork filenames alone unless all references move together.
   and dusk backgrounds and greeter artwork. The GNOME wallpaper catalog
   pairs the two variants. Dusk is the default.
 - [`artwork/boot.py`](artwork/boot.py) uses the [wordmark SVG](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg)
-  to generate the Plymouth watermark. It also renders 48 progress frames.
+  to generate the Plymouth watermark. Center it on pure black. Ordinary boot,
+  reboot and shutdown have no dots or animation. Keep password entry, keyboard
+  state, update progress and firmware warnings visible.
   Rebuild generated assets when their inputs change and inspect them
   at boot and login sizes. Keep screenshots under `artwork/previews/` current.
 - The builder includes Plymouth spinner prompt assets and their copyright
   notice. The splash registers at priority 120 and requests an initramfs
   update. A manual selection wins. Check automatic selection, removal,
   manual selection and the unlock prompt when changing boot behavior.
+- [Early NVIDIA display support](packages/a5os-desktop/usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf)
+  requests the existing NVIDIA KMS driver in a host-only dracut image for a
+  supported boot display. Keep the simpledrm fallback and administrator opt-outs.
+  Run `bash tests/dracut-nvidia.sh` and inspect a rebuilt initramfs. A QEMU
+  screen capture cannot establish physical display handoff timing.
+- [The experimental Rust sign-in frontend](display-manager/README.md) is a
+  separate build with greetd and Cage. Keep GDM selected during development.
+  Run its own `tests/check.sh` and diskless `tests/vm.sh` from that directory.
+  The VM launches a session probe. A full desktop trial must cover logind,
+  real GNOME startup, keyring, lock and unlock, suspend, accessibility and
+  console recovery before changing the default display manager.
+- The [GDM extension](packages/a5os-desktop/usr/share/gnome-shell/extensions/greeter@a5os/)
+  selects a single eligible local account once and hides Back only for that
+  initial prompt. Escape returns to GDM. Preserve GDM authentication and the
+  fallback chooser for multiple accounts or unsupported Shell versions.
+  Run `make greeter` with private test accounts before changing the layout.
 - Fastfetch ships by default. Keep [its preset](packages/a5os-desktop/usr/share/fastfetch/presets/a5os.jsonc)
   consistent with the [optional Neofetch config](packages/a5os-desktop/usr/share/a5os/neofetch.conf).
   Installation creates the system Fastfetch link only when available.
   Removal deletes only the matching managed symlink.
+
+### Settings and boot identity
+
+- [Settings integration](packages/a5os-desktop/usr/share/a5os/settings.py)
+  adapts the installed GNOME 51 templates through a process-scoped resource
+  overlay. Keep the original application available through its dpkg diversion,
+  regenerate on Settings upgrades and check restoration offline. Exercise
+  About and Desktop on a private display, including dock position, size and
+  auto-hide. Keep the shared dock schema and the original diagnostic data.
+- Keep the Wayland session ID and underlying Ubuntu metadata intact. Divert
+  only the stock wallpaper catalogs. Test console notices and custom sessions
+  with [the identity fixtures](tests/identity.py). The web and Snap store
+  search providers stay outside the session. Preserve Snap permission prompts.
+- [The firmware helper](packages/a5os-desktop/usr/share/a5os/boot-label.py)
+  handles only a matching active local Ubuntu shim on GPT. Never write firmware
+  from package scripts, image builds or tests. The installer enables a service
+  on the installed target for its first boot. Test the data parser on fixtures
+  and keep the restore command documented.
 
 ### GNOME, applications and input
 
@@ -201,17 +256,27 @@ Leave internal artwork filenames alone unless all references move together.
 - Ubuntu 26.10 bundles Ubuntu Dock with required extensions. Keep the
   shared package. The desktop package diverts the stock dock files,
   settings override and session definition, then derives a session using
-  **Dash to Dock**. The stock files under `/usr/share/a5os/stock` allow
-  restoration offline. The GLib schema cache must reflect the diversion.
-- The [vendored extension](packages/a5os-desktop/vendor/README.md) shares
-  the system schema. Check the upstream archive, license, checksum,
-  supported GNOME versions, schema and verifier together on version changes.
-  The expected dock sits on the left with a 44 px icon limit, 85% opacity,
-  auto-hide, intelligent hiding, click to minimize, no mounts and no Trash.
+  **A5OS Dock**. Keep the original files under `/usr/share/a5os/stock` for
+  offline restoration. Refresh the GLib schema cache after diversion.
+  Replace both legacy dock UUIDs in the Ubuntu mode with `dock@a5os`.
+- Build the [Rust dock](lumen/crates/dock/README.md) alongside Lumen. Keep
+  rendering, pinning, menus and launch in Rust. Mutter requires the GNOME
+  bridge for window management and placement. Check the supervised client
+  before assigning the dock window type. Validate senders of action requests.
+  Restore the overview dash on failure and stop retries after repeated crashes.
+- Keep GNOME favorites and Ubuntu’s shared dock settings schema. The default
+  dock sits on the primary display’s left edge with a 44 px icon limit, 85%
+  opacity, auto-hide, intelligent hiding, click to minimize, no mounts and
+  no Trash. Check all four edges, maximized windows and edge reveal.
 - Keep five fixed workspaces. Super+1 through Super+5 switch workspaces.
-  Release the conflicting bindings in GNOME Shell and Dash to Dock. Bare
-  Super opens Lumen and Super+A opens GNOME's grid. Disabling Lumen restores
-  the normal Super action.
+  Release the conflicting app shortcuts. Bare Super opens Lumen. Exclude
+  both Lumen and the dock from the running app list and from visible pins.
+  Dragging an installed app transfers its desktop ID via GTK. The dock
+  validates the ID and saves the pin on drop. Verify Escape, off-dock
+  release, reordering and duplicate prevention. Preserve unavailable pins.
+  Show Apps is hidden, Super+A is unassigned, and the overview stops at the
+  window picker. Keep the top-left workspace indicator. Disabling Lumen
+  restores the normal Super action and the previous overview range.
 - Keep Harbor's desktop ID, folder MIME association, FileManager1 activation,
   application service, search provider and dock favorite consistent. Test
   **Show in Folder** and existing handler overrides. GNOME Files can remain
@@ -269,17 +334,33 @@ Leave internal artwork filenames alone unless all references move together.
   Keep the package name in both the APT archive and client allowlist.
   For another architecture, first provide a compatible build and verify it.
 
+- Keep Ghostty in the desktop dependencies and preserve its terminal alternative.
+  Verify the new terminal and desktop entry before switching a user's dock pins
+  or removing Ptyxis. Restore a terminal provider before testing package removal.
+  Exercise the [terminal fixtures](tests/terminal.py) and Welcome terminal actions.
 - The transformation checks Chromium Snap, its launcher and the HTTP,
   HTTPS, HTML and XHTML defaults for a fresh account before removal of
   Firefox. It updates browser associations and Firefox favorites for the
   invoking non-root user. Other users' personal choices remain theirs.
 - Preserve the Firefox Snap snapshot check before removing either Firefox
-  package when the Snap exists. The snapshot covers Snap data only.
+  package when the Snap exists. Verify the new set before removal. Suppress
+  the automatic second backup and forget only the identified temporary
+  Firefox set after browser verification. Preserve prior sets and retain
+  the temporary backup on failure. See [the fixtures](tests/browser-snapshots.py).
   APT uses `--no-remove` for installation. The separate browser operation
   uses targeted removals on a running target. Standalone Debian installation
   does not provision the Snap or remove Firefox. Package removal does not
   reverse the browser migration.
-- Welcome runs after GNOME initial setup for Ubuntu desktop users. Preserve
+- Keep the [cleanup list](packages/a5os-desktop/usr/share/a5os/cleanup.py)
+  explicit. Exclude absent recommendations from APT. Preview exact dpkg
+  removals and fail on holds, partial installs or dependency conflicts.
+  Keep App Center, Clang, clangd, shared runtimes and IBus. Respect selected
+  Chinese input and provide the installer language packages offline.
+  Never purge software or Snap backups in package maintainer scripts.
+  See [target preparation](installer/README.md#desktop-package-selection).
+- A5OS Welcome replaces GNOME Initial Setup. Check that the Welcome service
+  and a local account exist before removing the stock wizard. Installer
+  images use the account created by Subiquity. Preserve
   the live-session and system-account guards. Closing it saves the page
   in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
   Skip and Finish record `done`. A manual launch remains available.
@@ -338,7 +419,7 @@ dpkg-deb --contents "$deb"
 | `bash tests/screen-capture-default.sh` | Capture, annotation and GNOME shortcuts in a private Wayland session |
 | `bash tests/sculta-default.sh` | Offline CLI, GLB export and PNG preview from the package in `dist/` |
 | `bash tests/harbor-default.sh` | Packaged Harbor in a private Wayland session, folder association, D-Bus activation, file selection, properties, search, accessibility and user overrides |
-| `bash tests/lumen-default.sh` | Packaged Lumen and Dash to Dock in a private GNOME session, app launch, window switching, workspace shortcuts, app grid, disable and re-enable |
+| `bash tests/lumen-default.sh` | Packaged Lumen and A5OS Dock in a private GNOME session, drag-to-pin, edge reveal, minimize and restore, app launch, window switching, workspace shortcuts, hidden launcher and grid, disable and re-enable |
 | `(cd harbor && cargo test --locked)` | Harbor unit tests. Use [the Harbor guide](harbor/README.md) for component-specific graphical and integration checks |
 | `(cd lumen && cargo test --workspace --locked --release)` | Launcher and search tests. See [the Lumen guide](lumen/README.md) for benchmarks and GNOME input tests |
 
@@ -352,8 +433,7 @@ tree, signing home, APT configuration and rootless Podman transaction.
 Run `tests/repository.sh` through that harness. The repository test modifies
 fixture files deliberately to check rejection of corrupted metadata and
 packages. The integration test expects the combined desktop and development
-dependencies locally. It may download `fastfetch`, `libyyjson0` and
-`wl-clipboard` before the offline phase. Keep the host package database
+dependencies locally. It may download `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, Ghostty, its layer shell library and Ptyxis before the offline phase. Keep the host package database
 read-only.
 
 The Snap fixture simulates snapd. A private GNOME session exercises the GUI
@@ -404,8 +484,11 @@ distributing packages or installation media.
 ## Future ISO and handoff
 
 For stage 5, pin the Ubuntu image digest, package sources and A5OS package
-versions. Validate an unattended install in a VM before building live media.
-Keep the graphical installer reachable in the live session. Provision
+versions. Use the [dedicated installer target](installer/README.md) with no live
+desktop. Run `make installer-preview` with fictional details for UI work.
+Keep the boot guards, stable disk identity checks and typed confirmation.
+The actual initial layout erases one whole disk without encryption. Use only
+disposable virtual disks for integration and test cancellation before writing. Provision
 Chromium and omit Firefox on the installed target, or arrange the browser
 step on a booted target with snapd. Run NVIDIA detection on the installed
 system so the build machine’s hardware cannot select its driver.

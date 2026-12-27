@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Desktop
+Comment=A5OS Dock, desktop icons and window tiling
+Exec=gnome-control-center ubuntu
+Icon=preferences-desktop-display-symbolic
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Settings;DesktopSettings;X-GNOME-Settings-Panel;X-GNOME-PersonalSettings;X-GNOME-PersonalizationSettings;
+OnlyShowIn=GNOME;
+Keywords=Dock;Desktop;Icons;Tiling;A5OS;

@@ -1,5 +1,6 @@
 mod desktop;
 mod details;
+mod extensions;
 mod extras;
 mod index;
 mod ops;
@@ -16,7 +17,7 @@ use std::{cell::RefCell, ops::ControlFlow, rc::Rc};
 use window::Browser;
 
 fn main() -> glib::ExitCode {
-    glib::set_application_name("Harbor");
+    glib::set_application_name("Files");
     let app = adw::Application::builder()
         .application_id("io.github.andershfranzen.Harbor")
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN)
@@ -34,7 +35,7 @@ fn main() -> glib::ExitCode {
             0,
             "Start the file manager service without opening a folder",
         ),
-        ("quit", b'q', "Close all Harbor windows"),
+        ("quit", b'q', "Close all Files windows"),
         (
             "file-manager",
             0,
@@ -52,7 +53,7 @@ fn main() -> glib::ExitCode {
     }
     app.connect_handle_local_options(|_, options| {
         if options.contains("version") {
-            println!("Harbor {}", env!("CARGO_PKG_VERSION"));
+            println!("Files {}", env!("CARGO_PKG_VERSION"));
             return ControlFlow::Break(glib::ExitCode::SUCCESS);
         }
         ControlFlow::Continue(())
@@ -63,6 +64,7 @@ fn main() -> glib::ExitCode {
     let _bus = desktop::register(&app, config.clone())
         .map_err(|e| eprintln!("Desktop integration unavailable: {e}"));
     app.connect_startup(move |_| {
+        extensions::discover();
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("style.css"));
         gtk::style_context_add_provider_for_display(
@@ -83,6 +85,9 @@ fn main() -> glib::ExitCode {
     app.connect_command_line(move |app, line| {
         let opts = line.options_dict();
         if opts.contains("quit") {
+            if let Some(id) = owner.take() {
+                gio::bus_unown_name(id);
+            }
             for w in app.windows() {
                 w.close();
             }
@@ -98,12 +103,19 @@ fn main() -> glib::ExitCode {
             && owner.borrow().is_none()
             && let Some(bus) = app.dbus_connection()
         {
+            // In service mode keep FileManager1 between windows. Desktop
+            // Icons may also activate a file operations provider that queues
+            // for the same name. Release it on --quit or if acquisition fails.
+            let service = RefCell::new(opts.contains("no-default-window").then(|| app.hold()));
             owner.replace(Some(gio::bus_own_name_on_connection(
                 &bus,
                 "org.freedesktop.FileManager1",
                 gio::BusNameOwnerFlags::DO_NOT_QUEUE,
                 |_, _| {},
-                |_, _| eprintln!("Another file manager owns the desktop interface."),
+                move |_, _| {
+                    service.take();
+                    eprintln!("Another file manager owns the desktop interface.");
+                },
             )));
         }
         let files: Vec<_> = line

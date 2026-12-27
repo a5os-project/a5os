@@ -4,10 +4,22 @@ set -euo pipefail
 umask 022
 cd "$(dirname "$0")/.."
 bash -n p2-setup.sh
+/usr/bin/python3 -I tests/browser-snapshots.py packages/a5os-desktop/usr/share/a5os/browser.py
+/usr/bin/python3 -I tests/cleanup.py packages/a5os-desktop/usr/share/a5os/cleanup.py
+/usr/bin/python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
+shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,systemd/system-generators/a5os-issue}
+desktop-file-validate packages/a5os-desktop/usr/share/ubuntu/applications/{gnome-ubuntu-panel,display-im7.q16}.desktop
+bash tests/dracut-nvidia.sh
+gjs -m tests/greeter.js
 bash tests/agent-defaults.sh
 shellcheck packages/{flow-torrent,sculta}/build-deb tests/sculta-default.sh
 /usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
+/usr/bin/python3 -I tests/terminal.py packages/a5os-desktop/usr/share/a5os/terminal.py
+shellcheck packages/a5os-desktop/usr/bin/a5os-ghostty
+shellcheck -s bash packages/a5os-desktop/usr/share/a5os/terminal/bashrc
+systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-terminal.service"
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
+shellcheck packages/a5os-desktop/usr/share/a5os/desktop-file-operations.sh
 shellcheck -x a5os screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
@@ -32,12 +44,14 @@ cd "$tmp"
 [[ $(wc -l < dist/SHA256SUMS) == 6 ]]
 bash tests/sculta-default.sh
 depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
-for tool in build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah; do
+[[ $(dpkg-deb -f dist/a5os-desktop_*_all.deb Provides) == x-terminal-emulator ]]
+for tool in ghostty fonts-jetbrains-mono starship xdg-terminal-exec build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah; do
   [[ ", $depends, " == *", $tool, "* ]]
 done
 cp dist/SHA256SUMS first
 ./a5os build
 cmp first dist/SHA256SUMS
+if [[ -n ${A5OS_TEST_MANIFEST:-} ]]; then cmp "$A5OS_TEST_MANIFEST" dist/SHA256SUMS; fi
 (cd dist && sha256sum --check SHA256SUMS)
 # Prepare signed updates for a second build before disabling networking.
 A5OS_TEST_ROOT="$tmp" bash tests/repository.sh
@@ -50,7 +64,7 @@ tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf -
 # Stage missing utilities in a private dpkg root before disabling networking.
 mkdir -p deps/var/lib deps/usr/bin
 missing=()
-for package in libyyjson0 fastfetch wl-clipboard; do
+for package in libyyjson0 fastfetch wl-clipboard fonts-inter libgtk4-layer-shell0 ghostty starship fonts-jetbrains-mono; do
   if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) != installed ]]; then
     missing+=("$package")
   fi
@@ -66,24 +80,53 @@ if (( ${#missing[@]} )); then
     cp deps/var/lib/dpkg/info/"$package"[.:]* db/info/
   done
 fi
+# apport-gtk needs a terminal provider even after a5os-desktop is removed.
+(cd deps && apt-get download ptyxis libvte-2.91-gtk4-0)
+if [[ -d deps/usr/share/fonts ]]; then
+  mkdir -p share
+  cp -R /usr/share/fonts share/
+  cp -R deps/usr/share/fonts/. share/fonts/
+fi
 # Give dpkg private copies of the Ubuntu Firefox transitional package's files.
 # Only the Snap side of the browser transaction needs a fixture.
 mkdir -p share/doc share/lintian/overrides
 cp -R /usr/share/doc/plymouth-theme-spinner share/doc/
+for package in ptyxis flow-torrent a5os-sculta sculta; do
+  if [[ -d /usr/share/doc/$package ]]; then cp -R "/usr/share/doc/$package" share/doc/; fi
+done
 if [[ -d /usr/share/doc/firefox ]]; then cp -R /usr/share/doc/firefox share/doc/; fi
 if [[ -f /usr/share/lintian/overrides/firefox ]]; then
   cp /usr/share/lintian/overrides/firefox share/lintian/overrides/
 fi
 cp -R /etc/alternatives alternatives
+# Writable copies for desktop cleanup, boot generators and the VTE dependency.
+for dir in a5os binfmt.d sysusers.d llvm-22 systemd/system-generators; do
+  mkdir -p "private-lib/$dir"
+  if [[ -d /usr/lib/$dir ]]; then cp -R "/usr/lib/$dir/." "private-lib/$dir/"; fi
+done
+cp -R /usr/lib/environment.d environment.d
+cp -R /usr/lib/dracut/dracut.conf.d dracut-config
+mkdir harbor-lib
+if [[ -d /usr/lib/harbor ]]; then cp -R /usr/lib/harbor/. harbor-lib/; fi
 cp -R /usr/lib/systemd/user units
 cp -R /usr/lib/systemd/system system-units
 mkdir -p share/{backgrounds,icons,fastfetch/presets}
 if [[ -d deps/usr/share/fastfetch ]]; then cp -R deps/usr/share/fastfetch share/; fi
 cp -R /usr/share/{ubuntu,dbus-1,gnome-shell} share/
+# An A5OS development host keeps the original Ubuntu session in this tree.
+if [[ -d /usr/share/a5os/stock ]]; then cp -R /usr/share/a5os share/; fi
 cp -R /usr/share/icons/hicolor share/icons/
 # dpkg needs writable binary paths. Keep the workstation /usr/bin read-only.
 cp -R --reflink=auto /usr/bin private-bin
-cp -R /usr/share/{applications,glib-2.0,gnome-background-properties,plymouth} share/
+cp -R /usr/share/{applications,wayland-sessions,glib-2.0,gnome-background-properties,plymouth,man,metainfo} share/
+if [[ -x deps/usr/bin/ghostty ]]; then
+  cp deps/usr/bin/ghostty private-bin/
+  cp deps/usr/share/applications/com.mitchellh.ghostty.desktop share/applications/
+  cp deps/usr/share/man/man1/ghostty.1.gz share/man/man1/
+fi
+for dir in binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
+  if [[ -d /usr/share/$dir ]]; then cp -R "/usr/share/$dir" share/; fi
+done
 for path in /usr/share/*; do
   name=${path##*/}
   if [[ ! -e share/$name && $name != a5os ]]; then ln -s "/stock/$name" share/; fi
@@ -94,18 +137,26 @@ cp /etc/apt/sources.list.d/ubuntu.sources sources/
 cp /var/lib/apt/extended_states apt/
 mkdir -p root/{usr,etc,var,tmp,dev,proc,sys,run,root}
 ln -s usr/bin usr/lib usr/lib64 usr/sbin root/
+# The overlay lets dpkg create /usr/lib/harbor. Existing directories need writable copies.
 # Keep host GPUs out of the offline test. NVIDIA selection is tested separately.
 podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/devices \
-  --volume /usr:/usr:ro --volume /etc:/etc:ro --volume /usr/share:/stock:ro \
-  --volume "$tmp/private-bin:/usr/bin" --volume "$tmp/share:/usr/share" --volume "$tmp/units:/usr/lib/systemd/user" \
-  --volume "$tmp/system-units:/usr/lib/systemd/system" \
+  --volume /usr:/usr:ro --volume /etc:/etc:O --volume /usr/share:/stock:ro \
+  --volume "$tmp/private-bin:/usr/bin" --volume "$tmp/share:/usr/share" \
+  --volume /usr/libexec:/usr/libexec:O --volume /usr/lib:/usr/lib:O --volume "$tmp/environment.d:/usr/lib/environment.d" \
+  --volume /usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:O \
+  --volume "$tmp/private-lib/a5os:/usr/lib/a5os" \
+  --volume "$tmp/private-lib/binfmt.d:/usr/lib/binfmt.d" --volume "$tmp/private-lib/sysusers.d:/usr/lib/sysusers.d" \
+  --volume "$tmp/private-lib/llvm-22:/usr/lib/llvm-22" \
+  --volume "$tmp/private-lib/systemd/system-generators:/usr/lib/systemd/system-generators" \
+  --volume "$tmp/harbor-lib:/usr/lib/harbor" --volume "$tmp/dracut-config:/usr/lib/dracut/dracut.conf.d" \
+  --volume "$tmp/units:/usr/lib/systemd/user" --volume "$tmp/system-units:/usr/lib/systemd/system" \
   --volume "$tmp/db:/var/lib/dpkg" --volume "$tmp/apt:/var/lib/apt" \
   --volume "$tmp/sources:/etc/apt/sources.list.d" \
   --volume /var/lib/apt/lists:/var/lib/apt/lists:ro \
   --tmpfs /var/lib/apt/lists/auxfiles \
   --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
   --volume "$tmp/tests/snap-fixture:/usr/lib/snapd/snapd:ro" --tmpfs /snap --tmpfs /var/lib/snapd \
-  --tmpfs /var/log --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
+  --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
   --rootfs "$tmp/root" /bin/bash -eu -o pipefail <<'SANDBOX'
 mkdir -p /var/cache/apt/archives/partial
@@ -117,24 +168,77 @@ export LD_LIBRARY_PATH="/test/deps/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIA
 export XDG_CURRENT_DESKTOP=ubuntu:GNOME GSETTINGS_BACKEND=memory
 dock=org.gnome.shell.extensions.dash-to-dock
 stock=/usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com
-replacement=/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
+replacement=/usr/share/gnome-shell/extensions/dock@a5os
 mode_file=/usr/share/gnome-shell/modes/ubuntu.json
+restore_terminal() {
+  if [[ ! -x /usr/bin/ptyxis ]]; then
+    if [[ ! -e /usr/lib/x86_64-linux-gnu/libvte-2.91-gtk4.so.0 ]]; then
+      dpkg --install /test/deps/libvte-2.91-gtk4-0_*.deb
+    fi
+    dpkg --install /test/deps/ptyxis_*.deb
+    apt-mark auto libvte-2.91-gtk4-0
+  fi
+}
+restore_terminal
+# Restore the Ubuntu baseline only inside the disposable offline container.
+# The development host may already have the A5OS dock and Files installed.
+if [[ -d /usr/share/a5os/stock ]]; then
+  [[ $PWD == /test && -f /test/tests/snap-fixture && -f /run/.containerenv ]]
+  dpkg --remove a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture
+fi
 find "$stock" -type f -exec sha256sum {} + > /tmp/stock-checksums
 sha256sum "$mode_file" /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override >> /tmp/stock-checksums
+sha256sum /usr/bin/gnome-control-center /usr/share/wayland-sessions/ubuntu.desktop /usr/share/gnome-background-properties/*-wallpapers.xml >> /tmp/stock-checksums
 before=$(gsettings get "$dock" click-action)
 shell_before=$(gsettings get org.gnome.shell enabled-extensions)
 link=/usr/share/plymouth/themes/default.plymouth
 original=$(readlink -f "$link")
 mode=$(LC_ALL=C update-alternatives --query default.plymouth | sed -n 's/^Status: //p')
 firefox_before=$(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true)
+# Exercise a real dpkg removal even on hosts that already omitted Insights.
+if ! dpkg-query -W -f='${db:Status-Status}' ubuntu-insights 2>/dev/null | grep -Fxq installed; then
+  mkdir -p /tmp/insights/DEBIAN
+  printf '%s\n' 'Package: ubuntu-insights' 'Version: 1' 'Architecture: all' \
+    'Maintainer: Test <test@a5os.invalid>' 'Description: Empty package for removal testing' \
+    > /tmp/insights/DEBIAN/control
+  dpkg-deb --build /tmp/insights /tmp/insights.deb
+  dpkg --install /tmp/insights.deb
+fi
 touch /tmp/fail-snapshot
 if ./a5os apply </dev/null; then exit 1; fi
 test -e /tmp/snapshot-attempted
 test ! -e /tmp/firefox-removed
+test ! -e /tmp/firefox-forgotten
+[[ $(dpkg-query -W -f='${db:Status-Status}' ubuntu-insights) == installed ]]
 [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true) == "$firefox_before" ]]
+# A missing Ghostty launcher must stop the switch before removing Ptyxis.
+launcher=/usr/share/applications/com.mitchellh.ghostty.desktop
+ptyxis_before=$(dpkg-query -W -f='${db:Status-Status}' ptyxis 2>/dev/null || true)
+mv "$launcher" /tmp/ghostty.desktop
+if /usr/bin/python3 -I /usr/share/a5os/terminal.py apply; then exit 1; fi
+[[ $(dpkg-query -W -f='${db:Status-Status}' ptyxis 2>/dev/null || true) == "$ptyxis_before" ]]
+mv /tmp/ghostty.desktop "$launcher"
 rm /tmp/fail-snapshot
 ./a5os apply </dev/null
 test -e /tmp/firefox-removed
+test -e /tmp/firefox-forgotten
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
+test -x /usr/bin/clang
+test -x /usr/bin/clangd
+test ! -e /usr/bin/ptyxis
+test -x /usr/bin/a5os-ghostty
+test -f /usr/lib/systemd/user/gnome-session.target.wants/a5os-terminal.service
+grep -Fq terminal@a5os "$mode_file"
+test -s /usr/share/gnome-shell/extensions/terminal@a5os/extension.js
+[[ $(fc-match -f '%{family}' 'JetBrains Mono') == 'JetBrains Mono' ]]
+STARSHIP_CONFIG=/usr/share/a5os/terminal/starship.toml starship prompt --status=42 | grep -F 'exit 42'
+HOME=/tmp/terminal ghostty +validate-config --config-file=/usr/share/a5os/terminal/config.ghostty
+update-alternatives --list x-terminal-emulator | grep -Fx /usr/bin/a5os-ghostty
+gsettings get org.gnome.shell favorite-apps | grep -F com.mitchellh.ghostty.desktop
+[[ $(fc-match -f '%{family}' Inter) == Inter ]]
+generator=/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
+env -u FREETYPE_PROPERTIES "$generator" | grep -Fx 'FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"'
+FREETYPE_PROPERTIES=cff:no-stem-darkening=1 "$generator" | grep -Fx 'FREETYPE_PROPERTIES=cff:no-stem-darkening=1'
 test -x /usr/bin/agent-worktree
 test -f /usr/lib/systemd/system/multi-user.target.wants/a5os-agent-limits.service
 test -f /usr/lib/systemd/user/a5osagents.slice
@@ -144,7 +248,15 @@ desktop-file-validate /usr/share/applications/io.flowtorrent.Flow.desktop
 if dpkg-query -L flow-torrent | grep -q 'mimeinfo.cache'; then exit 1; fi
 test ! -e "$stock"
 test -s "$replacement/extension.js"
-grep -Fq 'dash-to-dock@micxgx.gmail.com' "$mode_file"
+test -s /usr/share/gnome-shell/extensions/greeter@a5os/gdm.css
+test -s /usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf
+grep -Fxq 'BackgroundStartColor=0x000000' /usr/share/plymouth/themes/a5os/a5os.plymouth
+grep -Fxq 'BackgroundEndColor=0x000000' /usr/share/plymouth/themes/a5os/a5os.plymouth
+test ! -e /usr/share/plymouth/themes/a5os/throbber-0001.png
+test -x /usr/bin/a5os-dock
+test ! -e /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
+grep -Fq 'dock@a5os' "$mode_file"
+if grep -Eq 'dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
@@ -158,11 +270,23 @@ test -s /usr/share/gnome-shell/extensions/lumen@local/extension.js
 test -s /usr/share/dbus-1/services/io.github.lumen.Launcher.service
 desktop-file-validate /usr/share/applications/io.github.lumen.Launcher.desktop
 gsettings get org.gnome.shell enabled-extensions | grep -F "'lumen@local'"
-/usr/bin/lumen search --why Harbor | grep -F io.github.andershfranzen.Harbor.desktop
+/usr/bin/lumen search --why Files | grep -F io.github.andershfranzen.Harbor.desktop
 test -x /usr/bin/harbor
+test -x /usr/lib/harbor/harbor-extension-host
+desktop-file-validate /usr/share/ubuntu/applications/org.gnome.Nautilus.desktop
 desktop-file-validate /usr/share/applications/io.github.andershfranzen.Harbor.desktop
 test -f /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
-fastfetch --pipe true | grep -E '^Release +Horizon$'
+test -f /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
+test -f /usr/share/a5os/desktop-file-operations.sh
+test -s /usr/share/a5os/neofetch.ascii
+fastfetch --pipe true | grep -E '[[:space:]]+Release +Horizon$'
+fastfetch --pipe true | grep -E "OS +A5OS · "
+grep -Fx Name=A5OS /usr/share/wayland-sessions/ubuntu.desktop
+test -x /usr/lib/systemd/system-generators/a5os-issue
+test -x /usr/bin/gnome-control-center
+grep -q "A5OS Horizon" /usr/share/a5os/settings/system/about/cc-about-page.ui
+grep -q "A5OS Dock" /usr/share/a5os/settings/ubuntu/cc-ubuntu-panel.ui
+if grep -E "web-search-provider@|snapd-search-provider@" "$mode_file"; then exit 1; fi
 app=/usr/share/a5os/welcome
 test -f /usr/lib/systemd/user/gnome-session.target.wants/a5os-welcome.service
 desktop-file-validate /usr/share/applications/org.a5os.Welcome.desktop
@@ -171,9 +295,10 @@ for tool in git-lfs cargo podman wl-copy; do command -v "$tool"; done
 if [[ $mode == auto ]]; then
   [[ $(readlink -f "$link") == /usr/share/plymouth/themes/a5os/a5os.plymouth ]]
   /usr/libexec/plymouth/plymouth-populate-initrd -t /tmp/initrd
-  for file in a5os.plymouth watermark.png throbber-0048.png entry.png lock.png keymap-render.png; do
+  for file in a5os.plymouth watermark.png entry.png lock.png keymap-render.png; do
     test -s "/tmp/initrd/usr/share/plymouth/themes/a5os/$file"
   done
+  restore_terminal
   dpkg --remove a5os-desktop
   sha256sum --quiet --check /tmp/stock-checksums
   [[ $(readlink -f "$link") == "$original" ]]
@@ -208,8 +333,12 @@ subscribe stable
 [[ $(gsettings get "$dock" dash-max-icon-size) == 48 ]]
 if ./a5os plan; then exit 1; fi
 
+restore_terminal
 dpkg --remove a5os-desktop
 sha256sum --quiet --check /tmp/stock-checksums
+test ! -e /usr/bin/a5os-ghostty
+test ! -e /usr/share/ubuntu/xdg-terminal-exec/ubuntu-xdg-terminals.list
+test ! -e /usr/lib/environment.d/50-a5os-fonts.conf
 test ! -e "$replacement"
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(readlink -f "$link") == "$original" ]]
@@ -223,13 +352,18 @@ if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(gsettings get "$dock" click-action) == "$before" ]]
 if ./a5os verify; then exit 1; fi
 test ! -e /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
+test ! -e /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
+test ! -e /usr/share/a5os/desktop-file-operations.sh
 dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture
 test ! -e /usr/bin/a5os-screen-capture
 test ! -e /usr/share/gnome-shell/extensions/screen-capture@a5os
 test ! -e /usr/bin/lumen
+test ! -e /usr/bin/a5os-dock
 test ! -e /usr/share/gnome-shell/extensions/lumen@local
 test ! -e /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override
 [[ $(gsettings get org.gnome.shell enabled-extensions) == "$shell_before" ]]
 test ! -e /usr/bin/harbor
+test ! -e /usr/lib/harbor/harbor-extension-host
+test ! -e /usr/share/ubuntu/applications/org.gnome.Nautilus.desktop
 SANDBOX
 echo 'Checks passed.'

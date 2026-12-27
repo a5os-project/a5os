@@ -4,7 +4,7 @@ binary=$(realpath "${1:-target/debug/harbor}")
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache
-export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
+export HARBOR_DISABLE_TAILSCALE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
 unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
 mkdir -p "$HOME"/{Documents,Downloads} "$root"/{run,config,data/dbus-1/services,cache}
 chmod 700 "$root/run"
@@ -65,11 +65,11 @@ search ActivateResult "file://$HOME/dashboard.txt" "['dashboard']" 0
 for i in {1..50}; do [[ -f "$root/opened" ]] && break; sleep .1; done
 cmp "$root/opened" "$HOME/dashboard.txt"
 "$binary" --file-manager --select "$HOME/Documents/demo.txt"
-xdotool search --sync --onlyvisible --name 'Documents — Harbor' >/dev/null
+xdotool search --sync --onlyvisible --name 'Documents — Files' >/dev/null
 gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowFolders "['file://$HOME/Downloads']" ''
-xdotool search --sync --onlyvisible --name 'Downloads — Harbor' >/dev/null
+xdotool search --sync --onlyvisible --name 'Downloads — Files' >/dev/null
 search LaunchSearch "['dashboard']" 0
-xdotool search --sync --onlyvisible --name 'Home — Harbor' >/dev/null
+xdotool search --sync --onlyvisible --name 'Home — Files' >/dev/null
 "$binary" --quit
 echo 'Desktop integration checks passed'
 INNER

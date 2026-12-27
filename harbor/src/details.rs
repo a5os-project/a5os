@@ -1,4 +1,8 @@
+mod archive_preview;
+mod inspector;
+mod palette;
 use gtk::{gdk, gio, glib, prelude::*};
+pub use inspector::Inspector;
 use std::ffi::OsStr;
 
 const PRIORITY: glib::Priority = glib::Priority::DEFAULT;
@@ -768,26 +772,24 @@ fn permissions(parent: &gtk::Window, body: &gtk::Box, file: &gio::File, info: &g
     body.append(&expander);
 }
 
-pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
-    if files.is_empty() {
-        return;
-    }
-    let (win, _) = window(parent, "Properties", 450, 645);
+fn properties_pane(
+    parent: &gtk::Window,
+    files: Vec<gio::File>,
+    cancel: gio::Cancellable,
+) -> gtk::ScrolledWindow {
     let body = panel();
+    body.set_margin_top(0);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    body.set_spacing(12);
     let scroll = gtk::ScrolledWindow::builder()
         .child(&body)
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
         .build();
-    win.set_child(Some(&scroll));
     let spinner = gtk::Spinner::builder().spinning(true).build();
     body.append(&spinner);
-    let cancel = gio::Cancellable::new();
-    let cancel_close = cancel.clone();
-    win.connect_close_request(move |_| {
-        cancel_close.cancel();
-        glib::Propagation::Proceed
-    });
-    win.present();
+    let parent = parent.downgrade();
     glib::spawn_future_local(async move {
         let file = &files[0];
         let flags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
@@ -796,6 +798,7 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
         if cancel.is_cancelled() {
             return;
         }
+        let Some(win) = parent.upgrade() else { return };
         let info = match result {
             Ok(info) => info,
             Err(e) => {
@@ -824,12 +827,39 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
         );
         let meta = card();
         body.append(&meta);
+        let panel = body.downgrade();
+        crate::extensions::properties(&files, move |title, fields| {
+            let Some(panel) = panel.upgrade() else { return };
+            let group = card();
+            panel.append(
+                &gtk::Label::builder()
+                    .label(title)
+                    .xalign(0.)
+                    .css_classes(["heading"])
+                    .build(),
+            );
+            for (name, value) in fields {
+                field(&group, &name, &value);
+            }
+            panel.append(&group);
+        });
         let size = field(&meta, "Size", "Calculating…");
+        size.add_css_class("heading");
+        let contents = (single && info.file_type() == gio::FileType::Directory)
+            .then(|| field(&meta, "Contents", "Counting…"));
         if let Some(folder) = file
             .parent()
             .filter(|p| files.iter().all(|f| f.parent().is_some_and(|x| x.equal(p))))
         {
-            field(&meta, "Location", &folder.parse_name());
+            let home = crate::state::home();
+            let location = if folder.equal(&home) {
+                "~".to_owned()
+            } else if let Some(path) = home.relative_path(&folder) {
+                format!("~/{}", path.to_string_lossy())
+            } else {
+                folder.parse_name().to_string()
+            };
+            field(&meta, "Location", &location).set_tooltip_text(Some(&folder.parse_name()));
         }
         if single {
             let kind = info
@@ -865,7 +895,7 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
             };
             for (label, date) in [
                 ("Created", timestamp("time::created")),
-                ("Modified", info.modification_date_time()),
+                ("Modified", timestamp("time::modified")),
                 ("Accessed", timestamp("time::access")),
             ] {
                 if let Some(date) = date
@@ -897,6 +927,10 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
             }
         }
         if single && info.file_type() != gio::FileType::Directory {
+            if !info.has_attribute("standard::size") {
+                size.set_label("Unknown");
+                return;
+            }
             let bytes = info.size().max(0) as u64;
             if bytes < 1000 {
                 size.set_label(&glib::format_size(bytes));
@@ -905,10 +939,11 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
             }
             return;
         }
+        drop(win);
         let mut bytes = 0u64;
         let mut items = 0u64;
         let mut failed = 0usize;
-        for (n, item) in files.iter().enumerate() {
+        for item in &files {
             if cancel.is_cancelled() {
                 return;
             }
@@ -917,16 +952,27 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
                 | gio::FileMeasureFlags::REPORT_ANY_ERROR;
             let source = item.clone();
             let cancel_measure = cancel.clone();
+            let status = size.clone();
             let measurement = gio::GioFuture::new(item, move |_, _, send| {
                 source.measure_disk_usage_async(
                     flags,
                     glib::Priority::LOW,
                     Some(&cancel_measure),
-                    None,
+                    Some(Box::new(move |reporting, amount, _, _| {
+                        if reporting && amount > 0 {
+                            status.set_label(&format!(
+                                "{}…",
+                                glib::format_size(bytes.saturating_add(amount))
+                            ));
+                        }
+                    })),
                     move |result| send.resolve(result),
                 );
             })
             .await;
+            if cancel.is_cancelled() {
+                return;
+            }
             match measurement {
                 Ok((amount, dirs, count)) => {
                     bytes = bytes.saturating_add(amount);
@@ -936,24 +982,25 @@ pub fn properties(parent: &gtk::Window, files: Vec<gio::File>) {
                 }
                 Err(_) => failed += 1,
             }
-            if n % 25 == 0 {
-                size.set_label(&format!("{}…", glib::format_size(bytes)));
-            }
         }
-        let suffix = if failed > 0 {
-            format!(" ({failed} incomplete)")
-        } else {
-            String::new()
-        };
+        if failed == files.len() {
+            size.set_label("Unavailable");
+            if let Some(label) = contents {
+                label.set_label("Unavailable");
+            }
+            return;
+        }
+        let suffix = if failed > 0 { " (partial)" } else { "" };
         size.set_label(&format!("{}{suffix}", glib::format_size(bytes)));
-        if single && info.file_type() == gio::FileType::Directory {
-            field(
-                &meta,
-                "Contents",
-                &format!("{items} item{}{suffix}", if items == 1 { "" } else { "s" }),
-            );
+        size.set_tooltip_text(Some(&format!("{bytes} bytes{suffix}")));
+        if let Some(label) = contents {
+            label.set_label(&format!(
+                "{items} item{}",
+                if items == 1 { "" } else { "s" }
+            ));
         }
     });
+    scroll
 }
 
 pub fn open_with(parent: &gtk::Window, files: Vec<gio::File>) {
@@ -1341,6 +1388,24 @@ async fn pdf_preview(path: std::path::PathBuf) -> gtk::Widget {
     panel.upcast()
 }
 
+fn is_text(mime: &str) -> bool {
+    gio::content_type_is_a(mime, "text/plain")
+        || matches!(
+            mime,
+            "application/json"
+                | "application/xml"
+                | "application/javascript"
+                | "application/x-zerosize"
+        )
+}
+
+async fn preview_image(file: &gio::File) -> anyhow::Result<gtk::gdk_pixbuf::Pixbuf> {
+    let input = file.read_future(PRIORITY).await?;
+    let pixbuf =
+        gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&input, 1600, 1200, true).await?;
+    Ok(pixbuf.apply_embedded_orientation().unwrap_or(pixbuf))
+}
+
 async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
     let info = file
         .query_info_future("standard::*", gio::FileQueryInfoFlags::NONE, PRIORITY)
@@ -1350,14 +1415,10 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
         .unwrap_or_else(|| "application/octet-stream".into());
     if info.file_type() == gio::FileType::Regular {
         if mime.starts_with("image/") {
-            let input = file.read_future(PRIORITY).await?;
-            let pixbuf =
-                gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&input, 1600, 1200, true)
-                    .await?;
-            let pixbuf = pixbuf.apply_embedded_orientation().unwrap_or(pixbuf);
+            let pixbuf = preview_image(file).await?;
             return Ok(gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&pixbuf)).upcast());
         }
-        if mime.starts_with("audio/") || mime.starts_with("video/") {
+        if mime.starts_with("audio/") || mime.starts_with("video/") || mime == "application/ogg" {
             let video = gtk::Video::for_file(Some(file));
             video.set_autoplay(false);
             return Ok(video.upcast());
@@ -1367,30 +1428,34 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
         {
             return Ok(pdf_preview(path).await);
         }
-        if gio::content_type_is_a(&mime, "text/plain")
-            || matches!(
-                mime.as_str(),
-                "application/json"
-                    | "application/xml"
-                    | "application/javascript"
-                    | "application/x-zerosize"
-            )
-        {
-            let input = file.read_future(PRIORITY).await?;
-            let bytes = input.read_bytes_future(256 * 1024, PRIORITY).await?;
+        if is_text(&mime) || crate::view::office_document(&mime) {
+            const LIMIT: usize = 256 * 1024;
+            let office = crate::view::office_document(&mime);
+            let mut text = if office {
+                crate::view::office_preview(file, LIMIT)
+                    .await
+                    .ok_or_else(|| anyhow::anyhow!("No readable document text"))?
+            } else {
+                let input = file.read_future(PRIORITY).await?;
+                let bytes = input.read_bytes_future(LIMIT, PRIORITY).await?;
+                let mut text = String::from_utf8_lossy(&bytes).replace('\0', "�");
+                if (bytes.len() as u64) < info.attribute_uint64("standard::size") {
+                    text.push_str("\n\n… Preview truncated");
+                }
+                text
+            };
+            if office {
+                text.insert_str(0, "Document text\n\n");
+            }
             let view = gtk::TextView::builder()
                 .editable(false)
-                .monospace(true)
+                .monospace(!office)
                 .wrap_mode(gtk::WrapMode::WordChar)
                 .left_margin(20)
                 .right_margin(20)
                 .top_margin(18)
                 .bottom_margin(18)
                 .build();
-            let mut text = String::from_utf8_lossy(&bytes).replace('\0', "�");
-            if bytes.len() < info.size() as usize {
-                text.push_str("\n\n… Preview truncated");
-            }
             view.buffer().set_text(&text);
             return Ok(gtk::ScrolledWindow::builder().child(&view).build().upcast());
         }
@@ -1408,7 +1473,7 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
     body.append(&gtk::Label::new(Some(&gio::content_type_get_description(
         &mime,
     ))));
-    if info.file_type() == gio::FileType::Regular {
+    if info.file_type() == gio::FileType::Regular && info.has_attribute("standard::size") {
         body.append(&gtk::Label::new(Some(&glib::format_size(
             info.size().max(0) as u64,
         ))));

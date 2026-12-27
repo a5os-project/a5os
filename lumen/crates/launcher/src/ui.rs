@@ -4,13 +4,18 @@ use std::{
     time::Duration,
 };
 
-use gtk::{gdk, gio, glib, pango, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use lumen_search::{Window, WindowIndex};
 
 use crate::{
-    APP_ID, Catalog,
+    APP_ID, Catalog, chrome,
     rows::{self, Row},
 };
+
+// Match the row and vertical padding in style.css.
+const PAGE: i32 = 6;
+const ROW_HEIGHT: i32 = 50;
+const LIST_PADDING: i32 = 18;
 
 // One immutable snapshot per Super press. Nothing queries the shell while typing.
 type Snapshot = Vec<(String, String, String, String, u32)>;
@@ -76,16 +81,17 @@ struct Launcher {
     results: gio::ListStore,
     selection: gtk::SingleSelection,
     list: gtk::ListView,
+    panel: gtk::Overlay,
     empty: gtk::Label,
-    status: gtk::Label,
+    error: gtk::Label,
     catalog: RefCell<Catalog>,
     windows: RefCell<WindowIndex>,
-    shortcuts: gtk::Label,
     switching: RefCell<Option<gio::Cancellable>>,
     monitor: gio::AppInfoMonitor,
     request: Cell<Option<i64>>,
     early_enter: Cell<Option<Intent>>,
     focused_at: Cell<i64>,
+    dragging: Rc<Cell<bool>>,
     initial_times: RefCell<Vec<u32>>,
     deferred: RefCell<Option<glib::SourceId>>,
 }
@@ -94,97 +100,88 @@ impl Launcher {
     fn new(app: &gtk::Application) -> Rc<Self> {
         let window = gtk::ApplicationWindow::builder()
             .application(app)
-            .title("Lumen")
-            .decorated(false)
+            .title("App and Window Search")
             .resizable(false)
-            .default_width(620)
-            .default_height(476)
+            .default_width(640)
             .hide_on_close(true)
             .build();
-        window.add_css_class("lumen");
-        let css = gtk::CssProvider::new();
-        css.load_from_string(include_str!("style.css"));
-        gtk::style_context_add_provider_for_display(
-            &WidgetExt::display(&window),
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+        chrome::style(&window);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.set_child(Some(&body));
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         header.add_css_class("query");
         let icon = gtk::Image::from_icon_name("system-search-symbolic");
-        icon.set_pixel_size(23);
+        icon.set_pixel_size(26);
         header.append(&icon);
         let entry = gtk::Entry::builder()
-            .placeholder_text("Search apps and windows")
+            .placeholder_text("Search")
             .hexpand(true)
             .has_frame(false)
             .max_length(256)
             .build();
         entry.update_property(&[gtk::accessible::Property::Label("Search apps and windows")]);
         header.append(&entry);
-        let escape = gtk::Button::with_label("Esc");
-        escape.set_tooltip_text(Some("Clear or close"));
-        escape.set_valign(gtk::Align::Center);
-        header.append(&escape);
+        entry.set_secondary_icon_tooltip_text(Some("Clear search"));
         body.append(&header);
 
         let results = gio::ListStore::new::<glib::BoxedAnyObject>();
         let selection = gtk::SingleSelection::new(Some(results.clone()));
-        let list = gtk::ListView::new(Some(selection.clone()), Some(rows::factory()));
+        let dragging = Rc::new(Cell::new(false));
+        let list = gtk::ListView::new(
+            Some(selection.clone()),
+            Some(rows::factory(dragging.clone())),
+        );
         list.set_single_click_activate(true);
         list.set_focusable(false);
         let scroller = gtk::ScrolledWindow::builder()
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
+            .propagate_natural_height(true)
+            .min_content_height(ROW_HEIGHT + LIST_PADDING)
+            .max_content_height(PAGE * ROW_HEIGHT + LIST_PADDING)
             .build();
-        let overlay = gtk::Overlay::new();
-        overlay.set_child(Some(&scroller));
+        let panel = gtk::Overlay::new();
+        panel.add_css_class("results");
+        panel.set_visible(false);
+        panel.set_child(Some(&scroller));
         let empty = gtk::Label::new(None);
-        empty.add_css_class("dim-label");
-        overlay.add_overlay(&empty);
-        body.append(&overlay);
+        empty.add_css_class("empty");
+        empty.set_wrap(true);
+        panel.add_overlay(&empty);
+        body.append(&panel);
 
-        let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        footer.add_css_class("footer");
-        let status = gtk::Label::builder()
-            .hexpand(true)
-            .xalign(0.0)
-            .ellipsize(pango::EllipsizeMode::End)
-            .build();
-        footer.append(&status);
-        let shortcuts = gtk::Label::new(None);
-        footer.append(&shortcuts);
-        body.append(&footer);
+        let error = gtk::Label::new(None);
+        error.add_css_class("error");
+        error.set_wrap(true);
+        error.set_visible(false);
+        body.append(&error);
         let this = Rc::new(Self {
             window,
             entry,
             results,
             selection,
             list,
-            status,
+            panel,
+            error,
             empty,
             monitor: gio::AppInfoMonitor::get(),
             request: Cell::new(None),
             early_enter: Cell::new(None),
             focused_at: Cell::new(0),
+            dragging,
             initial_times: RefCell::default(),
             deferred: RefCell::new(None),
             catalog: RefCell::new(Catalog::load()),
             windows: RefCell::default(),
             switching: RefCell::default(),
-            shortcuts,
         });
-        this.wire(escape);
+        this.wire();
         WidgetExt::realize(&this.window);
-        this.search(None);
         this
     }
 
-    fn wire(self: &Rc<Self>, escape: gtk::Button) {
+    fn wire(self: &Rc<Self>) {
         let this = self;
         this.entry.connect_changed(glib::clone!(
             #[weak]
@@ -196,28 +193,15 @@ impl Launcher {
             this,
             move |_| this.enter(Intent::Open)
         ));
-        this.selection.connect_selected_item_notify(glib::clone!(
-            #[weak]
-            this,
-            move |selection| {
-                let item = selection
-                    .selected_item()
-                    .and_downcast::<glib::BoxedAnyObject>();
-                this.shortcuts.set_text(
-                    item.as_ref()
-                        .map_or("", |item| item.borrow::<Row>().shortcuts()),
-                );
-            }
-        ));
         this.list.connect_activate(glib::clone!(
             #[weak]
             this,
             move |_, pos| this.activate(pos, Intent::Open)
         ));
-        escape.connect_clicked(glib::clone!(
+        this.entry.connect_icon_release(glib::clone!(
             #[weak]
             this,
-            move |_| this.escape()
+            move |_, _| this.escape()
         ));
         this.window.connect_is_active_notify(glib::clone!(
             #[weak]
@@ -225,7 +209,9 @@ impl Launcher {
             move |window| {
                 if window.is_active() {
                     this.focused_at.set(glib::monotonic_time());
-                } else if window.is_visible() {
+                // A native Wayland drag temporarily transfers keyboard focus.
+                // Keep its source surface alive until GTK finishes the transfer.
+                } else if window.is_visible() && !this.dragging.get() {
                     this.dismiss();
                 }
             }
@@ -264,11 +250,11 @@ impl Launcher {
                         let step = match key {
                             gdk::Key::Down => 1,
                             gdk::Key::Up => -1,
-                            gdk::Key::Page_Down => 6,
-                            _ => -6,
+                            gdk::Key::Page_Down => PAGE,
+                            _ => -PAGE,
                         };
                         let pos = this.selection.selected().saturating_add_signed(step);
-                        this.select(pos.min(this.results.n_items().saturating_sub(1)));
+                        this.select(pos.min(this.selection.n_items().saturating_sub(1)));
                     }
                     _ => return glib::Propagation::Proceed,
                 }
@@ -309,16 +295,25 @@ impl Launcher {
     }
 
     fn select(&self, pos: u32) {
-        if pos < self.results.n_items() {
+        if pos < self.selection.n_items() {
             self.selection.set_selected(pos);
             self.list.scroll_to(pos, gtk::ListScrollFlags::NONE, None);
         }
     }
 
     fn search(&self, preserve: Option<&glib::BoxedAnyObject>) {
+        let query = self.entry.text();
+        self.error.set_visible(false);
+        if query.trim().is_empty() {
+            // A collapsed panel must have no target for Enter or Shift+Enter.
+            self.panel.set_visible(false);
+            self.results.remove_all();
+            self.entry.set_secondary_icon_name(None);
+            return;
+        }
+
         let catalog = self.catalog.borrow();
         let windows = self.windows.borrow();
-        let query = self.entry.text();
         let hits = catalog.index.search_all(&query, &windows);
         let mut selected = 0;
         let mut items = Vec::with_capacity(hits.len());
@@ -336,21 +331,15 @@ impl Launcher {
         self.select(selected);
         self.empty.set_visible(count == 0);
         self.empty.set_text(if query.trim_start().starts_with('@') {
-            "No matching windows. Try another title."
+            "No matching windows"
         } else if catalog.apps.is_empty() && windows.entries().is_empty() {
-            "No visible applications installed"
+            "No applications available"
         } else {
-            "No matches. Try another name or keyword."
+            "No matching apps or windows"
         });
-        self.status.remove_css_class("error");
-        if query.is_empty() && !windows.entries().is_empty() {
-            self.status.set_text("@   Windows only");
-        } else {
-            self.status.set_text(&format!(
-                "{count} result{}",
-                if count == 1 { "" } else { "s" }
-            ));
-        }
+        self.entry
+            .set_secondary_icon_name(Some("window-close-symbolic"));
+        self.panel.set_visible(true);
     }
 
     // Mutter can deliver a queued press after a newer press during the first
@@ -423,7 +412,6 @@ impl Launcher {
                 })
                 .collect();
             self.windows.replace(WindowIndex::new(windows));
-            self.search(None);
         }
         self.present();
     }
@@ -495,7 +483,7 @@ impl Launcher {
             return;
         }
         let Some(item) = self
-            .results
+            .selection
             .item(pos)
             .and_downcast::<glib::BoxedAnyObject>()
         else {
@@ -575,9 +563,12 @@ impl Launcher {
     }
 
     fn error(&self, message: &str) {
-        self.status.add_css_class("error");
-        self.status.set_text(message);
-        self.shortcuts.set_text("");
+        // The user may have cleared the search during a window switch.
+        if !self.panel.is_visible() {
+            return;
+        }
+        self.error.set_text(message);
+        self.error.set_visible(true);
         self.entry.grab_focus_without_selecting();
     }
 
@@ -606,13 +597,7 @@ impl Launcher {
         }
         self.window.set_visible(false);
         // Keep only the application catalog between opens, never window titles.
-        let had_windows = !self.windows.take().entries().is_empty();
-        if !self.entry.text().is_empty() {
-            self.entry.set_text("");
-        } else if had_windows || self.status.has_css_class("error") {
-            self.search(None);
-        } else {
-            self.select(0);
-        }
+        self.windows.take();
+        self.entry.set_text("");
     }
 }

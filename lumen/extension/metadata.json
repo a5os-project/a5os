@@ -1,7 +1,7 @@
 {
   "uuid": "lumen@local",
-  "name": "Lumen",
-  "description": "Press Super to launch apps and switch windows across workspaces. Super combinations and the GNOME application grid stay available.",
+  "name": "App and Window Search",
+  "description": "Press Super to launch apps and switch windows across workspaces. Super+number switches workspaces in A5OS.",
   "shell-version": ["51"],
-  "version": 2
+  "version": 3
 }
