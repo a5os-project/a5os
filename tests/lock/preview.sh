@@ -23,10 +23,22 @@ cat > "$shell/extensions/lock-test@local/metadata.json" <<'JSON'
 {"uuid":"lock-test@local","name":"Lock test","description":"Private preview","shell-version":["51"],"session-modes":["user","unlock-dialog"]}
 JSON
 
-for size in 1440x900 640x720 800x480; do
-    out=$PWD/dist/lock/$size
+sizes=(1440x900 640x720 800x480)
+mode=lock
+if [[ ${1:-} == --desktop ]]; then
+    # Stage the same resource overlay used by greetd in a private Shell.
+    mode=unlock
+    sizes=(1280x720 360x480)
+    fixture=$shell/extensions/lock-test@local
+    display-manager/packaging/session --stage "$tmp/overlay"
+    cp display-manager/src/lock.svg "$src/backgrounds/a5os/wordmark.svg" "$fixture/"
+    sed "s|/usr/lib/a5os-greeter/|$fixture/|g" display-manager/packaging/unlock.js > "$fixture/unlock.js"
+    sed -i "s|/usr/lib/a5os-greeter/unlock.js|$fixture/unlock.js|" "$tmp/overlay/ui/unlockDialog.js"
+fi
+for size in "${sizes[@]}"; do
+    out=$PWD/dist/$mode/$size
     mkdir -p "$out"
-    if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 OUT="$out" SIZE="$size" \
+    if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 OUT="$out" SIZE="$size" OVERLAY="$tmp/overlay" \
         XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \
         XDG_DATA_HOME="$tmp/data" XDG_DATA_DIRS="$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share" \
         XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=ubuntu:GNOME GSETTINGS_BACKEND=keyfile \
@@ -41,6 +53,9 @@ mock=$!
 trap 'kill "${pid:-}" "$mock" 2>/dev/null || true; wait || true' EXIT
 gdbus wait --session --timeout 3 org.gnome.DisplayManager
 : > "$OUT/shell.log"
+if [[ -d $OVERLAY ]]; then
+    export G_RESOURCE_OVERLAYS="/org/gnome/shell=$OVERLAY"
+fi
 gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor "$SIZE@60" \
     --wayland-display "$WAYLAND_DISPLAY" > "$OUT/shell.log" 2>&1 &
 pid=$!

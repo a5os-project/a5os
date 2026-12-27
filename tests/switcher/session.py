@@ -76,6 +76,7 @@ def run():
     keys.tap(TAB)
     state = expect(popup='Horizon', selected='Horizon — Day')
     assert state['accessible'] == state['highlighted'] == ['Horizon — Day']
+    assert state['previewWidth'] == 320, state
     assert state['app'] == 'Image Viewer'
     assert state['previews'] == state['cards'] == 3
     assert state['titles'] == ['Home', 'Horizon — Day', 'Weekend plans']
@@ -108,6 +109,7 @@ def run():
     keys.tap(TAB)
     state = expect(popup='Horizon', selected='Home')
     assert state['monitor'] == 1 and state['accessible'] == ['Home']
+    assert state['previewWidth'] == 220, state
     x, y, width, height = state['bounds']
     assert 1440 <= x and x + width <= 2240 and 0 <= y and y + height <= 600
     keys.tap(TAB)

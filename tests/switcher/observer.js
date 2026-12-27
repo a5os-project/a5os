@@ -43,6 +43,7 @@ export default class Observer extends Extension {
         }) : [];
         return JSON.stringify({
             cards: this._cards,
+            previewWidth: selected?.child.get_first_child().width,
             focusTime: this._focusTime,
             app: selected?.get_accessible().get_description(),
             ellipsized: selected?.label_actor.clutter_text.get_layout().is_ellipsized(),

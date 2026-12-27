@@ -1,9 +1,9 @@
 # A5OS Workspace Overview
 
-Press **Super+Alt+Up** or click the top-left Activities button. The current
-workspace keeps its **Current** badge. A white outline marks the selected
-workspace. An inner outline and the title below the grid identify a
-selected window. In high contrast, the backdrop turns black and a yellow
+Press **Super+Alt+Up** or click the top-left Activities button. A dot
+beside the workspace name marks the current workspace. A single outline
+follows the selected workspace or window. The footer shows its window
+count or the selected window title. In high contrast, the backdrop turns black and a yellow
 outline marks a valid drop target.
 
 - Click a workspace to switch or a window to focus it. Drag a window to

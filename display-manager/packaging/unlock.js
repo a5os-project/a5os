@@ -119,12 +119,21 @@ class PamPrompt extends AuthPrompt {
         // Reuse the greeter's art and keep the native password entry, submit
         // button, busy indicator, on-screen keyboard and accessibility hooks.
         this.set_style('width: 336px; margin: 0; spacing: 28px;');
-        this._brand = new St.Widget({
+        this._brand = new St.Bin({
             accessible_name: 'A5OS',
             x_align: Clutter.ActorAlign.CENTER,
-            style: "width: 224px; height: 73px; background-size: contain; " +
-                "background-image: url('file:///usr/lib/a5os-greeter/wordmark.svg');",
+            style: 'width: 224px; height: 73px;',
         });
+        // Load at double resolution so the 172 px SVG is rasterized
+        // above the 224 px display size, including on scaled monitors.
+        const theme = St.ThemeContext.get_for_stage(global.stage);
+        const wordmark = Gio.File.new_for_path('/usr/lib/a5os-greeter/wordmark.svg');
+        const loadBrand = () => {
+            this._brand.child = St.TextureCache.get_default().load_file_async(
+                wordmark, 224, 73, theme.scale_factor, 2);
+        };
+        theme.connectObject('notify::scale-factor', loadBrand, this);
+        loadBrand();
         this.insert_child_at_index(this._brand, 0);
         this._account = new St.Label({
             text: GLib.get_user_name(),
@@ -138,9 +147,9 @@ class PamPrompt extends AuthPrompt {
         this._mainBox.set_style('height: 68px;');
         this._passwordEntry.show_peek_icon = false;
         this._entryStyle =
-            'background-color: transparent; color: #fff5ec; ' +
+            'background-color: rgba(0,0,0,0.52); color: #fff5ec; box-shadow: none; ' +
             'font: 19.5px "Lato"; caret-color: #fff; ' +
-            'padding: 0 19px 0 56px; height: 66px; border-radius: 20px; ' +
+            'padding: 0 19px 0 54px; height: 66px; border-radius: 20px; ' +
             'border: 1px solid rgba(255,255,255,0.48);';
         this._passwordEntry.set_style(this._entryStyle);
         this._passwordEntry.clutter_text.connect('text-changed', () => {
@@ -149,7 +158,7 @@ class PamPrompt extends AuthPrompt {
         this._defaultButtonWell.x_align = Clutter.ActorAlign.START;
         this._nextButton.style_class = 'a5os-submit';
         this._defaultButtonWell.style_class = 'a5os-submit-area';
-        this._nextButton.set_style('padding: 0; margin: 0; width: 60px; height: 68px;');
+        this._nextButton.set_style('padding: 0; margin: 0; width: 62px; height: 68px;');
         this._nextButton.set_child(new St.Widget({
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
             style: "width: 23px; height: 23px; background-size: contain; " +
@@ -157,6 +166,12 @@ class PamPrompt extends AuthPrompt {
         }));
         this._message.set_style('font: 14px "Lato"; color: #ff9898;');
         this.connect('next', () => this._passwordEntry.set_text(''));
+    }
+
+    setQuestion(question) {
+        super.setQuestion(question);
+        this._passwordEntry.get_hint_actor()?.set_style(
+            'color: #b6b6b6; margin: 0; padding: 0 2px;');
     }
 
     _onVerificationFailed(args) {
@@ -179,7 +194,7 @@ class PamPrompt extends AuthPrompt {
     vfunc_allocate(box) {
         super.vfunc_allocate(box);
         if (this._mainContent !== this._inputWell) {
-            this.translation_y = 0;
+            this.translation_x = this.translation_y = 0;
             return;
         }
 
@@ -187,17 +202,21 @@ class PamPrompt extends AuthPrompt {
         // group within the primary monitor, excluding the message and Caps
         // Lock rows. Use logical monitor coordinates.
         const monitor = this.get_parent().get_parent().get_parent();
-        const top = actor => {
-            let y = 0;
+        const offset = (actor, axis) => {
+            let value = 0;
             for (; actor !== monitor; actor = actor.get_parent())
-                y += actor.get_allocation_box().y1;
-            return y;
+                value += actor.get_allocation_box()[axis];
+            return value;
         };
-        const first = top(this._brand);
-        const last = top(this._mainBox) + this._mainBox.height;
-        this.translation_y = Math.round((monitor.height - first - last - 10) / 2);
-        this._account.translation_y = Math.round(monitor.height - 37 -
-            this._account.height / 2 - top(this._account) - this.translation_y);
+        const first = offset(this._brand, 'y1');
+        const last = offset(this._mainBox, 'y1') + this._mainBox.height;
+        // Match the GTK form's 24 px top inset and 34 px status row.
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const left = offset(this, 'x1');
+        this.translation_x = Math.floor((monitor.width - this.width) / 2) - left;
+        this.translation_y = Math.floor((monitor.height - first - last - 10 * scale) / 2);
+        this._account.translation_y = Math.round(monitor.height - 37 * scale -
+            this._account.height / 2 - offset(this._account, 'y1') - this.translation_y);
     }
 
     _createUserVerifier() {

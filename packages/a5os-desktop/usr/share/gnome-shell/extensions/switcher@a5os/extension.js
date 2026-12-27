@@ -96,12 +96,6 @@ function cardFor(window, width, height) {
     labels.add_child(title);
     labels.add_child(subtitle);
     caption.add_child(labels);
-    caption.add_child(new St.Icon({
-        style_class: 'horizon-check',
-        icon_name: 'object-select-symbolic',
-        y_align: Clutter.ActorAlign.CENTER,
-        accessible_role: Atk.Role.REDUNDANT_OBJECT,
-    }));
     card.add_child(caption);
 
     // Empty bins reserve the final size. Only load images when a card enters view.
@@ -142,8 +136,8 @@ class HorizonPopup extends SwitcherPopup {
             return;
 
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        const width = Math.min(256 * scale, Math.floor(this._monitor.width * 0.25));
-        const height = Math.min(Math.round(width * 0.64), Math.floor(this._monitor.height * 0.4));
+        const width = Math.min(320 * scale, Math.floor(this._monitor.width * 0.275));
+        const height = Math.min(Math.round(width * 0.66), Math.floor(this._monitor.height * 0.4));
         for (const window of this._items) {
             const [card, title, appName] = cardFor(window, width, height);
             const button = this._switcherList.addItem(card, title);

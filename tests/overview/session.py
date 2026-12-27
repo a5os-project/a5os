@@ -134,6 +134,9 @@ def check():
     one = window('Field notes', 'Coastal trail\n\n  Harbor\n  Lighthouse\n  North overlook')
     open_view()
     assert len(snapshot()['cards']) == 5 and snapshot()['selected'] == 1
+    state = snapshot()
+    assert state['cards'][0]['focus'] and state['detail'] == '1 window', state
+    assert 'Workspace 1 Current 1 window' in state['description'], state
     before = sample('before')
     one.get_child().add_css_class('night')
     pause()
@@ -150,6 +153,7 @@ def check():
     assert real('Field notes')['workspace'] == 2 and snapshot()['active'] == 1, snapshot()
     moved = snapshot()['cards'][1]['items'][0]
     assert moved['clone'] == original and moved['focus'], snapshot()
+    assert not any(c['focus'] for c in snapshot()['cards']), 'Double focus outline'
     capture('early')
     print('Overview live repaint, Escape, outside release and drag to workspace 2 passed')
     keys.tap(keys.ESC)

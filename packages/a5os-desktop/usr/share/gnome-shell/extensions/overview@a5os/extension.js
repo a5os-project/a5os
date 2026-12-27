@@ -199,7 +199,11 @@ export default class WorkspaceOverview extends Extension {
             this._item?.frame.remove_style_pseudo_class('focus');
         this._selected = card;
         this._item = item;
-        card.frame.add_style_pseudo_class('focus');
+        // A window and its containing workspace share one focus indicator.
+        if (item)
+            card.frame.remove_style_pseudo_class('focus');
+        else
+            card.frame.add_style_pseudo_class('focus');
         if (!this._ghost) {
             item?.frame.add_style_pseudo_class('focus');
             this._feedback();
@@ -209,9 +213,12 @@ export default class WorkspaceOverview extends Extension {
     _feedback() {
         const card = this._selected;
         const name = this._item?.window.get_title() || '';
-        this._detail.text = name || card.name;
+        const n = card.windows.length;
+        const count = n === 0 ? 'Empty' : n === 1 ? '1 window' : n + ' windows';
+        this._detail.text = name || count;
         this._hint.text = this._item ? WINDOW_HINT : HINT;
-        this._root.accessible_name = [card.name, card.count.text, name].join(' ');
+        this._root.accessible_name = [card.name, card.active && 'Current', count, name]
+            .filter(Boolean).join(' ');
     }
 
     _event(event) {

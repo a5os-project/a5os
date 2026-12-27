@@ -7,8 +7,8 @@ including a minimized one. **Escape** cancels. A quick tap switches without
 waiting for the preview strip to appear.
 
 The strip follows the focused display and includes windows on every
-display that belong to the current workspace. A checkmark and accent outline
-identify the selection. Each card pairs the window title with its application.
+display that belong to the current workspace. An accent outline marks the
+selection. Each card pairs the window title with its application.
 Long titles keep both ends visible. ATK exposes the full title, application
 name and selection state.
 

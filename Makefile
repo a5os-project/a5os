@@ -38,6 +38,7 @@ windows:
 	bash tests/osd/check.sh
 	bash tests/power/session.sh
 	bash tests/lock/preview.sh
+	bash tests/lock/preview.sh --desktop
 
 desktop: build greeter
 	bash tests/lumen-default.sh

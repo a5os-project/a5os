@@ -100,12 +100,58 @@ async function run() {
         for (const state of [Clutter.KeyState.PRESSED, Clutter.KeyState.RELEASED])
             keyboard.notify_keyval(GLib.get_monotonic_time(), sym, state);
     };
+    const desktopUnlock = GLib.getenv('G_RESOURCE_OVERLAYS');
+    if (desktopUnlock) {
+        const {PamPrompt} = await import('./unlock.js');
+        PamPrompt.prototype._createUserVerifier = () => new Verifier();
+    }
     const dialog = new UnlockDialog(shield._lockDialogGroup);
     dialog._userName = 'fixture';
     dialog.allowCancel = true;
     shield._dialog = dialog;
     dialog.show();
     shield.actor.show();
+    if (desktopUnlock) {
+        Main.sessionMode.pushMode('unlock-dialog');
+        dialog.open();
+        const prompt = dialog._authPrompt;
+        check(prompt._userVerifier instanceof Verifier, 'Expected simulated authentication');
+        prompt._account.text = 'mira';
+        await delay(700);
+        check(prompt.contains(global.stage.key_focus), 'Password did not get focus');
+        for (const actor of [prompt._brand, prompt._passwordEntry, prompt._account])
+            checkBounds(actor);
+        const checkForm = () => {
+            const [x, y] = prompt._passwordEntry.get_transformed_position();
+            const [bx, by] = prompt._brand.get_transformed_position();
+            check(prompt._brand.width === 224 && prompt._brand.height === 73 &&
+                prompt._passwordEntry.width === 336 && prompt._passwordEntry.height === 68,
+                'Wordmark or password field size differs from sign-in');
+            check(x + 168 === global.stage.width / 2 && bx + 112 === x + 168 &&
+                y === global.stage.height / 2 + 11 && y - by === 101,
+                'Sign-in and unlock positions differ');
+        };
+        checkForm();
+        check(!prompt._userWell.visible, 'Unexpected avatar');
+        await capture('prompt');
+        tap(Clutter.KEY_a);
+        await delay(150);
+        check(prompt._passwordEntry.get_text().length === 1, 'No keyboard input');
+        check(prompt._passwordEntry.clutter_text.get_password_char(), 'Input is not masked');
+        checkForm();
+        await capture('masked');
+        tap(Clutter.KEY_Escape);
+        await delay(400);
+        check(!prompt._passwordEntry.get_text(), 'Escape did not clear the field');
+        checkForm();
+        dialog.popModal();
+        Main.sessionMode.popMode('unlock-dialog');
+        dialog.destroy();
+        shield._dialog = null;
+        shield.actor.hide();
+        print('LOCK PASS');
+        return;
+    }
     const clock = dialog._clock;
     const original = clock.get_children();
     const originalStyle = clock.style_class;

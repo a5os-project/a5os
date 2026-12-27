@@ -27,6 +27,15 @@ Ubuntu's session JSON when it enters `unlock-dialog`. Preserve existing
 per-user choices and leave GDM's extension list alone. Disabling this
 extension keeps the stock lock screen.
 
+## Desktop unlock with greetd
+
+Run `agent-job bash tests/lock/preview.sh --desktop` to stage the reviewed
+greetd session overlay and A5OS prompt. A fake verifier replaces the PAM
+backend before the prompt is created. The test checks the wordmark, password
+field, focus, typing and Escape at 1280 × 720 and 360 × 480. Compare the
+captures in `dist/unlock/` with the [sign-in preview](../../display-manager/README.md).
+The clock tests below cover the separate GNOME fallback session.
+
 ## Private Wayland check
 
 On an Ubuntu Desktop 26.10 development machine with GNOME Shell 51 and the

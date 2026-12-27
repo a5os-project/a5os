@@ -55,7 +55,7 @@ export function preview(parent, workspace, bounds, active, scale) {
     const {x, y, width, height} = bounds;
     const captionHeight = 42 * scale;
     const h = height - captionHeight;
-    const border = 5 * scale;
+    const border = 3 * scale;
     wallpaper(parent, {x: x + border, y: y + border, width: width - 2 * border,
         height: h - 2 * border}, 12 * scale);
     const frame = new St.Widget({style_class: 'a5os-overview-frame', x, y, width, height: h});
@@ -69,16 +69,15 @@ export function preview(parent, workspace, bounds, active, scale) {
         style_class: 'a5os-overview-' + style, text, y_align: Clutter.ActorAlign.CENTER,
     });
     const name = Meta.prefs_get_workspace_name(workspace.index());
+    if (active) {
+        caption.add_child(new St.Widget({
+            style_class: 'a5os-overview-active', accessible_name: 'Current workspace',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+    }
     caption.add_child(label('name', name));
-    if (active)
-        caption.add_child(label('active', 'Current'));
     frame.add_style_pseudo_class('empty');
-    const count = label('count', 'Empty');
-    count.visible = width >= 276 * scale;
-    count.x_expand = true;
-    count.x_align = Clutter.ActorAlign.END;
-    caption.add_child(count);
-    return {workspace, frame, name, count, bounds,
+    return {workspace, frame, name, active, bounds,
         area: {x, y, width, height: h}, windows: []};
 }
 
@@ -97,8 +96,6 @@ export function populate(card, items, scale) {
             item.sourceWidth === item.clone.source.width && item.sourceHeight === item.clone.source.height))
         return;
     card.windows = items;
-    card.count.text = items.length === 0 ? 'Empty' :
-        items.length === 1 ? '1 window' : items.length + ' windows';
     if (!items.length) {
         card.frame.add_style_pseudo_class('empty');
         return;

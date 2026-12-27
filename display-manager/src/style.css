@@ -5,8 +5,8 @@ window {
 }
 .prompt { color: #ded8d2; margin-bottom: 14px; }
 .line {
-  /* Lumen query geometry with a transparent sign-in field. */
-  background: transparent;
+  /* Same field as the desktop unlock prompt, over the black greeter. */
+  background: rgba(0,0,0,0.52);
   border: 1px solid rgba(255,255,255,0.24);
   border-radius: 20px;
   min-height: 66px;

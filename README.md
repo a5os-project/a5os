@@ -28,8 +28,9 @@
   <a href="artwork/previews/light.png">Day</a> ·
   <a href="artwork/previews/dark.png">Dusk</a> ·
   <a href="artwork/previews/boot.png">Boot splash</a> ·
-  <a href="artwork/previews/unlock.png">Unlock prompt</a> ·
+  <a href="artwork/previews/unlock.png">Disk unlock</a> ·
   <a href="artwork/previews/sign-in.png">Sign-in</a> ·
+  <a href="artwork/previews/desktop-unlock.png">Desktop unlock</a> ·
   <a href="artwork/previews/installer.png">Installer preview</a>
 </p>
 
@@ -387,7 +388,7 @@ A5OS ships the CLI from [Sculta 0.5.1](https://github.com/wrong-nebula/sculta/re
 
 In **Settings → Appearance → Wallpaper**, choose the original Horizon mountain lake, the rocket launch in Ascent or the lighthouse in Beacon. Each 4K pair follows light and dark mode. You can also choose an image for each style separately.
 
-Sign-in uses a black background and unlock shows the desktop wallpaper. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Horizon uses flat app, file and folder icons and monochrome symbols for actions, devices and status indicators. The desktop and sign-in screen use the A5OS icon theme. Its only inherited theme is hicolor, where applications install their own artwork. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
+Sign-in and desktop unlock use the same centered wordmark and password field. Sign-in uses a black background and unlock shows the desktop wallpaper. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Horizon uses flat app, file and folder icons and monochrome symbols for actions, devices and status indicators. The desktop and sign-in screen use the A5OS icon theme. Its only inherited theme is hicolor, where applications install their own artwork. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
 
 Horizon pairs midnight windows and graphite menus in dark mode with porcelain
 and white in light mode. Sunset orange highlights primary actions. Change the
@@ -567,7 +568,7 @@ The integration suite expects the [desktop and development dependencies](package
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>
 
-- The desktop screenshots come from an isolated GNOME 51 session. The boot captures use Ubuntu’s kernel and Plymouth in QEMU. The unlock prompt is a rendering test with an empty field and no attached encrypted volume.
+- The desktop screenshots come from an isolated GNOME 51 session. The desktop unlock preview uses a simulated account and verifier. The boot captures use Ubuntu’s kernel and Plymouth in QEMU. The disk unlock prompt is a rendering test with an empty field and no attached encrypted volume.
 - Regenerate artwork with `python3 artwork/horizon.py`, `python3 artwork/coast.py` and `python3 artwork/boot.py`. These use NumPy, Pillow, PyGObject, GdkPixbuf and its SVG loader. The build copies six prompt graphics and the copyright notice from `plymouth-theme-spinner`. Use the same spinner version for comparable checksums.
 - [GNOME defaults](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) ship separately from personal state. The native Files package supplies the executable and launcher. `a5os-desktop` supplies the folder association, FileManager1 activation, dock pin and search defaults.
 - The optional [P2 installer](p2-setup.sh) can change personal settings, download vendor software and set machine-wide policy. Inspect `bash p2-setup.sh --list` and preview selected components with `bash p2-setup.sh --dry-run files accounts`. Keep it out of unattended image builds.
