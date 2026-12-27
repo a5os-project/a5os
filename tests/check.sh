@@ -70,8 +70,13 @@ mkdir login-deps recovery
 if dpkg-query -W -f='${db:Status-Status}' gdm3 2>/dev/null | grep -Fxq installed; then
   (cd recovery && apt-get download ubuntu-desktop-minimal ubuntu-desktop)
 fi
-LC_ALL=C apt-get -s --no-install-recommends --no-remove install \
-  ./dist/a5os-{greeter,session-base}_*.deb ./dist/xdg-desktop-portal-gnome_*.deb > login-plan
+login_packages=(./dist/a5os-{greeter,session-base}_*.deb ./dist/xdg-desktop-portal-gnome_*.deb)
+if dpkg-query -W -f='${db:Status-Status}' a5os-desktop 2>/dev/null | grep -Fxq installed; then
+  # The installed desktop pins its session base. Simulate the matched upgrade
+  # so APT can keep the desktop while resolving the greeter's runtime.
+  login_packages+=(./dist/a5os-{desktop,apps,harbor,lumen,screen-capture}_*.deb)
+fi
+LC_ALL=C apt-get -s --no-install-recommends --no-remove install "${login_packages[@]}" > login-plan
 mapfile -t runtime < <(awk '/^Inst / && $2 !~ /^(a5os-|xdg-desktop-portal-gnome$)/ {print $2}' login-plan)
 if (( ${#runtime[@]} )); then (cd login-deps && apt-get download "${runtime[@]}"); fi
 # Copy only the directories dpkg updates. Other shared data stays read-only.
