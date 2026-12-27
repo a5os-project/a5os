@@ -13,7 +13,41 @@ const LIGHT: &str = "picture-uri";
 const DARK: &str = "picture-uri-dark";
 const FIT: &str = "picture-options";
 
-// Reuse the two scaled images across Appearance and the wallpaper editor.
+struct Scene {
+    name: &'static str,
+    day: &'static str,
+    dusk: &'static str,
+}
+
+const SCENES: &[Scene] = &[
+    Scene {
+        name: "Horizon",
+        day: DAY,
+        dusk: DUSK,
+    },
+    Scene {
+        name: "Ascent",
+        day: "/usr/share/backgrounds/a5os/horizon-ascent-day.jpg",
+        dusk: "/usr/share/backgrounds/a5os/horizon-ascent-dusk.jpg",
+    },
+    Scene {
+        name: "Beacon",
+        day: "/usr/share/backgrounds/a5os/horizon-beacon-day.jpg",
+        dusk: "/usr/share/backgrounds/a5os/horizon-beacon-dusk.jpg",
+    },
+];
+
+fn builtin(file: &str) -> Option<(&'static Scene, &'static str)> {
+    let file = file.strip_prefix("file://")?;
+    SCENES.iter().find_map(|scene| {
+        [("Day", scene.day), ("Dusk", scene.dusk)]
+            .into_iter()
+            .find(|(_, path)| file == *path)
+            .map(|(label, _)| (scene, label))
+    })
+}
+
+// Reuse the two default images across Appearance and the wallpaper editor.
 // Custom pictures are only retained for the lifetime of the dialog.
 pub(super) async fn horizon(path: &'static str) -> Option<gdk::Texture> {
     thread_local! {
@@ -48,7 +82,7 @@ pub(super) fn row(group: &adw::PreferencesGroup) {
     group.add(&row);
 }
 
-// An editor holds only the two Horizon textures and the two selected files.
+// Keep gallery textures and at most two custom files while the dialog is open.
 // GSettings delays changes on this private instance until the user applies.
 struct Editor {
     draft: gio::Settings,
@@ -67,18 +101,14 @@ impl Editor {
         let file = self.draft.string(self.key());
         let mut textures = self.textures.borrow_mut();
         let paths = [
-            uri(DAY),
-            uri(DUSK),
             self.draft.string(LIGHT).to_string(),
             self.draft.string(DARK).to_string(),
         ];
-        textures.retain(|key, _| paths.contains(key));
+        textures.retain(|key, _| paths.contains(key) || builtin(key).is_some());
         let image = textures.get(file.as_str());
         self.preview.set_paintable(image);
-        let title = if file == paths[0] {
-            "Horizon Day".into()
-        } else if file == paths[1] {
-            "Horizon Dusk".into()
+        let title = if let Some((scene, label)) = builtin(&file) {
+            format!("{} {label}", scene.name)
         } else if image.is_none() {
             "Preview unavailable".into()
         } else {
@@ -114,7 +144,7 @@ fn editor() -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title("Wallpaper")
         .content_width(558)
-        .content_height(612)
+        .content_height(660)
         .build();
     let draft = gio::Settings::new(SCHEMA);
     draft.delay();
@@ -208,10 +238,24 @@ fn editor() -> adw::Dialog {
     frame.set_child(Some(&editor.preview));
     content.append(&frame);
 
-    let (gallery, pair) = gallery(&editor, &view);
-    content.append(&gallery);
+    let scenes = gtk::Stack::new();
+    let pairs = gtk::Stack::new();
+    for scene in SCENES {
+        let (cards, pair) = gallery(&editor, &view, scene);
+        scenes.add_titled(&cards, Some(scene.name), scene.name);
+        pairs.add_named(&pair, Some(scene.name));
+    }
+    if let Some((scene, _)) = builtin(&editor.draft.string(editor.key())) {
+        scenes.set_visible_child_name(scene.name);
+    }
+    scenes
+        .bind_property("visible-child-name", &pairs, "visible-child-name")
+        .sync_create()
+        .build();
+    content.append(&gtk::StackSwitcher::builder().stack(&scenes).build());
+    content.append(&scenes);
     let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    bottom.append(&pair);
+    bottom.append(&pairs);
     bottom.append(&gtk::Box::builder().hexpand(true).build());
     bottom.append(&placement(&editor));
     content.append(&bottom);
@@ -226,26 +270,34 @@ fn editor() -> adw::Dialog {
     dialog
 }
 
-fn gallery(editor: &Rc<Editor>, view: &adw::ToolbarView) -> (gtk::Box, gtk::Button) {
+fn gallery(
+    editor: &Rc<Editor>,
+    view: &adw::ToolbarView,
+    scene: &'static Scene,
+) -> (gtk::Box, gtk::Button) {
     let gallery = gtk::Box::builder().spacing(10).homogeneous(true).build();
     let pair = gtk::Button::builder()
-        .label("Use Horizon Pair")
+        .label(format!("Use {} Pair", scene.name))
         .sensitive(false)
         .build();
     pair.connect_clicked(glib::clone!(
         #[strong]
         editor,
         move |_| {
-            for (key, path) in [(LIGHT, DAY), (DARK, DUSK)] {
+            for (key, path) in [(LIGHT, scene.day), (DARK, scene.dusk)] {
                 if let Err(e) = editor.draft.set_string(key, &uri(path)) {
-                    error(&editor.preview, "Could not choose Horizon", &e.to_string());
+                    error(
+                        &editor.preview,
+                        "Could not choose wallpaper pair",
+                        &e.to_string(),
+                    );
                     return;
                 }
             }
             editor.refresh();
         }
     ));
-    for (label, path) in [("Day", DAY), ("Dusk", DUSK)] {
+    for (label, path) in [("Day", scene.day), ("Dusk", scene.dusk)] {
         let button = gtk::Button::builder()
             .css_classes(["style-card"])
             .sensitive(false)
@@ -269,12 +321,17 @@ fn gallery(editor: &Rc<Editor>, view: &adw::ToolbarView) -> (gtk::Box, gtk::Butt
             #[weak]
             pair,
             async move {
-                if let Some(texture) = horizon(path).await {
+                let texture = if matches!(path, DAY | DUSK) {
+                    horizon(path).await
+                } else {
+                    decode(&gio::File::for_path(path)).await
+                };
+                if let Some(texture) = texture {
                     image.set_paintable(Some(&texture));
                     editor.textures.borrow_mut().insert(uri(path), texture);
                     button.set_sensitive(true);
                     pair.set_sensitive(
-                        [DAY, DUSK]
+                        [scene.day, scene.dusk]
                             .iter()
                             .all(|p| editor.textures.borrow().contains_key(&uri(p)))
                             && [LIGHT, DARK].iter().all(|k| editor.draft.is_writable(k)),
@@ -374,10 +431,7 @@ fn placement(editor: &Rc<Editor>) -> gtk::DropDown {
 fn load_current(editor: &Rc<Editor>) {
     for key in [LIGHT, DARK] {
         let path = editor.draft.string(key).to_string();
-        if path == uri(DAY)
-            || path == uri(DUSK)
-            || (key == DARK && path == editor.draft.string(LIGHT))
-        {
+        if builtin(&path).is_some() || (key == DARK && path == editor.draft.string(LIGHT)) {
             continue;
         }
         glib::spawn_future_local(glib::clone!(
@@ -511,6 +565,15 @@ pub(super) fn test_editor() {
         name: gtk::Label::new(None),
         textures: RefCell::default(),
     });
+    for scene in SCENES {
+        let (_, pair) = gallery(&editor, &adw::ToolbarView::new(), scene);
+        pair.emit_clicked();
+        assert_eq!(editor.name.label(), format!("{} Dusk", scene.name));
+        assert_eq!(editor.draft.string(LIGHT), uri(scene.day));
+        assert_eq!(editor.draft.string(DARK), uri(scene.dusk));
+        assert_eq!(prefs.string(LIGHT), "file:///light.png");
+        editor.draft.revert();
+    }
     let fit = placement(&editor);
     assert_eq!(fit.selected(), 2);
     assert!(!editor.draft.has_unapplied());

@@ -5,7 +5,8 @@ sections and **Enter** to open the first match. In a narrow window, the
 back button returns to the list. The application ID is `org.a5os.Settings`.
 
 - **Appearance** controls style, accent color and animations. Open the wallpaper
-  editor to choose separate light and dark images or restore the Horizon pair.
+  editor to browse Horizon, Ascent and Beacon. Choose Day or Dusk for the
+  selected style, or use the pair to set both styles together.
   Preview the crop or fit and choose Apply. Cancel leaves the wallpaper unchanged.
   Choose local JPEG, PNG or WebP images up to 64 MiB and 64 megapixels.
   Leave the selected file in place so the desktop can load it at login.
