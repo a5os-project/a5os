@@ -37,6 +37,7 @@ struct Form {
     plain: gtk::Entry,
     submit: gtk::Button,
     lock: gtk::Image,
+    spinner: gtk::Spinner,
     footer: gtk::Box,
     other: gtk::Button,
     status: gtk::Label,
@@ -112,6 +113,11 @@ pub fn show(
     line.append(&plain);
     line.append(&submit);
     line.append(&password);
+    let spinner = gtk::Spinner::builder()
+        .valign(Align::Center)
+        .visible(false)
+        .build();
+    line.append(&spinner);
     column.append(&line);
     let status = label("status");
     status.set_accessible_role(gtk::AccessibleRole::Status);
@@ -153,6 +159,7 @@ pub fn show(
         plain,
         submit,
         lock,
+        spinner,
         footer,
         other,
         status,
@@ -218,6 +225,9 @@ pub fn show(
                 _ if form.options.is_visible() => return glib::Propagation::Proceed,
                 gdk::Key::Escape if form.keyboard.is_visible() => form.toggle_keyboard(),
                 gdk::Key::F2 => form.switch(),
+                gdk::Key::Escape if form.page.get() == Page::Username && form.users.len() == 1 => {
+                    form.begin(&form.users[0]);
+                }
                 gdk::Key::Escape if preview => loop_.quit(),
                 gdk::Key::Escape => form.clear(),
                 _ => return glib::Propagation::Proceed,
@@ -255,6 +265,10 @@ pub fn show(
                 Event::Finished(_) if form.restarting.get() => {
                     loop_.quit();
                     break;
+                }
+                Event::Finished(Outcome::Started) if form.preview => {
+                    form.display(Page::Complete, "Signed in · Preview only");
+                    form.status.set_text("No session was started.");
                 }
                 Event::Finished(Outcome::Started) => {
                     loop_.quit();
@@ -307,7 +321,25 @@ impl Form {
                 .eq_ignore_ascii_case("password");
         self.prompt.set_visible(!standard && !prompt.is_empty());
         self.prompt.set_text(prompt);
-        self.password.set_visible(page == Page::Secret);
+        // Keep the frame still across startup, submission and retry. Only a
+        // live PAM prompt accepts input, even during a very slow handoff.
+        let busy = page == Page::Busy;
+        if busy
+            && !self.options.is_visible()
+            && let Some(root) = self.column.root()
+        {
+            root.set_focus(None::<&gtk::Widget>);
+        }
+        self.password.set_sensitive(page == Page::Secret);
+        self.password.set_visible(busy || page == Page::Secret);
+        // GTK delays the spinner's first paint, so fast logins stay still.
+        self.spinner.set_visible(busy);
+        self.spinner.set_spinning(busy);
+        if busy {
+            self.column.add_css_class("busy");
+        } else {
+            self.column.remove_css_class("busy");
+        }
         self.plain
             .set_visible(matches!(page, Page::Username | Page::Visible));
         self.footer.set_visible(
@@ -317,10 +349,10 @@ impl Form {
         self.submit.set_sensitive(page != Page::Busy);
         self.submit.set_hexpand(!matches!(
             page,
-            Page::Username | Page::Visible | Page::Secret
+            Page::Username | Page::Visible | Page::Secret | Page::Busy
         ));
         let action = match page {
-            Page::Busy => "Please wait…",
+            Page::Busy => "Please wait",
             Page::Confirm => "Sign in",
             Page::Retry => "Try again",
             Page::Complete => "Restart preview",
@@ -328,7 +360,13 @@ impl Form {
         };
         self.submit
             .update_property(&[gtk::accessible::Property::Label(action)]);
+        self.column
+            .update_state(&[gtk::accessible::State::Busy(busy)]);
         match page {
+            Page::Busy => {
+                self.submit.set_child(Some(&self.lock));
+                self.password.set_placeholder_text(Some("Password"));
+            }
             Page::Secret => {
                 self.submit.set_child(Some(&self.lock));
                 let name = if standard { "Password" } else { prompt };
@@ -339,7 +377,6 @@ impl Form {
                 }));
                 self.password
                     .update_property(&[gtk::accessible::Property::Label(name)]);
-                self.password.grab_focus();
             }
             Page::Username | Page::Visible => {
                 self.submit.set_label("→");
@@ -353,13 +390,21 @@ impl Form {
                     .update_property(&[gtk::accessible::Property::Label(
                         if page == Page::Username { name } else { prompt },
                     )]);
-                self.plain.grab_focus();
             }
-            _ => {
-                self.submit.set_label(action);
-                self.submit.grab_focus();
-            }
+            _ => self.submit.set_label(action),
         }
+        self.focus_prompt();
+    }
+
+    fn focus_prompt(&self) {
+        if self.options.is_visible() || self.page.get() == Page::Busy {
+            return;
+        }
+        match self.page.get() {
+            Page::Secret => self.password.grab_focus(),
+            Page::Username | Page::Visible => self.plain.grab_focus(),
+            _ => self.submit.grab_focus(),
+        };
     }
 
     fn username(&self) {
@@ -418,13 +463,17 @@ impl Form {
             }
             _ if self.preview => {
                 // Deliberately never read password text or contact a daemon.
-                if self.attempted.replace(true) {
-                    self.display(Page::Complete, "Signed in · Preview only");
-                    self.status.set_text("No session was started.");
+                let outcome = if self.attempted.replace(true) {
+                    Outcome::Started
                 } else {
-                    self.display(Page::Secret, "Password:");
-                    self.failure("Sign-in failed. Try again.");
-                }
+                    Outcome::Rejected
+                };
+                self.display(Page::Busy, "");
+                self.status.set_text("");
+                let events = self.events.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(1200), move || {
+                    let _ = events.unbounded_send(Event::Finished(outcome));
+                });
             }
             _ => {
                 let answer = match page {

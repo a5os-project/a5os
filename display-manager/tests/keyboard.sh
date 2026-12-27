@@ -32,16 +32,27 @@ done
 if cmp -s "$HOME/ready" "$HOME/masked"; then echo "Missing password focus" >&2; exit 1; fi
 cmp "$HOME/masked" "$HOME/masked-again"
 xdotool key Return
+capture submitted
+xdotool key Return
+sleep .5
+capture checking
+sleep .5
 capture retry
 xdotool type again
 capture retyping
 xdotool key Return
+sleep 1.3
 capture complete
 xdotool key Return
 capture restarted
 # Xvfb keycodes for F1 through F6 are 67 through 72. Avoid xdotool adding Alt.
 xdotool key 68
 capture username
+xdotool key Escape
+capture returned
+xdotool type sample
+capture refocused
+xdotool key 68
 xdotool type absent
 xdotool key Return
 capture unknown
@@ -50,6 +61,8 @@ xdotool key Return
 capture switched
 xdotool key 67
 capture options
+xdotool key Tab Tab
+capture focused
 xdotool key Escape 72
 capture display
 xdotool key 69
@@ -78,7 +91,9 @@ tap 0 3 5
 tap 0 4 5
 xdotool mousemove 1 1
 capture typed
-xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space Escape
+xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space
+capture accessible-options
+xdotool key Escape
 capture contrast
 xdotool key Escape
 wait "$pid"
@@ -96,6 +111,7 @@ capture second
 xdotool type sample
 xdotool mousemove "$((width/2-138))" "$((height/2+45))" click 1
 xdotool mousemove 1 1
+sleep 1.3
 capture lock-click
 xdotool key Escape
 wait "$pid"
@@ -107,6 +123,18 @@ check() {
   grep -Eiq "$2" <<<"$text" || { echo "Unexpected $1 screen at $size" >&2; exit 1; }
 }
 check ready mira
+# The wordmark stays put throughout authentication. The progress indicator
+# appears only on a slow reply and disappears when the input is ready again.
+for shot in ready submitted checking retry returned; do
+  convert "$out/$size-$shot.png" -crop "240x78+$((width/2-120))+$((height/2-94))" +repage "rgb:$HOME/$shot-brand"
+  cmp "$HOME/ready-brand" "$HOME/$shot-brand"
+  convert "$out/$size-$shot.png" -crop "24x24+$((width/2+126))+$((height/2+33))" +repage "rgb:$HOME/$shot-progress"
+done
+cmp "$HOME/ready-progress" "$HOME/submitted-progress"
+cmp "$HOME/ready-progress" "$HOME/retry-progress"
+if cmp -s "$HOME/ready-progress" "$HOME/checking-progress"; then echo "Missing progress" >&2; exit 1; fi
+convert "$out/$size-refocused.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/refocused"
+cmp "$HOME/masked" "$HOME/refocused"
 check retry 'try again'
 # Starting another attempt clears the previous failure without moving the field.
 for shot in ready retyping; do
@@ -118,6 +146,7 @@ check restarted mira
 check unknown 'check your local username'
 check switched mira
 check options 'keyboard layout'
+check options 'recovery console'
 check display 'display unchanged'
 check keyboard 'Shift'
 check restored mira

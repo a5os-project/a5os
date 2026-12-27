@@ -136,12 +136,8 @@ impl Form {
             .set_visible(!open && self.page.get() != Page::Username);
         if open {
             self.options.child_focus(gtk::DirectionType::TabForward);
-        } else if self.page.get() == Page::Secret {
-            self.password.grab_focus();
-        } else if self.input().is_some() {
-            self.plain.grab_focus();
         } else {
-            self.submit.grab_focus();
+            self.focus_prompt();
         }
     }
 
@@ -221,6 +217,23 @@ impl Form {
     }
 }
 
+fn shortcut(title: &str, key: &str) -> gtk::Button {
+    let row = gtk::Box::new(Orientation::Horizontal, 12);
+    let label = gtk::Label::new(Some(title));
+    label.set_hexpand(true);
+    label.set_xalign(0.);
+    row.append(&label);
+    let hint = gtk::Label::new(Some(key));
+    hint.add_css_class("shortcut");
+    row.append(&hint);
+    let button = gtk::Button::builder().child(&row).build();
+    button.update_property(&[
+        gtk::accessible::Property::Label(title),
+        gtk::accessible::Property::KeyShortcuts(key),
+    ]);
+    button
+}
+
 pub(super) fn install(
     form: &Rc<Form>,
     overlay: &gtk::Overlay,
@@ -228,7 +241,7 @@ pub(super) fn install(
     loop_: &glib::MainLoop,
 ) {
     let layout = std::env::var("XKB_DEFAULT_LAYOUT").unwrap_or_else(|_| "us".into());
-    let open = gtk::Button::with_label(&format!("{}   ·   Options   F1", layout.to_uppercase()));
+    let open = shortcut(&format!("{}   ·   Options", layout.to_uppercase()), "F1");
     open.add_css_class("options");
     open.set_halign(Align::End);
     open.set_valign(Align::Start);
@@ -249,10 +262,10 @@ pub(super) fn install(
         }
     ));
     form.keyboard.append(&form.keyboard());
-    let list = gtk::Box::new(Orientation::Vertical, 4);
+    let list = gtk::Box::new(Orientation::Vertical, 2);
     list.set_halign(Align::Center);
     list.set_valign(Align::Center);
-    list.set_width_request(308);
+    list.set_width_request(336);
     list.add_css_class("settings");
     let layouts =
         gtk::DropDown::from_strings(&LAYOUTS.iter().map(|(_, label)| *label).collect::<Vec<_>>());
@@ -265,6 +278,7 @@ pub(super) fn install(
     layouts.update_property(&[gtk::accessible::Property::Label("Physical keyboard layout")]);
     list.append(&layouts);
     let apply = gtk::Button::with_label("Apply keyboard layout");
+    apply.add_css_class("apply");
     apply.connect_clicked(glib::clone!(
         #[weak]
         form,
@@ -279,34 +293,37 @@ pub(super) fn install(
         }
     ));
     list.append(&apply);
-    let keyboard = gtk::Button::with_label("On-screen keyboard (US)   F3");
+    list.append(&gtk::Separator::new(Orientation::Horizontal));
+    let keyboard = shortcut("On-screen keyboard (US)", "F3");
     keyboard.connect_clicked(glib::clone!(
         #[weak]
         form,
         move |_| form.toggle_keyboard()
     ));
     list.append(&keyboard);
-    let voice = gtk::Button::with_label("Read sign-in instructions   F4");
+    let voice = shortcut("Read sign-in instructions", "F4");
     voice.connect_clicked(glib::clone!(
         #[weak]
         form,
         move |_| form.speak_prompt()
     ));
     list.append(&voice);
-    let outputs = gtk::Button::with_label("Next display   F6");
+    let outputs = shortcut("Next display", "F6");
     outputs.connect_clicked(glib::clone!(
         #[weak]
         form,
         move |_| form.change_output(DisplayAction::Cycle)
     ));
     list.append(&outputs);
-    let scale = gtk::Button::with_label("Display scale  1× / 2×   F7");
+    let scale = shortcut("Display scale  1× / 2×", "F7");
     scale.connect_clicked(glib::clone!(
         #[weak]
         form,
         move |_| form.change_output(DisplayAction::Scale)
     ));
     list.append(&scale);
+    let access = gtk::Box::new(Orientation::Horizontal, 0);
+    access.set_homogeneous(true);
     for (name, class) in [("Large text", "large"), ("High contrast", "contrast")] {
         let button = gtk::CheckButton::with_label(name);
         button.connect_toggled(glib::clone!(
@@ -320,10 +337,13 @@ pub(super) fn install(
                 }
             }
         ));
-        list.append(&button);
+        access.append(&button);
     }
+    list.append(&access);
 
-    let power = gtk::Box::new(Orientation::Horizontal, 7);
+    list.append(&gtk::Separator::new(Orientation::Horizontal));
+    let power = gtk::Box::new(Orientation::Horizontal, 8);
+    power.add_css_class("power");
     power.set_homogeneous(true);
     let confirm = gtk::Button::new();
     let pending = Rc::new(Cell::new(None));
@@ -372,14 +392,16 @@ pub(super) fn install(
     ));
     list.append(&power);
     list.append(&confirm);
-    let done = gtk::Button::with_label("Return to sign-in   Esc");
+    let done = shortcut("Return to sign-in", "Esc");
     done.connect_clicked(glib::clone!(
         #[weak]
         form,
         move |_| form.show_options(false)
     ));
     list.append(&done);
-    list.append(&gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3")));
+    let recovery = gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3"));
+    recovery.add_css_class("recovery");
+    list.append(&recovery);
     form.options.set_child(Some(&list));
     form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
     overlay.add_overlay(&form.options);

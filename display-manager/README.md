@@ -55,7 +55,9 @@ the next simulates success and Enter restarts the demo. Esc exits.
 
 - With one eligible account the frontend begins the PAM conversation
   immediately. A password prompt receives focus as soon as PAM requests
-  it. Type and press Enter or click the lock. Esc clears the current entry.
+  it. Type and press Enter or click the lock. The field clears immediately
+  and stays in place. A small progress ring appears for slower checks.
+  Input resumes only when PAM requests a response. Esc clears the current entry.
   The account name and F2 shortcut appear together at the bottom.
 - **F1** opens options and clears partial input. **F3** toggles the US
   on-screen keyboard. **F4** requests spoken English instructions for the
@@ -67,7 +69,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
   cancels the conversation and restarts the isolated compositor. Choose
   System default to restore the initial mapping. No system preference changes.
 - Multiple accounts open a focused username field. F2 or **Other account**
-  cancels the current prompt and opens that field. Use **Ctrl+Alt+F3** for
+  cancels the current prompt and opens that field. On single-account systems
+  Esc returns from username entry to the password prompt. Use **Ctrl+Alt+F3** for
   a separate console if sign-in fails. Recovery still requires an authorized
   account or the VM recovery environment.
 - Eligibility uses local passwd entries in the UID range from login.defs
