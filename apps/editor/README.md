@@ -71,6 +71,7 @@ cargo test --locked -p a5os-editor
 cargo clippy --locked -p a5os-editor --all-targets --no-deps -- -D warnings
 desktop-file-validate editor/data/org.a5os.Editor.desktop
 bash editor/tests/session.sh
+bash editor/tests/layout.sh
 ```
 
 The interaction test uses Xvfb, xauth, dbus-run-session, Openbox and xdotool.

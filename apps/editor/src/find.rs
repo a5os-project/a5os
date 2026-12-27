@@ -14,6 +14,7 @@ pub struct Find {
     replace_row: gtk::Box,
     feedback: gtk::Label,
     pending: std::cell::Cell<Option<glib::SourceId>>,
+    reveal: std::cell::Cell<Option<glib::SourceId>>,
 }
 
 impl Find {
@@ -75,10 +76,14 @@ impl Find {
             replace_row,
             feedback,
             pending: Default::default(),
+            reveal: Default::default(),
         }
     }
 
     fn cancel_search(&self) {
+        if let Some(id) = self.reveal.take() {
+            id.remove();
+        }
         if let Some(id) = self.pending.take() {
             id.remove();
         }
@@ -204,6 +209,43 @@ impl Editor {
         self.find.query.select_region(0, -1);
     }
 
+    fn reveal_match(self: &std::rc::Rc<Self>, start: &gtk::TextIter) {
+        // While GTK lays out a new file, thousands of unmeasured lines can
+        // share a single y coordinate. An animated scroll to it lands short.
+        let y = self.view.iter_location(start).y();
+        if start.line() <= self.view.line_at_y(y.saturating_sub(1)).0.line() + 1 {
+            self.view
+                .scroll_to_mark(&self.buffer.selection_bound(), 0.1, false, 0., 0.);
+            return;
+        }
+        // Run once below GTK's layout priority, without polling or blocking input.
+        let offset = start.offset();
+        let cursor = self.buffer.cursor_position();
+        let revision = self.revision.get();
+        let e = self;
+        self.find.reveal.set(Some(glib::idle_add_local_full(
+            glib::Priority::LOW,
+            glib::clone!(
+                #[weak]
+                e,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    e.find.reveal.take();
+                    let b = &e.buffer;
+                    if e.revision.get() == revision
+                        && b.cursor_position() == cursor
+                        && b.iter_at_mark(&b.selection_bound()).offset() == offset
+                    {
+                        e.view
+                            .scroll_to_mark(&b.selection_bound(), 0.1, false, 0., 0.);
+                    }
+                    glib::ControlFlow::Break
+                }
+            ),
+        )));
+    }
+
     fn search(self: &std::rc::Rc<Self>, reverse: bool, include_current: bool) {
         self.find.cancel_search();
         if !self.find.panel.is_visible() {
@@ -226,7 +268,7 @@ impl Editor {
         let width = text.chars().count() as i32;
         let mut ranges = search_ranges(b.char_count(), origin, width, reverse);
         let revision = self.revision.get();
-        let mut step = move |e: &Self| {
+        let mut step = move |e: &std::rc::Rc<Self>| {
             let b = &e.buffer;
             let started = std::time::Instant::now();
             for range in &mut ranges {
@@ -234,8 +276,7 @@ impl Editor {
                     if let Some(offset) = search_window(b, range, &text, width, reverse) {
                         let start = b.iter_at_offset(offset);
                         b.select_range(&b.iter_at_offset(offset + width), &start);
-                        e.view
-                            .scroll_to_mark(&b.selection_bound(), 0.1, false, 0., 0.);
+                        e.reveal_match(&start);
                         return glib::ControlFlow::Break;
                     }
                     if started.elapsed() >= std::time::Duration::from_millis(3) {
@@ -381,6 +422,49 @@ fn replace_all(text: &str, query: &str, to: &str) -> Result<(usize, Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a private GTK display and A5OS_EDITOR_FIXTURE=1"]
+    fn distant_match_survives_initial_layout() {
+        assert_eq!(std::env::var("A5OS_EDITOR_FIXTURE").as_deref(), Ok("1"));
+        adw::init().unwrap();
+        let app = adw::Application::builder()
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(gio::Cancellable::NONE).unwrap();
+        let e = Editor::new(&app, None);
+        let context = glib::MainContext::default();
+        let wait = |ready: &dyn Fn() -> bool| {
+            let start = std::time::Instant::now();
+            while !ready() {
+                assert!(
+                    start.elapsed().as_secs() < 10,
+                    "Match stayed outside the viewport"
+                );
+                context.iteration(false);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        wait(&|| e.view.height() > 0);
+        let b = &e.buffer;
+        b.set_text(&("row\n".repeat(60_000) + "needle"));
+        b.place_cursor(&b.start_iter());
+        e.show_find(false);
+        e.find.query.set_text("needle");
+        e.search(false, true);
+        wait(&|| {
+            let Some((start, _)) = b.selection_bounds() else {
+                return false;
+            };
+            let y = e.view.iter_location(&start).y();
+            let rect = e.view.visible_rect();
+            start.line() == 60_000
+                && e.view.line_at_y(y - 1).0.line() == 59_999
+                && y >= rect.y()
+                && y < rect.y() + rect.height()
+        });
+        e.window.destroy();
+    }
 
     #[test]
     fn wrap_checks_each_possible_start_once_including_overlaps() {
