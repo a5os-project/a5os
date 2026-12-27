@@ -75,7 +75,9 @@ def run():
     keys.send(ALT, True)
     keys.tap(TAB)
     state = expect(popup='Horizon', selected='Horizon — Day')
-    assert state['accessible'] == ['Horizon — Day']
+    assert state['accessible'] == state['highlighted'] == ['Horizon — Day']
+    assert state['app'] == 'Image Viewer'
+    assert state['previews'] == state['cards'] == 3
     assert state['titles'] == ['Home', 'Horizon — Day', 'Weekend plans']
     print('Switcher showed three windows on workspace 1 and excluded workspace 2')
     pause(.3)
@@ -116,9 +118,11 @@ def run():
     expect(selected='Home', accessible=['Home'])
     keys.tap(0xff53)  # Right
     expect(selected='Weekend plans')
-    long_title = 'Weekend plans ' * 25
+    long_title = 'Weekend plans ' * 25 + 'Copenhagen.md'
     weekend.set_title(long_title)
-    expect(accessible=[long_title])
+    renamed = expect(accessible=[long_title], ellipsized=True, app='Text Editor')
+    assert renamed['bounds'] == state['bounds']
+    probe('Capture', GLib.Variant('(s)', ('long-title',)))
     weekend.destroy()
     expect(titles=['Horizon — Day', 'Home'], selected='Home')
     keys.send(ALT, False)
@@ -126,11 +130,15 @@ def run():
     print('Switcher selected window closed, selection recovered on secondary display')
 
     # A quick tap must switch without waiting for the popup delay.
+    cards = expect(focus='Home')['cards']
     for title in ['Horizon — Day', 'Home']:
+        start = GLib.get_monotonic_time()
         keys.send(ALT, True)
         keys.tap(TAB)
         keys.send(ALT, False)
-        expect(focus=title, popup=None)
+        switched = expect(focus=title, popup=None)
+        assert switched['cards'] == cards, switched
+        print(f"Switcher quick tap to Shell focus {(switched['focusTime'] - start) / 1000:.1f} ms")
     print('Switcher quick taps toggled the two most recent windows')
 
     day.minimize()
@@ -141,6 +149,51 @@ def run():
     keys.send(ALT, False)
     expect(popup=None, focus='Horizon — Day')
     assert not day.get_surface().get_state() & Gdk.ToplevelState.MINIMIZED
+
+    # Exercise overflow and rapid direction changes on the small display.
+    extra = []
+    for n in range(9):
+        name = f'Chapter {n + 1}'
+        window = Gtk.ApplicationWindow(application=home.get_application(), title=name,
+                                       default_width=460, default_height=290)
+        window.set_child(Gtk.Label(label=name))
+        window.present()
+        expect(focus=name)
+        extra.append(window)
+    probe('Move', GLib.Variant('(sii)', ('Chapter 9', 0, 1)))
+    expect(focus='Chapter 9', monitor=1)
+    keys.send(ALT, True)
+    keys.send(SHIFT, True)
+    keys.tap(TAB)
+    keys.send(SHIFT, False)
+    last = expect(popup='Horizon')
+    titles = last['titles']
+    assert len(titles) == 11 and last['loaded'] == 3, last
+
+    def check_selection(index):
+        title = titles[index]
+        current = expect(selected=title, accessible=[title], highlighted=[title], previews=3)
+        assert title in current['visible'], current
+
+    check_selection(-1)
+    keys.tap(TAB)
+    check_selection(0)
+    # Closing a neighbour exposes a previously offscreen preview.
+    extra.pop(-3).destroy()
+    titles.remove('Chapter 7')
+    expect(titles=titles, visible=titles[:3], previews=3)
+    for _ in range(7):
+        keys.tap(TAB)
+    keys.tap(0xff51)
+    check_selection(6)
+    probe('Capture', GLib.Variant('(s)', ('crowded',)))
+    keys.tap(keys.ESC)
+    keys.send(ALT, False)
+    expect(popup=None, focus='Chapter 9')
+    for window in extra:
+        window.destroy()
+    pause(.3)
+    print('Switcher kept three previews and one visible selection across 11 windows')
 
     keys.send(ALT, True)
     keys.tap(TAB)

@@ -10,6 +10,18 @@ import {SwitcherPopup} from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 
 export default class Observer extends Extension {
     enable() {
+        this._cards = 0;
+        Main.uiGroup.connectObject('child-added', (_, popup) => {
+            if (!(popup instanceof SwitcherPopup))
+                return;
+            popup.connect('child-added', (_, list) => {
+                if (list._list)
+                    list._list.connect('child-added', () => this._cards++);
+            });
+        }, this);
+        global.display.connectObject('notify::focus-window', () => {
+            this._focusTime = GLib.get_monotonic_time();
+        }, this);
         this._probe = Gio.DBusExportedObject.wrapJSObject(`
             <node><interface name="org.a5os.SwitcherTest">
                 <method name="State"><arg type="s" direction="out"/></method>
@@ -23,7 +35,22 @@ export default class Observer extends Extension {
         const popup = Main.uiGroup.get_children().find(c => c instanceof SwitcherPopup && c.opacity);
         const custom = popup?.has_style_class_name('horizon-popup');
         const list = popup?._switcherList;
+        const selected = custom ? list._items[popup._selectedIndex] : null;
+        const visible = custom ? list._items.filter(button => {
+            const [x] = button.get_transformed_position();
+            const [left] = list._scrollView.get_transformed_position();
+            return x >= left && x + button.width <= left + list._scrollView.width;
+        }) : [];
         return JSON.stringify({
+            cards: this._cards,
+            focusTime: this._focusTime,
+            app: selected?.get_accessible().get_description(),
+            ellipsized: selected?.label_actor.clutter_text.get_layout().is_ellipsized(),
+            highlighted: custom ? list._items.filter(button =>
+                button.has_style_pseudo_class('selected')).map(button => button.label_actor.text) : [],
+            visible: visible.map(button => button.label_actor.text),
+            previews: visible.filter(button => button.child.get_first_child().child).length,
+            loaded: custom ? list._items.filter(button => button.child.get_first_child().child).length : 0,
             focus: global.display.focus_window?.title,
             monitor: global.display.focus_window?.get_monitor(),
             windows: global.display.get_tab_list(Meta.TabList.NORMAL, null).map(w => w.title),
@@ -58,6 +85,8 @@ export default class Observer extends Extension {
     }
 
     disable() {
+        Main.uiGroup.disconnectObject(this);
+        global.display.disconnectObject(this);
         this._probe.unexport();
     }
 }

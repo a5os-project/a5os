@@ -13,7 +13,13 @@ echo '{"uuid":"switcher-test@local","name":"Observer","description":"Tests only"
 cp -r packages/a5os-desktop/usr/share/icons "$tmp/data/"
 mkdir -p "$tmp/data/applications"
 for icon in accessories-calculator org.gnome.TextEditor org.gnome.Loupe org.gnome.Nautilus; do
-    printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' "$icon" "$icon" \
+    case "$icon" in
+        accessories-calculator) name=Calculator ;;
+        org.gnome.TextEditor) name="Text Editor" ;;
+        org.gnome.Loupe) name="Image Viewer" ;;
+        org.gnome.Nautilus) name=Files ;;
+    esac
+    printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' "$name" "$icon" \
         > "$tmp/data/applications/org.a5os.Test${icon//-/}.desktop"
 done
 if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
