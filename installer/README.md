@@ -8,16 +8,20 @@ independent validation.
 
 ## Try the wizard safely
 
-Run from this directory on Ubuntu 26.10, in a terminal at least 76 × 22.
+Run from this directory on Ubuntu 26.10, in a terminal at least 60 × 18.
+If the terminal shrinks below that size during setup, resize it to resume
+with your answers intact. Ctrl+C still cancels.
 
 ```sh
 agent-job cargo build --release --locked
-./target/release/a5os-installer
+./target/release/a5os-installer --preview
 ```
 
 The default preview offers one fictional 512 GiB disk. Use a made-up password.
-Enter accepts the suggested value, the arrow keys select a disk, Esc goes back,
-Ctrl+U clears a field and Ctrl+C cancels before confirmation. Enter
+Up and Down select a disk. Enter accepts the displayed default in an empty
+field. Use Left, Right, Home, End and Delete to edit visible text. Backspace
+and Ctrl+U also work in masked fields. Ctrl+U clears the whole answer.
+Esc goes back and clears any passwords. Ctrl+C cancels before confirmation. Enter
 `ERASE /dev/vda` on the last **preview** page to finish the simulation. Preview
 never probes physical disks, writes configuration or starts Subiquity.
 
@@ -175,8 +179,9 @@ shellcheck stage.sh
 
 The tests cover filtering synthetic disks, changed devices, boot guards,
 source validation, account input, hidden passwords, typed confirmation and
-cancellation. Two tests drive the built binary through a private pseudo-terminal
-using util-linux `script`. None runs the installation engine.
+cancellation. Preview tests drive the built binary through a private
+pseudo-terminal using util-linux `script`, including typo recovery at 60 × 18
+and cancellation below the minimum size. None runs the installation engine.
 
 Before distributing media, boot a disposable VM with only a blank virtual disk
 of at least 40 GiB and an explicit virtio serial. Check that the installer

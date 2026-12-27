@@ -14,32 +14,32 @@ const PASSWORD: usize = 8;
 const FIELDS: [(&str, &str, &str); 11] = [
     (
         "Install A5OS",
-        "One desktop. One account. All your tools included.",
+        "Choose your settings, then review before installing.",
         "",
     ),
     (
         "Choose a disk",
-        "Use the arrow keys. The selected disk will be erased in full.",
+        "Installing erases the entire selected disk.",
         "",
     ),
     (
         "System language",
-        "Use a locale such as en_US, en_GB, da_DK or de_DE.",
+        "Enter a locale such as en_US, en_GB, da_DK or de_DE.",
         "en_US",
     ),
     (
         "Desktop keyboard",
-        "Choose a layout code, for example us, gb, dk or de.",
+        "Enter a layout code such as us, gb, dk or de.",
         "us",
     ),
     (
         "Time zone",
-        "Use an IANA zone such as Europe/Copenhagen or America/New_York.",
+        "Enter a zone such as Europe/Copenhagen or America/New_York.",
         "UTC",
     ),
     (
         "Account name",
-        "Start with a lowercase letter. Use letters, digits, - or _.",
+        "Start with a lowercase letter. Use a-z, 0-9, - or _.",
         "",
     ),
     (
@@ -49,12 +49,12 @@ const FIELDS: [(&str, &str, &str); 11] = [
     ),
     (
         "Computer name",
-        "Use a short name for this computer on your network.",
+        "Start with a lowercase letter. Use a-z, 0-9 and hyphens.",
         "a5os",
     ),
     (
         "Set a password",
-        "Use at least 12 characters. The installer uses a US keyboard.",
+        "Use at least 12 characters. Setup uses a US keyboard.",
         "",
     ),
     (
@@ -64,7 +64,7 @@ const FIELDS: [(&str, &str, &str); 11] = [
     ),
     (
         "Review installation",
-        "All partitions on this disk will be erased. This cannot be undone.",
+        "All partitions will be erased. This cannot be undone.",
         "",
     ),
 ];
@@ -192,10 +192,14 @@ impl Wizard {
             self.warning = "Passwords did not match. Please try again.";
         } else if !valid(step, value) {
             self.warning = match step {
+                2 => "Unknown locale. Press Ctrl+U to return to en_US.",
+                3 => "Unknown layout. Press Ctrl+U to return to us.",
+                4 => "Unknown time zone. Try UTC or Europe/Copenhagen.",
                 5 => "Choose an unused login of up to 32 characters.",
                 6 => "Use 1 to 40 characters without commas or colons.",
-                7 => "Start with a letter. Use lowercase letters, digits and internal hyphens.",
-                _ => "That value is not valid. Check the example above.",
+                7 => "Use 1 to 32 characters. Do not end with a hyphen.",
+                PASSWORD => "Use 12 or more characters. Spaces alone won't work.",
+                _ => "Check the value and try again.",
             };
         } else {
             self.warning = "";
