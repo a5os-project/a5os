@@ -60,7 +60,7 @@ export default class DockExtension extends Extension {
         this._sensor.connect('notify::hover', () => {
             if (this._sensor.hover) {
                 this._revealed = true;
-                this._queue();
+                this._queuePosition();
             }
         });
         this._cursor = global.backend.get_cursor_tracker();
@@ -85,7 +85,12 @@ export default class DockExtension extends Extension {
         Main.layoutManager.connectObject('monitors-changed', refresh, this);
         Main.overview.connectObject('showing', refresh, 'hidden', refresh, this);
         Shell.WindowTracker.get_default().connectObject('tracked-windows-changed', refresh, this);
-        this._settings.connectObject('changed', refresh, this);
+        const reposition = () => this._queuePosition();
+        this._settings.connectObject(
+            'changed::dock-position', refresh,
+            'changed::dock-fixed', reposition,
+            'changed::intellihide', reposition,
+            'changed::autohide', reposition, this);
         this._bus = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._bus.export(Gio.DBus.session, '/org/a5os/Dock');
         this._owners = new Map();
@@ -122,7 +127,7 @@ export default class DockExtension extends Extension {
         }
         this._retry = this._pending = 0;
         this._dragging = false;
-        this._last = null;
+        this._last = this._windows = null;
         this._client?.get_subprocess().send_signal(15);
         this._client = null;
     }
@@ -200,10 +205,10 @@ export default class DockExtension extends Extension {
         if (this._tracked.has(window))
             return;
         this._tracked.add(window);
-        const refresh = () => this._queue();
+        const reposition = () => this._queuePosition();
         window.connectObject(
-            'position-changed', refresh, 'size-changed', refresh,
-            'workspace-changed', refresh,
+            'position-changed', reposition, 'size-changed', reposition,
+            'workspace-changed', () => this._queue(),
             'unmanaged', () => {
                 window.disconnectObject(this);
                 this._tracked.delete(window);
@@ -214,16 +219,31 @@ export default class DockExtension extends Extension {
     }
 
     _queue() {
+        // A focus or membership change can arrive during a pending move.
+        this._windows = null;
+        this._queuePosition();
+    }
+
+    _queuePosition() {
         if (!this._bus || this._pending)
             return;
         this._pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._pending = 0;
+            // Window objects report live geometry. Reuse membership during
+            // moves and pointer events, but always check overlap again.
+            if (this._windows) {
+                this._position(this._windows);
+                return GLib.SOURCE_REMOVE;
+            }
             const list = windows();
+            this._windows = list;
+            this._position(list);
             for (const window of list)
                 this._track(window);
-            this._position(list);
-            const state = JSON.stringify(this._snapshot(list));
-            if (state !== this._last) {
+            const state = this._snapshot(list);
+            const last = this._last;
+            if (!last || state[1] !== last[1] || state[2] !== last[2] ||
+                state[0].length !== last[0].length || state[0].some((id, i) => id !== last[0][i])) {
                 this._last = state;
                 this._bus.emit_signal('Changed', null);
             }
@@ -234,8 +254,8 @@ export default class DockExtension extends Extension {
     _watchPointer(enabled) {
         if (enabled && !this._motion) {
             this._motion = this._cursor.connect('position-invalidated', () => {
-                if (!this._inside())
-                    this._queue();
+                if (!this._pending && !this._inside())
+                    this._queuePosition();
             });
         } else if (!enabled && this._motion) {
             this._cursor.disconnect(this._motion);
@@ -294,15 +314,17 @@ export default class DockExtension extends Extension {
     }
 
     Snapshot() {
-        return this._snapshot(windows());
+        // The client normally reads immediately after Changed. Only rescan
+        // when a newer event has invalidated the published snapshot.
+        return this._last && this._windows ? this._last : this._snapshot(windows());
     }
 
     _snapshot(list) {
         const {area, vertical} = geometry(this._settings);
-        const ids = [...new Set(list.map(desktopId).filter(Boolean))];
-        const focused = list.find(window => window.appears_focused);
+        const ids = list.map(desktopId);
+        const focused = list.findIndex(window => window.appears_focused);
         const length = area ? (vertical ? area.height : area.width) : 0;
-        return [ids, focused ? desktopId(focused) ?? '' : '', length];
+        return [[...new Set(ids.filter(Boolean))], ids[focused] ?? '', length];
     }
 
     ActionAsync([id, action], invocation) {
@@ -330,7 +352,7 @@ export default class DockExtension extends Extension {
     HoldAsync([enabled], invocation) {
         if (invocation.get_sender() === this._owners.get(DOCK)) {
             this._held = enabled;
-            this._queue();
+            this._queuePosition();
         }
         invocation.return_value(null);
     }
@@ -338,7 +360,7 @@ export default class DockExtension extends Extension {
     DraggingAsync([enabled], invocation) {
         if (invocation.get_sender() === this._owners.get(LUMEN)) {
             this._dragging = enabled;
-            this._queue();
+            this._queuePosition();
         }
         invocation.return_value(null);
     }

@@ -36,6 +36,7 @@ struct Dock {
     querying: Cell<bool>,
     pending: Cell<bool>,
     held: Cell<bool>,
+    render_pending: Cell<bool>,
     tiles: RefCell<Vec<Tile>>,
     pinned: Cell<usize>,
     feedback: RefCell<Option<String>>,
@@ -84,6 +85,7 @@ impl Dock {
             querying: Cell::new(false),
             pending: Cell::new(false),
             held: Cell::new(false),
+            render_pending: Cell::new(false),
             tiles: RefCell::new(vec![]),
             pinned: Cell::new(0),
             feedback: RefCell::new(None),
@@ -103,7 +105,14 @@ impl Dock {
             glib::clone!(
                 #[weak]
                 dock,
-                move |_, _| dock.render()
+                move |_, key| {
+                    if matches!(
+                        key,
+                        "dock-position" | "background-opacity" | "dash-max-icon-size"
+                    ) {
+                        dock.render();
+                    }
+                }
             ),
         );
         dock.monitor.connect_changed(glib::clone!(
@@ -190,7 +199,11 @@ impl Dock {
         model::stabilize(&mut state.0, &self.snapshot.borrow().0);
         let old = self.snapshot.replace(state);
         let current = self.snapshot.borrow();
-        if self.held.get() || *current == old {
+        if *current == old {
+            return;
+        }
+        if self.held.get() {
+            self.render_pending.set(true);
             return;
         }
         // Switching between running apps should only touch the indicators.
@@ -258,8 +271,10 @@ impl Dock {
 
     fn render(self: &Rc<Self>) {
         if self.held.get() {
+            self.render_pending.set(true);
             return;
         }
+        self.render_pending.set(false);
         let (running, focused, length) = &*self.snapshot.borrow();
         let position = self.settings.string("dock-position");
         let vertical = matches!(position.as_str(), "LEFT" | "RIGHT");
@@ -487,11 +502,16 @@ impl Dock {
     fn hold(self: &Rc<Self>, enabled: bool) {
         self.held.set(enabled);
         self.send("Hold", (enabled,).to_variant());
-        if !enabled {
+        // Closing an unchanged menu or cancelling a drag needs no icon reload.
+        if !enabled && self.render_pending.get() {
             glib::idle_add_local_once(glib::clone!(
                 #[weak(rename_to=dock)]
                 self,
-                move || dock.render()
+                move || {
+                    if dock.render_pending.get() {
+                        dock.render();
+                    }
+                }
             ));
         }
     }
@@ -591,20 +611,23 @@ impl Dock {
         let tiles = self.tiles.borrow();
         // A drop anywhere over running-only apps appends to favorites.
         // Never offer a position which cannot be saved in favorite-apps.
-        tiles
-            .iter()
-            .take(self.pinned.get())
-            .position(|tile| {
-                let Some(rect) = tile.button.compute_bounds(&self.rail) else {
-                    return false;
-                };
-                if vertical {
-                    y < (rect.y() + rect.height() / 2.) as f64
-                } else {
-                    x < (rect.x() + rect.width() / 2.) as f64
-                }
-            })
-            .unwrap_or(self.pinned.get())
+        let pins = &tiles[..self.pinned.get()];
+        let before = |tile: &Tile| {
+            let Some(rect) = tile.button.compute_bounds(&self.rail) else {
+                return false;
+            };
+            if vertical {
+                y < (rect.y() + rect.height() / 2.) as f64
+            } else {
+                x < (rect.x() + rect.width() / 2.) as f64
+            }
+        };
+        // GtkBox allocates increasing midpoints except in horizontal RTL.
+        if !vertical && self.rail.direction() == gtk::TextDirection::Rtl {
+            pins.iter().position(before).unwrap_or(pins.len())
+        } else {
+            pins.partition_point(|tile| !before(tile))
+        }
     }
 
     fn highlight(&self, slot: Option<usize>) {

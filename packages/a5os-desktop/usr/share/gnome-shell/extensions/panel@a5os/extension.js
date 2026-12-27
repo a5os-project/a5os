@@ -40,15 +40,22 @@ function workspaceButton(workspace, preferences) {
 
     // Mutter can emit window-removed before list_windows() changes. Refresh
     // only the affected buttons once the move is complete, before repaint.
-    const work = Main.initializeDeferredWork(button, () => {
-        const occupied = workspace.list_windows().some(countsForWorkspace);
-        dot.visible = occupied;
+    let occupied;
+    const updateName = () => {
         const name = Meta.prefs_get_workspace_name(i);
         button.accessible_name = occupied ? `${name}, occupied` : `${name}, empty`;
+    };
+    const work = Main.initializeDeferredWork(button, () => {
+        const next = workspace.list_windows().some(countsForWorkspace);
+        if (occupied === next)
+            return;
+        occupied = next;
+        dot.visible = occupied;
+        updateName();
     });
     const sync = () => Main.queueDeferredWork(work);
     workspace.connectObject('window-added', sync, 'window-removed', sync, button);
-    preferences.connectObject('changed::workspace-names', sync, button);
+    preferences.connectObject('changed::workspace-names', updateName, button);
     button.connect('clicked', () => Main.wm.actionMoveWorkspace(workspace));
     return button;
 }
@@ -87,13 +94,16 @@ export default class Panel extends Extension {
         this._strip.add_child(this._buttons);
         activities.container.get_parent().insert_child_above(this._strip, activities.container);
         this._preferences = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'});
+        // A single window transition often emits several restack, size and
+        // monitor signals. Read the final state once before repaint.
+        this._backgroundWork = Main.initializeDeferredWork(this._strip, () => this._syncBackground());
         this._rebuild();
 
         global.workspace_manager.connectObject(
             'workspaces-reordered', () => this._rebuild(),
             'notify::n-workspaces', () => this._rebuild(),
             'active-workspace-changed', () => this._select(true), this);
-        const refresh = () => this._syncBackground();
+        const refresh = () => Main.queueDeferredWork(this._backgroundWork);
         global.display.connectObject('restacked', refresh, 'window-entered-monitor', refresh, this);
         global.window_manager.connectObject('size-changed', refresh,
             'minimize', refresh, 'unminimize', refresh, this);
@@ -127,7 +137,7 @@ export default class Panel extends Extension {
             if (button.checked)
                 this._moveMarker(button, animate);
         });
-        this._syncBackground();
+        Main.queueDeferredWork(this._backgroundWork);
     }
 
     _moveMarker(button, animate) {
@@ -146,6 +156,9 @@ export default class Panel extends Extension {
         const solid = St.Settings.get().high_contrast || workspace.list_windows().some(w =>
             w.maximized_vertically && !w.skip_taskbar && w.is_on_primary_monitor() &&
             w.showing_on_its_workspace());
+        if (solid === this._solid)
+            return;
+        this._solid = solid;
         if (solid)
             Main.panel.add_style_class_name('a5os-solid');
         else
@@ -159,6 +172,7 @@ export default class Panel extends Extension {
         Main.layoutManager.disconnectObject(this);
         St.Settings.get().disconnectObject(this);
         this._strip.destroy();
+        this._backgroundWork = this._solid = null;
         this._preferences = null;
         this._strip = this._buttons = this._marker = null;
         this._icon.destroy();
