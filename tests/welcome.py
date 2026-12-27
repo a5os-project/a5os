@@ -72,6 +72,7 @@ class TestWelcome(unittest.TestCase):
         self.assertEqual(self.state.read_text(), 'done')
 
     def test_preview_palette(self):
+        self.window.start.emit('clicked')
         scheme = welcome['Gtk'].InterfaceColorScheme
         for index, expected in ((0, scheme.LIGHT), (1, scheme.DARK)):
             self.window.modes[index].emit('clicked')
