@@ -9,6 +9,7 @@
   <a href="#install-a5os">Install</a> ·
   <a href="#first-login">First login</a> ·
   <a href="#desktop-tour">Desktop tour</a> ·
+  <a href="#screen-capture">Screen Capture</a> ·
   <a href="#agent-tools">Agent tools</a> ·
   <a href="#updates">Updates</a> ·
   <a href="#recovery">Recovery</a> ·
@@ -120,9 +121,23 @@ Welcome opens after GNOME initial setup for each Ubuntu desktop account. It skip
 
 ### Screen Capture
 
-Press **Print Screen** or choose **Take Screenshot** in Quick Settings. Drag an area, click a window or click empty desktop space to capture the display. [Screen Capture](screen-capture/README.md) copies the image and saves a PNG in **Pictures → Screenshots**. The notification lets you open it or edit a copy.
+Press <kbd>Print Screen</kbd> or choose **Take Screenshot** in Quick Settings. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
 
-Hold **Shift** as you finish selecting to annotate or redact before saving or copying. Press **S** before dragging to capture a scrolling page. **Esc** cancels. Disable Screen Capture in Extensions to return to the GNOME picker.
+<p align="center">
+  <img src="artwork/previews/screen-capture.png" width="82%" alt="Screen Capture editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
+</p>
+
+| In the picker | Action |
+| --- | --- |
+| <kbd>Shift</kbd> while finishing a selection | Annotate, crop or redact before saving or copying |
+| <kbd>Tab</kbd> then <kbd>Enter</kbd> | Choose a window and capture it |
+| <kbd>Ctrl</kbd> + <kbd>A</kbd> | Capture the whole display |
+| <kbd>S</kbd> then drag | Select a scrolling area, scroll down slowly and choose **Done** |
+| <kbd>Esc</kbd> | Cancel |
+
+By default, Screen Capture copies the image to the clipboard and saves a PNG in **Pictures → Screenshots**. **Edit** in the notification opens a copy and keeps the original. For sensitive content, hold **Shift** during selection and redact before exporting.
+
+The [Screen Capture guide](screen-capture/README.md) covers editor shortcuts, scrolling and how to restore the GNOME picker.
 
 ### Lumen and workspaces
 
