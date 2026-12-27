@@ -1,15 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="glass" x2="0.35" y2="1">
-      <stop stop-color="#42485e"/><stop offset="1" stop-color="#1b1e2d"/>
+    <linearGradient id="enamel" x2=".15" y2="1">
+      <stop stop-color="#a7ffe0"/><stop offset=".55" stop-color="#33dac1"/><stop offset="1" stop-color="#049999"/>
     </linearGradient>
-    <linearGradient id="lens" x2="1" y2="1">
-      <stop stop-color="#ff8662"/><stop offset="1" stop-color="#eb304e"/>
+    <linearGradient id="body" x2=".15" y2="1">
+      <stop stop-color="#3d516c"/><stop offset="1" stop-color="#141a36"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".4" y2="1">
+      <stop stop-color="#98fbfb"/><stop offset=".3" stop-color="#1998d0"/><stop offset=".71" stop-color="#4931ac"/><stop offset="1" stop-color="#db69d8"/>
     </linearGradient>
   </defs>
-  <rect x="8" y="12" width="112" height="110" rx="26" fill="#121522"/>
-  <rect x="8" y="7" width="112" height="110" rx="26" fill="url(#glass)"/>
-  <path d="M47 29H32v15m49-15h15v15M32 80v15h15m34 0h15V80" fill="none" stroke="#f8f8fc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="64" cy="62" r="23" fill="url(#lens)"/>
-  <path d="M51 60a14 14 0 0 1 11-11" stroke="white" opacity=".8" fill="none" stroke-width="5" stroke-linecap="round"/>
+  <rect x="85" y="14" width="22" height="14" rx="5" fill="#aa223a"/>
+  <rect x="85" y="12" width="22" height="9" rx="4" fill="#ff584b"/>
+  <rect x="6" y="25" width="116" height="91" rx="20" fill="#06435c"/>
+  <rect x="6" y="20" width="116" height="91" rx="20" fill="url(#enamel)"/>
+  <path fill="#fff" opacity=".5" d="M6 40q0-20 20-20h76q20 0 20 20-3-17-20-17H26Q9 23 6 40Z"/>
+  <rect x="14" y="29" width="100" height="73" rx="13" fill="url(#body)"/>
+  <path fill="none" stroke="#dafffb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M24 52V40h12m56 0h12v12m0 27v12H92m-56 0H24V79"/>
+  <circle cx="64" cy="68" r="30" fill="#0c1031"/>
+  <circle cx="64" cy="65" r="30" fill="url(#enamel)"/>
+  <circle cx="64" cy="65" r="24" fill="#161f49"/>
+  <circle cx="64" cy="66" r="20" fill="url(#glass)"/>
+  <circle cx="64" cy="66" r="12" fill="#141447"/>
+  <circle cx="57" cy="57" r="6" fill="#fff"/>
+  <circle cx="74" cy="73" r="3" fill="#f3c3ff"/>
 </svg>
