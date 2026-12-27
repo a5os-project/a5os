@@ -47,7 +47,7 @@ declare -A upstream=(
   [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
   [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
 )
-native_packages=(a5os-harbor a5os-lumen a5os-screen-capture)
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps)
 packages=("${native_packages[@]}" a5os-desktop)
 [[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
 
@@ -83,6 +83,12 @@ verify() {
   changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
   [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
   /usr/bin/a5os-screen-capture --version
+  changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
+  [[ -z $changed ]] || die "Application files changed: $changed"
+  for name in editor player preview settings; do
+    [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
+  done
+  /usr/bin/python3 -I /usr/share/a5os/check-apps.py
   changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
   [[ -z $changed ]] || die "Lumen package files changed: $changed"
   /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override ubuntu
@@ -202,7 +208,8 @@ if [[ $action == plan ]]; then
   echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
   echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
   echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
-  echo "Files handles folders and Show in Folder in new Ubuntu profiles."
+  echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
+  echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
   echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."
   echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."
   echo "Includes Sculta for headless 3D modeling and rendering."

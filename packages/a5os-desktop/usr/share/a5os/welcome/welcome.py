@@ -332,10 +332,10 @@ class Welcome(Adw.ApplicationWindow):
         page = self.page('Set up your hardware', 'Open any tool you need, then return here to continue.')
         group = Adw.PreferencesGroup()
         page.append(group)
-        self.link(group, 'video-display', 'Displays', 'Resolution, scaling and monitor layout',
-                  ['/usr/bin/gnome-control-center', 'display'])
+        self.link(group, 'video-display', 'Displays', 'Display scaling, Night Light and screen options',
+                  ['/usr/bin/a5os-settings', 'display'])
         self.link(group, 'preferences-system-network', 'Network', 'Check your connection and network settings',
-                  ['/usr/bin/gnome-control-center', 'network'])
+                  ['/usr/bin/a5os-settings', 'network'])
         self.link(group, 'computer', 'Additional drivers', 'Review recommended drivers in Terminal',
                   ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
         if Path('/snap/bin/firmware-updater').exists():
@@ -350,9 +350,9 @@ class Welcome(Adw.ApplicationWindow):
         group = Adw.PreferencesGroup()
         page.append(group)
         self.link(group, 'system-users', 'Online Accounts', 'Connect calendars, mail and cloud storage',
-                  ['/usr/bin/gnome-control-center', 'online-accounts'])
-        self.link(group, 'user-info', 'Local users', 'Manage profiles and passwords on this computer',
-                  ['/usr/bin/gnome-control-center', 'system', 'users'])
+                  ['/usr/bin/gnome-online-accounts-gtk'])
+        self.link(group, 'user-info', 'My account', 'View your account and change your password',
+                  ['/usr/bin/a5os-settings', 'system', 'users'])
         self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Authorize the command line in your browser',
                                 ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/gh', 'auth', 'login', '--web'])
         for desktop, name in [('chatgpt', 'ChatGPT'), ('com.anthropic.Claude', 'Claude'),

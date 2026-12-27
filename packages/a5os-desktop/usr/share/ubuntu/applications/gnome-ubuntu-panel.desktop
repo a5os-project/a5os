@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Desktop
-Comment=A5OS Dock, desktop icons and window tiling
-Exec=gnome-control-center ubuntu
+Comment=Change dock position, size and visibility
+Exec=a5os-settings dock
 Icon=preferences-desktop-display-symbolic
 Terminal=false
 Type=Application

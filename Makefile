@@ -14,6 +14,7 @@ quick:
 	bash tests/dracut-nvidia.sh
 	gjs -m tests/greeter.js
 	/usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
+	cargo test --workspace --locked --manifest-path apps/Cargo.toml
 	cargo test --locked --manifest-path installer/Cargo.toml
 	cargo test --locked --release --manifest-path lumen/Cargo.toml -p lumen-search -p a5os-dock
 
@@ -31,6 +32,7 @@ desktop: build greeter
 	bash tests/harbor-default.sh
 	bash tests/screen-capture-default.sh
 	bash tests/flow-default.sh
+	bash tests/apps-default.sh
 
 check: quick desktop
 	A5OS_TEST_MANIFEST="$(CURDIR)/dist/SHA256SUMS" bash tests/check.sh

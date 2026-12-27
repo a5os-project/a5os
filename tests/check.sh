@@ -20,7 +20,7 @@ shellcheck -s bash packages/a5os-desktop/usr/share/a5os/terminal/bashrc
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-terminal.service"
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 shellcheck packages/a5os-desktop/usr/share/a5os/desktop-file-operations.sh
-shellcheck -x a5os screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os apps/scripts/build-deb tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
@@ -38,10 +38,11 @@ env -i HOME="$tmp/home" A5OS_TEST_HOME=1 PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUN
 cp -R a5os release.py VERSION check-defaults.py packages tests "$tmp"
 ln -s "$PWD/harbor" "$tmp/harbor"
 ln -s "$PWD/lumen" "$tmp/lumen"
+ln -s "$PWD/apps" "$tmp/apps"
 ln -s "$PWD/screen-capture" "$tmp/screen-capture"
 cd "$tmp"
 ./a5os build
-[[ $(wc -l < dist/SHA256SUMS) == 6 ]]
+[[ $(wc -l < dist/SHA256SUMS) == 7 ]]
 bash tests/sculta-default.sh
 depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
 [[ $(dpkg-deb -f dist/a5os-desktop_*_all.deb Provides) == x-terminal-emulator ]]
@@ -55,7 +56,7 @@ if [[ -n ${A5OS_TEST_MANIFEST:-} ]]; then cmp "$A5OS_TEST_MANIFEST" dist/SHA256S
 (cd dist && sha256sum --check SHA256SUMS)
 # Prepare signed updates for a second build before disabling networking.
 A5OS_TEST_ROOT="$tmp" bash tests/repository.sh
-rm harbor lumen screen-capture
+rm harbor lumen screen-capture apps
 
 # Copy only the directories dpkg updates. Other shared data stays read-only.
 mkdir db
@@ -63,7 +64,9 @@ tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf -
   tar -C db -xf -
 # Stage missing utilities in a private dpkg root before disabling networking.
 mkdir -p deps/var/lib deps/usr/bin
-missing=()
+# Stage the new app runtimes and only their missing required dependencies.
+LC_ALL=C apt-get -s --no-install-recommends install libmpv2 gnome-online-accounts-gtk > app-plan
+mapfile -t missing < <(awk '/^Inst / && $3 !~ /^\[/ {print $2}' app-plan)
 for package in libyyjson0 fastfetch wl-clipboard fonts-inter libgtk4-layer-shell0 ghostty starship fonts-jetbrains-mono; do
   if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) != installed ]]; then
     missing+=("$package")
@@ -184,7 +187,7 @@ restore_terminal
 # The development host may already have the A5OS dock and Files installed.
 if [[ -d /usr/share/a5os/stock ]]; then
   [[ $PWD == /test && -f /test/tests/snap-fixture && -f /run/.containerenv ]]
-  dpkg --remove a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture
+  dpkg --remove a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
 fi
 find "$stock" -type f -exec sha256sum {} + > /tmp/stock-checksums
 sha256sum "$mode_file" /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override >> /tmp/stock-checksums
@@ -260,6 +263,11 @@ if grep -Eq 'dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
+for app in Settings Preview Editor Player; do
+  test -x "/usr/bin/a5os-${app,,}"
+  desktop-file-validate "/usr/share/applications/org.a5os.$app.desktop"
+  test -s "/usr/share/icons/hicolor/scalable/apps/org.a5os.$app.svg"
+done
 test -x /usr/bin/a5os-screen-capture
 test -s /usr/share/gnome-shell/extensions/screen-capture@a5os/extension.js
 test -s /usr/share/gnome-shell/extensions/screen-capture@a5os/scroll.js
@@ -284,8 +292,9 @@ fastfetch --pipe true | grep -E "OS +A5OS · "
 grep -Fx Name=A5OS /usr/share/wayland-sessions/ubuntu.desktop
 test -x /usr/lib/systemd/system-generators/a5os-issue
 test -x /usr/bin/gnome-control-center
-grep -q "A5OS Horizon" /usr/share/a5os/settings/system/about/cc-about-page.ui
-grep -q "A5OS Dock" /usr/share/a5os/settings/ubuntu/cc-ubuntu-panel.ui
+grep -Fq 'exec /usr/bin/a5os-settings "$@"' /usr/bin/gnome-control-center
+test ! -e /usr/share/a5os/settings/system/about/cc-about-page.ui
+test ! -e /usr/share/a5os/settings/ubuntu/cc-ubuntu-panel.ui
 if grep -E "web-search-provider@|snapd-search-provider@" "$mode_file"; then exit 1; fi
 app=/usr/share/a5os/welcome
 test -f /usr/lib/systemd/user/gnome-session.target.wants/a5os-welcome.service
@@ -325,7 +334,7 @@ cmp "$source_file" /tmp/stable
 subscribe testing
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
 ./a5os updates
-apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture
+apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
 next/a5os verify
 subscribe stable
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
@@ -354,7 +363,9 @@ if ./a5os verify; then exit 1; fi
 test ! -e /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
 test ! -e /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
 test ! -e /usr/share/a5os/desktop-file-operations.sh
-dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture
+dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
+test ! -e /usr/bin/a5os-editor
+test ! -e /usr/share/applications/org.a5os.Settings.desktop
 test ! -e /usr/bin/a5os-screen-capture
 test ! -e /usr/share/gnome-shell/extensions/screen-capture@a5os
 test ! -e /usr/bin/lumen

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Open A5OS Settings from GNOME Shell
+Exec=a5os-settings
+Icon=org.a5os.Settings
+NoDisplay=true
+Terminal=false
+StartupNotify=true

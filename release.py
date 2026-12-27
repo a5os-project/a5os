@@ -23,7 +23,7 @@ ARCH = subprocess.check_output(['dpkg', '--print-architecture'], text=True).stri
 UPSTREAM = {'flow-torrent': PROJECT / 'packages/flow-torrent/VERSION',
             'a5os-sculta': PROJECT / 'packages/sculta/VERSION'}
 PACKAGES = {'a5os-desktop': 'all', 'a5os-harbor': ARCH, 'a5os-lumen': ARCH,
-            'a5os-screen-capture': ARCH, **dict.fromkeys(UPSTREAM, ARCH)}
+            'a5os-screen-capture': ARCH, 'a5os-apps': ARCH, **dict.fromkeys(UPSTREAM, ARCH)}
 CHANNELS = ('testing', 'stable')
 INDEX = f'main/binary-{ARCH}/Packages'
 PUBLIC = 'a5os-archive-keyring.gpg'
@@ -137,6 +137,8 @@ def stage_build(root):
 def check_index(root, value, index):
     # Both suites must remain verifiable while an older stable release is live.
     expected = PACKAGES.copy()
+    if apt_pkg.version_compare(value, '0.10.0+ubuntu26.10.1') < 0:
+        del expected['a5os-apps']
     if apt_pkg.version_compare(value, '0.8.0+ubuntu26.10.1') < 0:
         del expected['a5os-sculta']
         expected['a5os-workstation'] = 'all'

@@ -7,7 +7,7 @@ Priority: optional
 Provides: x-terminal-emulator
 Maintainer: A5OS <maintainers@a5os.invalid>
 Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capture (>= @VERSION@),
- flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
+ a5os-apps (>= @VERSION@), flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
  python3-apt, gpg,
  git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
  ubuntu-desktop-minimal, ubuntu-session, ubuntu-settings,
@@ -23,7 +23,8 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
 Description: A5OS desktop and development tools for Ubuntu 26.10
- Includes Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
+ Includes Settings, Preview, Editor, Player,
+ Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
  workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
  media utilities and rootless container tooling.
  Local preferences remain editable.

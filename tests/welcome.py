@@ -76,7 +76,7 @@ class TestWelcome(unittest.TestCase):
         window.close()
         self.assertEqual(self.state.read_text(), 'Accounts')
 
-    def test_terminal_actions(self):
+    def test_launch_actions(self):
         def buttons(widget):
             if isinstance(widget, welcome['Gtk'].Button):
                 yield widget
@@ -93,6 +93,16 @@ class TestWelcome(unittest.TestCase):
             with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
                 actions[name].emit('clicked')
                 launch.assert_called_once_with(['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', *command])
+
+        for name, command in [
+            ('Displays', ['/usr/bin/a5os-settings', 'display']),
+            ('Network', ['/usr/bin/a5os-settings', 'network']),
+            ('My account', ['/usr/bin/a5os-settings', 'system', 'users']),
+            ('Online Accounts', ['/usr/bin/gnome-online-accounts-gtk']),
+        ]:
+            with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
+                actions[name].emit('clicked')
+                launch.assert_called_once_with(command)
 
     def test_driver_scan_declined(self):
         answer = subprocess.CompletedProcess([], 0, stdout='example-driver')
