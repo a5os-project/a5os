@@ -159,15 +159,25 @@ fn main() -> Result<()> {
     if !(1..=99).contains(&warm) {
         return Err("Expected 1 to 99 warm runs".into());
     }
-    println!("app,run,map_ms,header_ms,pss_mib,idle_cpu_pct,close_ms");
-    for app in [
+    let apps = [
         "calculator",
         "disks",
         "editor",
         "preview",
         "player",
         "settings",
-    ] {
+    ];
+    let filter = env::args().skip(1).collect::<Vec<_>>();
+    for name in &filter {
+        if !apps.contains(&name.as_str()) {
+            return Err(format!("Unknown app {name}, choose from {}", apps.join(", ")).into());
+        }
+    }
+    println!("app,run,map_ms,header_ms,pss_mib,idle_cpu_pct,close_ms");
+    for app in apps {
+        if !filter.is_empty() && !filter.iter().any(|name| name == app) {
+            continue;
+        }
         let mut samples = Vec::new();
         let report = |run: &str, [map, paint, pss, cpu, close]: [f64; 5]| {
             println!("{app},{run},{map:.2},{paint:.2},{pss:.2},{cpu:.2},{close:.2}");

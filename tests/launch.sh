@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Usage: bash tests/launch.sh [candidate-directory [number-of-warm-runs]]
+# Usage: bash tests/launch.sh [candidate-directory [number-of-warm-runs [app ...]]]
 set -euo pipefail
 candidate=$(realpath "${1:-dist}")
 runs=${2:-3}
+apps=("${@:3}")
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$PWD/dist/launch-target"}
 cargo build --manifest-path tests/launch/Cargo.toml --release --locked
@@ -31,12 +32,12 @@ env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_CURRENT_DESKTOP=ubuntu:GNOME GSETTINGS_SCHEMA_DIR="$tmp/schemas" GSETTINGS_BACKEND=memory \
     GDK_SCALE=1 GTK_A11Y=none GDK_DEBUG=no-portals GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GIO_USE_VFS=local \
     A5OS_LAUNCH_TEST=private CLK_TCK="$(getconf CLK_TCK)" WARM_RUNS="$runs" \
-    xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -eu -s -- "$observer" <<'SESSION'
+    xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -eu -s -- "$observer" "${apps[@]}" <<'SESSION'
 export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 /usr/bin/python3 -I udisks.py >drives.log &
 mock=$!
 trap 'kill "$mock" 2>/dev/null || true; wait "$mock" || true' EXIT
 gdbus wait --session --timeout 5 org.freedesktop.UDisks2
-"$1"
+"$@"
 SESSION
