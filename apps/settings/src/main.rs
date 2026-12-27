@@ -1,0 +1,241 @@
+mod desktop;
+mod system;
+mod widgets;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+struct Section {
+    name: &'static str,
+    icon: &'static str,
+    keywords: &'static str,
+    populate: fn(&adw::PreferencesPage),
+}
+
+impl Section {
+    fn matches(&self, query: &str) -> bool {
+        let terms = format!("{} {}", self.name, self.keywords).to_lowercase();
+        query
+            .split_whitespace()
+            .all(|word| terms.contains(&word.to_lowercase()))
+    }
+}
+
+const SECTIONS: &[Section] = &[
+    Section {
+        name: "Appearance",
+        icon: "preferences-desktop-appearance-symbolic",
+        keywords: "light dark style accent color theme wallpaper background horizon animation",
+        populate: desktop::appearance,
+    },
+    Section {
+        name: "Dock",
+        icon: "view-grid-symbolic",
+        keywords: "desktop position edge left top right bottom size icons opacity autohide auto-hide smart hide favorites pins",
+        populate: desktop::dock,
+    },
+    Section {
+        name: "Workspaces",
+        icon: "preferences-desktop-multitasking-symbolic",
+        keywords: "desktops dynamic fixed multitasking monitors",
+        populate: desktop::workspaces,
+    },
+    Section {
+        name: "Shortcuts",
+        icon: "preferences-desktop-keyboard-shortcuts-symbolic",
+        keywords: "keyboard terminal ghostty super f12 lumen screenshot screen capture workspace",
+        populate: desktop::shortcuts,
+    },
+    Section {
+        name: "Connections",
+        icon: "preferences-system-network-symbolic",
+        keywords: "network wi-fi wifi wired ethernet vpn bluetooth sharing mobile broadband",
+        populate: system::connections,
+    },
+    Section {
+        name: "Hardware",
+        icon: "preferences-system-devices-symbolic",
+        keywords: "displays screen scale monitor color sound audio volume microphone keyboard mouse touchpad printers power battery percentage tablet wacom",
+        populate: system::hardware,
+    },
+    Section {
+        name: "Apps & Privacy",
+        icon: "preferences-system-privacy-symbolic",
+        keywords: "applications permissions notifications banners search security lock location wellbeing",
+        populate: system::privacy,
+    },
+    Section {
+        name: "System",
+        icon: "preferences-system-symbolic",
+        keywords: "users online accounts date time clock seconds weekday region language accessibility universal access",
+        populate: system::system,
+    },
+    Section {
+        name: "Updates",
+        icon: "software-update-available-symbolic",
+        keywords: "software packages apt channels stable testing",
+        populate: system::updates,
+    },
+    Section {
+        name: "Developer",
+        icon: "utilities-terminal-symbolic",
+        keywords: "development tools agents worktree terminal podman containers rust cargo",
+        populate: system::developer,
+    },
+    Section {
+        name: "About",
+        icon: "preferences-system-details-symbolic",
+        keywords: "system information A5OS Horizon Ubuntu version kernel processor cpu memory ram architecture",
+        populate: system::about,
+    },
+];
+
+fn display(split: &adw::NavigationSplitView, index: usize) {
+    let section = &SECTIONS[index];
+    let page = adw::PreferencesPage::new();
+    (section.populate)(&page);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&page));
+    split.set_content(Some(&adw::NavigationPage::new(&view, section.name)));
+    split.set_show_content(true);
+}
+
+fn activate(app: &adw::Application) {
+    if let Some(window) = app.active_window() {
+        window.present();
+        return;
+    }
+    let split = adw::NavigationSplitView::builder()
+        .min_sidebar_width(220.)
+        .max_sidebar_width(268.)
+        .sidebar_width_fraction(0.27)
+        .build();
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Settings")
+        .icon_name("preferences-system")
+        .default_width(980)
+        .default_height(740)
+        .width_request(340)
+        .height_request(380)
+        .content(&split)
+        .build();
+    a5os_ui::style_window(&window);
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").unwrap());
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(narrow);
+
+    let sidebar = adw::ToolbarView::new();
+    sidebar.add_top_bar(&adw::HeaderBar::new());
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Search settings")
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
+    sidebar.add_top_bar(&search);
+    let list = gtk::ListBox::builder()
+        .css_classes(["navigation-sidebar"])
+        .build();
+    for section in SECTIONS {
+        let item = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        item.append(&gtk::Image::from_icon_name(section.icon));
+        item.append(&gtk::Label::new(Some(section.name)));
+        list.append(&item);
+    }
+    let empty = a5os_ui::empty_state("system-search-symbolic", "No matches", "Try another search");
+    empty.set_visible(false);
+    let results = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    results.append(&list);
+    results.append(&empty);
+    sidebar.set_content(Some(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&results)
+            .build(),
+    ));
+    split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar, "Settings")));
+    list.connect_row_activated(glib::clone!(
+        #[weak]
+        split,
+        move |_, row| {
+            display(&split, row.index() as usize);
+        }
+    ));
+    search.connect_changed(glib::clone!(
+        #[weak]
+        list,
+        move |entry| {
+            let mut found = false;
+            for (i, section) in SECTIONS.iter().enumerate() {
+                let show = section.matches(&entry.text());
+                list.row_at_index(i as i32).unwrap().set_visible(show);
+                found |= show;
+            }
+            empty.set_visible(!found);
+        }
+    ));
+    search.connect_activate(glib::clone!(
+        #[weak]
+        list,
+        move |entry| {
+            if let Some(index) = SECTIONS
+                .iter()
+                .position(|section| section.matches(&entry.text()))
+            {
+                let row = list.row_at_index(index as i32).unwrap();
+                list.select_row(Some(&row));
+                row.activate();
+            }
+        }
+    ));
+    search.connect_stop_search(|entry| entry.set_text(""));
+    let find = gio::SimpleAction::new("find", None);
+    find.connect_activate(glib::clone!(
+        #[weak]
+        split,
+        #[weak]
+        search,
+        move |_, _| {
+            split.set_show_content(false);
+            search.grab_focus();
+        }
+    ));
+    window.add_action(&find);
+    app.set_accels_for_action("win.find", &["<Control>f"]);
+    app.set_accels_for_action("window.close", &["<Control>w"]);
+    list.select_row(list.row_at_index(0).as_ref());
+    display(&split, 0);
+    window.present();
+}
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::builder()
+        .application_id("org.a5os.Settings")
+        .build();
+    app.connect_startup(|_| {
+        a5os_ui::init();
+        let css = gtk::CssProvider::new();
+        css.load_from_string(include_str!("style.css"));
+        gtk::style_context_add_provider_for_display(
+            &gtk::gdk::Display::default().unwrap(),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    });
+    app.connect_activate(activate);
+    app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn search_matches_all_words_across_title_and_keywords() {
+        assert!(SECTIONS[1].matches(" TOP  dock "));
+        assert!(!SECTIONS[1].matches("dock bluetooth"));
+        assert!(SECTIONS.iter().all(|s| s.matches(" ")));
+    }
+}
