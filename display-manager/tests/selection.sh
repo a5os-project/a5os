@@ -54,6 +54,40 @@ if "$selector" --apply; then exit 1; fi
 test "$(cat "$manager")" = /usr/sbin/gdm3
 test "$(readlink "$alias")" = /usr/lib/systemd/system/gdm.service
 rm /usr/lib/a5os-greeter/shell/ui/unreviewed
+# Exercise the packaged checker on the same files a real handoff will use.
+lib=/usr/lib/a5os-greeter
+# Simulate a package change between the preflight and the desktop handoff.
+mv "$lib/desktop" /tmp/desktop
+printf '#!/bin/sh\ntouch /tmp/started\n' >"$lib/desktop"
+chmod 755 "$lib/desktop"
+"$lib/session" --health
+test ! -e /tmp/started
+invalid() {
+    if "$lib/session" --health; then echo "Accepted invalid adapter" >&2; exit 1; fi
+    if "$lib/session"; then echo "Accepted invalid handoff" >&2; exit 1; fi
+    test ! -e /tmp/started
+}
+dialog="$lib/shell/ui/unlockDialog.js"
+mv "$dialog" /tmp/original
+invalid
+ln -s /tmp/original "$dialog"
+invalid
+rm "$dialog"
+echo changed > "$dialog"
+invalid
+mv /tmp/original "$dialog"
+mv "$lib/shell/ui" /tmp/ui
+ln -s /tmp/ui "$lib/shell/ui"
+invalid
+rm "$lib/shell/ui"
+mv /tmp/ui "$lib/shell/ui"
+chmod -x "$lib/desktop"
+invalid
+chmod 755 "$lib/desktop"
+"$lib/session"
+test -e /tmp/started
+mv /tmp/desktop "$lib/desktop"
+"$lib/session" --health
 ln -sfT /dev/null "$alias"
 if "$selector" --apply; then exit 1; fi
 test "$(readlink "$alias")" = /dev/null

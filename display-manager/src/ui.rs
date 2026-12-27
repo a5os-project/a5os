@@ -41,6 +41,8 @@ struct Form {
     footer: gtk::Box,
     other: gtk::Button,
     status: gtk::Label,
+    hint: gtk::Label,
+    hint_epoch: Cell<u64>,
     column: gtk::Box,
     options: gtk::ScrolledWindow,
     cancel_power: gtk::Button,
@@ -62,24 +64,30 @@ fn svg(bytes: &'static [u8]) -> gtk::Svg {
 }
 
 // Use the reserved message row without replacing a PAM or recovery message.
-fn status_area(password: &gtk::PasswordEntry, status: &gtk::Label) -> gtk::Stack {
+fn status_area(
+    password: &gtk::PasswordEntry,
+    status: &gtk::Label,
+    hint: &gtk::Label,
+) -> gtk::Stack {
     let area = gtk::Stack::new();
     area.add_child(status);
-    let Some(keyboard) = password
+    area.add_child(hint);
+    let keyboard = password
         .display()
         .default_seat()
-        .and_then(|seat| seat.keyboard())
-    else {
-        return area;
-    };
+        .and_then(|seat| seat.keyboard());
     let caps = label("status");
     caps.add_css_class("caps");
     caps.set_accessible_role(gtk::AccessibleRole::Status);
     caps.set_text("Caps Lock is on");
     area.add_child(&caps);
+    let weak_keyboard = glib::WeakRef::new();
+    weak_keyboard.set(keyboard.as_ref());
     let update = glib::clone!(
+        #[strong]
+        weak_keyboard,
         #[weak]
-        keyboard,
+        hint,
         #[weak]
         password,
         #[weak]
@@ -89,9 +97,15 @@ fn status_area(password: &gtk::PasswordEntry, status: &gtk::Label) -> gtk::Stack
         #[weak]
         area,
         move || {
-            let warn =
-                password.is_sensitive() && status.text().is_empty() && keyboard.is_caps_locked();
-            area.set_visible_child(if warn { &caps } else { &status });
+            area.set_visible_child(if !status.text().is_empty() {
+                &status
+            } else if password.is_sensitive()
+                && weak_keyboard.upgrade().is_some_and(|k| k.is_caps_locked())
+            {
+                &caps
+            } else {
+                &hint
+            });
         }
     );
     update();
@@ -99,7 +113,9 @@ fn status_area(password: &gtk::PasswordEntry, status: &gtk::Label) -> gtk::Stack
     password.connect_sensitive_notify(move |_| on_prompt());
     let on_message = update.clone();
     status.connect_label_notify(move |_| on_message());
-    keyboard.connect_caps_lock_state_notify(move |_| update());
+    if let Some(keyboard) = keyboard {
+        keyboard.connect_caps_lock_state_notify(move |_| update());
+    }
     area
 }
 
@@ -164,7 +180,9 @@ pub fn show(
     column.append(&line);
     let status = label("status");
     status.set_accessible_role(gtk::AccessibleRole::Status);
-    column.append(&status_area(&password, &status));
+    let hint = label("status");
+    hint.set_accessible_role(gtk::AccessibleRole::Status);
+    column.append(&status_area(&password, &status, &hint));
 
     let footer = gtk::Box::new(Orientation::Horizontal, 12);
     footer.add_css_class("footer");
@@ -206,6 +224,8 @@ pub fn show(
         footer,
         other,
         status,
+        hint,
+        hint_epoch: Cell::new(0),
         column,
         keyboard,
         cancel_power: gtk::Button::with_label("Cancel"),
@@ -223,7 +243,10 @@ pub fn show(
         input.connect_changed(glib::clone!(
             #[weak]
             form,
-            move |_| form.clear_failure()
+            move |_| {
+                form.dismiss_hint();
+                form.clear_failure();
+            }
         ));
     }
     form.password.connect_activate(glib::clone!(
@@ -354,6 +377,7 @@ impl Form {
     }
 
     fn clear(&self) {
+        self.dismiss_hint();
         self.password.set_text("");
         self.plain.set_text("");
     }

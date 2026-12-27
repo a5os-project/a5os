@@ -1,5 +1,30 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Lock compatibility check in 0.13.4
+
+The packaged Rust checker reads the GNOME Shell resource section once per
+invocation. A process trace of `session --health` showed nine program launches
+in 0.13.3 and one in 0.13.4. The three packaged overlays were byte-identical.
+
+| Version | First run | Warm median | Warm p95 |
+| --- | ---: | ---: | ---: |
+| 0.13.3 | 46.82 ms | 46.66 ms | 49.93 ms |
+| 0.13.4 | 7.94 ms | 4.57 ms | 5.24 ms |
+
+These are elapsed times for the standalone check on an Intel Core i7-14700
+with Ubuntu 26.10 and GNOME Shell 51.0-2ubuntu3. Each package ran in a
+private mount namespace without a display. Before each first run, the
+test requested eviction of the private copies of the checker, Shell library
+and overlays from the page cache. System libraries remained warm. Each row
+then used 25 separate invocations. These timings exclude PAM, the greeter,
+GNOME startup and the rest of the boot process.
+
+The diskless KVM test exercised the real checks before PAM and at handoff.
+Only the desktop command was replaced by the session probe. Rejection, retry,
+the quiet VT and return to the greeter passed. A rootless installation
+rejected missing, modified, extra and linked overlays and a non-executable
+desktop helper. The full desktop trials below predate this change.
+
 ## Quiet sign-in transition in 0.13.1
 
 The diskless Ubuntu KVM test now runs greetd on VT7 with a virtual VGA

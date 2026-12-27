@@ -125,9 +125,37 @@ impl Form {
             .set_visible(!self.keyboard.is_visible() && self.page.get() != Page::Username);
     }
 
+    pub(super) fn dismiss_hint(&self) {
+        self.hint_epoch.set(self.hint_epoch.get().wrapping_add(1));
+        if !self.hint.text().is_empty() {
+            self.hint.set_text("");
+        }
+    }
+
+    // A reply from a slow helper belongs only to the prompt that requested it.
+    // Editing, changing panels and starting another attempt retire that reply.
+    fn run_action(
+        self: &Rc<Self>,
+        action: impl FnOnce(bool) -> Option<&'static str> + Send + 'static,
+    ) {
+        let epoch = self.hint_epoch.get();
+        let preview = self.preview;
+        let form = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            if let Ok(Some(message)) = gtk::gio::spawn_blocking(move || action(preview)).await
+                && let Some(form) = form.upgrade()
+                && form.hint_epoch.get() == epoch
+            {
+                form.hint.set_text(message);
+            }
+        });
+    }
+
     pub(super) fn show_options(&self, open: bool) {
         if open {
             self.clear();
+        } else {
+            self.dismiss_hint();
         }
         self.options.set_visible(open);
         self.column.set_visible(!open);
@@ -141,7 +169,7 @@ impl Form {
         }
     }
 
-    pub(super) fn speak_prompt(&self) {
+    pub(super) fn speak_prompt(self: &Rc<Self>) {
         self.show_options(false);
         // Only static guidance goes to the speech service. Never pass account
         // names, PAM messages, typed text or keyboard events.
@@ -159,36 +187,21 @@ impl Form {
             Page::Retry => "Sign-in unavailable. Control Alt F3 opens a recovery console.",
             Page::Complete => "Preview complete.",
         };
-        if self.preview {
-            self.status.set_text("Preview only. Speech off.");
-            return;
-        }
-        let status = self.status.clone();
-        glib::spawn_future_local(async move {
-            let result = gtk::gio::spawn_blocking(move || {
-                std::process::Command::new("/usr/bin/spd-say")
-                    .args(["-l", "en", guidance])
-                    .output()
-                    .is_ok_and(|r| r.status.success())
-            })
-            .await;
-            if !matches!(result, Ok(true)) {
-                status.set_text("Speech service unavailable.");
+        self.run_action(move |preview| {
+            if preview {
+                return Some("Preview only. Speech off.");
             }
+            let spoken = std::process::Command::new("/usr/bin/spd-say")
+                .args(["-l", "en", guidance])
+                .output()
+                .is_ok_and(|r| r.status.success());
+            (!spoken).then_some("Speech service unavailable.")
         });
     }
 
-    pub(super) fn change_output(&self, action: DisplayAction) {
+    pub(super) fn change_output(self: &Rc<Self>, action: DisplayAction) {
         self.show_options(false);
-        let preview = self.preview;
-        let status = self.status.clone();
-        glib::spawn_future_local(async move {
-            if let Ok(message) =
-                gtk::gio::spawn_blocking(move || controls::display(preview, action)).await
-            {
-                status.set_text(message);
-            }
-        });
+        self.run_action(move |preview| Some(controls::display(preview, action)));
     }
 
     fn change_layout(&self, layout: &str, loop_: &glib::MainLoop) {
@@ -197,7 +210,7 @@ impl Form {
         }
         self.show_options(false);
         if self.preview {
-            self.status
+            self.hint
                 .set_text(&format!("Preview layout · {}", layout.to_uppercase()));
             return;
         }
@@ -449,15 +462,8 @@ fn install_power(form: &Rc<Form>, pages: &gtk::Stack, list: &gtk::Box) {
         form,
         move |_| {
             let Some(action) = pending.take() else { return };
-            let preview = form.preview;
-            let status = form.status.clone();
             form.show_options(false);
-            glib::spawn_future_local(async move {
-                if let Ok(message) = gtk::gio::spawn_blocking(move || action.execute(preview)).await
-                {
-                    status.set_text(message);
-                }
-            });
+            form.run_action(move |preview| Some(action.execute(preview)));
         }
     ));
 }

@@ -42,6 +42,8 @@ capture checking
 xdotool key Caps_Lock
 sleep .5
 capture retry
+xdotool key 70
+capture retry-speech
 xdotool type again
 capture caps-retry
 xdotool key Caps_Lock
@@ -96,6 +98,8 @@ xdotool key 69
 capture restored
 xdotool key 70
 capture speech
+xdotool type sample
+capture hint-cleared
 # Enter the synthetic username using only on-screen keys. Exercise delete,
 # the action row and focus restoration as well as both keyboard sizes.
 xdotool key 68 69
@@ -127,6 +131,8 @@ xdotool key Escape
 wait "$pid"
 launch --recovery
 capture recovery
+xdotool key 72
+capture recovery-display
 xdotool key Return
 capture repaired
 xdotool key Escape
@@ -167,11 +173,12 @@ if cmp -s "$HOME/ready-progress" "$HOME/checking-progress"; then echo "Missing p
 convert "$out/$size-refocused.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/refocused"
 cmp "$HOME/masked" "$HOME/refocused"
 check retry 'try again'
+check retry-speech 'try again'
 # Starting another attempt clears the previous failure without moving the field.
-for shot in ready retyping; do
+for shot in ready retyping restored hint-cleared; do
   convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+83))" +repage "gray:$HOME/$shot"
 done
-cmp "$HOME/ready" "$HOME/retyping"
+for shot in retyping restored hint-cleared; do cmp "$HOME/ready" "$HOME/$shot"; done
 check complete 'no session was started'
 check restarted mira
 check unknown 'check your local username'
@@ -200,6 +207,7 @@ for shot in ready contrast; do
 done
 if cmp -s "$HOME/ready" "$HOME/contrast"; then echo "Missing high contrast" >&2; exit 1; fi
 check recovery 'lock check failed'
+check recovery-display 'recovery console'
 check repaired mira
 check multiple 'sample accounts'
 check second leo

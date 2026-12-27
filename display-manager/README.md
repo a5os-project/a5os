@@ -59,7 +59,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
   and stays in place. A small progress ring appears for slower checks.
   Input resumes only when PAM requests a response. Esc clears the current entry.
   A Caps Lock warning uses the space below the field when there is no
-  authentication or recovery message to show.
+  authentication or recovery message to show. Temporary Options feedback
+  clears when you type or switch panels. It cannot cover these warnings.
   The account name and F2 shortcut appear together at the bottom.
 - **F1** opens options and clears partial input. **F3** toggles the US
   on-screen keyboard. **F4** requests spoken English instructions for the
@@ -110,8 +111,10 @@ The username identifies the locked session. Sign out to change users.
 - The build checks eight GNOME Shell resources and generates three adapted
   JavaScript source files under the package-owned `/usr/lib/a5os-greeter/shell`.
   It ships GNOME's notices and the GPL with the source. Before PAM and again
-  before starting the desktop, the launcher compares the installed interfaces
-  and package files with the reviewed versions. A failed check displays a
+  before starting the desktop, a Rust helper reads the installed Shell library
+  as data and checks the eight modules and three overlays against the same
+  reviewed digests used by the build. Each check reads the files afresh.
+  A failed check displays a
   retry action and console instructions. Preview it with `--preview --recovery`.
 - A per-user lock protects a small environment file in the runtime directory.
   Only the Ubuntu Shell service reads it. Logout removes it. No session

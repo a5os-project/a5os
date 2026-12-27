@@ -33,9 +33,8 @@ export DISPLAY=:1 XDG_RUNTIME_DIR=/run/greeter FONTCONFIG_FILE=/etc/fonts.conf
 export WLR_BACKENDS=x11 WLR_RENDERER=pixman GTK_A11Y=none
 exec /usr/bin/dbus-run-session -- /usr/lib/a5os-greeter/launch
 NESTED
-cat >/usr/lib/a5os-greeter/session <<'SESSION'
+cat >/usr/lib/a5os-greeter/desktop <<'SESSION'
 #!/bin/sh
-[ "${1:-}" = --health ] && exit 0
 echo 'Desktop startup stdout'
 echo 'Desktop startup stderr' >&2
 [ "$(id -u)" = 1000 ] && [ "$#" = 0 ] &&
@@ -44,7 +43,7 @@ echo 'Desktop startup stderr' >&2
     [ -z "$GREETD_SOCK" ] && touch /home/mira/started
 sleep 2
 SESSION
-chmod 755 /nested /usr/lib/a5os-greeter/session
+chmod 755 /nested /usr/lib/a5os-greeter/desktop
 export DISPLAY=:1
 Xvfb :1 -nolisten tcp -screen 0 1024x768x24 &
 sleep 1
