@@ -6,6 +6,10 @@ use gtk::{gdk, glib, prelude::*};
 pub struct Clips(Vec<String>);
 
 impl Clips {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn results(&self, term: &str) -> Vec<Action> {
         let term = term.trim().to_lowercase();
         let mut rows = self

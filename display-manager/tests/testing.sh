@@ -38,6 +38,7 @@ import sys
 cache = apt.Cache()
 data = apt_pkg.TagSection(Path(sys.argv[1]).read_text())
 assert data["Provides"] == "packagekit-installer"
+assert "kdump-tools" in data["Suggests"].split(", ")
 for field in ("Depends", "Recommends"):
     actual = set(map(str.strip, data[field].split(",")))
     assert not any("gdm3" in p or "ubuntu-desktop-minimal" in p for p in actual)
@@ -53,7 +54,7 @@ for field in ("Depends", "Recommends"):
         expected.update({f"xdg-desktop-portal-gnome (= {version})", "xdg-desktop-portal-gtk"})
         expected.update({"a5os-greeter (= " + sys.argv[2] + ")", "greetd (>= 0.10.3)"})
     else:
-        expected -= {"gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
+        expected -= {"kdump-tools", "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
                     "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
     assert expected == actual, expected ^ actual
 PY
@@ -76,7 +77,7 @@ for mode in minimal recommended image; do
     esac
     apt-get -s --no-remove -o "Dir::State::status=$tmp/status" \
         install "${packages[@]}" "${options[@]}" >"$tmp/plan"
-    if grep -E '^Inst (nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal|ubuntu-budgie-desktop-minimal|budgie-desktop|sddm|nemo|gnome-calculator|gnome-disk-utility) ' "$tmp/plan"; then exit 1; fi
+    if grep -E '^Inst (kdump-tools|nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal|ubuntu-budgie-desktop-minimal|budgie-desktop|sddm|nemo|gnome-calculator|gnome-disk-utility) ' "$tmp/plan"; then exit 1; fi
     if [[ $mode == image ]] && grep -E '^Inst (gnome-software|papers|loupe|gnome-text-editor) ' "$tmp/plan"; then exit 1; fi
     for name in a5os-apps ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"

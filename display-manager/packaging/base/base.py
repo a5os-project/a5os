@@ -15,6 +15,10 @@ def relationships(records, field):
                 continue
             if re.search(r"\b(gdm3|ubuntu-desktop-minimal|nautilus)\b", entry):
                 raise ValueError(f"review new desktop dependency {entry}")
+            # kdump reserves RAM at boot, even when no dump is being taken.
+            # Offer it on demand without purging existing installations.
+            if field == "Recommends" and entry == "kdump-tools":
+                continue
             if field == "Recommends" and entry in {
                     "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
                     "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
@@ -54,6 +58,7 @@ X-Ubuntu-Desktop-Minimal-Version: {records[0]["Version"]}
 Depends: a5os-greeter (= {version}), greetd (>= 0.10.3),
  xdg-desktop-portal-gnome (= {portal}), xdg-desktop-portal-gtk, {relationships(records, "Depends")}
 Recommends: {relationships(records, "Recommends")}
+Suggests: kdump-tools
 Description: A5OS desktop base with greetd
  Retains Ubuntu Desktop package relationships without requiring GDM or Nautilus.
 """

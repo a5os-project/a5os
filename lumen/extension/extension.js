@@ -107,14 +107,9 @@ export default class LumenExtension extends Extension {
                 adjustment.value = ControlsState.HIDDEN;
         }
 
-        // Warm the catalog and GTK without opening a window. GNOME Shell 51
-        // promisifies Gio.DBusConnection.call in its environment module.
+        // The first ActivateAction starts Lumen over D-Bus. The Shell entry
+        // takes focus immediately and hands off any text when GTK maps.
         this._lifetime = new Gio.Cancellable();
-        Gio.DBus.session.call(
-            'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-            'StartServiceByName', new GLib.Variant('(su)', [APP, 0]),
-            null, Gio.DBusCallFlags.NONE, TIMEOUT_MS, this._lifetime
-        ).catch(() => {}); // Retry on the first actual request.
     }
 
     disable() {

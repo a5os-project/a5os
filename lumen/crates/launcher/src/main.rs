@@ -4,6 +4,8 @@ mod catalog;
 mod chrome;
 mod clips;
 mod files;
+#[path = "../../renderer.rs"]
+mod renderer;
 mod rows;
 mod ui;
 

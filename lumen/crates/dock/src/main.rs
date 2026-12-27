@@ -3,6 +3,8 @@
 #[path = "../../app_icon.rs"]
 mod app_icon;
 mod model;
+#[path = "../../renderer.rs"]
+mod renderer;
 use gio_unix::DesktopAppInfo;
 use gtk::{gdk, gio, glib, prelude::*};
 use model::{DIVIDER, FRAME, GAP, PAD, PINS};
@@ -17,6 +19,7 @@ type Snapshot = (Vec<String>, String, i32);
 fn main() -> glib::ExitCode {
     let app = gtk::Application::builder().application_id(APP).build();
     app.connect_startup(|app| {
+        crate::renderer::configure();
         let dock = Dock::new(app);
         app.connect_activate(move |_| dock.window.set_visible(true));
     });

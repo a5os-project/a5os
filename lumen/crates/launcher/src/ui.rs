@@ -47,6 +47,7 @@ fn action<T: glib::variant::FromVariant + 'static>(
 pub fn run() -> glib::ExitCode {
     let app = gtk::Application::builder().application_id(APP_ID).build();
     app.connect_startup(|app| {
+        crate::renderer::configure();
         let launcher = Launcher::new(app);
         // Older shell extensions can still launch apps during an upgrade.
         let legacy = launcher.clone();
@@ -109,6 +110,7 @@ struct Launcher {
     dragging: Rc<Cell<bool>>,
     initial_times: RefCell<Vec<u32>>,
     deferred: RefCell<Option<glib::SourceId>>,
+    idle_exit: Cell<Option<glib::SourceId>>,
 }
 
 impl Launcher {
@@ -230,13 +232,39 @@ impl Launcher {
             dragging,
             initial_times: RefCell::default(),
             deferred: RefCell::new(None),
+            idle_exit: Cell::new(None),
             catalog: RefCell::new(Catalog::load()),
             windows: RefCell::default(),
             switching: RefCell::default(),
         });
         this.wire();
+        // Also cover service activation with no valid request (e.g. a timeout).
+        this.update_idle_exit();
         WidgetExt::realize(&this.window);
         this
+    }
+
+    // Keep rapid relaunches warm. Never discard saved snippets or take
+    // copied text away from a user while Lumen still owns the clipboard.
+    fn update_idle_exit(self: &Rc<Self>) {
+        if let Some(id) = self.idle_exit.take() {
+            id.remove();
+        }
+        if self.window.is_visible() || !self.clips.borrow().is_empty() {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        self.idle_exit
+            .set(Some(glib::timeout_add_seconds_local_once(120, move || {
+                if let Some(this) = weak.upgrade() {
+                    this.idle_exit.take();
+                    if !this.entry.clipboard().is_local()
+                        && let Some(app) = this.window.application()
+                    {
+                        app.quit();
+                    }
+                }
+            })));
     }
 
     fn wire(self: &Rc<Self>) {
@@ -253,6 +281,11 @@ impl Launcher {
                     }
                 }
             ));
+        this.window.connect_visible_notify(glib::clone!(
+            #[weak]
+            this,
+            move |_| this.update_idle_exit()
+        ));
         this.selection.connect_selected_item_notify(glib::clone!(
             #[weak]
             this,
