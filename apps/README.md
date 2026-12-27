@@ -28,6 +28,12 @@ exercises fresh and customized associations, editing, media playback,
 logout and native Wayland activation. Use an isolated test session for
 manual checks. A running Settings instance writes real user preferences.
 
+## Measuring startup
+
+Use the [packaged launch benchmark](../docs/performance.md) to compare all
+six apps. It records window mapping and header drawing separately. Run it
+on each candidate under comparable load.
+
 ## Performance baseline
 
 Local measurements for build `0.10.2+ubuntu26.10.1` on an Intel Core

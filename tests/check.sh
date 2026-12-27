@@ -23,7 +23,7 @@ systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 /usr/bin/python3 -I tests/user-dirs.py packages/a5os-desktop/usr/share/a5os/user-dirs.py
 shellcheck packages/xdg-desktop-portal-gnome/build-deb tests/file-portal.sh
-shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks}/tests/ui.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks}/tests/ui.sh tests/launch.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
