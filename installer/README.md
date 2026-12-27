@@ -105,7 +105,15 @@ this installer into an installed desktop or put any user data on the ISO.
 
 ### Desktop package selection
 
-Build the target separately with all seven matching A5OS Debian packages.
+Build the target separately with all nine matching A5OS Debian packages.
+Include `a5os-session-base`, `a5os-greeter` and their dependencies. Omit
+gdm3 and the Ubuntu desktop metapackages from a fresh target. Ubuntu's
+gnome-shell recommends gdm3. When assembling a new root without GDM,
+pass `gdm3-` alongside the nine packages to suppress that recommendation.
+Never pass this removal request on a machine with GDM installed. Preserve
+GNOME's libgdm and introspection dependencies. The wizard checks the lock
+adapter and selects greetd inside the target before unlocking the new account.
+Keep greetd masked on the ephemeral console root only.
 Include `a5os-apps` and its runtime dependencies in the target, including
 libmpv, Poppler, ImageMagick and Tesseract. Check the packaged launchers
 and file associations on the first desktop login. Keep graphical apps out

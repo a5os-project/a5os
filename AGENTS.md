@@ -162,7 +162,7 @@ telemetry.
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
 | First run | [`welcome.py`](packages/a5os-desktop/usr/share/a5os/welcome/welcome.py), adjacent `style.css`, `org.a5os.Welcome.desktop` and the [systemd user unit](packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service) |
 | Console installer | [Rust wizard, media guards and Subiquity integration](installer/README.md) |
-| Sign-in prototype | [Rust greeter, greetd configuration and isolated tests](display-manager/README.md) |
+| Sign-in | [Rust greeter, greetd configuration and isolated tests](display-manager/README.md) |
 | GNOME and GDM | [`90_a5os.gschema.override`](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) and [`check-defaults.py`](check-defaults.py) |
 | Lifecycle | [`postinst`](packages/a5os-desktop/postinst), [`prerm`](packages/a5os-desktop/prerm), [`triggers`](packages/a5os-desktop/triggers) and [`dock.py`](packages/a5os-desktop/usr/share/a5os/dock.py) |
 | Package cleanup | [`cleanup.py`](packages/a5os-desktop/usr/share/a5os/cleanup.py) shares the named purge list between the transformation and installer. Exercise [its tests](tests/cleanup.py) and the offline package transaction |
@@ -170,8 +170,8 @@ telemetry.
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders and [repository tests](tests/repository.sh) |
 
 Keep a single installation path. Every build ships `a5os-desktop`,
-`a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`, `flow-torrent` and `a5os-sculta`. The first
-five use [`VERSION`](VERSION). Flow and Sculta each have an independent
+`a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`, `a5os-greeter`,
+`a5os-session-base`, `flow-torrent` and `a5os-sculta`. The first seven use [`VERSION`](VERSION). Flow and Sculta each have an independent
 package version. Declare the common desktop and development dependencies
 in `a5os-desktop`. Keep installation commands free of profile arguments.
 
@@ -231,7 +231,7 @@ Leave internal artwork filenames alone unless all references move together.
   Run `bash tests/dracut-nvidia.sh` and inspect a rebuilt initramfs. A QEMU
   screen capture cannot establish physical display handoff timing.
 - [The experimental Rust sign-in frontend](display-manager/README.md) is a
-  separate build with greetd and Cage. Keep GDM selected during development.
+  standard package with greetd and Cage. Test activation in a disposable guest.
   Run its own `tests/check.sh` and diskless `tests/vm.sh` from that directory.
   The VM launches a session probe. A full desktop trial must cover logind,
   real GNOME startup, keyring, lock and unlock, suspend, accessibility and
@@ -516,7 +516,7 @@ separate actions.
 5. The client takes an independently verified full fingerprint and public
    key. Preserve scoped `Signed-By` and package selection. Preview the source
    without `--apply`. A failed channel change must leave the previous
-   configuration usable. A pre-0.10 source omits `a5os-apps`. A pre-0.8 source includes the retired Workstation
+   configuration usable. A pre-0.13 source omits the greeter and session base. A pre-0.10 source omits `a5os-apps`. A pre-0.8 source includes the retired Workstation
    package and lacks `a5os-sculta`. Regenerate the managed source with
    the current client before upgrading. Returning to stable can leave
    newer packages installed until stable catches up.

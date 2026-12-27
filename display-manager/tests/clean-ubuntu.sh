@@ -54,10 +54,11 @@ write_files:
       tar xf /dev/vdc
       chown -R mira:mira /home/mira/source
       apt-get -o Acquire::Retries=3 update
-      tools=$(sed -n '/^ python3-apt,/,/^ podman,/p' packages/a5os-desktop/control.in | tr ',' ' ')
+      tools=$(sed -n '/^ python3-apt,/,/^ podman,/p' packages/a5os-desktop/control.in |
+          sed 's/a5os-session-base (= @VERSION@),//' | tr ',' ' ')
       test -n "$tools"
       apt-get --no-install-recommends -o Acquire::Retries=3 -y install ubuntu-desktop \
-          libgtk-4-dev libadwaita-1-dev libarchive-dev libgnome-desktop-4-dev gvfs-backends \
+          libgtk-4-dev libadwaita-1-dev libpam0g-dev libegl-dev libgl-dev libarchive-dev libgnome-desktop-4-dev gvfs-backends \
           desktop-file-utils dpkg-dev dbus-x11 gnupg gpg-agent libglib2.0-bin x11-utils \
           gjs tesseract-ocr-eng $tools
       # The parent Podman transaction is offline and installs recommended helpers.

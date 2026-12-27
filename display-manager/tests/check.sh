@@ -8,7 +8,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 /usr/bin/python3 -I tests/session.py
-shellcheck scripts/* packaging/launch tests/*.sh tests/vm-init
+shellcheck scripts/* packaging/launch packaging/base/select tests/*.sh tests/vm-init
 scripts/build-deb
 scripts/build-deb "$tmp"
 file="a5os-greeter_$(<../VERSION)_$(dpkg --print-architecture).deb"
@@ -38,7 +38,10 @@ cmp packaging/50-a5os-greeter.conf \
 test "$(ls -A "$pkg/DEBIAN")" = $'control\nmd5sums'
 cmp packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
 grep -Fxq 'Exec=/usr/bin/gnome-session --session=ubuntu' /usr/share/wayland-sessions/ubuntu.desktop
-apt-get --simulate --no-remove install "$tmp/$file" > "$tmp/plan"
+# Resolve the standalone package without an older version-locked session base.
+touch "$tmp/empty-status"
+apt-get --simulate --no-remove --no-install-recommends -o "Dir::State::status=$tmp/empty-status" \
+  install "$tmp/$file" > "$tmp/plan"
 if grep -q '^Inst greetd ' "$tmp/plan"; then
   echo 'Unexpected activation dependency on greetd' >&2
   exit 1

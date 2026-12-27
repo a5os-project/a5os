@@ -1,6 +1,31 @@
 # GDM-free desktop validation, 2026-12-27
 
-The candidate is for VM testing. The normal A5OS release remains separate.
+## Standard installer and archive integration
+
+A5OS 0.13.0 integrates the greeter and session base into the standard
+nine-package build. The earlier full desktop VM trials below used the
+experimental eight-package revisions. They predate the current desktop
+applications and installer changes.
+
+- The standard package manifest passed checksum verification. Starting
+  with an empty package database, APT selected the greeter and GNOME
+  Keyring without GDM both with the transformation's normal recommendation
+  policy and with recommendations disabled.
+- The 0.13.0 rootless integration suite passed repeated installation,
+  next-boot selection, signed upgrade, removal and restoration checks.
+- A disposable signed archive accepted the seven-package 0.11.0 stable
+  index alongside 0.13.0 testing. With the Ubuntu runtime dependencies
+  present and both sign-in packages absent, APT simulated five upgrades,
+  two new packages and zero removals. Local promotion preserved the index
+  and package bytes.
+- The Rust installer tests checked activation inside the installed target.
+  The isolated selector test covered an empty target, repeated activation,
+  migration from GDM, a masked manager and an incomplete lock adapter.
+  The diskless PAM test passed with the 0.13.0 greeter. A physical reboot
+  and installation from media were outside these checks.
+
+## Earlier Ubuntu Desktop VM configuration
+
 The trial used Canonical's signed Ubuntu 26.10 amd64 cloud image with the
 full ubuntu-desktop 1.577 package, including the GNOME 51 Ubuntu session.
 Optional browser, mail, crash dump and telemetry packages were omitted. The
@@ -95,14 +120,14 @@ project's build and test dependencies.
 
 ## Reproducing the upgrade
 
-From the display-manager directory, run `scripts/build-testing` and
+From the display-manager directory, run `../a5os build` and
 `bash tests/testing.sh` first. Run `bash tests/archive.sh` to validate the
-eight-package index and signatures with a disposable signing key. Supply a
+nine-package index and signatures with a disposable signing key. Supply a
 new absolute tar path to export the temporary public certificate and archive.
 Keep the printed fingerprint separately. The test key expires after one day.
 
 Use only a disposable Ubuntu KVM guest with a snapshot, an older complete
-testing build, greetd selected and gdm3 already removed. Transfer the tar
+nine-package build, greetd selected and gdm3 already removed. Transfer the tar
 and `tests/guest-upgrade.sh` to the guest. Extract the tar into a fresh
 root-owned directory readable by APT. Run the following inside that guest,
 with the fingerprint supplied independently by the builder.
@@ -112,7 +137,7 @@ sudo bash guest-upgrade.sh /var/tmp/desktop-packages/archive "$fingerprint"
 ```
 
 The script uses a temporary APT source and package lists, verifies a real
-version increase for the six version-linked A5OS packages and checks the
+version increase for the seven version-linked A5OS packages and checks the
 selection, lock adapter and package state. Flow and Sculta retain their
 own versions. Reboot and repeat the login, lock and recovery checks in
 the testing guide. This fixture never enrolls a source in the normal
@@ -165,9 +190,7 @@ access, 10 GB of guest memory and room for a sparse 48 GB disk. The trial
 used the provisioning steps interactively. The standalone wrapper was
 syntax checked separately.
 
-No public repository, production key, normal transformation on a real
-desktop or installation medium was involved. The regular A5OS installation
-and signed channel still select Ubuntu's desktop metapackages. A release
-would need coordinated changes to those packages, the installer and the
-channel allowlist. The isolated test archive exercises the package path
-without changing any of them.
+The archive tests used disposable keys and local file repositories.
+No public channel was updated. The source transformation now selects
+greetd at the end of installation. Channel upgrades preserve the selected
+manager. See [the activation and recovery guide](TESTING.md).

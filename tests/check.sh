@@ -39,10 +39,11 @@ cp -R a5os release.py VERSION check-defaults.py packages tests "$tmp"
 ln -s "$PWD/harbor" "$tmp/harbor"
 ln -s "$PWD/lumen" "$tmp/lumen"
 ln -s "$PWD/apps" "$tmp/apps"
+ln -s "$PWD/display-manager" "$tmp/display-manager"
 ln -s "$PWD/screen-capture" "$tmp/screen-capture"
 cd "$tmp"
 ./a5os build
-[[ $(wc -l < dist/SHA256SUMS) == 7 ]]
+[[ $(wc -l < dist/SHA256SUMS) == 9 ]]
 bash tests/sculta-default.sh
 depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
 [[ $(dpkg-deb -f dist/a5os-desktop_*_all.deb Provides) == x-terminal-emulator ]]
@@ -56,8 +57,15 @@ if [[ -n ${A5OS_TEST_MANIFEST:-} ]]; then cmp "$A5OS_TEST_MANIFEST" dist/SHA256S
 (cd dist && sha256sum --check SHA256SUMS)
 # Prepare signed updates for a second build before disabling networking.
 A5OS_TEST_ROOT="$tmp" bash tests/repository.sh
-rm harbor lumen screen-capture apps
+rm harbor lumen screen-capture apps display-manager
 
+# Fetch the stock greeter runtime ahead of the offline transaction. Its
+# sysusers and debconf scripts must only run inside the disposable root.
+mkdir login-deps
+LC_ALL=C apt-get -s --no-install-recommends --no-remove install \
+  ./dist/a5os-{greeter,session-base}_*.deb > login-plan
+mapfile -t runtime < <(awk '/^Inst / && $2 !~ /^a5os-/ {print $2}' login-plan)
+if (( ${#runtime[@]} )); then (cd login-deps && apt-get download "${runtime[@]}"); fi
 # Copy only the directories dpkg updates. Other shared data stays read-only.
 mkdir db
 tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf - . |
@@ -94,7 +102,7 @@ fi
 # Only the Snap side of the browser transaction needs a fixture.
 mkdir -p share/doc share/lintian/overrides
 cp -R /usr/share/doc/plymouth-theme-spinner share/doc/
-for package in ptyxis flow-torrent a5os-sculta sculta; do
+for package in ptyxis flow-torrent a5os-sculta sculta a5os-greeter; do
   if [[ -d /usr/share/doc/$package ]]; then cp -R "/usr/share/doc/$package" share/doc/; fi
 done
 if [[ -d /usr/share/doc/firefox ]]; then cp -R /usr/share/doc/firefox share/doc/; fi
@@ -103,10 +111,32 @@ if [[ -f /usr/share/lintian/overrides/firefox ]]; then
 fi
 cp -R /etc/alternatives alternatives
 # Writable copies for desktop cleanup, boot generators and the VTE dependency.
-for dir in a5os binfmt.d sysusers.d llvm-22 systemd/system-generators; do
+for dir in a5os a5os-greeter binfmt.d sysusers.d pam.d tmpfiles.d llvm-22 systemd/system-generators; do
   mkdir -p "private-lib/$dir"
   if [[ -d /usr/lib/$dir ]]; then cp -R "/usr/lib/$dir/." "private-lib/$dir/"; fi
 done
+# Desktop selection and Debian's greetd setup need writable system paths.
+# Stage the stock manager choice independently of the current selection.
+mkdir -p etc/{X11,systemd/system,init.d,insserv.conf.d,pam.d,needrestart/conf.d,apt/sources.list.d,apt/preferences.d,apt/apt.conf.d,apt/trusted.gpg.d,default}
+# systemd-sysusers must never operate on workstation account databases.
+cp /usr/share/base-passwd/passwd.master etc/passwd
+cp /usr/share/base-passwd/group.master etc/group
+printf '%s\n' '_apt:*:100:65534::/nonexistent:/usr/sbin/nologin' 'mira:*:1000:1000::/home/mira:/bin/bash' >>etc/passwd
+echo 'mira:*:1000:' >>etc/group
+# dpkg resolves every named override even on unrelated package operations.
+if [[ -f db/statoverride ]]; then
+  awk -F: 'NR==FNR {known[$1]=1; next} {split($0,cols," "); name=cols[1]}
+    name !~ /^#/ && !known[name]++ {print name ":*:" 700+FNR ":65534::/nonexistent:/usr/sbin/nologin"}' \
+    etc/passwd db/statoverride >etc/extra-users
+  awk -F: 'NR==FNR {known[$1]=1; next} {split($0,cols," "); name=cols[2]}
+    name !~ /^#/ && !known[name]++ {print name ":*:" 700+FNR ":"}' \
+    etc/group db/statoverride >etc/extra-groups
+  cat etc/extra-users >>etc/passwd
+  cat etc/extra-groups >>etc/group
+fi
+cp -R /etc/{debconf.conf,os-release,login.defs,ld.so.cache,adduser.conf,dpkg,fonts} etc/
+echo /usr/sbin/gdm3 >etc/X11/default-display-manager
+ln -s /usr/lib/systemd/system/gdm.service etc/systemd/system/display-manager.service
 cp -R /usr/lib/environment.d environment.d
 cp -R /usr/lib/dracut/dracut.conf.d dracut-config
 mkdir harbor-lib
@@ -116,6 +146,7 @@ cp -R /usr/lib/systemd/system system-units
 mkdir -p share/{backgrounds,icons,fastfetch/presets}
 if [[ -d deps/usr/share/fastfetch ]]; then cp -R deps/usr/share/fastfetch share/; fi
 cp -R /usr/share/{ubuntu,dbus-1,gnome-shell} share/
+if [[ -d /usr/share/a5os-greeter ]]; then cp -R /usr/share/a5os-greeter share/; fi
 # An A5OS development host keeps the original Ubuntu session in this tree.
 if [[ -d /usr/share/a5os/stock ]]; then cp -R /usr/share/a5os share/; fi
 cp -R /usr/share/icons/hicolor share/icons/
@@ -132,7 +163,7 @@ for dir in binfmts clang dconf doc-base gnome-initial-setup gnome-session help l
 done
 for path in /usr/share/*; do
   name=${path##*/}
-  if [[ ! -e share/$name && $name != a5os ]]; then ln -s "/stock/$name" share/; fi
+  if [[ ! -e share/$name && $name != a5os && $name != a5os-greeter ]]; then ln -s "/stock/$name" share/; fi
 done
 for theme in Adwaita Yaru; do ln -s "/stock/icons/$theme" share/icons/; done
 mkdir apt sources
@@ -143,12 +174,13 @@ ln -s usr/bin usr/lib usr/lib64 usr/sbin root/
 # The overlay lets dpkg create /usr/lib/harbor. Existing directories need writable copies.
 # Keep host GPUs out of the offline test. NVIDIA selection is tested separately.
 podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/devices \
-  --volume /usr:/usr:ro --volume /etc:/etc:O --volume /usr/share:/stock:ro \
+  --volume /usr:/usr:ro --volume "$tmp/etc:/etc" --volume /usr/share:/stock:ro \
   --volume "$tmp/private-bin:/usr/bin" --volume "$tmp/share:/usr/share" \
-  --volume /usr/libexec:/usr/libexec:O --volume /usr/lib:/usr/lib:O --volume "$tmp/environment.d:/usr/lib/environment.d" \
+  --volume /usr/sbin:/usr/sbin:O --volume /usr/libexec:/usr/libexec:O --volume /usr/lib:/usr/lib:O --volume "$tmp/environment.d:/usr/lib/environment.d" \
   --volume /usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:O \
-  --volume "$tmp/private-lib/a5os:/usr/lib/a5os" \
+  --volume "$tmp/private-lib/a5os:/usr/lib/a5os" --volume "$tmp/private-lib/a5os-greeter:/usr/lib/a5os-greeter" \
   --volume "$tmp/private-lib/binfmt.d:/usr/lib/binfmt.d" --volume "$tmp/private-lib/sysusers.d:/usr/lib/sysusers.d" \
+  --volume "$tmp/private-lib/pam.d:/usr/lib/pam.d" --volume "$tmp/private-lib/tmpfiles.d:/usr/lib/tmpfiles.d" \
   --volume "$tmp/private-lib/llvm-22:/usr/lib/llvm-22" \
   --volume "$tmp/private-lib/systemd/system-generators:/usr/lib/systemd/system-generators" \
   --volume "$tmp/harbor-lib:/usr/lib/harbor" --volume "$tmp/dracut-config:/usr/lib/dracut/dracut.conf.d" \
@@ -159,7 +191,7 @@ podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/d
   --tmpfs /var/lib/apt/lists/auxfiles \
   --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
   --volume "$tmp/tests/snap-fixture:/usr/lib/snapd/snapd:ro" --tmpfs /snap --tmpfs /var/lib/snapd \
-  --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
+  --tmpfs /var/lib/greetd --tmpfs /var/lib/systemd --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
   --rootfs "$tmp/root" /bin/bash -eu -o pipefail <<'SANDBOX'
 mkdir -p /var/cache/apt/archives/partial
@@ -183,11 +215,15 @@ restore_terminal() {
   fi
 }
 restore_terminal
+if compgen -G '/test/login-deps/*.deb' >/dev/null; then
+  dpkg --install /test/login-deps/*.deb
+fi
+systemd-sysusers greetd.conf
 # Restore the Ubuntu baseline only inside the disposable offline container.
 # The development host may already have the A5OS dock and Files installed.
 if [[ -d /usr/share/a5os/stock ]]; then
   [[ $PWD == /test && -f /test/tests/snap-fixture && -f /run/.containerenv ]]
-  dpkg --remove a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
+  dpkg --remove a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-session-base a5os-greeter
 fi
 find "$stock" -type f -exec sha256sum {} + > /tmp/stock-checksums
 sha256sum "$mode_file" /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override >> /tmp/stock-checksums
@@ -225,6 +261,9 @@ rm /tmp/fail-snapshot
 ./a5os apply </dev/null
 test -e /tmp/firefox-removed
 test -e /tmp/firefox-forgotten
+/usr/lib/a5os-greeter/select --verify
+test "$(cat /etc/X11/default-display-manager)" = /usr/sbin/greetd
+test "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/greetd.service
 /usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
 test -x /usr/bin/clang
 test -x /usr/bin/clangd
@@ -343,7 +382,7 @@ cmp "$source_file" /tmp/stable
 subscribe testing
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
 ./a5os updates
-apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
+apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-session-base a5os-greeter
 next/a5os verify
 subscribe stable
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
@@ -375,7 +414,7 @@ if ./a5os verify; then exit 1; fi
 test ! -e /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
 test ! -e /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
 test ! -e /usr/share/a5os/desktop-file-operations.sh
-dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
+dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-session-base a5os-greeter
 test ! -e /usr/bin/a5os-editor
 test ! -e /usr/share/applications/org.a5os.Settings.desktop
 test ! -e /usr/bin/a5os-screen-capture

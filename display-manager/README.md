@@ -6,21 +6,17 @@ greetd runs PAM and starts sessions. Cage provides the greeter's Wayland
 display and exits before GNOME starts.
 
 > [!WARNING]
-> **VM trial only.** Sign-in, lock, suspend protection and keyring unlock
+> **Experimental.** Sign-in, lock, suspend protection and keyring unlock
 > worked with the GDM daemon package removed. The unlock integration uses
 > private GNOME Shell 51 interfaces. A Shell update can prevent sign-in.
 > Keep an independent recovery console and snapshot.
 
-The project builds an optional Debian package independently. It uses the
-parent A5OS version and builder conventions. The transformation, signed
-channels and installation media do not include it. The host keeps GDM.
-Never install greetd just to preview the UI. Its Debian package can change
-the default display manager.
-
-For a **complete GDM-free desktop trial**, follow [the testing package and
-rollback guide](TESTING.md). It covers the separate eight-package build,
-Ubuntu metapackage replacement, Shell updates and the hardware acceptance
-checks. The instructions below for a standalone greeter keep GDM available.
+A5OS 0.13 ships `a5os-greeter` and `a5os-session-base` through the
+standard build and update channels. The source transformation and installed
+target wizard select greetd for the next boot. Upgrading an existing GDM
+installation through APT requires a separate [activation step](TESTING.md).
+Keep GDM installed for recovery on existing machines. The greeter can also
+be built and previewed independently. Do not install greetd for a preview.
 
 ## Preview without touching a login session
 
@@ -199,85 +195,8 @@ including a power-off panic after suspend on standard VGA with both managers.
 Physical GPUs, assistive hardware and real hardware suspend remain unverified.
 Independent security review is outstanding.
 
-## Deployment trial in a disposable Ubuntu Desktop VM only
+## Deployment and recovery
 
-1. Snapshot a fresh, fully updated Ubuntu 26.10 GNOME VM with GDM working.
-   Keep the hypervisor console open. Verify an administrator can log in on
-   Ctrl+Alt+F3. Confirm VT7 is free, check the guest keyboard layout and keep
-   a recovery boot option available. Do not proceed on a machine in use.
-2. Transfer the reviewed package to the VM and set `deb` to its absolute
-   path. Inspect the APT simulation. Stop if it proposes removals. Install
-   interactively and **keep gdm3 selected** when prompted.
-
-   ```sh
-   sudo apt-get --simulate --no-remove install "$deb" greetd
-   sudo apt-get --no-remove install "$deb" greetd
-   getent passwd _greetd
-   cat /etc/X11/default-display-manager
-   readlink -f /etc/systemd/system/display-manager.service
-   ```
-
-3. Review both `/usr/lib/pam.d/a5os-*` files, the example and greetd’s
-   original config. These commands assume a fresh guest with the stock
-   config. Preserve any administrator changes separately. Stop if the
-   backup exists. Never copy the test VM's account or PAM fixtures.
-
-   ```sh
-   sudo test ! -e /etc/greetd/config.toml.before-a5os &&
-     sudo cp -a /etc/greetd/config.toml /etc/greetd/config.toml.before-a5os &&
-     sudo install -m 0644 /usr/share/doc/a5os-greeter/examples/greetd.toml /etc/greetd/config.toml
-   ```
-
-4. Save work and sign out. From the separate console run
-   `sudo dpkg-reconfigure greetd` and select **greetd**. Check the two paths
-   from step 2 for `/usr/sbin/greetd` and `greetd.service`. Reboot the guest
-   only if both agree. Avoid restarting a running display manager.
-5. Check wrong and correct input, guest keyboard layout, a second account,
-   lock/unlock, logout, reboot and console recovery. In GNOME verify
-   `echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP"` reports
-   `wayland ubuntu:GNOME`. Check the Ubuntu Shell mode, keyring behavior,
-   user services and desktop extensions. In the synthetic user's terminal
-   run these checks and record the graphical session ID.
-
-   ```sh
-   loginctl list-sessions
-   systemctl is-active greetd
-   systemctl is-active gdm  # expect inactive
-   systemctl --user is-active graphical-session.target org.gnome.Shell@ubuntu.service
-   gdbus call --session --dest org.freedesktop.secrets \
-     --object-path /org/freedesktop/secrets/collection/login \
-     --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked
-   ```
-
-6. Lock with Super+L. From a separate guest console check
-   `loginctl show-session ID -p LockedHint -p Type -p Service` with that ID.
-   Expect `yes`, `wayland` and `a5os-greetd`. Check incorrect input, Escape
-   and correct input. Repeat after suspend. Verify the same session remains
-   and the hint clears only on successful unlock. Restore the snapshot if
-   any check fails.
-
-Ubuntu depends on `gdm3` through both desktop metapackages. Removing it in
-a separate test snapshot also removed `ubuntu-desktop` and
-`ubuntu-desktop-minimal`, which can affect future upgrades. Keep those
-packages installed for the normal trial. Selecting greetd is sufficient to
-stop using the GDM daemon. Do not run autoremove on a stripped test image.
-
-## Roll back in the guest
-
-Use the hypervisor snapshot for full restoration, especially if you removed
-`gdm3` or masked its service. For the normal trial with GDM installed, log in
-on Ctrl+Alt+F3 or boot once with `systemd.unit=multi-user.target` on the
-kernel command line. Run `sudo dpkg-reconfigure gdm3` and select **gdm3**.
-Restore the preserved config if you made the backup.
-
-```sh
-sudo cp -a /etc/greetd/config.toml.before-a5os /etc/greetd/config.toml
-cat /etc/X11/default-display-manager
-readlink -f /etc/systemd/system/display-manager.service
-```
-
-Expect `/usr/sbin/gdm3` and the GDM service (`gdm3.service` may resolve
-to `gdm.service`). If they disagree, restore the snapshot. Otherwise reboot,
-confirm graphical login via GDM, then optionally remove the experimental
-packages after reviewing `apt-get --simulate remove a5os-greeter greetd`.
-Keep GDM installed throughout.
+See [the installation, recovery and update guide](TESTING.md). Use the
+session base package to supply the greetd service configuration. The
+example configuration in the greeter package is for reference only.

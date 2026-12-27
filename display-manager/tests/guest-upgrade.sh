@@ -27,7 +27,7 @@ mkdir "$lists/partial"
 options=(-o "Dir::Etc::sourcelist=$tmp/local.list" -o 'Dir::Etc::sourceparts=-'
          -o "Dir::State::lists=$lists" -o 'APT::Get::List-Cleanup=false')
 apt-get "${options[@]}" --error-on=any update
-packages=(a5os-desktop a5os-greeter a5os-session-base a5os-harbor a5os-lumen a5os-screen-capture)
+packages=(a5os-desktop a5os-greeter a5os-session-base a5os-harbor a5os-lumen a5os-screen-capture a5os-apps)
 old=$(dpkg-query -W -f='${Version}' a5os-greeter)
 # gdm3 can leave its dconf-cli dependency unused on a minimal install.
 removals() {
@@ -47,7 +47,7 @@ apt-get check
 removals >"$tmp/after"
 LC_ALL=C comm -13 "$tmp/before" "$tmp/after" >"$tmp/new-removals"
 if [[ -s $tmp/new-removals ]]; then cat "$tmp/new-removals" >&2; exit 1; fi
-/usr/lib/a5os-greeter/session --health
+/usr/lib/a5os-greeter/select --verify
 [[ ! -e /usr/sbin/gdm3 && $(cat /etc/X11/default-display-manager) == /usr/sbin/greetd ]]
 [[ $(readlink -f /etc/systemd/system/display-manager.service) == /usr/lib/systemd/system/greetd.service ]]
 echo "Signed upgrade passed from $old to $new."

@@ -1,6 +1,6 @@
 # A5OS updates
 
-A5OS uses APT for the desktop, Files, Lumen, Screen Capture, Flow and Sculta.
+A5OS uses APT for the desktop, Files, Lumen, Screen Capture, desktop apps, sign-in, Flow and Sculta.
 Ubuntu continues to supply the base system and security updates. Snapd updates
 Chromium. The A5OS transformation leaves Ubuntu's sources in place.
 
@@ -42,7 +42,7 @@ gpg --show-keys --with-fingerprint "$key"
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
 `a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`,
-`flow-torrent` and `a5os-sculta`.
+`a5os-greeter`, `a5os-session-base`, `flow-torrent` and `a5os-sculta`.
 The key stays out of the system-wide trusted keyring.
 
 ```sh
@@ -58,14 +58,15 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
-Before upgrading from 0.9 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
+Before upgrading from 0.12 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
 to make the new packages available.
 
 Review the changes in Software Updater, or use APT directly.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
-  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps flow-torrent a5os-sculta
+  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps \
+  a5os-greeter a5os-session-base flow-torrent a5os-sculta
 ```
 
 The `--only-upgrade` option skips named packages that are absent. APT can
@@ -78,14 +79,25 @@ installed build.
 ### Upgrading from an earlier release
 
 **APT subscribers should regenerate the managed source before upgrading.**
-Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
+Sources from before 0.13 omit the greeter and session base. Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
 package and omit `a5os-sculta`. Use the updated checkout to
 repeat the [subscription steps](#subscribe-an-installed-machine) with your
 existing channel and verified publisher key. After `sudo apt-get update`,
-check `apt-cache policy a5os-apps a5os-sculta` for candidates from the expected
+check `apt-cache policy a5os-greeter a5os-session-base a5os-apps a5os-sculta` for candidates from the expected
 archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
+
+Starting with 0.13.0, the desktop requires the matching session base and
+Rust greeter. Both are part of the signed manifest. The session base
+replaces the dependency on ubuntu-desktop-minimal. APT can keep an existing
+GDM installation. During migration, choose the current manager if Ubuntu
+prompts. After the upgrade, follow the [activation and recovery guide](../display-manager/TESTING.md#activation)
+and reboot to switch. Run `./a5os verify` after activation. Subsequent
+updates preserve the selected manager. Review GNOME Shell changes with
+`display-manager/scripts/check-shell-update` before upgrading. An unknown
+lock interface can prevent graphical sign-in. Restore GDM before an
+incompatible update and keep security updates enabled.
 
 Starting with 0.11.0, sign out and back in to load the A5OS top bar,
 Control Center and notification calendar. Use **Settings → Appearance →

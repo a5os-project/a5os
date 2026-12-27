@@ -1,9 +1,10 @@
 # A5OS desktop with greetd
 
-This local testing build targets Ubuntu Desktop 26.10 amd64 and the Ubuntu
-GNOME 51 Wayland session. Use a disposable VM with a working recovery
-console and a snapshot. The build leaves the normal A5OS installer, archive
-and installed display manager alone. The optional archive test signs a temporary fixture with a disposable key. No ISO is created.
+The standard A5OS build targets Ubuntu Desktop 26.10 amd64 and the Ubuntu
+GNOME 51 Wayland session. Start with a snapshot of a disposable VM and a
+working recovery console. Use local accounts with ordinary passwords. Test
+any other authentication policy separately before switching. The optional
+archive test signs a temporary fixture with a disposable key.
 
 ## Build and inspect
 
@@ -15,28 +16,39 @@ bash tests/check.sh
 bash tests/vm.sh
 bash tests/power.sh
 bash tests/displays.sh
-scripts/build-testing
+scripts/check-shell-update
+../a5os build
 bash tests/testing.sh
 bash tests/archive.sh
 ```
 
-The builder checks the signed APT candidate for GNOME Shell, derives the
-session base from both signed Ubuntu desktop metapackages, then runs the
-usual six package builders in a temporary source copy. It requires a Git
-checkout with the tracked Harbor source present. The testing desktop depends
-on a matching a5os-session-base in place of ubuntu-desktop-minimal. The
-session base depends on greetd and the matching greeter. It carries Ubuntu
-desktop Depends and Recommends except gdm3, the replaced metapackage and
-the Firefox recommendation handled separately by the A5OS browser migration.
-It ships a greetd service override and configuration under /usr. It leaves
-/etc/greetd/config.toml intact. Do not mix it with the standalone config trial.
+The standard nine-package manifest is in `../dist/SHA256SUMS`. Use only the
+files named in that manifest from a trusted build. Never force a downgrade.
+The desktop depends on the matching session base, which installs greetd and
+the matching greeter. The base preserves the hard dependencies of Ubuntu
+Desktop and Desktop Minimal except gdm3 and the replaced metapackage.
+Recommendations follow Desktop Minimal, excluding packages A5OS deliberately
+replaces or removes. The package supplies a systemd override pointing at
+`/usr/share/a5os-greeter/greetd.toml`. It keeps `/etc/greetd/config.toml`
+intact. Review any existing local greetd configuration before switching.
 
-The output directory printed by the builder contains eight local packages
-and SHA256SUMS. Checksums check the transfer only. Use a trusted build.
-The --session-only option builds just the pair for a fresh Ubuntu guest.
-An existing A5OS installation needs the complete set with a version newer
-than its installed packages. Never force a downgrade. The test suffix is
-local to this project. Advance it before distributing a new revision.
+## Activation
+
+The transformation runs the selector after verification. The installer
+wizard runs it inside the target. During a package-only migration, keep
+GDM selected in Ubuntu's package prompt until the installation succeeds.
+Run these commands after installing the signed packages to switch explicitly.
+
+```sh
+sudo /usr/lib/a5os-greeter/select --apply
+/usr/lib/a5os-greeter/select --verify
+```
+
+The selector checks the lock adapter, service account, binaries and unit
+files, then writes the shared debconf choice, default manager file and systemd
+alias. It refuses masked or unrelated managers. It never restarts the running
+desktop. Reboot when ready. An ordinary package update leaves an existing
+selection alone. Do not remove the greeter packages while greetd is selected.
 
 ## Firmware and power
 
@@ -69,8 +81,7 @@ It changes no host or installed power settings.
    ```
 
 2. Check that the greetd command uses /usr/share/a5os-greeter/greetd.toml.
-   Inspect both A5OS PAM services. Run `sudo dpkg-reconfigure greetd`
-   and select greetd. Repeat the last two checks. Require /usr/sbin/greetd
+   Inspect both A5OS PAM services. Run the activation commands above. Repeat the last two checks. Require /usr/sbin/greetd
    and greetd.service before rebooting. Do not restart a live display manager.
    Verify the sign-in, session, keyring and locking checks in the README.
 3. Snapshot again. Back in the separate console, after sign-out, simulate
@@ -79,20 +90,18 @@ It changes no host or installed power settings.
    plan agrees, run `sudo apt-get remove gdm3`. Keep the GNOME-required
    libgdm1 and gir1.2-gdm-1.0 packages. Check `dpkg --audit`,
    `apt-get check` as root and `apt-get -s autoremove`. Do not autoremove.
-   Reboot and repeat the session checks. Validate a newer eight-package
+   Reboot and repeat the session checks. Validate a newer nine-package
    revision using the same install procedure. Check service selection
    again. Exercise a clean reboot and rollback.
 4. This package-only trial does not run the transformation's browser or
-   hardware steps. The regular A5OS desktop package requires Ubuntu's
-   original metapackage and could reinstall GDM. Keep the trial separate
-   from normal release channels. Rebuild and compare the two desktop
+   hardware steps. Use the same packages for both signed channels. Rebuild and compare the two desktop
    dependency lists whenever Ubuntu changes either seed. Restore Ubuntu's
    metapackages before an Ubuntu release upgrade.
 
 ## Recovery
 
 Restore the snapshot for exact rollback. To restore graphical access while
-keeping the testing packages, boot with systemd.unit=multi-user.target or use
+keeping the A5OS packages, boot with systemd.unit=multi-user.target or use
 the recovery console. Simulate first and review the plan.
 
 ```sh
@@ -105,8 +114,7 @@ readlink -f /etc/systemd/system/display-manager.service
 
 Select gdm3. Require /usr/sbin/gdm3 and gdm.service or gdm3.service, reboot,
 and verify GDM login. Removing the session base also removes its dependent
-testing desktop. For complete restoration use the snapshot or first upgrade
-to a newer regular A5OS desktop build. Review the removal simulation and
+A5OS desktop. For complete restoration use the snapshot. Review the removal simulation and
 preserve administrator configuration. No package script chooses a manager.
 
 ## Update and acceptance policy
@@ -119,7 +127,7 @@ session launch. Return to GDM before applying an incompatible update.
 Do not freeze security updates or accept new hashes automatically. Review
 changed modules and authentication behavior, adapt the overlays, rerun
 the tests and repeat the VM checks before accepting a new revision.
-The testing package also starts `a5os-shell-check.path` with greetd. It
+The session base also starts `a5os-shell-check.path` with greetd. It
 runs the same installed-file check as an isolated, unprivileged service
 when monitored files change. This leaves APT and security upgrades alone.
 After an upgrade check `systemctl status a5os-shell-check.path` and

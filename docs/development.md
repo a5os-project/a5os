@@ -16,9 +16,9 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 | Command | What it does |
 | --- | --- |
 | `make quick` | Tests the account selector, driver decisions, installer, Rust apps and the Lumen and dock workspace |
-| `make greeter` | Opens isolated GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
+| `make greeter` | Exercises the Rust sign-in and opens isolated fallback GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
-| `make build` | Builds the seven packages and checks their manifest |
+| `make build` | Builds the nine packages and checks their manifest |
 | `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the four desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
@@ -146,7 +146,7 @@ temporary copy of EFI variables and QEMU snapshot mode. It exposes no host
 devices or personal home and enables user-mode networking. Guest changes survive
 guest reboots until the QEMU process exits. Keep the base disk offline.
 
-In the guest, mount the read-only share and verify all seven packages.
+In the guest, mount the read-only share and verify all nine packages.
 
 ```sh
 sudo mkdir -p /mnt/a5os
@@ -154,6 +154,8 @@ sudo mount -t 9p -o trans=virtio,version=9p2000.L,ro a5os /mnt/a5os
 cd /mnt/a5os
 sha256sum --check SHA256SUMS
 sudo apt-get --no-remove install ./*.deb
+sudo /usr/lib/a5os-greeter/select --apply
+/usr/lib/a5os-greeter/select --verify
 ```
 
 This tests the package transaction. For a full browser migration, run
@@ -167,9 +169,9 @@ bootloader and greeter changes. Validate NVIDIA and Secure Boot on test hardware
 ## Try the Rust sign-in frontend
 
 Run `display-manager/scripts/preview` from the repository root to exercise the
-[separate greeter prototype](../display-manager/README.md) with fictional
+[Rust greeter](../display-manager/README.md) with fictional
 accounts. It writes captures to `display-manager/target/preview/`. The
-`make greeter` target exercises the GDM integration shipped today. Both
+`make greeter` target also exercises the fallback GDM integration. Both
 paths leave the host display manager and its PAM configuration untouched.
 
 ## Inspect Plymouth in isolation

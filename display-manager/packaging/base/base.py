@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Derive the testing session's package relationships from Ubuntu's desktop seeds."""
+"""Derive the A5OS session's package relationships from Ubuntu's desktop seeds."""
 import re
 import sys
 import apt
@@ -8,15 +8,16 @@ from pathlib import Path
 
 def relationships(records, field):
     result = []
-    for record in records:
+    for record in (records if field == "Depends" else records[:1]):
         for entry in record[field].split(","):
             entry = entry.strip()
             if entry in ("ubuntu-desktop-minimal", "gdm3"):
                 continue
             if re.search(r"\b(gdm3|ubuntu-desktop-minimal)\b", entry):
                 raise ValueError(f"review new display manager dependency {entry}")
-            if field == "Recommends" and entry == "firefox":
-                continue  # the A5OS transformation installs Chromium
+            if field == "Recommends" and entry in {
+                    "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
+                continue  # Do not bring back packages removed by the transformation.
             if entry not in result:
                 result.append(entry)
     return ",\n ".join(result)
@@ -44,7 +45,7 @@ X-Ubuntu-Desktop-Version: {records[1]["Version"]}
 X-Ubuntu-Desktop-Minimal-Version: {records[0]["Version"]}
 Depends: a5os-greeter (= {version}), greetd (>= 0.10.3), {relationships(records, "Depends")}
 Recommends: {relationships(records, "Recommends")}
-Description: A5OS testing desktop base with greetd
+Description: A5OS desktop base with greetd
  Retains Ubuntu Desktop package relationships without requiring its GDM daemon.
 """
     (Path(directory) / "DEBIAN/control").write_text(control)

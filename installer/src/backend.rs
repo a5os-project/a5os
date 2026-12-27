@@ -251,6 +251,7 @@ fn plan(disk: &Disk, account: &Profile) -> Value {
         "late-commands": [
             ["curtin", "in-target", "--target=/target", "--", "/usr/bin/python3", "-I",
              "/usr/share/a5os/cleanup.py", "image", account.locale],
+            ["curtin", "in-target", "--target=/target", "--", "/usr/lib/a5os-greeter/select", "--apply"],
             ["/usr/lib/a5os-installer/wizard", "--finish"],
             ["curtin", "in-target", "--target=/target", "--", "systemctl", "enable", "a5os-boot-label.service"]
         ],
@@ -445,8 +446,19 @@ mod tests {
                 "en_US.UTF-8"
             ])
         );
-        assert_eq!(p["late-commands"][1][1], "--finish");
-        assert_eq!(p["late-commands"][2][6], "a5os-boot-label.service");
+        assert_eq!(
+            p["late-commands"][1],
+            json!([
+                "curtin",
+                "in-target",
+                "--target=/target",
+                "--",
+                "/usr/lib/a5os-greeter/select",
+                "--apply"
+            ])
+        );
+        assert_eq!(p["late-commands"][2][1], "--finish");
+        assert_eq!(p["late-commands"][3][6], "a5os-boot-label.service");
         assert_eq!(
             p["storage"]["layout"]["match"],
             json!({"path":"/dev/vda","serial":"A5OS-DEMO0001"})

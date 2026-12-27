@@ -15,7 +15,7 @@ ln -sfn /usr/lib/systemd/system/a5os-installer.target "$root/etc/systemd/system/
 for name in subiquity-server subiquity-service; do
     install -Dm644 units/installer-only.conf "$root/etc/systemd/system/snap.subiquity.$name.service.d/10-a5os.conf"
 done
-for unit in getty@tty1.service display-manager.service gdm.service gdm3.service; do
+for unit in getty@tty1.service display-manager.service gdm.service gdm3.service greetd.service; do
     ln -sfn /dev/null "$root/etc/systemd/system/$unit"
 done
 rm "$root/.a5os-installer-root"
