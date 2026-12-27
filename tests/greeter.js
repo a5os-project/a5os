@@ -1,5 +1,7 @@
 // gjs -m tests/greeter.js
-import {createSelector} from '../packages/a5os-desktop/usr/share/gnome-shell/extensions/greeter@a5os/selector.js';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import {createSelector, watchChooser} from '../packages/a5os-desktop/usr/share/gnome-shell/extensions/greeter@a5os/selector.js';
 
 function assert(condition, message) {
     if (!condition)
@@ -76,4 +78,79 @@ for (const [name, change] of Object.entries(cases)) {
     assert(!check(f.dialog) && !f.item.activations, name);
     assert(!check(first.dialog) && first.item.activations === 1, name + ' retried');
 }
+
+// Exercise actual GLib priority ordering and signal disconnection without GDM.
+const Mock = GObject.registerClass({
+    Signals: {'startup-complete': {}},
+    Properties: {
+        'is-loaded': GObject.ParamSpec.boolean('is-loaded', '', '', GObject.ParamFlags.READWRITE, false),
+        'visible': GObject.ParamSpec.boolean('visible', '', '', GObject.ParamFlags.READWRITE, false),
+    },
+}, class Mock extends GObject.Object {});
+
+function drain() {
+    const context = GLib.MainContext.default();
+    while (context.pending())
+        context.iteration(false);
+}
+
+const scenarios = {
+    ready: {checks: 1, activations: 1},
+    delayed: {checks: 2, activations: 1},
+    disable: {checks: 1, activations: 0},
+    escape: {checks: 1, activations: 0},
+    queued: {checks: 1, activations: 0},
+    startup: {checks: 0, activations: 0},
+};
+for (const [stage, expected] of Object.entries(scenarios)) {
+    const {user, dialog, item} = fixture();
+    const layout = new Mock();
+    layout._startingUp = true;
+    const manager = new Mock();
+    manager.list_users = () => [user];
+    dialog._userManager = manager;
+    dialog._authPrompt = new Mock();
+    dialog._userListLoaded = false;
+
+    let checks = 0;
+    const cancel = watchChooser(layout, () => {
+        checks++;
+        return dialog;
+    });
+    if (stage === 'startup')
+        cancel();
+    drain();
+    assert(checks === 0, 'queried before startup');
+    // GDM connects after the extension and schedules its own default-priority idle.
+    layout.connect('startup-complete', () => {
+        if (stage === 'ready') {
+            manager.is_loaded = true;
+            GLib.idle_add_once(GLib.PRIORITY_DEFAULT, () => {
+                dialog._userListLoaded = true;
+            });
+        }
+    });
+    layout.emit('startup-complete');
+    drain();
+    if (stage === 'disable')
+        cancel();
+    if (stage === 'escape') {
+        dialog._authPrompt.visible = true;
+        dialog._authPrompt.visible = false;
+    }
+    manager.is_loaded = true;
+    dialog._userListLoaded = true;
+    if (stage === 'queued')
+        cancel();
+    drain();
+    assert(checks === expected.checks, stage + ' unexpected check count');
+    assert(item.activations === expected.activations, stage + ' unexpected selection');
+    cancel();
+}
+const late = fixture();
+const cancelLate = watchChooser({_startingUp: false}, () => late.dialog);
+drain();
+assert(late.item.activations === 1, 'missed an already loaded chooser');
+cancelLate();
+
 print('Greeter selected the sole local account once and preserved the native chooser in all fallback cases.');

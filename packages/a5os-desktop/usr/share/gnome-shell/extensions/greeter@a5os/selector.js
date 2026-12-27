@@ -1,3 +1,5 @@
+import GLib from 'gi://GLib';
+
 // Only retry while the initial dialog is loading. Escape must always return
 // to the account list, even if GDM resets its authentication prompt.
 export function createSelector(onSelected) {
@@ -35,4 +37,71 @@ export function createSelector(onSelected) {
         }
         return false;
     };
+}
+
+// GNOME 51 builds the chooser at startup-complete. Its user list is filled
+// at default priority or synchronously when AccountsService finishes loading.
+// Check on the next idle turn so we never inspect a partially populated list.
+export function watchChooser(layout, getDialog, onSelected) {
+    const select = createSelector(onSelected);
+    const limitMs = 5000;
+    const deadline = GLib.get_monotonic_time() + limitMs * 1000;
+    let idle = 0;
+    const signals = [];
+    let timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, limitMs, () => {
+        timeout = 0;
+        cancel();
+    });
+
+    function watch(object, signal, callback) {
+        signals.push([object, object.connect_after(signal, callback)]);
+    }
+
+    function disconnect() {
+        for (const [object, id] of signals.splice(0))
+            object.disconnect(id);
+    }
+
+    function cancel() {
+        disconnect();
+        if (idle)
+            GLib.Source.remove(idle);
+        idle = 0;
+        if (timeout)
+            GLib.Source.remove(timeout);
+        timeout = 0;
+    }
+
+    function check() {
+        idle = 0;
+        disconnect();
+        try {
+            const dialog = getDialog();
+            if (!dialog || GLib.get_monotonic_time() >= deadline || !select(dialog))
+                return cancel();
+
+            const manager = dialog._userManager;
+            if (manager && !manager.is_loaded) {
+                watch(manager, 'notify::is-loaded', queueCheck);
+                // Even if Escape closes a manual prompt before loading ends,
+                // leave the user at the chooser.
+                watch(dialog._authPrompt, 'notify::visible', cancel);
+                return;
+            }
+        } catch {
+            console.warn('A5OS could not select an account. Using the standard chooser.');
+        }
+        cancel();
+    }
+
+    function queueCheck() {
+        if (!idle)
+            idle = GLib.idle_add_once(GLib.PRIORITY_DEFAULT, check);
+    }
+
+    if (layout._startingUp)
+        watch(layout, 'startup-complete', queueCheck);
+    else
+        queueCheck();
+    return cancel;
 }

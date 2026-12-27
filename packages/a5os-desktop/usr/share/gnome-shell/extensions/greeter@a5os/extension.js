@@ -1,29 +1,15 @@
-import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {createSelector} from './selector.js';
+import {watchChooser} from './selector.js';
 
 export default class Greeter extends Extension {
     enable() {
         if (Main.sessionMode.currentMode !== 'gdm' || !Main.sessionMode.isGreeter)
             return;
 
-        // GDM creates the dialog during startup and loads its user list later.
-        // Leave the native chooser alone if Shell changes or takes too long.
-        const poll = createSelector(prompt => this._singleUser(prompt));
-        const deadline = GLib.get_monotonic_time() + 5 * GLib.USEC_PER_SEC;
-        this._source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
-            try {
-                if (Main.sessionMode.currentMode === 'gdm' &&
-                    GLib.get_monotonic_time() < deadline &&
-                    poll(Main.screenShield?._dialog))
-                    return GLib.SOURCE_CONTINUE;
-            } catch {
-                console.warn('A5OS could not select an account. Using the standard chooser.');
-            }
-            this._source = 0;
-            return GLib.SOURCE_REMOVE;
-        });
+        this._cancel = watchChooser(Main.layoutManager,
+            () => Main.sessionMode.currentMode === 'gdm' ? Main.screenShield?._dialog : null,
+            prompt => this._singleUser(prompt));
     }
 
     _singleUser(prompt) {
@@ -43,10 +29,8 @@ export default class Greeter extends Extension {
     }
 
     disable() {
+        this._cancel?.();
+        this._cancel = null;
         this._restore?.();
-        if (this._source) {
-            GLib.Source.remove(this._source);
-            this._source = 0;
-        }
     }
 }
