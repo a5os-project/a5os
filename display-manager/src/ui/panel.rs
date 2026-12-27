@@ -1,0 +1,386 @@
+use super::*;
+use crate::controls::{self, Power};
+
+const LAYOUTS: &[(&str, &str)] = &[
+    ("us", "English (US)"),
+    ("dk", "Danish"),
+    ("gb", "English (UK)"),
+    ("de", "German"),
+    ("fr", "French"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("no", "Norwegian"),
+    ("se", "Swedish"),
+    ("fi", "Finnish"),
+    ("nl", "Dutch"),
+    ("pl", "Polish"),
+    ("pt", "Portuguese"),
+    ("br", "Brazilian"),
+    ("ch", "Swiss"),
+    ("ca", "Canadian"),
+    ("jp", "Japanese"),
+    ("system", "System default"),
+];
+
+impl Form {
+    fn input(&self) -> Option<&gtk::Editable> {
+        match self.page.get() {
+            Page::Secret => Some(self.password.upcast_ref()),
+            Page::Username | Page::Visible => Some(self.plain.upcast_ref()),
+            _ => None,
+        }
+    }
+
+    fn key(&self, key: &str) {
+        let Some(input) = self.input() else { return };
+        match key {
+            "Enter" => self.submit(),
+            "⌫" => {
+                if input.selection_bounds().is_some() {
+                    input.delete_selection();
+                } else {
+                    let end = input.position();
+                    if end > 0 {
+                        input.delete_text(end - 1, end);
+                    }
+                }
+            }
+            _ => {
+                input.delete_selection();
+                let mut pos = input.position();
+                input.insert_text(if key == "Space" { " " } else { key }, &mut pos);
+                input.set_position(pos);
+            }
+        }
+    }
+
+    fn keyboard(self: &Rc<Self>) -> gtk::Box {
+        let keys = gtk::Box::new(Orientation::Vertical, 3);
+        keys.add_css_class("keys");
+        let shift = gtk::ToggleButton::with_label("Shift");
+        for (lower, upper) in [
+            ("1234567890-=", "!@#$%^&*()_+"),
+            ("qwertyuiop[]", "QWERTYUIOP{}"),
+            ("asdfghjkl;'\\", "ASDFGHJKL:\"|"),
+            ("zxcvbnm,./`", "ZXCVBNM<>?~"),
+        ] {
+            let row = gtk::Box::new(Orientation::Horizontal, 3);
+            row.set_homogeneous(true);
+            for (a, b) in lower.chars().zip(upper.chars()) {
+                let key = gtk::Button::with_label(&a.to_string());
+                key.set_focus_on_click(false);
+                shift.connect_toggled(glib::clone!(
+                    #[weak]
+                    key,
+                    move |s| {
+                        let ch = if s.is_active() { b } else { a };
+                        key.set_label(&ch.to_string());
+                    }
+                ));
+                key.connect_clicked(glib::clone!(
+                    #[weak(rename_to=form)]
+                    self,
+                    move |button| {
+                        if let Some(text) = button.label() {
+                            form.key(&text);
+                        }
+                    }
+                ));
+                row.append(&key);
+            }
+            keys.append(&row);
+        }
+        let row = gtk::Box::new(Orientation::Horizontal, 4);
+        row.set_homogeneous(true);
+        shift.set_focus_on_click(false);
+        row.append(&shift);
+        for name in ["Space", "⌫", "Enter", "Hide"] {
+            let key = gtk::Button::with_label(name);
+            key.set_focus_on_click(false);
+            if name == "⌫" {
+                key.update_property(&[gtk::accessible::Property::Label("Backspace")]);
+            }
+            key.connect_clicked(glib::clone!(
+                #[weak(rename_to=form)]
+                self,
+                move |_| {
+                    if name == "Hide" {
+                        form.toggle_keyboard();
+                    } else {
+                        form.key(name);
+                    }
+                }
+            ));
+            row.append(&key);
+        }
+        keys.append(&row);
+        keys
+    }
+
+    pub(super) fn toggle_keyboard(&self) {
+        let opening = !self.keyboard.is_visible();
+        self.show_options(false);
+        self.keyboard.set_visible(opening);
+        self.footer
+            .set_visible(!self.keyboard.is_visible() && self.page.get() != Page::Username);
+    }
+
+    pub(super) fn show_options(&self, open: bool) {
+        if open {
+            self.clear();
+        }
+        self.options.set_visible(open);
+        self.column.set_visible(!open);
+        self.keyboard.set_visible(false);
+        self.footer
+            .set_visible(!open && self.page.get() != Page::Username);
+        if open {
+            self.options.child_focus(gtk::DirectionType::TabForward);
+        } else if self.page.get() == Page::Secret {
+            self.password.grab_focus();
+        } else if self.input().is_some() {
+            self.plain.grab_focus();
+        } else {
+            self.submit.grab_focus();
+        }
+    }
+
+    pub(super) fn speak_prompt(&self) {
+        self.show_options(false);
+        // Only static guidance goes to the speech service. Never pass account
+        // names, PAM messages, typed text or keyboard events.
+        let guidance = match self.page.get() {
+            Page::Username => "Enter your local username, then press Enter.",
+            Page::Secret if self.column.has_css_class("failed") => {
+                "Sign-in failed. Try again, or press F2 to change accounts."
+            }
+            Page::Secret => {
+                "Enter your secret response, then press Enter. F2 changes accounts. Control Alt F3 opens a recovery console."
+            }
+            Page::Visible => "Enter a visible response, then press Enter.",
+            Page::Busy => "Please wait.",
+            Page::Confirm => "Press Enter to sign in.",
+            Page::Retry => "Sign-in unavailable. Control Alt F3 opens a recovery console.",
+            Page::Complete => "Preview complete.",
+        };
+        if self.preview {
+            self.status.set_text("Preview only. Speech off.");
+            return;
+        }
+        let status = self.status.clone();
+        glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(move || {
+                std::process::Command::new("/usr/bin/spd-say")
+                    .args(["-l", "en", guidance])
+                    .output()
+                    .is_ok_and(|r| r.status.success())
+            })
+            .await;
+            if !matches!(result, Ok(true)) {
+                status.set_text("Speech service unavailable.");
+            }
+        });
+    }
+
+    pub(super) fn change_output(&self, action: DisplayAction) {
+        self.show_options(false);
+        let preview = self.preview;
+        let status = self.status.clone();
+        glib::spawn_future_local(async move {
+            if let Ok(message) =
+                gtk::gio::spawn_blocking(move || controls::display(preview, action)).await
+            {
+                status.set_text(message);
+            }
+        });
+    }
+
+    fn change_layout(&self, layout: &str, loop_: &glib::MainLoop) {
+        if self.page.get() == Page::Busy {
+            return;
+        }
+        self.show_options(false);
+        if self.preview {
+            self.status
+                .set_text(&format!("Preview layout · {}", layout.to_uppercase()));
+            return;
+        }
+        let Some(path) = std::env::var_os("A5OS_LAYOUT_REQUEST") else {
+            return;
+        };
+        if std::fs::write(path, layout).is_err() {
+            self.failure("Could not change layout.");
+            return;
+        }
+        if self.reply.borrow_mut().take().is_some() {
+            self.restarting.set(true);
+            self.display(Page::Busy, "");
+        } else {
+            loop_.quit();
+        }
+    }
+}
+
+pub(super) fn install(
+    form: &Rc<Form>,
+    overlay: &gtk::Overlay,
+    window: &gtk::Window,
+    loop_: &glib::MainLoop,
+) {
+    let layout = std::env::var("XKB_DEFAULT_LAYOUT").unwrap_or_else(|_| "us".into());
+    let open = gtk::Button::with_label(&format!("{}   ·   Options   F1", layout.to_uppercase()));
+    open.add_css_class("options");
+    open.set_halign(Align::End);
+    open.set_valign(Align::Start);
+    open.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.show_options(!form.options.is_visible())
+    ));
+    overlay.add_overlay(&open);
+
+    // Keep full-size touch targets where space permits. Recalculate on
+    // opening so switching monitors or scale never strands the keyboard.
+    form.keyboard.connect_show(glib::clone!(
+        #[weak]
+        window,
+        move |keyboard| {
+            keyboard.set_width_request((window.width() - 24).clamp(320, 676));
+        }
+    ));
+    form.keyboard.append(&form.keyboard());
+    let list = gtk::Box::new(Orientation::Vertical, 4);
+    list.set_halign(Align::Center);
+    list.set_valign(Align::Center);
+    list.set_width_request(308);
+    list.add_css_class("settings");
+    let layouts =
+        gtk::DropDown::from_strings(&LAYOUTS.iter().map(|(_, label)| *label).collect::<Vec<_>>());
+    layouts.set_selected(
+        LAYOUTS
+            .iter()
+            .position(|(id, _)| *id == layout)
+            .unwrap_or(LAYOUTS.len() - 1) as u32,
+    );
+    layouts.update_property(&[gtk::accessible::Property::Label("Physical keyboard layout")]);
+    list.append(&layouts);
+    let apply = gtk::Button::with_label("Apply keyboard layout");
+    apply.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        #[weak]
+        layouts,
+        #[strong]
+        loop_,
+        move |_| {
+            if let Some((id, _)) = LAYOUTS.get(layouts.selected() as usize) {
+                form.change_layout(id, &loop_);
+            }
+        }
+    ));
+    list.append(&apply);
+    let keyboard = gtk::Button::with_label("On-screen keyboard (US)   F3");
+    keyboard.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.toggle_keyboard()
+    ));
+    list.append(&keyboard);
+    let voice = gtk::Button::with_label("Read sign-in instructions   F4");
+    voice.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.speak_prompt()
+    ));
+    list.append(&voice);
+    let outputs = gtk::Button::with_label("Next display   F6");
+    outputs.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.change_output(DisplayAction::Cycle)
+    ));
+    list.append(&outputs);
+    let scale = gtk::Button::with_label("Display scale  1× / 2×   F7");
+    scale.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.change_output(DisplayAction::Scale)
+    ));
+    list.append(&scale);
+    for (name, class) in [("Large text", "large"), ("High contrast", "contrast")] {
+        let button = gtk::CheckButton::with_label(name);
+        button.connect_toggled(glib::clone!(
+            #[weak]
+            window,
+            move |b| {
+                if b.is_active() {
+                    window.add_css_class(class);
+                } else {
+                    window.remove_css_class(class);
+                }
+            }
+        ));
+        list.append(&button);
+    }
+
+    let power = gtk::Box::new(Orientation::Horizontal, 7);
+    power.set_homogeneous(true);
+    let confirm = gtk::Button::new();
+    let pending = Rc::new(Cell::new(None));
+    for action in [Power::Restart, Power::Off] {
+        let button = gtk::Button::with_label(action.label());
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            confirm,
+            #[strong]
+            pending,
+            move |_| {
+                pending.set(Some(action));
+                confirm.set_label(&format!("Confirm {}", action.label().to_lowercase()));
+                confirm.set_visible(true);
+            }
+        ));
+        power.append(&button);
+    }
+    confirm.add_css_class("confirm");
+    confirm.set_visible(false);
+    confirm.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        #[strong]
+        pending,
+        move |_| {
+            let Some(action) = pending.take() else { return };
+            let preview = form.preview;
+            let status = form.status.clone();
+            form.show_options(false);
+            glib::spawn_future_local(async move {
+                if let Ok(message) = gtk::gio::spawn_blocking(move || action.execute(preview)).await
+                {
+                    status.set_text(message);
+                }
+            });
+        }
+    ));
+    form.options.connect_hide(glib::clone!(
+        #[weak]
+        confirm,
+        move |_| {
+            pending.set(None);
+            confirm.set_visible(false);
+        }
+    ));
+    list.append(&power);
+    list.append(&confirm);
+    let done = gtk::Button::with_label("Return to sign-in   Esc");
+    done.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.show_options(false)
+    ));
+    list.append(&done);
+    list.append(&gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3")));
+    form.options.set_child(Some(&list));
+    form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
+    overlay.add_overlay(&form.options);
+}

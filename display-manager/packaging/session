@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
 """Start the Ubuntu session with a private GNOME Shell 51 password backend."""
+import fcntl
 import hashlib
+import sys
+import tempfile
 import os
 from pathlib import Path
 import shutil
@@ -92,6 +95,16 @@ export async function registerDisplayWithGDM() {}
 
 
 def main():
+    global SHELL
+    if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
+        if len(sys.argv) == 3:
+            SHELL = sys.argv[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            prepare(Path(tmp))
+        print("Reviewed Shell resources and A5OS overlays verified.")
+        return 0
+    if len(sys.argv) != 1:
+        raise SystemExit("Usage: session [--check [libshell]]")
     if not os.access("/usr/lib/a5os-greeter/a5os-unlock", os.X_OK):
         raise SystemExit("Missing A5OS PAM client")
     if not Path("/run/systemd/seats").is_dir():
@@ -104,6 +117,13 @@ def main():
     if str(env) not in files.split():
         raise SystemExit("GNOME Shell service configuration missing")
     # One graphical seat per user. Do not overwrite another session's files.
+    # A crash can leave the overlay behind while the user manager lingers.
+    # Take the lock before cleanup and never follow a stale symlink.
+    guard = os.open(directory.with_suffix(".lock"),
+                    os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if directory.exists():
+        shutil.rmtree(directory)
     directory.mkdir(mode=0o700)
     try:
         prepare(directory)
@@ -111,9 +131,10 @@ def main():
         # greetd consumes the session class before starting our command.
         # GNOME user units also use it to identify a graphical login.
         os.environ["XDG_SESSION_CLASS"] = "user"
-        return subprocess.call(["/usr/bin/gnome-session", "--session=ubuntu"])
+        return subprocess.call(["/usr/bin/gnome-session", "--session=ubuntu"], pass_fds=(guard,))
     finally:
         shutil.rmtree(directory)
+        os.close(guard)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,18 @@ const Main = {
     },
     timeLimitsManager: {shouldLockSession: false},
 };
-const GLib = {get_user_name: () => 'mira'};
+let timeout = null;
+let launchFailure = false;
+let stopped = 0;
+const GLib = {
+    get_user_name: () => 'mira',
+    timeout_add_seconds(_, seconds, fn) {
+        assert(seconds === 90 && !timeout);
+        timeout = fn;
+        return 1;
+    },
+    Source: {remove() { timeout = null; }},
+};
 const MessageType = {ERROR: 3};
 const _ = text => text;
 const pending = [];
@@ -25,6 +36,8 @@ const Gio = {
         new(argv, flags) {
             assert(argv.length === 1 && argv[0] === '/usr/lib/a5os-greeter/a5os-unlock');
             assert(flags === 7);
+            if (launchFailure)
+                throw new Error();
             return {
                 communicate_utf8_async(input, cancellable, callback) {
                     assert(input === 'fixture');
@@ -36,7 +49,7 @@ const Gio = {
                         get_successful() { return result === true; },
                     }));
                 },
-                force_exit() {},
+                force_exit() { stopped++; },
             };
         },
     },
@@ -45,6 +58,18 @@ const verifier = new PamVerifier(prompt);
 await verifier.begin('another');
 assert(!verifier.reply);
 await verifier.begin('mira');
+launchFailure = true;
+verifier.reply('fixture');
+launchFailure = false;
+assert(!timeout && !pending.length && !unlocks);
+verifier.reply('fixture');
+verifier.reply('fixture');
+assert(pending.length === 1);
+const expired = timeout;
+timeout = null;
+expired();
+pending.shift()(true);
+assert(!unlocks && stopped === 1);
 for (const result of [false, 'error']) {
     verifier.reply('fixture');
     pending.shift()(result);
@@ -69,3 +94,10 @@ await verifier.begin('mira');
 verifier.reply('fixture');
 pending.shift()(true);
 assert(unlocks === 1);
+
+assert(!timeout && pending.length === 0);
+await verifier.begin('mira');
+verifier.reply('fixture');
+verifier.destroy();
+pending.shift()(true);
+assert(unlocks === 1 && !timeout);

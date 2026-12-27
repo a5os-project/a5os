@@ -17,6 +17,11 @@ channels and installation media do not include it. The host keeps GDM.
 Never install greetd just to preview the UI. Its Debian package can change
 the default display manager.
 
+For a **complete GDM-free desktop trial**, follow [the testing package and
+rollback guide](TESTING.md). It covers the separate eight-package build,
+Ubuntu metapackage replacement, Shell updates and the hardware acceptance
+checks. The instructions below for a standalone greeter keep GDM available.
+
 ## Preview without touching a login session
 
 Run these commands from the repository root as an ordinary user. Use
@@ -50,6 +55,15 @@ the next simulates success and Enter restarts the demo. Esc exits.
   immediately. A password prompt receives focus as soon as PAM requests
   it. Type and press Enter or click the lock. Esc clears the current entry.
   The account name and F2 shortcut appear together at the bottom.
+- **F1** opens options and clears partial input. **F3** toggles the US
+  on-screen keyboard. **F4** requests spoken English instructions for the
+  current step. Only fixed phrases go to Speech Dispatcher. **F6** cycles
+  connected displays. **F7** toggles 2× scaling when the display has room
+  for the prompt and keyboard. Large text and high contrast work separately.
+  Restart and power off require confirmation and logind authorization.
+- Cage starts with the first system layout and variant. Applying a layout
+  cancels the conversation and restarts the isolated compositor. Choose
+  System default to restore the initial mapping. No system preference changes.
 - Multiple accounts open a focused username field. F2 or **Other account**
   cancels the current prompt and opens that field. Use **Ctrl+Alt+F3** for
   a separate console if sign-in fails. Recovery still requires an authorized
@@ -89,8 +103,8 @@ The username identifies the locked session. Sign out to change users.
   in a private runtime directory. A user service drop-in lets just the
   Ubuntu Shell service read the optional environment file there. Normal
   logout removes the directory. Neither the installed Shell files nor the
-  system display-manager unit are replaced. Reboot the VM after an abnormal
-  session exit if the runtime directory persists.
+  system display-manager unit are replaced. A per-user lock prevents concurrent
+  launches and lets the next login discard a stale overlay after a crash.
 - The adaptations connect GNOME's native ScreenShield to a password-only
   verifier and suppress fast user switching. GNOME retains the compositor
   grab, idle policy, logind lock state, suspend inhibitor and parental controls.
@@ -101,7 +115,7 @@ The username identifies the locked session. Sign out to change users.
   client resolves its own UID, refuses root, checks both authentication
   and account policy, and returns only an exit status. It has no setuid
   bit, daemon, password argument or credential file. Shell ignores late
-  replies after cancellation. GTK, GNOME Shell and PAM necessarily hold
+  replies after cancellation or a 90-second timeout. GTK, GNOME Shell and PAM necessarily hold
   input in memory. Managed runtime copies cannot be guaranteed to be erased.
 - Test only local accounts with a nonempty password and default Ubuntu PAM.
   The unlock path rejects unsupported multi-step conversations. Biometrics,
@@ -173,13 +187,14 @@ launcher. One snapshot had GDM masked. A second had `gdm3` removed.
 | --- | --- |
 | Sign-in | VT7 opened with password focus. PAM rejected an incorrect password and accepted the retry. F2 opened username entry. Logout and reboot returned to the greeter. |
 | Desktop | A real Ubuntu Wayland session started. The Ubuntu Shell service, graphical session and LocalSearch ran. The existing login keyring reported `Locked=false`. |
-| Lock | Super+L and logind locking worked. An incorrect password and an expired account with a correct password stayed locked. A valid retry returned to the same session. Ubuntu's unprivileged pam_unix account check logged a setuid warning even when it correctly enforced expiry. |
+| Lock | Super+L and logind locking worked. An incorrect password and an expired account with a correct password stayed locked. A valid retry returned to the same session. The unprivileged account check logged a debug message and enforced expiry. |
 | Suspend | Deep sleep resumed locked. QEMU standard VGA showed the password prompt immediately after wake. A wrong password left `LockedHint=yes`. Correct input cleared it. |
 | Graphics | With virtio VGA, both GDM and greetd trials needed a VT switch to redraw on wake and saw a kernel panic during power-off after suspend. The standard VGA guest rebooted successfully after suspend. |
 
-The earlier trial also covered two local accounts and VT3 recovery. Physical
-GPUs, multiple displays, non-US keyboards, screen readers and real hardware
-suspend remain unverified. This is not a security review.
+The earlier trial also covered two local accounts and VT3 recovery. See [the testing guide](TESTING.md) for subsequent full A5OS results,
+including a power-off panic after suspend on standard VGA with both managers.
+Physical GPUs, assistive hardware and real hardware suspend remain unverified.
+Independent security review is outstanding.
 
 ## Deployment trial in a disposable Ubuntu Desktop VM only
 

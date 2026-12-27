@@ -1,5 +1,7 @@
+mod panel;
 use crate::{
     auth::{self, Event, Outcome, Prompt},
+    controls::DisplayAction,
     ipc::Answer,
 };
 use futures_channel::mpsc::{self, UnboundedSender};
@@ -39,6 +41,9 @@ struct Form {
     other: gtk::Button,
     status: gtk::Label,
     column: gtk::Box,
+    options: gtk::ScrolledWindow,
+    keyboard: gtk::Box,
+    restarting: Cell<bool>,
 }
 
 fn label(class: &str) -> gtk::Label {
@@ -63,7 +68,14 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
     column.set_margin_top(24);
     column.set_width_request(336);
     overlay.set_child(Some(&column));
-    window.set_child(Some(&overlay));
+    let body = gtk::Box::new(Orientation::Vertical, 0);
+    overlay.set_vexpand(true);
+    body.append(&overlay);
+    let keyboard = gtk::Box::new(Orientation::Vertical, 0);
+    keyboard.set_visible(false);
+    keyboard.set_halign(Align::Center);
+    body.append(&keyboard);
+    window.set_child(Some(&body));
 
     let wordmark = svg(include_bytes!(
         "../../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg"
@@ -114,7 +126,8 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
 
     if preview {
         let banner = label("preview");
-        banner.set_text("Preview · Sample input only · Esc exits");
+        banner.set_text("Preview · Sample input only");
+        banner.set_halign(Align::Start);
         banner.set_max_width_chars(48);
         banner.set_valign(Align::Start);
         overlay.add_overlay(&banner);
@@ -138,7 +151,14 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
         other,
         status,
         column,
+        keyboard,
+        options: gtk::ScrolledWindow::builder()
+            .visible(false)
+            .margin_top(48)
+            .build(),
+        restarting: Cell::new(false),
     });
+    panel::install(&form, &overlay, window, loop_);
     for input in [
         form.password.upcast_ref::<gtk::Editable>(),
         form.plain.upcast_ref(),
@@ -178,8 +198,19 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
         loop_,
         #[upgrade_or]
         glib::Propagation::Proceed,
-        move |_, key, _, _| {
+        move |_, key, _, modifiers| {
+            if modifiers.contains(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) {
+                return glib::Propagation::Proceed;
+            }
             match key {
+                gdk::Key::F1 => form.show_options(!form.options.is_visible()),
+                gdk::Key::F3 => form.toggle_keyboard(),
+                gdk::Key::F4 => form.speak_prompt(),
+                gdk::Key::F6 => form.change_output(DisplayAction::Cycle),
+                gdk::Key::F7 => form.change_output(DisplayAction::Scale),
+                gdk::Key::Escape if form.options.is_visible() => form.show_options(false),
+                _ if form.options.is_visible() => return glib::Propagation::Proceed,
+                gdk::Key::Escape if form.keyboard.is_visible() => form.toggle_keyboard(),
                 gdk::Key::F2 => form.switch(),
                 gdk::Key::Escape if preview => loop_.quit(),
                 gdk::Key::Escape => form.clear(),
@@ -209,6 +240,10 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
                 Event::Notice(message) => {
                     form.clear_failure();
                     form.status.set_text(&message);
+                }
+                Event::Finished(_) if form.restarting.get() => {
+                    loop_.quit();
+                    break;
                 }
                 Event::Finished(Outcome::Started) => {
                     loop_.quit();
@@ -258,7 +293,9 @@ impl Form {
         self.password.set_visible(page == Page::Secret);
         self.plain
             .set_visible(matches!(page, Page::Username | Page::Visible));
-        self.footer.set_visible(page != Page::Username);
+        self.footer.set_visible(
+            page != Page::Username && !self.options.is_visible() && !self.keyboard.is_visible(),
+        );
         self.other.set_sensitive(page != Page::Busy);
         self.submit.set_sensitive(page != Page::Busy);
         self.submit.set_hexpand(!matches!(
@@ -342,6 +379,9 @@ impl Form {
     }
 
     fn submit(&self) {
+        if self.options.is_visible() {
+            return;
+        }
         let page = self.page.get();
         match page {
             Page::Busy => (),

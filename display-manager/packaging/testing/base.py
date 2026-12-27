@@ -1,0 +1,54 @@
+#!/usr/bin/python3 -I
+"""Derive the testing session's package relationships from Ubuntu's desktop seeds."""
+import re
+import sys
+import apt
+from pathlib import Path
+
+
+def relationships(records, field):
+    result = []
+    for record in records:
+        for entry in record[field].split(","):
+            entry = entry.strip()
+            if entry in ("ubuntu-desktop-minimal", "gdm3"):
+                continue
+            if re.search(r"\b(gdm3|ubuntu-desktop-minimal)\b", entry):
+                raise ValueError(f"review new display manager dependency {entry}")
+            if field == "Recommends" and entry == "firefox":
+                continue  # the A5OS transformation installs Chromium
+            if entry not in result:
+                result.append(entry)
+    return ",\n ".join(result)
+
+
+def main():
+    directory, version = sys.argv[1:]
+    cache = apt.Cache()
+    records = []
+    for name in ("ubuntu-desktop-minimal", "ubuntu-desktop"):
+        candidate = cache[name].candidate
+        if not any(o.origin == "Ubuntu" and o.codename == "stonking" and o.trusted
+                   for o in candidate.origins):
+            raise SystemExit(f"Expected a signed Ubuntu 26.10 candidate for {name}")
+        records.append(candidate.record)
+    if not all("gdm3" in r["Depends"].split(", ") for r in records):
+        raise SystemExit("Ubuntu desktop dependencies have changed. Review the session base.")
+    control = f"""Package: a5os-session-base
+Architecture: amd64
+Version: {version}
+Section: metapackages
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+X-Ubuntu-Desktop-Version: {records[1]["Version"]}
+X-Ubuntu-Desktop-Minimal-Version: {records[0]["Version"]}
+Depends: a5os-greeter (= {version}), greetd (>= 0.10.3), {relationships(records, "Depends")}
+Recommends: {relationships(records, "Recommends")}
+Description: A5OS testing desktop base with greetd
+ Retains Ubuntu Desktop package relationships without requiring its GDM daemon.
+"""
+    (Path(directory) / "DEBIAN/control").write_text(control)
+
+
+if __name__ == "__main__":
+    main()

@@ -34,6 +34,25 @@ button:disabled { color: #bbb; }
 .footer button { min-height: 34px; padding: 0 4px; }
 .footer button:hover, .footer button:focus-visible { color: #fff5ec; }
 .status { color: #bcb7b3; font-size: 14px; margin-top: 12px; min-height: 22px; }
-.preview { font-size: 13px; margin-top: 14px; }
+.preview { font-size: 13px; margin: 17px 0 0 12px; }
 .failed .line { border-color: #fa7373; }
 .failed .status { color: #ff9898; }
+.options { margin: 10px 16px; padding: 0 10px; min-height: 32px; color: #b6b2af; font-size: 13px; }
+
+.settings { padding: 10px; }
+.settings button, .keys button {
+  min-height: 38px;
+  min-width: 24px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.08);
+}
+.settings button:hover, .keys button:hover, .keys button:checked { background: #433c37; }
+.settings button:focus-visible, .keys button:focus-visible { outline: 2px solid #ff984e; }
+.settings .confirm { color: #ffad79; }
+.keys { margin-bottom: 8px; }
+.large { font-size: 14pt; }
+.large .status, .large .footer, .large .options { font-size: 17px; }
+.contrast .line, .contrast button { outline: 2px solid white; }
+.contrast .line button { outline: none; }
+.contrast label, .contrast placeholder { color: white; }
+.contrast button:focus-visible { background: #854112; }

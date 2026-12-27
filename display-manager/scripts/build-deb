@@ -20,7 +20,7 @@ install -Dm644 -t "$pkg/usr/lib/pam.d" packaging/a5os-{greetd,unlock}
 install -Dm644 packaging/50-a5os-greeter.conf \
   "$pkg/usr/lib/systemd/user/org.gnome.Shell@ubuntu.service.d/50-a5os-greeter.conf"
 install -Dm644 packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
-install -Dm644 README.md "$pkg/usr/share/doc/a5os-greeter/README.md"
+install -Dm644 -t "$pkg/usr/share/doc/a5os-greeter" README.md TESTING.md
 echo 'Source: a5os-greeter' > "$tmp/debian/control"
 deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-greeter" -e"$lib/a5os-unlock")
 cat > "$pkg/DEBIAN/control" <<CONTROL
@@ -30,7 +30,7 @@ Architecture: $arch
 Section: x11
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: cage (>= 0.3.1), ubuntu-session, fonts-lato, libpam-gnome-keyring, libglib2.0-bin, python3, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Depends: cage (>= 0.3.1), ubuntu-session, fonts-lato, wlr-randr, xkb-data, speech-dispatcher, speech-dispatcher-espeak-ng, libpam-gnome-keyring, libglib2.0-bin, python3, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
 Suggests: greetd (>= 0.10.3)
 Description: A5OS Wayland sign-in frontend for greetd
  Keyboard-first GTK greeter for the Ubuntu GNOME session.

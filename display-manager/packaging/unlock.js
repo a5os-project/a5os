@@ -37,7 +37,8 @@ class PamVerifier extends EventEmitter {
     }
 
     _submit(attempt, answer) {
-        if (attempt !== this._attempt || !Main.screenShield.locked)
+        if (attempt !== this._attempt || attempt.child || !Main.screenShield.locked ||
+            Main.screenShield._dialog?._authPrompt !== this._prompt)
             return;
 
         try {
@@ -45,6 +46,12 @@ class PamVerifier extends EventEmitter {
                 Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE;
             const child = Gio.Subprocess.new(['/usr/lib/a5os-greeter/a5os-unlock'], flags);
             attempt.child = child;
+            attempt.timeout = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 90, () => {
+                attempt.timeout = 0;
+                child.force_exit();
+                this._finish(attempt, false);
+                return GLib.SOURCE_REMOVE;
+            });
             child.communicate_utf8_async(answer, null, (proc, result) => {
                 let success = false;
                 try {
@@ -56,6 +63,7 @@ class PamVerifier extends EventEmitter {
                 this._finish(attempt, success);
             });
         } catch {
+            attempt.child?.force_exit();
             this._finish(attempt, false);
         }
     }
@@ -64,6 +72,8 @@ class PamVerifier extends EventEmitter {
         if (attempt !== this._attempt)
             return;
         this._attempt = null;
+        if (attempt.timeout)
+            GLib.Source.remove(attempt.timeout);
         const shield = Main.screenShield;
         if (!shield.locked || shield._dialog?._authPrompt !== this._prompt)
             return;
@@ -86,6 +96,8 @@ class PamVerifier extends EventEmitter {
     reset() {
         const previous = this._attempt;
         this._attempt = null;
+        if (previous?.timeout)
+            GLib.Source.remove(previous.timeout);
         previous?.child?.force_exit();
     }
 

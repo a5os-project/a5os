@@ -39,7 +39,8 @@ xdotool key Return
 capture complete
 xdotool key Return
 capture restarted
-xdotool key F2
+# Xvfb keycodes for F1 through F6 are 67 through 72. Avoid xdotool adding Alt.
+xdotool key 68
 capture username
 xdotool type absent
 xdotool key Return
@@ -47,6 +48,38 @@ capture unknown
 xdotool type mira
 xdotool key Return
 capture switched
+xdotool key 67
+capture options
+xdotool key Escape 72
+capture display
+xdotool key 69
+capture keyboard
+xdotool key 69
+capture restored
+xdotool key 70
+capture speech
+# Enter the synthetic username using only on-screen keys. Exercise delete,
+# the action row and focus restoration as well as both keyboard sizes.
+xdotool key 68 69
+sleep .25
+keys=$((width-24))
+if (( keys > 676 )); then keys=676; fi
+tap() {
+  local row=$1 index=$2 count=$3
+  xdotool mousemove "$(((width-keys)/2+(2*index+1)*keys/(2*count)))" "$((height-27-41*row))" click 1
+}
+tap 4 0 12
+tap 0 2 5
+tap 1 6 11
+tap 3 7 12
+tap 3 3 12
+tap 2 0 12
+tap 0 3 5
+tap 0 4 5
+xdotool mousemove 1 1
+capture typed
+xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space Escape
+capture contrast
 xdotool key Escape
 wait "$pid"
 launch --multiple
@@ -78,6 +111,17 @@ check complete 'no session was started'
 check restarted mira
 check unknown 'check your local username'
 check switched mira
+check options 'keyboard layout'
+check display 'display unchanged'
+check keyboard 'Shift'
+check restored mira
+check speech 'speech off'
+check typed mira
+# High contrast adds a white outline to the options button.
+for shot in ready contrast; do
+  convert "$out/$size-$shot.png" -crop "100x12+$((width-140))+0" +repage -threshold 85% -depth 8 "gray:$HOME/$shot"
+done
+if cmp -s "$HOME/ready" "$HOME/contrast"; then echo "Missing high contrast" >&2; exit 1; fi
 check multiple 'sample accounts'
 check second leo
 check lock-click 'try again'

@@ -1,5 +1,6 @@
 mod accounts;
 mod auth;
+mod controls;
 mod ipc;
 mod ui;
 
@@ -31,6 +32,23 @@ fn run() -> Result<(), &'static str> {
     let display = gtk::gdk::Display::default().ok_or("Missing display.")?;
     if !preview && display.type_().name() != "GdkWaylandDisplay" {
         return Err("The greeter requires Wayland.");
+    }
+    if !preview {
+        // Cage 0.3.1 can crash on shutdown in "last" mode with two outputs.
+        // Use extend mode and select one head only when multiple are active.
+        let monitors = display.monitors();
+        let arrange = |list: &gtk::gio::ListModel| {
+            if list.n_items() > 1 {
+                glib::spawn_future_local(async {
+                    let _ = gtk::gio::spawn_blocking(|| {
+                        controls::display(false, controls::DisplayAction::Initial)
+                    })
+                    .await;
+                });
+            }
+        };
+        arrange(&monitors);
+        monitors.connect_items_changed(move |list, _, _, _| arrange(list));
     }
     let style = gtk::CssProvider::new();
     style.load_from_string(include_str!("style.css"));

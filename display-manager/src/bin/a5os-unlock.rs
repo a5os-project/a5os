@@ -3,7 +3,8 @@ use nix::unistd::{Uid, User};
 use pam_client2::{Context, ConversationHandler, ErrorCode, Flag};
 use rustix::process::{DumpableBehavior, set_dumpable_behavior};
 use std::ffi::{CStr, CString};
-use std::io::{self, Read};
+use std::io::Read;
+use std::os::fd::AsFd;
 use std::process::ExitCode;
 use zeroize::Zeroizing;
 
@@ -61,7 +62,13 @@ fn verify() -> Option<()> {
     }
     // Never use $USER, a supplied name, or a name selected in the greeter.
     let user = User::from_uid(uid).ok()??;
-    let password = Password::read(io::stdin().lock())?;
+    // Read the private pipe directly, avoiding the process-wide stdin buffer.
+    let stdin = std::io::stdin();
+    let pipe = std::fs::File::from(stdin.as_fd().try_clone_to_owned().ok()?);
+    if !std::os::unix::fs::FileTypeExt::is_fifo(&pipe.metadata().ok()?.file_type()) {
+        return None;
+    }
+    let password = Password::read(pipe)?;
     let mut pam = Context::new("a5os-unlock", Some(&user.name), password).ok()?;
     let flags = Flag::DISALLOW_NULL_AUTHTOK | Flag::SILENT;
     pam.authenticate(flags).ok()?;
