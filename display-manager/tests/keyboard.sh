@@ -185,6 +185,13 @@ check unknown 'check your local username'
 check switched mira
 check options 'keyboard layout'
 check options 'recovery console'
+# GTK's Empty theme supplies no dropdown arrow. Check the indicator inside
+# the button, clear of the focus outline and the layout name.
+for shot in options accessible-options; do
+  arrow=$(convert "$out/$size-$shot.png" -crop "22x16+$((width/2+128))+$((height/2-170))" \
+    +repage -colorspace gray -threshold 60% -format '%[fx:maxima]' info:)
+  [[ $arrow == 1 ]] || { echo "Missing layout arrow in $shot at $size" >&2; exit 1; }
+done
 check layouts Danish
 for shot in options layout-change layout-reset; do
   convert "$out/$size-$shot.png" -crop "146x26+$((width/2-147))+$((height/2-168))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot-layout"

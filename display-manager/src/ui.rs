@@ -4,7 +4,7 @@ use crate::{
     controls::DisplayAction,
     ipc::Answer,
 };
-use futures_channel::mpsc::{self, UnboundedSender};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use futures_util::StreamExt;
 use gtk::{Align, Orientation, gdk, glib, prelude::*};
 use std::{
@@ -125,15 +125,9 @@ pub fn show(
     preview: bool,
     recovery: bool,
     loop_: &glib::MainLoop,
+    events: UnboundedSender<Event>,
+    mut incoming: UnboundedReceiver<Event>,
 ) {
-    let (events, mut incoming) = mpsc::unbounded();
-    // Start the single-user check while building the window. Only a live
-    // prompt from the worker can enable input, even if the check is slow.
-    if let [only] = users.as_slice()
-        && !preview
-    {
-        auth::begin(only.clone(), events.clone());
-    }
     let overlay = gtk::Overlay::new();
     let column = gtk::Box::new(Orientation::Vertical, 0);
     column.set_halign(Align::Center);
