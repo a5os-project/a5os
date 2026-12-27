@@ -73,7 +73,7 @@ else
     capture focus
     logged 'Response = discard'
     logged 'Returned home'
-    click 657 27
+    click 777 27
     capture menu
     xdotool key Down Return
     capture empty
@@ -87,7 +87,7 @@ else
     sleep .3
     sizes=(24 32 44)
     for index in "${!sizes[@]}"; do
-        click 724 259
+        click 844 259
         sleep .4
         xdotool key Home
         for ((i=0; i<index; i++)); do xdotool key Down; done

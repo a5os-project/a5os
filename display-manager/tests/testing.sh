@@ -37,6 +37,7 @@ import sys
 
 cache = apt.Cache()
 data = apt_pkg.TagSection(Path(sys.argv[1]).read_text())
+assert data["Provides"] == "packagekit-installer"
 for field in ("Depends", "Recommends"):
     actual = set(map(str.strip, data[field].split(",")))
     assert not any("gdm3" in p or "ubuntu-desktop-minimal" in p for p in actual)
@@ -59,12 +60,24 @@ PY
 # Avoid the developer machine's installed package versions influencing
 # resolution. Use a disposable empty status file with Ubuntu's APT indexes.
 touch "$tmp/status"
-# Exercise a minimal image and the transformation's normal recommendation
-# policy. The latter excludes only gdm3 from the GNOME Shell recommendations.
-for option in --no-install-recommends gdm3-; do
+# Test the actual cleanup exclusions against an empty dpkg database as well
+# as a package-only install. Missing recommendations can change APT's choice
+# of desktop, even when a minimal install resolves to the correct packages.
+printf 'Dir::State::status "%s/status";\n' "$tmp" >"$tmp/apt.conf"
+APT_CONFIG="$tmp/apt.conf" GSETTINGS_BACKEND=memory /usr/bin/python3 -I \
+    ../packages/a5os-desktop/usr/share/a5os/cleanup.py apt >"$tmp/exclusions"
+mapfile -t exclusions <"$tmp/exclusions"
+grep -Fxq 'gnome-software-' "$tmp/exclusions"
+for mode in minimal recommended image; do
+    case "$mode" in
+        minimal) options=(--no-install-recommends) ;;
+        recommended) options=(gdm3-) ;;
+        image) options=(gdm3- "${exclusions[@]}") ;;
+    esac
     apt-get -s --no-remove -o "Dir::State::status=$tmp/status" \
-        install "${packages[@]}" "$option" >"$tmp/plan"
-    if grep -E '^Inst (nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal) ' "$tmp/plan"; then exit 1; fi
+        install "${packages[@]}" "${options[@]}" >"$tmp/plan"
+    if grep -E '^Inst (nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal|ubuntu-budgie-desktop-minimal|budgie-desktop|sddm|nemo|gnome-calculator|gnome-disk-utility) ' "$tmp/plan"; then exit 1; fi
+    if [[ $mode == image ]] && grep -E '^Inst (gnome-software|papers|loupe|gnome-text-editor) ' "$tmp/plan"; then exit 1; fi
     for name in a5os-apps ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"
     done

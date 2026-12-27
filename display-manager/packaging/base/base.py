@@ -36,12 +36,18 @@ def main():
         records.append(candidate.record)
     if not all({"gdm3", "nautilus"} <= set(r["Depends"].split(", ")) for r in records):
         raise SystemExit("Ubuntu desktop dependencies have changed. Review the session base.")
+    # Ubuntu's desktop seeds satisfy the PackageKit installer recommendation
+    # for the App Center session. Without this a clean resolver can select
+    # ubuntu-budgie-desktop-minimal when GNOME Software is excluded.
+    if not all("packagekit-installer" in r.get("Provides", "").split(", ") for r in records):
+        raise SystemExit("Review the Ubuntu desktop PackageKit provider.")
     portal = (Path(__file__).resolve().parents[3] / "packages/xdg-desktop-portal-gnome/VERSION").read_text().strip()
     control = f"""Package: a5os-session-base
 Architecture: amd64
 Version: {version}
 Section: metapackages
 Priority: optional
+Provides: packagekit-installer
 Maintainer: A5OS <maintainers@a5os.invalid>
 X-Ubuntu-Desktop-Version: {records[1]["Version"]}
 X-Ubuntu-Desktop-Minimal-Version: {records[0]["Version"]}

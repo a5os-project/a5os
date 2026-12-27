@@ -14,8 +14,10 @@ Keep the existing session available while each replacement is tested.
 - [x] **[Window switcher](tests/switcher/README.md)** — Show live previews on the current workspace and switch with Alt+Tab.
 - [x] **Clipboard** — Let users explicitly save, find and clear text in Lumen. Skip marked private data and keep snippets in memory. Leave automatic collection off.
 - [x] **[Lock screen](tests/lock/README.md)** — Use the A5OS wordmark and keep GNOME’s clock, notification privacy and unlock dialog.
-- [ ] **Display manager and authentication** — Integrate authentication with lock, unlock, suspend, keyring and recovery. Resolve the [GNOME 51 screen-lock blocker](display-manager/README.md#desktop-vm-results) before changing the default display manager.
-- [ ] **Desktop icons** — Decide between Harbor-managed icons and a clean desktop. Preserve access to files in the Desktop folder either way.
+- [x] **Display manager and authentication** — Package the [Rust sign-in screen and GNOME unlock adapter](display-manager/README.md) with greetd and keep GDM available for recovery on existing systems.
+- [ ] **Sign-in validation** — Repeat [desktop trials](display-manager/TESTING.md) on the combined build, including keyring access and recovery.
+- [x] **Clean desktop** — Remove Nautilus and Desktop Icons. Use GTK file dialogs and keep existing Desktop files accessible in [Files](harbor/README.md).
+- [x] **Native utilities** — Ship [Calculator](apps/calculator/README.md) and [Disks](apps/disks/README.md) with the other A5OS apps.
 - [x] **[System overlays](tests/osd/README.md)** — Show volume, microphone and brightness levels on the existing indicators.
 - [x] **[Power menu](tests/power/README.md)** — Open from Control Center or Super+Escape, focus Cancel and delegate confirmed actions to GNOME.
 - [ ] **Power and resume** — Verify real inhibitors, suspend, resume and unlock in a disposable full desktop session.

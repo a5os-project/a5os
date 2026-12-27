@@ -59,13 +59,13 @@ they also honor reduced motion.
 
 ## App icons
 
-The [seven original SVGs](../data/) use a 128 × 128 view box. Use flat
+The [nine original SVGs](../data/) use a 128 × 128 view box. Use flat
 colors, simple silhouettes and a single identifying mark for each app.
 Keep the large identifying shapes readable at 24 px. Use symbolic icons
 for toolbar actions. The gallery embeds the SVGs directly so it can test
 the source artwork independently of the installed icon theme.
 
-Settings, Preview, Player and Editor use their existing desktop IDs.
+Settings, Preview, Player, Editor, Calculator and Disks use their desktop IDs.
 The source names `org.a5os.Files.svg`, `org.a5os.Lumen.svg` and
 `org.a5os.ScreenCapture.svg` are relative links to the artwork in their
 respective app packages. Edit the linked originals and preserve each app's

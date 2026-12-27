@@ -256,6 +256,11 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 
 The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
 
+Disks handles storage information and removable media. It leaves formatting,
+partition editing and unlocking to dedicated tools. The transformation keeps
+existing GNOME disk-image tools available and routes the previous Calculator
+and Disks launchers to the A5OS apps.
+
 Ubuntu 26.10 requires the `gnome-control-center` package for GNOME Shell. A5OS redirects its launcher, command and panel requests to the native Settings app. Removing the desktop package restores the original command. See the [Settings guide](apps/settings/README.md) for panel coverage.
 
 ### Screen Capture

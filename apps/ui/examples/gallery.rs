@@ -101,7 +101,7 @@ fn icons() -> gtk::Box {
     let grid = gtk::FlowBox::builder()
         .homogeneous(true)
         .min_children_per_line(1)
-        .max_children_per_line(7)
+        .max_children_per_line(9)
         .row_spacing(12)
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["a5os-card"])
@@ -119,6 +119,8 @@ fn icons() -> gtk::Box {
         ("Editor", icon!("Editor")),
         ("Player", icon!("Player")),
         ("Capture", icon!("ScreenCapture")),
+        ("Calculator", icon!("Calculator")),
+        ("Disks", icon!("Disks")),
         ("Settings", icon!("Settings")),
     ] {
         let tile = gtk::Box::new(Vertical, 8);
@@ -181,7 +183,7 @@ fn show(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("A5OS Gallery")
-        .default_width(800)
+        .default_width(920)
         .default_height(610)
         .build();
     a5os_ui::style_window(&window);

@@ -23,7 +23,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
 Description: A5OS desktop and development tools for Ubuntu 26.10
- Includes Settings, Preview, Editor, Player,
+ Includes Settings, Preview, Editor, Player, Calculator, Disks,
  Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
  workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
  media utilities and rootless container tooling.

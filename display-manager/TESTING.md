@@ -26,7 +26,10 @@ The standard ten-package manifest is in `../dist/SHA256SUMS`. Use only the
 files named in that manifest from a trusted build. Never force a downgrade.
 The desktop depends on the matching session base, which installs greetd and
 the matching greeter. The base preserves the hard dependencies of Ubuntu
-Desktop and Desktop Minimal except gdm3 and the replaced metapackage.
+Desktop and Desktop Minimal except gdm3, Nautilus and the replaced
+metapackage. It preserves Ubuntu's `packagekit-installer` provision for the
+App Center session. Without that provision, excluding GNOME Software can
+pull in Ubuntu Budgie, SDDM and Nemo on an empty target.
 Recommendations follow Desktop Minimal, excluding packages A5OS deliberately
 replaces or removes. The package supplies a systemd override pointing at
 `/usr/share/a5os-greeter/greetd.toml`. It keeps `/etc/greetd/config.toml`

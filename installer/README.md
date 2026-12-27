@@ -124,11 +124,15 @@ Include the matching A5OS build of `xdg-desktop-portal-gnome` and Ubuntu's
 Ubuntu Shell extensions package. A5OS diverts Desktop Icons and omits it
 from the session. Exclude Nautilus, nautilus-data and nautilus-sendto from
 the target and offline package seed. Run `bash display-manager/tests/testing.sh`
-against the built set to simulate both minimal and recommended dependencies.
+against the built set to check minimal, recommended and image dependencies.
+Use the target's APT indexes and dpkg state when generating exclusions via
+`/usr/bin/python3 -I /usr/share/a5os/cleanup.py apt`. Pass each output line as
+one additional argument to APT. Keep the session base's `packagekit-installer`
+provision and seed App Center so APT does not pull in a second desktop.
 Do not pre-create a Desktop directory in the account skeleton.
 
 Include `a5os-apps` and its runtime dependencies in the target, including
-libmpv, Poppler, ImageMagick and Tesseract. Check the packaged launchers
+libmpv, Poppler, ImageMagick, Tesseract and UDisks2. Check the packaged launchers
 and file associations on the first desktop login. Keep graphical apps out
 of the installer console root. Start with Ubuntu’s minimal desktop and omit
 the extended app set, including LibreOffice and Transmission. Omit Firefox
