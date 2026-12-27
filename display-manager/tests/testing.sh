@@ -52,7 +52,7 @@ for field in ("Depends", "Recommends"):
         expected.update({f"xdg-desktop-portal-gnome (= {version})", "xdg-desktop-portal-gtk"})
         expected.update({"a5os-greeter (= " + sys.argv[2] + ")", "greetd (>= 0.10.3)"})
     else:
-        expected -= {"firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
+        expected -= {"gnome-calculator", "gnome-disk-utility", "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
     assert expected == actual, expected ^ actual
 PY
 # Avoid the developer machine's installed package versions influencing
@@ -64,7 +64,7 @@ for option in --no-install-recommends gdm3-; do
     apt-get -s --no-remove -o "Dir::State::status=$tmp/status" \
         install "${packages[@]}" "$option" >"$tmp/plan"
     if grep -E '^Inst (nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal) ' "$tmp/plan"; then exit 1; fi
-    for name in ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
+    for name in a5os-apps ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"
     done
 done
