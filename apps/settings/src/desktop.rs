@@ -1,7 +1,7 @@
 use crate::widgets::*;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use std::path::Path;
+mod wallpaper;
 
 const DAY: &str = "/usr/share/backgrounds/a5os/horizon-day.jpg";
 const DUSK: &str = "/usr/share/backgrounds/a5os/horizon-dusk.jpg";
@@ -46,14 +46,8 @@ fn mode(
         #[weak]
         picture,
         async move {
-            if let Ok(stream) = gio::File::for_path(path)
-                .read_future(glib::Priority::DEFAULT)
-                .await
-                && let Ok(image) =
-                    gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&stream, 640, 360, true)
-                        .await
-            {
-                picture.set_paintable(Some(&gtk::gdk::Texture::for_pixbuf(&image)));
+            if let Some(texture) = wallpaper::horizon(path).await {
+                picture.set_paintable(Some(&texture));
             }
         }
     ));
@@ -114,57 +108,7 @@ pub fn appearance(page: &adw::PreferencesPage) {
         "Animations",
         "Animate windows and workspace transitions",
     );
-    let apply = gtk::Button::builder()
-        .label("Apply")
-        .valign(gtk::Align::Center)
-        .build();
-    let horizon = adw::ActionRow::builder()
-        .title("Horizon")
-        .subtitle("Use day and dusk wallpapers with light and dark styles")
-        .build();
-    horizon.add_suffix(&apply);
-    desktop.add(&horizon);
-    if let Some(bg) = settings(
-        &desktop,
-        "org.gnome.desktop.background",
-        &["picture-uri", "picture-uri-dark"],
-    ) {
-        let update = |bg: &gio::Settings, button: &gtk::Button| {
-            let current = bg.string("picture-uri") == gio::File::for_path(DAY).uri()
-                && bg.string("picture-uri-dark") == gio::File::for_path(DUSK).uri();
-            button.set_label(if current { "Applied" } else { "Apply" });
-            button.set_sensitive(
-                !current
-                    && [DAY, DUSK].iter().all(|p| Path::new(p).is_file())
-                    && bg.is_writable("picture-uri")
-                    && bg.is_writable("picture-uri-dark"),
-            );
-        };
-        update(&bg, &apply);
-        bg.connect_changed(
-            None,
-            glib::clone!(
-                #[weak]
-                apply,
-                move |bg, _| update(bg, &apply)
-            ),
-        );
-        apply.connect_clicked(move |button| {
-            bg.delay();
-            if let Err(err) = bg
-                .set_string("picture-uri", &gio::File::for_path(DAY).uri())
-                .and_then(|_| bg.set_string("picture-uri-dark", &gio::File::for_path(DUSK).uri()))
-            {
-                bg.revert();
-                error(button, "Could not apply wallpapers", &err.to_string());
-            } else {
-                bg.apply();
-            }
-        });
-    } else {
-        apply.set_sensitive(false);
-    }
-    panel(&desktop, "More Backgrounds", &["background"]);
+    wallpaper::row(&desktop);
 }
 
 const EDGES: [&str; 4] = ["LEFT", "RIGHT", "TOP", "BOTTOM"];
@@ -317,7 +261,29 @@ pub fn workspaces(page: &adw::PreferencesPage) {
         "Keep other displays unchanged when switching workspaces",
     );
     let options = group(page, "Window Management");
-    panel(&options, "Multitasking", &["multitasking"]);
+    if let Some(window) = settings(&options, "org.gnome.mutter", &["center-new-windows"]) {
+        switch(
+            &options,
+            &window,
+            "center-new-windows",
+            "Center New Windows",
+            "Open new windows in the middle of the screen",
+        );
+    }
+    for (schema, title) in [
+        ("org.gnome.shell.app-switcher", "App Switcher"),
+        ("org.gnome.shell.window-switcher", "Window Switcher"),
+    ] {
+        if let Some(prefs) = settings(&options, schema, &["current-workspace-only"]) {
+            switch(
+                &options,
+                &prefs,
+                "current-workspace-only",
+                title,
+                "Only show items on the current workspace",
+            );
+        }
+    }
 }
 
 fn shortcuts_label(value: &glib::Variant) -> Option<glib::Value> {
@@ -444,7 +410,20 @@ pub fn shortcuts(page: &adw::PreferencesPage) {
             );
         }
     }
-    panel(&desktop, "Keyboard Shortcuts", &["keyboard"]);
+    let windows = group(page, "Window Management");
+    if let Some(prefs) = settings(
+        &windows,
+        "org.gnome.desktop.wm.keybindings",
+        &["switch-applications", "switch-windows", "show-desktop"],
+    ) {
+        for (key, title) in [
+            ("switch-applications", "Switch Applications"),
+            ("switch-windows", "Switch Windows"),
+            ("show-desktop", "Show Desktop"),
+        ] {
+            shortcut(&windows, &prefs, key, title);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -484,6 +463,7 @@ mod tests {
         light.emit_clicked();
         assert!(light.is_active());
 
+        wallpaper::test_editor();
         let page = adw::PreferencesPage::new();
         let fallback = group(&page, "Missing schema");
         assert!(settings(&fallback, "org.a5os.MissingForTest", &["missing"]).is_none());
