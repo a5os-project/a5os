@@ -816,17 +816,37 @@ impl View {
             .map(|obj| entry(&obj).file.clone())
     }
     fn position(&self, file: &gio::File) -> Option<u32> {
+        // Preview usually follows the current selection. The model may have
+        // changed since the preview opened, so verify the file before using it.
+        let bits = self.0.selection.selection();
+        if !bits.is_empty() {
+            let pos = bits.minimum();
+            if self.file_at(pos).is_some_and(|f| f.equal(file)) {
+                return Some(pos);
+            }
+        }
         (0..self.0.selection.n_items())
             .find(|&pos| self.file_at(pos).is_some_and(|f| f.equal(file)))
     }
 
-    pub fn adjacent(&self, file: &gio::File, forward: bool) -> Option<gio::File> {
+    pub fn adjacent(&self, file: &gio::File, forward: bool) -> Option<u32> {
         let pos = self.position(file)?;
-        self.file_at(if forward {
-            pos.checked_add(1)?
+        if forward {
+            (pos + 1 < self.0.selection.n_items()).then_some(pos + 1)
         } else {
-            pos.checked_sub(1)?
-        })
+            pos.checked_sub(1)
+        }
+    }
+
+    pub fn select_adjacent(&self, file: &gio::File, forward: bool) -> Option<gio::File> {
+        let pos = self.adjacent(file, forward)?;
+        let next = self.file_at(pos)?;
+        if self.is_loading() {
+            self.0.pending.replace(Some(vec![next.clone()]));
+        }
+        self.0.selection.select_item(pos, true);
+        self.scroll_to(pos);
+        Some(next)
     }
 
     pub fn info(&self, file: &gio::File) -> Option<gio::FileInfo> {
@@ -956,11 +976,19 @@ impl View {
         ))
     }
 
-    pub fn selected(&self) -> Vec<gio::File> {
+    // Take files and folder flags from the same sorted rows. Looking each
+    // file up again by name makes a bulk action quadratic in the row count.
+    pub fn selected_rows(&self) -> impl Iterator<Item = (gio::File, bool)> + '_ {
         let bits = self.0.selection.selection();
-        (0..bits.size() as u32)
-            .filter_map(|i| self.file_at(bits.nth(i)))
-            .collect()
+        (0..bits.size() as u32).filter_map(move |i| {
+            let obj = self.0.selection.item(bits.nth(i))?;
+            let row = entry(&obj);
+            Some((row.file.clone(), row.folder))
+        })
+    }
+
+    pub fn selected(&self) -> Vec<gio::File> {
+        self.selected_rows().map(|(file, _)| file).collect()
     }
     pub fn selected_size(&self) -> Option<u64> {
         let bits = self.0.selection.selection();
@@ -1007,16 +1035,19 @@ impl View {
         self.0
             .selection
             .set_selection(&bits, &gtk::Bitset::new_range(0, count));
-        if scroll
-            && bits.size() > 0
-            && let Some(view) = self.0.scroll.child()
-        {
+        if scroll && !bits.is_empty() {
+            self.scroll_to(bits.minimum());
+        }
+    }
+
+    fn scroll_to(&self, pos: u32) {
+        if let Some(view) = self.0.scroll.child() {
             let flags = gtk::ListScrollFlags::FOCUS;
             if let Some(grid) = view.downcast_ref::<gtk::GridView>() {
-                grid.scroll_to(bits.nth(0), flags, None);
+                grid.scroll_to(pos, flags, None);
             }
             if let Some(list) = view.downcast_ref::<gtk::ColumnView>() {
-                list.scroll_to(bits.nth(0), None, flags, None);
+                list.scroll_to(pos, None, flags, None);
             }
         }
     }

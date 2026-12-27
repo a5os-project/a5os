@@ -1620,7 +1620,7 @@ impl Browser {
     }
     fn context(&self, widget: &gtk::Widget, x: f64, y: f64) {
         let Some(t) = self.active() else { return };
-        let sel = t.view.selected();
+        let (sel, folders): (Vec<_>, Vec<_>) = t.view.selected_rows().unzip();
         let menu = gio::Menu::new();
         if sel.is_empty() {
             if t.dir().has_uri_scheme("trash") {
@@ -1704,7 +1704,7 @@ impl Browser {
                         menu.append_submenu(Some("Recommended Applications"), &choices);
                     }
                 }
-                if t.view.is_folder(&sel[0]) {
+                if folders[0] {
                     section(
                         &menu,
                         &[
@@ -1762,10 +1762,7 @@ impl Browser {
                     section(&more, &[("Create Link", "link")]);
                 }
             }
-            if sel
-                .iter()
-                .all(|f| !t.view.is_folder(f) && crate::ops::can_extract(&name(f)))
-            {
+            if !folders.contains(&true) && sel.iter().all(|f| crate::ops::can_extract(&name(f))) {
                 if !virtual_dir(&t.dir()) {
                     section(
                         &menu,
@@ -2032,13 +2029,13 @@ impl Browser {
         {
             return;
         }
-        let files = t.view.selected();
+        let (files, folders): (Vec<_>, Vec<_>) = t.view.selected_rows().unzip();
         let dir = t.dir();
         let first = files.first().cloned();
         let folder = || {
             first
                 .clone()
-                .filter(|f| t.view.is_folder(f))
+                .filter(|_| folders[0])
                 .unwrap_or_else(|| dir.clone())
         };
         match act {
@@ -2240,8 +2237,8 @@ impl Browser {
                 }
             }
             "preview-next" | "preview-previous" => {
-                if let Some(file) = first.and_then(|f| t.view.adjacent(&f, act == "preview-next")) {
-                    t.view.select(&[file]);
+                if let Some(file) = first {
+                    t.view.select_adjacent(&file, act == "preview-next");
                 }
             }
             "preview" => {
@@ -2256,8 +2253,8 @@ impl Browser {
             }
             "open" if files.len() == 1 => self.open(files[0].clone()),
             "open" | "open-tab" | "open-window" => {
-                for f in files {
-                    if t.view.is_folder(&f) {
+                for (f, folder) in files.into_iter().zip(folders) {
+                    if folder {
                         if act == "open-window" {
                             self.spawn(f)
                         } else {

@@ -63,5 +63,83 @@ fn navigation_keeps_focus_and_honors_reduced_motion() {
     wait_for(|| !view.0.spinner.is_spinning());
     assert!(!animating());
     assert_eq!(view.widget().opacity(), 1.);
+
+    // A folder can share an archive suffix. Keep the row types in display
+    // order even when a pending search is superseded by navigation.
+    std::fs::create_dir(tmp.path().join("folder.zip")).unwrap();
+    std::fs::write(tmp.path().join("other.zip"), "").unwrap();
+    view.load(&folder, "other", false, false, false);
+    load();
+    view.select_all();
+    let rows = view
+        .selected_rows()
+        .map(|(f, folder)| (f.basename().unwrap(), folder))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rows,
+        vec![
+            ("folder.zip".into(), true),
+            ("other.zip".into(), false),
+            ("test.txt".into(), false),
+        ]
+    );
+    // The preview may still show a different file from the first selection.
+    assert!(view.select_adjacent(&file, true).is_none());
+    let other = view.select_adjacent(&file, false).unwrap();
+    assert!(other.equal(&folder.child("other.zip")));
+    view.set_layout(false, 80, "name", true, true);
+    assert!(view.select_adjacent(&other, false).unwrap().equal(&file));
     window.destroy();
+}
+
+#[test]
+#[ignore = "requires HARBOR_VIEW_FIXTURE=1 in a private GTK session"]
+fn large_collection() {
+    assert_eq!(std::env::var("HARBOR_VIEW_FIXTURE").as_deref(), Ok("1"));
+    adw::init().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = gio::File::for_path(tmp.path());
+    for i in 0..8000 {
+        std::fs::write(
+            tmp.path().join(format!("bundle-{i:04}.zip")),
+            b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+        )
+        .unwrap();
+    }
+    let view = View::new();
+    view.set_layout(true, 80, "name", false, true);
+    let load = |query: &str| {
+        let start = Instant::now();
+        view.load(&folder, query, false, false, false);
+        while view.is_loading() {
+            glib::MainContext::default().iteration(true);
+        }
+        start.elapsed()
+    };
+    for _ in 0..5 {
+        let listing = load("");
+        assert_eq!(view.0.selection.n_items(), 8000);
+        view.0.selection.select_range(7500, 500, true);
+        let start = Instant::now();
+        let (sel, folders): (Vec<_>, Vec<_>) = view.selected_rows().unzip();
+        assert!(
+            !folders.contains(&true)
+                && sel
+                    .iter()
+                    .all(|f| crate::ops::can_extract(&crate::state::name(f)))
+        );
+        let archives = start.elapsed();
+        assert_eq!(sel.len(), 500);
+        view.select(&sel[..1]);
+        let start = Instant::now();
+        let next = view.select_adjacent(&sel[0], true).unwrap();
+        let preview = start.elapsed();
+        assert!(next.equal(&sel[1]));
+        assert_eq!(view.selected(), vec![next]);
+        let search = load("bundle-7999");
+        assert_eq!(view.0.selection.n_items(), 1);
+        eprintln!(
+            "{listing:?} listing, {archives:?} archives, {preview:?} preview, {search:?} search"
+        );
+    }
 }

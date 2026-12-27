@@ -1241,9 +1241,8 @@ pub fn preview(parent: &gtk::Window, file: gio::File, view: crate::view::View) {
     let show = move |step: Option<bool>| {
         let Some(win) = weak.upgrade() else { return };
         if let Some(forward) = step {
-            let neighbor = view.adjacent(&current.borrow(), forward);
+            let neighbor = view.select_adjacent(&current.borrow(), forward);
             let Some(file) = neighbor else { return };
-            view.select(std::slice::from_ref(&file));
             current.replace(file);
         }
         let file = current.borrow().clone();

@@ -136,7 +136,11 @@ done
 (cd .. && ./a5os build && bash tests/harbor-default.sh)
 ```
 
-The Trash, GVfs, clipboard and jobs commands exercise all seven opt-in Rust tests, including the reduced motion test in `tests/cut.sh`. Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, PyGObject, Python Cairo, Poppler and ImageMagick. Extension fixtures require a C compiler, binutils and GIO development files. The sidebar test uses a stub Tailscale CLI and local VFS. The SFTP test runs an isolated loopback server and requires rootless Podman, OpenSSH client, GVfs backends and `python3-asyncssh`. The UI tests also require AT-SPI. For screenshots set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
+The Trash, GVfs, clipboard and jobs commands exercise all eight opt-in Rust tests, including reduced motion and a large collection in `tests/cut.sh`.
+
+Run `tests/cut.sh --release` for five timings with 8,000 empty ZIP files. The collection test measures list loading, the extraction eligibility check for 500 selected rows, one preview selection step and a filename search. It excludes window rendering, preview decoding and extraction.
+
+Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, PyGObject, Python Cairo, Poppler and ImageMagick. Extension fixtures require a C compiler, binutils and GIO development files. The sidebar test uses a stub Tailscale CLI and local VFS. The SFTP test runs an isolated loopback server and requires rootless Podman, OpenSSH client, GVfs backends and `python3-asyncssh`. The UI tests also require AT-SPI. For screenshots set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
 
 ## GNOME Files 51 compatibility
 
