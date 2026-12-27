@@ -1,0 +1,8 @@
+{
+  "uuid": "overview@a5os",
+  "name": "A5OS Workspace Overview",
+  "description": "Choose a workspace or drag live windows between workspaces.",
+  "settings-schema": "org.a5os.overview",
+  "shell-version": ["51"],
+  "version": 1
+}

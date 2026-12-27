@@ -1,0 +1,57 @@
+.a5os-overview-shade {
+    background-color: rgba(8, 10, 21, 0.83);
+}
+
+.a5os-overview-title {
+    color: white;
+    font-weight: 700;
+    font-size: 1.65em;
+}
+
+.a5os-overview-hint {
+    color: #d7d9e7;
+    font-weight: 500;
+}
+
+.a5os-overview-frame {
+    border: 2px solid rgba(255,255,255,0.22);
+    border-radius: 17px;
+    transition-duration: 100ms;
+}
+
+.a5os-overview-frame:focus {
+    border-color: white;
+}
+
+.a5os-overview-frame:drop {
+    border-color: #9af4db;
+    background-color: rgba(99, 245, 204, 0.15);
+}
+
+.a5os-overview-caption {
+    spacing: 9px;
+}
+
+.a5os-overview-name {
+    color: white;
+    font-weight: 600;
+}
+
+.a5os-overview-count {
+    color: #bec2d1;
+}
+
+.a5os-overview-active {
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+    border-radius: 99px;
+    padding: 2px 9px;
+    font-size: 0.9em;
+    font-weight: 600;
+}
+
+.a5os-overview-window:focus {
+    border: 2px solid white;
+    border-radius: 8px;
+    background-color: rgba(255,255,255,0.12);
+}

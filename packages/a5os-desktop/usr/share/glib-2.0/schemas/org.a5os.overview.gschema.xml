@@ -1,0 +1,8 @@
+<schemalist>
+  <schema id="org.a5os.overview" path="/org/a5os/overview/">
+    <key name="a5os-workspace-overview" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;Up']</default>
+      <summary>Show live workspace previews</summary>
+    </key>
+  </schema>
+</schemalist>
