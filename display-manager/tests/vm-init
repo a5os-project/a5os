@@ -36,7 +36,10 @@ NESTED
 cat >/usr/lib/a5os-greeter/session <<'SESSION'
 #!/bin/sh
 [ "${1:-}" = --health ] && exit 0
+echo 'Desktop startup stdout'
+echo 'Desktop startup stderr' >&2
 [ "$(id -u)" = 1000 ] && [ "$#" = 0 ] &&
+    [ "$XDG_VTNR" = 7 ] && [ -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] &&
     [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = ubuntu:GNOME ] &&
     [ -z "$GREETD_SOCK" ] && touch /home/mira/started
 sleep 2
@@ -48,6 +51,13 @@ sleep 1
 greetd -c /etc/greetd.toml &
 sleep 3
 first=$(pidof a5os-greeter)
+# Read only the guest's text console, never the graphical input or screen.
+quiet_vt() {
+    [ -s /sys/class/tty/tty0/active ] && [ "$(cat /sys/class/tty/tty0/active)" = tty7 ] &&
+        [ -c /dev/vcs7 ] && [ "$(wc -c </dev/vcs7)" -gt 0 ] &&
+        [ -z "$(tr -d ' ' </dev/vcs7)" ]
+}
+quiet_vt && touch /run/quiet-greeter
 xdotool search --onlyvisible --name . windowfocus
 xdotool type incorrect
 xdotool key Return
@@ -61,7 +71,14 @@ if [ -n "$first" ] && [ ! -e /home/mira/started ]; then
     sleep 1
     printf '%s' "$fixture" | xdotool type --file -
     xdotool key Return
-    sleep 5
+    for _ in $(seq 1 50); do
+        [ ! -e /home/mira/started ] || break
+        sleep .1
+    done
+    if [ -e /run/quiet-greeter ] && [ -e /home/mira/started ] && quiet_vt; then
+        echo A5OS_VT_QUIET
+    fi
+    sleep 4
     next=$(pidof a5os-greeter)
     if [ -e /home/mira/started ] && [ -n "$next" ] && [ "$first" != "$next" ]; then
         echo A5OS_VM_OK

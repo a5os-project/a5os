@@ -1,5 +1,19 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Quiet sign-in transition in 0.13.1
+
+The diskless Ubuntu KVM test now runs greetd on VT7 with a virtual VGA
+device. With the 0.13.0 package, the guest's text console contained Cage
+diagnostics during sign-in and the test desktop's deliberate output after
+authentication. With 0.13.1, the text buffer was blank at both checkpoints.
+The session probe retained its terminal on standard input. Rejection, retry
+and return to the greeter passed with no journal daemon in the guest.
+
+In a separate rootless container, a private journal socket received both
+output streams under the expected identifiers and priorities. The launcher
+preserved the child exit status. These checks cover the console and output
+routing. They do not measure display handoff on a physical GPU.
+
 ## Standard installer and archive integration
 
 A5OS 0.13.0 integrates the greeter and session base into the standard

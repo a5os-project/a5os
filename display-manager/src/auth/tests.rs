@@ -76,7 +76,10 @@ fn multi_step_pam_then_only_the_ubuntu_session() {
         );
     }
     assert_eq!(requests[5]["type"], "start_session");
-    assert_eq!(requests[5]["cmd"], json!(["/usr/lib/a5os-greeter/session"]));
+    assert_eq!(
+        requests[5]["cmd"],
+        json!(["/usr/lib/a5os-greeter/launch", "desktop"])
+    );
     assert!(
         requests[5]["env"]
             .as_array()

@@ -61,5 +61,32 @@ test "$(cat "$manager")" = /usr/sbin/gdm3
 ln -sfT /usr/lib/systemd/system/gdm.service "$alias"
 "$selector" --apply
 "$selector" --verify
+# Use the container's private /run and disposable package files. Exercise
+# both real launcher modes against a journal socket with noisy stand-ins.
+/usr/bin/python3 -I - <<'PYTHON'
+from pathlib import Path
+import socket
+import subprocess
+
+lib = Path('/usr/lib/a5os-greeter')
+endpoint = Path('/run/systemd/journal/stdout')
+endpoint.parent.mkdir(parents=True, exist_ok=True)
+with socket.socket(socket.AF_UNIX) as journal:
+    journal.bind(str(endpoint))
+    journal.listen()
+    journal.settimeout(2)
+    for mode, name, tag in [
+            ([], 'cage', b'a5os-greeter'),
+            (['desktop'], 'session', b'a5os-session')]:
+        (lib / name).write_text('#!/bin/sh\necho output\necho warning >&2\nexit 42\n')
+        result = subprocess.run([lib / 'launch', *mode], capture_output=True, timeout=3)
+        assert result.returncode == 42 and not result.stdout and not result.stderr
+        for priority, message in [(b'6', b'output'), (b'4', b'warning')]:
+            connection, _ = journal.accept()
+            with connection, connection.makefile('rb') as stream:
+                connection.settimeout(2)
+                lines = stream.read().splitlines()
+                assert lines[0] == tag and lines[2] == priority and lines[-1] == message
+PYTHON
 SANDBOX
 echo 'Display manager selection checks passed.'

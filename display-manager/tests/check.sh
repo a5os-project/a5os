@@ -8,7 +8,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 /usr/bin/python3 -I tests/session.py
-shellcheck scripts/* packaging/launch packaging/base/select tests/*.sh tests/vm-init
+shellcheck scripts/* packaging/cage packaging/base/select tests/*.sh tests/vm-init
 scripts/build-deb
 scripts/build-deb "$tmp"
 file="a5os-greeter_$(<../VERSION)_$(dpkg --print-architecture).deb"
@@ -18,6 +18,7 @@ pkg="$tmp/stage"
 dpkg-deb --raw-extract "$tmp/$file" "$pkg"
 (cd "$pkg" && md5sum --check DEBIAN/md5sums)
 test -x "$pkg/usr/lib/a5os-greeter/launch"
+cmp packaging/cage "$pkg/usr/lib/a5os-greeter/cage"
 test -x "$pkg/usr/lib/a5os-greeter/session"
 test -x "$pkg/usr/lib/a5os-greeter/a5os-unlock"
 test ! -u "$pkg/usr/lib/a5os-greeter/a5os-unlock"

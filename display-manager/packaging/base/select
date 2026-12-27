@@ -16,7 +16,7 @@ case "${1:-}" in
     *) die 'Usage: select --apply | --verify' ;;
 esac
 /usr/lib/a5os-greeter/session --health
-for exe in /usr/sbin/greetd /usr/bin/cage /usr/bin/a5os-greeter /usr/lib/a5os-greeter/launch /usr/bin/gnome-session; do
+for exe in /usr/sbin/greetd /usr/bin/cage /usr/bin/a5os-greeter /usr/lib/a5os-greeter/launch /usr/lib/a5os-greeter/cage /usr/bin/gnome-session; do
     [ -x "$exe" ] || die "Missing $exe"
 done
 for file in "$unit" /usr/share/a5os-greeter/greetd.toml \

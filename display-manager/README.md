@@ -5,6 +5,12 @@ The Rust/GTK4 frontend owns the screen and keyboard interaction. Ubuntu's
 greetd runs PAM and starts sessions. Cage provides the greeter's Wayland
 display and exits before GNOME starts.
 
+The launcher keeps the sign-in console black between Cage and GNOME. It
+routes their output to the journal under `a5os-greeter` and `a5os-session`
+and leaves the controlling terminal in place. If the journal is unavailable,
+the session still starts. Authentication prompts and recovery instructions
+stay visible in the graphical interface.
+
 > [!WARNING]
 > **Experimental.** Sign-in, lock, suspend protection and keyring unlock
 > worked with the GDM daemon package removed. The unlock integration uses
@@ -161,11 +167,13 @@ QEMU has no disks, host directories or network. A synthetic account lives
 only in guest RAM. The guest runs real greetd and pam_unix, the packaged
 frontend and a nested Wayland Cage on Xvfb. It checks rejection, F2
 cancellation, retry, the authenticated UID, session command and environment,
-then the return of a fresh greeter after the test session exits. Look for
-`A5OS_VM_OK`. Nested X11 and missing Xwayland diagnostics can occur.
+then the return of a fresh greeter after the test session exits. It checks
+the guest's VT7 text buffer while the greeter runs and after the session
+probe emits diagnostics. Look for `A5OS_VT_QUIET` and `A5OS_VM_OK`.
+The separate serial test console can show nested X11 diagnostics.
 
 The session executable is a probe. This test omits the GNOME desktop,
-systemd/logind, the distribution's full PAM stack, DRM and real VT switching.
+systemd/logind, the distribution's full PAM stack and DRM.
 It cannot validate seat ownership, keyring unlock, accessibility services,
 keyboard layouts, multi-monitor behavior, suspend or GNOME lock/unlock.
 

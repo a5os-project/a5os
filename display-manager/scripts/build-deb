@@ -14,7 +14,7 @@ mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-greeter" "$pkg/usr/bin/a5os-greeter"
 lib="$pkg/usr/lib/a5os-greeter"
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-unlock" "$lib/a5os-unlock"
-install -m755 packaging/launch packaging/session "$lib/"
+install -m755 "${CARGO_TARGET_DIR:-target}/release/launch" packaging/cage packaging/session "$lib/"
 packaging/session --stage "$lib/shell"
 install -Dm644 /usr/share/doc/gnome-shell/copyright "$pkg/usr/share/doc/a5os-greeter/gnome-shell-copyright"
 install -Dm644 /usr/share/common-licenses/GPL-2 "$pkg/usr/share/doc/a5os-greeter/GPL-2"
@@ -25,7 +25,7 @@ install -Dm644 packaging/50-a5os-greeter.conf \
 install -Dm644 packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
 install -Dm644 -t "$pkg/usr/share/doc/a5os-greeter" README.md TESTING.md
 echo 'Source: a5os-greeter' > "$tmp/debian/control"
-deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-greeter" -e"$lib/a5os-unlock")
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-greeter" -e"$lib/a5os-unlock" -e"$lib/launch")
 cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: a5os-greeter
 Version: $version
