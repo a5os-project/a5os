@@ -1,15 +1,21 @@
+/* GDM anchors the prompt a fixed distance above the screen midpoint. */
 .login-dialog .user-widget.vertical {
-    spacing: 12px;
+    margin-top: 156px;
+    spacing: 0;
 }
-.login-dialog .user-widget.vertical .user-icon {
-    /* Offset the smaller portrait within GDM's fixed prompt layout. */
-    margin-top: 44px;
-    icon-size: 88px;
-    background-color: rgba(25, 18, 22, 0.88);
-    border: 2px solid rgba(255, 218, 196, 0.62);
+.login-dialog .user-widget.horizontal {
+    spacing: 0;
+    padding: 10px 12px;
 }
-.login-dialog .user-widget.vertical .user-icon StIcon {
-    padding: 18px;
+.login-dialog .user-widget .user-icon,
+.login-dialog .user-widget .user-icon StIcon {
+    icon-size: 0;
+    width: 0;
+    height: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
 }
 .login-dialog .user-widget.vertical .user-widget-label {
     color: #fff5ec;

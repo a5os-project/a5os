@@ -4,6 +4,7 @@ set -euo pipefail
 umask 022
 cd "$(dirname "$0")/.."
 bash -n p2-setup.sh
+/usr/bin/python3 -I tests/icons.py
 /usr/bin/python3 -I tests/browser-snapshots.py packages/a5os-desktop/usr/share/a5os/browser.py
 /usr/bin/python3 -I tests/cleanup.py packages/a5os-desktop/usr/share/a5os/cleanup.py
 /usr/bin/python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
@@ -108,7 +109,7 @@ fi
 # Only the Snap side of the browser transaction needs a fixture.
 mkdir -p share/doc share/lintian/overrides
 cp -R /usr/share/doc/plymouth-theme-spinner share/doc/
-for package in nautilus nautilus-data nautilus-sendto ubuntu-desktop ubuntu-desktop-minimal xdg-desktop-portal-gnome ptyxis flow-torrent a5os-sculta sculta a5os-greeter; do
+for package in gnome-text-editor loupe papers papers-common nautilus nautilus-data nautilus-sendto ubuntu-desktop ubuntu-desktop-minimal xdg-desktop-portal-gnome ptyxis flow-torrent a5os-sculta sculta a5os-greeter; do
   if [[ -d /usr/share/doc/$package ]]; then cp -R "/usr/share/doc/$package" share/doc/; fi
 done
 if [[ -d /usr/share/doc/firefox ]]; then cp -R /usr/share/doc/firefox share/doc/; fi
@@ -116,6 +117,7 @@ if [[ -f /usr/share/lintian/overrides/firefox ]]; then
   cp /usr/share/lintian/overrides/firefox share/lintian/overrides/
 fi
 cp -R /etc/alternatives alternatives
+cp -R /etc/apparmor.d apparmor.d
 # Writable copies for desktop cleanup, boot generators and the VTE dependency.
 for dir in a5os a5os-greeter binfmt.d sysusers.d pam.d tmpfiles.d llvm-22 systemd/system-generators; do
   mkdir -p "private-lib/$dir"
@@ -173,14 +175,13 @@ if [[ -x deps/usr/bin/ghostty ]]; then
   cp deps/usr/share/applications/com.mitchellh.ghostty.desktop share/applications/
   cp deps/usr/share/man/man1/ghostty.1.gz share/man/man1/
 fi
-for dir in nautilus apport xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
+for dir in nautilus apport bug thumbnailers xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
   if [[ -d /usr/share/$dir ]]; then cp -R "/usr/share/$dir" share/; fi
 done
 for path in /usr/share/*; do
   name=${path##*/}
   if [[ ! -e share/$name && $name != a5os && $name != a5os-greeter ]]; then ln -s "/stock/$name" share/; fi
 done
-for theme in Adwaita Yaru; do ln -s "/stock/icons/$theme" share/icons/; done
 mkdir apt sources
 cp /etc/apt/sources.list.d/ubuntu.sources sources/
 cp /var/lib/apt/extended_states apt/
@@ -205,7 +206,7 @@ podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/d
   --volume "$tmp/sources:/etc/apt/sources.list.d" \
   --volume /var/lib/apt/lists:/var/lib/apt/lists:ro \
   --tmpfs /var/lib/apt/lists/auxfiles \
-  --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
+  --volume "$tmp/apparmor.d:/etc/apparmor.d" --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
   --volume "$tmp/tests/snap-fixture:/usr/lib/snapd/snapd:ro" --tmpfs /snap --tmpfs /var/lib/snapd \
   --tmpfs /var/lib/greetd --tmpfs /var/lib/systemd --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
@@ -235,6 +236,7 @@ if compgen -G '/test/login-deps/*.deb' >/dev/null; then
   dpkg --install /test/login-deps/*.deb
 fi
 systemd-sysusers greetd.conf
+apt-mark auto ptyxis
 # Restore the Ubuntu baseline only inside the disposable offline container.
 # The development host may already have the A5OS dock and Files installed.
 if [[ -d /usr/share/a5os/stock ]]; then
@@ -278,6 +280,11 @@ mv "$launcher" /tmp/ghostty.desktop
 if /usr/bin/python3 -I /usr/share/a5os/terminal.py apply; then exit 1; fi
 [[ $(dpkg-query -W -f='${db:Status-Status}' ptyxis 2>/dev/null || true) == "$ptyxis_before" ]]
 mv /tmp/ghostty.desktop "$launcher"
+# A manual terminal survives migration with its launcher still available.
+apt-mark manual ptyxis
+/usr/bin/python3 -I /usr/share/a5os/terminal.py apply
+test -x /usr/bin/ptyxis
+apt-mark auto ptyxis
 rm /tmp/fail-snapshot
 ./a5os apply </dev/null
 test -e /tmp/firefox-removed
@@ -309,8 +316,12 @@ test -x /usr/bin/flow
 /usr/bin/sculta --version
 desktop-file-validate /usr/share/applications/io.flowtorrent.Flow.desktop
 if dpkg-query -L flow-torrent | grep -q 'mimeinfo.cache'; then exit 1; fi
+test -s /usr/share/icons/A5OS/scalable/actions/window-close-symbolic.svg
+test -s /usr/share/icons/A5OS/scalable/mimetypes/application-pdf.svg
+test -s /usr/share/icons/A5OS/scalable/places/folder.svg
+test -s /usr/share/icons/A5OS/scalable/apps/flow.svg
 # The original app IDs must still resolve to their own packaged artwork.
-for icon in org.a5os.{Settings,Editor,Preview,Player} io.github.andershfranzen.Harbor io.github.lumen.Launcher a5os-screen-capture; do
+for icon in org.a5os.{Settings,Editor,Preview,Player,Welcome} io.github.andershfranzen.Harbor io.github.lumen.Launcher a5os-screen-capture; do
   test -s "/usr/share/icons/hicolor/scalable/apps/$icon.svg"
   grep -Fxq "Icon=$icon" "/usr/share/applications/$icon.desktop"
   test ! -L "/usr/share/icons/A5OS/scalable/apps/$icon.svg"

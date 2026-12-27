@@ -21,7 +21,7 @@ Usage: ./a5os build
 build   Create the .deb files and SHA256SUMS in dist/.
 plan    Review changes, check NVIDIA graphics and simulate APT with current indexes.
         Add --defaults to print the full desktop settings override.
-apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
+apply   Install packages, set Ghostty, Chromium and Flow defaults and remove stock Ptyxis and Firefox.
         Replace Ubuntu Dock, configure greetd for next boot and install recommended NVIDIA drivers.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
@@ -143,6 +143,7 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$tree/"
+  /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
   chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
@@ -238,7 +239,8 @@ if [[ $action == plan ]]; then
 Before applying
   Back up Firefox data separately. Chromium becomes the default browser.
   A5OS removes Firefox (deb and Snap) and deletes its temporary snapshot
-  after successful migration. Ghostty replaces Ptyxis and its dock pins.
+  after successful migration. Ghostty replaces stock Ptyxis and its dock pins.
+  Manually installed terminals stay installed.
   Package removal and boot changes affect the whole computer.
 
 Desktop
@@ -266,7 +268,7 @@ SUMMARY
   printf '\nAPT simulation only. No system changes.\n'
   apt-get -s --no-remove install "${files[@]}"
 else
-  echo "Ghostty becomes the default terminal. The Ptyxis package will be removed."
+  echo "Ghostty becomes the default terminal. Automatically installed Ptyxis will be removed."
   echo "Chromium becomes the default. Firefox deb and Snap will be removed. Back up Firefox data separately. The temporary Snap backup is deleted on success."
   admin=()
   if (( EUID != 0 )); then admin=(sudo); fi

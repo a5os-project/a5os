@@ -1,5 +1,6 @@
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
@@ -36,7 +37,7 @@ function previewFor(window, app, width, height) {
     const source = window.get_compositor_private();
     const [w, h] = source?.get_size() ?? [0, 0];
     if (!w || !h)
-        return app?.create_icon_texture(64) ?? null;
+        return appIcon(app, 64) ?? null;
 
     const ratio = Math.min(width / w, height / h, 1);
     return new Clutter.Clone({
@@ -46,6 +47,20 @@ function previewFor(window, app, width, height) {
         x_align: Clutter.ActorAlign.CENTER,
         y_align: Clutter.ActorAlign.CENTER,
     });
+}
+
+function appIcon(app, size) {
+    const info = app?.get_app_info();
+    const icon = info?.get_icon();
+    const id = info?.get_id();
+    if (id && icon instanceof Gio.FileIcon && icon.get_file().get_path()?.startsWith('/snap/')) {
+        return new St.Icon({
+            icon_name: id.replace(/\.desktop$/, ''),
+            fallback_gicon: icon,
+            icon_size: size,
+        });
+    }
+    return app?.create_icon_texture(size);
 }
 
 function cardFor(window, width, height) {
@@ -92,7 +107,7 @@ function cardFor(window, width, height) {
     // Empty bins reserve the final size. Only load images when a card enters view.
     card.showImages = () => {
         preview.child = previewFor(window, app, width, height);
-        icon.child = app?.create_icon_texture(32) ??
+        icon.child = appIcon(app, 32) ??
             new St.Icon({icon_name: 'application-x-executable', icon_size: 32});
         card.showImages = null;
     };

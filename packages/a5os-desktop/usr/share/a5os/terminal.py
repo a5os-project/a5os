@@ -103,11 +103,17 @@ def main(action):
     check_default()
     if action == 'apply' and os.geteuid() != 0:
         profile()
-        migrate_pins()
     query = subprocess.run(['/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status}', 'ptyxis'],
                            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     if query.returncode not in (0, 1):
         sys.exit('Could not check the Ptyxis package.')
+    if query.stdout == 'installed':
+        manual = subprocess.check_output(['/usr/bin/apt-mark', 'showmanual', 'ptyxis'], text=True)
+        if 'ptyxis' in manual.splitlines():
+            print('Ghostty is the Ubuntu session default. Keeping manually installed Ptyxis.')
+            return
+    if action == 'apply' and os.geteuid() != 0:
+        migrate_pins()
     if query.stdout == 'installed':
         if action == 'verify':
             sys.exit('Ptyxis is still installed. Run ./a5os apply to finish the terminal switch.')

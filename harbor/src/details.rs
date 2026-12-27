@@ -100,6 +100,21 @@ fn field(parent: &gtk::ListBox, key: &str, value: &str) -> gtk::Label {
     label
 }
 
+// As with non-Snap applications, respect the selected theme in Open With.
+pub(crate) fn app_icon(app: &gio::AppInfo) -> Option<gio::Icon> {
+    let icon = app.icon()?;
+    if let Some(file) = icon.downcast_ref::<gio::FileIcon>()
+        && file.file().path().is_some_and(|p| p.starts_with("/snap"))
+        && let Some(id) = app.id()
+        && let Some(name) = id.strip_suffix(".desktop")
+        && let Some(display) = gtk::gdk::Display::default()
+        && gtk::IconTheme::for_display(&display).has_icon(name)
+    {
+        return Some(gio::ThemedIcon::new(name).upcast());
+    }
+    Some(icon)
+}
+
 fn summary_icon(info: &gio::FileInfo) -> gtk::Image {
     let image = gtk::Image::new();
     if let Some(icon) = info.icon() {
@@ -1102,7 +1117,7 @@ fn application_list(
             .margin_bottom(7)
             .build();
         let icon = gtk::Image::new();
-        if let Some(image) = app.icon() {
+        if let Some(image) = app_icon(app) {
             icon.set_from_gicon(&image);
         }
         icon.set_pixel_size(30);

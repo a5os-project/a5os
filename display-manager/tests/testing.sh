@@ -52,7 +52,8 @@ for field in ("Depends", "Recommends"):
         expected.update({f"xdg-desktop-portal-gnome (= {version})", "xdg-desktop-portal-gtk"})
         expected.update({"a5os-greeter (= " + sys.argv[2] + ")", "greetd (>= 0.10.3)"})
     else:
-        expected -= {"gnome-calculator", "gnome-disk-utility", "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
+        expected -= {"gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
+                    "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
     assert expected == actual, expected ^ actual
 PY
 # Avoid the developer machine's installed package versions influencing

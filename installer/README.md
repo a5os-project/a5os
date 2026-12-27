@@ -130,10 +130,11 @@ Do not pre-create a Desktop directory in the account skeleton.
 Include `a5os-apps` and its runtime dependencies in the target, including
 libmpv, Poppler, ImageMagick and Tesseract. Check the packaged launchers
 and file associations on the first desktop login. Keep graphical apps out
-of the installer console root. Omit
-Firefox from both the package list and the signed Snap seed. Include Chromium
+of the installer console root. Start with Ubuntu’s minimal desktop and omit
+the extended app set, including LibreOffice and Transmission. Omit Firefox
+and Thunderbird from both the package list and the signed Snap seed. Include Chromium
 and Ubuntu App Center. Never copy a workstation's Snap data or snapshots.
-Remove Ptyxis after verifying Ghostty in the target.
+The image cleanup checks for Ghostty and its launcher before removing Ptyxis.
 
 Before creating `a5os.squashfs`, use the following command **inside the
 disposable target chroot**. Keep the build host and installer root separate.
@@ -145,7 +146,11 @@ apt-get check
 ```
 
 This applies the same named package removals as the transformation without
-accessing user settings. Keep Clang, clangd, the LLVM shared library, Node.js
+accessing user settings. In image mode, manual APT flags describe the build
+environment, so the helper removes named optional apps even when marked
+manual. Check that Editor, Preview, Player, Files, Ghostty, Flow, Calculator
+and Disks are present and that the duplicate GNOME editors, viewers and
+terminals are absent. Keep Clang, clangd, the LLVM shared library, Node.js
 and Openbox. Omit the extra LLVM and Clang tools, Sysprof, Node.js and desktop
 help content, and the Openbox configuration GUI. The helper also drops
 automatically installed Flatpak and GTK4 VTE libraries when unused.

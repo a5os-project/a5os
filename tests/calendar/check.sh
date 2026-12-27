@@ -12,6 +12,7 @@ chmod 700 "$tmp/run"
 desktop=packages/a5os-desktop/usr/share
 cp -R "$desktop/gnome-shell/extensions/"{panel,controls,calendar}@a5os "$extensions"
 cp -R "$desktop/icons" "$share"
+/usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
 # Evolution Data Server reads only this disposable local calendar.
 mkdir -p "$tmp/data/evolution/calendar/system"
 today=$(date +%Y%m%d)

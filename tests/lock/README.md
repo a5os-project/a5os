@@ -10,7 +10,9 @@ name **A5OS** and gets a black backing in high contrast. On displays up to
 720 logical pixels wide or high, a smaller wordmark and tighter margins
 leave more room for the native notification list.
 Shell still draws the user's blurred wallpaper, clock, hint, notifications,
-accessibility controls, account switcher and authentication prompt.
+accessibility controls, account switcher and authentication prompt. The
+stylesheet hides the avatar and places the account name above the entry,
+matching the sign-in screen.
 
 The extension only inspects the native clock container. If Shell changes the
 expected widget or style class, it skips the decoration. Disabling it removes

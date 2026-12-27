@@ -1,32 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="case" x2=".22" y2="1">
-      <stop stop-color="#9386ee"/><stop offset=".47" stop-color="#6156bf"/><stop offset="1" stop-color="#37317c"/>
-    </linearGradient>
-    <linearGradient id="screen" x2=".18" y2="1">
-      <stop stop-color="#9be3de"/><stop offset="1" stop-color="#dcfff2"/>
-    </linearGradient>
-    <linearGradient id="accent" x2=".2" y2="1">
-      <stop stop-color="#ffbf70"/><stop offset="1" stop-color="#ff773e"/>
-    </linearGradient>
-    <g id="key">
-      <rect y="2" width="21" height="14" rx="5" fill="#252258"/>
-      <rect width="21" height="13" rx="5" fill="#f3f2ff"/>
-    </g>
-  </defs>
-  <rect x="16" y="9" width="96" height="114" rx="19" fill="#252253"/>
-  <rect x="16" y="5" width="96" height="113" rx="19" fill="#b9abff"/>
-  <rect x="16" y="7" width="96" height="111" rx="19" fill="url(#case)"/>
-  <rect x="26" y="16" width="76" height="35" rx="8" fill="#30285e"/>
-  <rect x="28" y="20" width="72" height="30" rx="6" fill="url(#screen)"/>
-  <path d="M34 20h27L37 50h-3a6 6 0 0 1-6-6V26q0-6 6-6" fill="white" opacity=".27"/>
-  <path d="M60 26v9h11m0-9v18m9-18h11v9H80v9h11" fill="none" stroke="#1b4858" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-  <use href="#key" x="27" y="57"/><use href="#key" x="53.5" y="57"/>
-  <use href="#key" x="27" y="76"/><use href="#key" x="53.5" y="76"/>
-  <use href="#key" x="27" y="95"/><use href="#key" x="53.5" y="95"/>
-  <rect x="80" y="59" width="21" height="14" rx="5" fill="#252258"/>
-  <rect x="80" y="57" width="21" height="13" rx="5" fill="#c6bcff"/>
-  <rect x="80" y="79" width="21" height="32" rx="5" fill="#702a43"/>
-  <rect x="80" y="76" width="21" height="32" rx="5" fill="url(#accent)"/>
-  <path d="M86 89h9m-9 6h9" fill="none" stroke="#652445" stroke-linecap="round" stroke-width="3"/>
+  <rect x="15" y="8" width="98" height="112" rx="21" fill="#484f6d"/>
+  <rect x="25" y="18" width="78" height="24" rx="7" fill="#edf2ff"/>
+  <rect x="25" y="50" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="53" y="50" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="25" y="72" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="53" y="72" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="25" y="94" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="53" y="94" width="22" height="17" rx="5" fill="#adb9db"/>
+  <rect x="81" y="50" width="22" height="17" rx="5" fill="#ff885e"/>
+  <rect x="81" y="72" width="22" height="39" rx="5" fill="#ff885e"/>
 </svg>

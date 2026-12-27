@@ -16,7 +16,8 @@ def relationships(records, field):
             if re.search(r"\b(gdm3|ubuntu-desktop-minimal|nautilus)\b", entry):
                 raise ValueError(f"review new desktop dependency {entry}")
             if field == "Recommends" and entry in {
-                    "gnome-calculator", "gnome-disk-utility", "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
+                    "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
+                    "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
                 continue  # Do not bring back packages removed by the transformation.
             if entry not in result:
                 result.append(entry)

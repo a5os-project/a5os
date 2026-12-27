@@ -11,8 +11,28 @@ import apt_pkg
 FILES = ('ubuntu-desktop', 'ubuntu-desktop-minimal', 'nautilus', 'nautilus-data', 'nautilus-sendto')
 OPTIONAL = FILES + (
     'llvm-22-dev', 'llvm-22', 'llvm-22-runtime', 'llvm-22-tools', 'clang-tools-22',
-    'nodejs-doc', 'ubuntu-docs', 'gnome-user-docs', 'sysprof', 'obconf',
-    'gnome-initial-setup', 'ubuntu-insights', 'gnome-software-plugin-flatpak',
+    'nodejs-doc', 'ubuntu-docs', 'gnome-user-docs',
+    'gnome-initial-setup', 'ubuntu-insights',
+)
+# Ubuntu Desktop 26.10's application recommendations, including the packages
+# that depend on the suite binaries. Keep hardware, accessibility and desktop
+# services and the core utilities. FILES handles Nautilus separately.
+APPS = (
+    'gnome-text-editor', 'loupe', 'papers', 'papers-common', 'showtime', 'file-roller',
+    'gnome-calendar', 'gnome-snapshot', 'deja-dup', 'shotwell', 'shotwell-common',
+    'simple-scan', 'usb-creator-gtk', 'usb-creator-common', 'thunderbird',
+    'transmission-gtk', 'transmission-common',
+    'gnome-terminal', 'gnome-terminal-data',
+    'remmina-plugin-rdp', 'remmina-plugin-secret', 'remmina-plugin-vnc',
+    'remmina', 'remmina-common', 'rhythmbox-plugin-alternative-toolbar',
+    'rhythmbox-plugins', 'rhythmbox', 'rhythmbox-data',
+    'libreoffice', 'libreoffice-calc', 'libreoffice-impress', 'libreoffice-draw',
+    'libreoffice-math', 'libreoffice-writer', 'libreoffice-gnome', 'libreoffice-gtk3',
+    'libreoffice-base-core', 'python3-uno', 'libreoffice-core', 'libreoffice-common',
+    'libreoffice-style-yaru', 'libreoffice-style-elementary', 'libreoffice-style-colibre',
+    'libreoffice-uiconfig-calc', 'libreoffice-uiconfig-impress', 'libreoffice-uiconfig-draw',
+    'libreoffice-uiconfig-math', 'libreoffice-uiconfig-writer', 'libreoffice-uiconfig-common',
+    'sysprof', 'obconf', 'gnome-software-plugin-flatpak',
     'gnome-software-plugin-deb', 'gnome-software', 'gnome-software-common',
 )
 SHARED = ('libflatpak0', 'libvte-2.91-gtk4-0')
@@ -40,6 +60,46 @@ def keep_input():
                            for line in path.read_text().splitlines() if line.startswith('LANG='))
     sources = Gio.Settings.new('org.gnome.desktop.input-sources').get_value('sources').unpack()
     return chinese_input(locales, sources)
+
+
+def stock_apps(cache, deps, image=False, upgrading=False):
+    """Keep manual applications and the entire dependency chain they need."""
+    candidates = set()
+    for name in APPS:
+        if name not in cache:
+            continue
+        pkg = cache[name]
+        # Leave residual configuration from a previous uninstall alone.
+        if image or pkg.current_state == apt_pkg.CURSTATE_NOT_INSTALLED:
+            candidates.add(name)
+        elif pkg.current_state != apt_pkg.CURSTATE_CONFIG_FILES and deps.is_auto_installed(pkg):
+            candidates.add(name)
+    # A retained plugin can require a suite, which in turn needs its data.
+    # Work to a fixed point regardless of the ordering of APPS.
+    while True:
+        keep = set()
+        for name in candidates:
+            pkg = cache[name]
+            if pkg.current_ver is None:
+                continue
+            for dep in pkg.rev_depends_list:
+                parent = dep.parent_pkg
+                if (dep.dep_type not in ('Depends', 'PreDepends') or parent.name in candidates
+                        or parent.current_ver != dep.parent_ver):
+                    continue
+                # Older desktop packages require the editor until the upgrade.
+                if upgrading and name == 'gnome-text-editor' and parent.name == 'a5os-desktop':
+                    continue
+                # apport-gtk accepts gnome-terminal | x-terminal-emulator.
+                # A5OS provides the latter after the Ghostty switch.
+                if (name == 'gnome-terminal' and parent.name == 'apport-gtk'
+                        and (upgrading or ('a5os-desktop' in cache and cache['a5os-desktop'].current_ver))):
+                    continue
+                keep.add(name)
+                break
+        if not keep:
+            return tuple(name for name in APPS if name in candidates)
+        candidates -= keep
 
 
 def unused_libraries(cache, depcache, leaving):
@@ -73,9 +133,9 @@ def check_welcome(image, root=Path('/')):
         sys.exit('A5OS Welcome must be installed and enabled before removing GNOME Initial Setup.')
 
 
-def select(cache, keep, libraries=()):
+def select(cache, keep, libraries=(), apps=()):
     remove, exclude = [], []
-    for name in OPTIONAL + (() if keep else CHINESE) + tuple(libraries):
+    for name in OPTIONAL + apps + (() if keep else CHINESE) + tuple(libraries):
         if name not in cache:
             continue
         pkg = cache[name]
@@ -149,13 +209,23 @@ def main(args):
         sys.exit('Usage: cleanup.py apt | plan | apply | verify | image LOCALE')
     apt_pkg.init()
     cache = apt_pkg.Cache(None)
+    deps = apt_pkg.DepCache(cache)
+    apps = stock_apps(cache, deps, image=args[0] == 'image', upgrading=args[0] in ('apt', 'plan'))
+    if args[0] == 'image' and 'ptyxis' in cache:
+        apps += ('ptyxis',)
     plan_ptyxis = (args[0] == 'plan' and 'ptyxis' in cache
-                   and cache['ptyxis'].current_ver is not None)
-    leaving = OPTIONAL + (('ptyxis',) if plan_ptyxis else ())
-    libraries = unused_libraries(cache, apt_pkg.DepCache(cache), leaving)
+                   and cache['ptyxis'].current_ver is not None and deps.is_auto_installed(cache['ptyxis']))
+    leaving = OPTIONAL + apps + (('ptyxis',) if plan_ptyxis else ())
+    libraries = unused_libraries(cache, deps, leaving)
     remove, exclude = select(cache, keep or (
-        'ibus-libpinyin' in cache and cache['ibus-libpinyin'].current_ver is not None), libraries)
+        'ibus-libpinyin' in cache and cache['ibus-libpinyin'].current_ver is not None), libraries, apps)
+    if plan_ptyxis and cache['ptyxis'].selected_state == apt_pkg.SELSTATE_HOLD:
+        sys.exit('Ptyxis is held. Review the hold before transforming this machine.')
     if args[0] == 'apt':
+        for name in (*APPS, 'ptyxis'):
+            if (name in cache and cache[name].version_list and name not in apps
+                    and cache[name].current_state in (apt_pkg.CURSTATE_CONFIG_FILES, apt_pkg.CURSTATE_NOT_INSTALLED)):
+                exclude.append(name + '-')
         for name in exclude:
             print(name)
     elif args[0] == 'verify':
@@ -167,8 +237,21 @@ def main(args):
             remove = preview_files(remove, args[1:])
         if args[0] == 'image' or (args[0] == 'apply' and any(name in FILES for name in remove)):
             check_files()
+        if 'ptyxis' in remove and not (os.access('/usr/bin/ghostty', os.X_OK)
+                                      and Path('/usr/share/applications/com.mitchellh.ghostty.desktop').is_file()):
+            sys.exit('Install Ghostty and its launcher before removing Ptyxis from the image.')
         if args[0] != 'plan' and 'gnome-initial-setup' in remove:
             check_welcome(args[0] == 'image')
+        if args[0] == 'plan' and 'gnome-text-editor' in remove and any(
+                dep.parent_pkg.name == 'a5os-desktop' and dep.dep_type == 'Depends'
+                and dep.parent_ver == dep.parent_pkg.current_ver
+                for dep in cache['gnome-text-editor'].rev_depends_list):
+            print('After upgrading a5os-desktop, remove gnome-text-editor.', flush=True)
+            remove.remove('gnome-text-editor')
+        if args[0] == 'plan' and 'gnome-terminal' in remove:
+            pending = [name for name in ('gnome-terminal', 'gnome-terminal-data') if name in remove]
+            print('After switching terminals, remove ' + ', '.join(pending) + '.', flush=True)
+            remove = [name for name in remove if name not in pending]
         purge(remove, args[0] != 'plan', plan_ptyxis)
 
 

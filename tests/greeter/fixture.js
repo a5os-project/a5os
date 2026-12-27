@@ -23,7 +23,8 @@ const fixture = {
 const multi = GLib.getenv('MULTI') === '1';
 const accounts = [fixture];
 if (multi)
-    accounts.push({...fixture, get_real_name: () => 'Morgan', get_user_name: () => 'other'});
+    accounts.push({...fixture, get_real_name: () => 'Morgan', get_user_name: () => 'other',
+        get_icon_file: () => GLib.getenv('SRC') + '/backgrounds/a5os/horizon-day.jpg'});
 const users = {is_loaded: true, list_users: () => accounts, connectObject() {}};
 
 function check(condition, message) {
@@ -46,6 +47,12 @@ class Verifier extends Signals.EventEmitter {
             answerHandler: () => { throw new Error('No input expected'); },
         }));
     }
+}
+
+function checkNameOnly(widget) {
+    const [width, height] = widget._avatar.get_transformed_size();
+    check(!width || !height, 'Unexpected account portrait');
+    bounds(widget._label);
 }
 
 function delay(ms) {
@@ -102,6 +109,7 @@ async function run() {
         check(prompt._userVerifier instanceof Verifier && prompt._entry === prompt._passwordEntry &&
             prompt._entry.contains(global.stage.key_focus) && !prompt._entry.text,
             'Expected an empty, focused mock password entry');
+        checkNameOnly(prompt._userWell.child);
         const user = bounds(prompt._userWell.child);
         const entry = bounds(prompt._entry);
         check(user.bottom <= entry.y && entry.bottom < logo.y &&
@@ -122,6 +130,8 @@ async function run() {
         dialog._userList.contains(global.stage.key_focus),
         'Expected the native chooser');
     await delay(300);
+    for (const user of accounts)
+        checkNameOnly(dialog._userList.getItemFromUserName(user.get_user_name())._userWidget);
     const list = bounds(dialog._userList);
     const alternate = bounds(dialog._notListedButton);
     check(list.bottom < alternate.y && alternate.bottom < logo.y, 'Chooser overlaps');

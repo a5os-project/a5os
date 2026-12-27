@@ -1,5 +1,7 @@
 //! A5OS Dock. Mutter places the window. All GTK and D-Bus work shares the
 //! default main context, with event-driven updates from the Shell bridge.
+#[path = "../../app_icon.rs"]
+mod app_icon;
 mod model;
 use gio_unix::DesktopAppInfo;
 use gtk::{gdk, gio, glib, prelude::*};
@@ -109,6 +111,12 @@ impl Dock {
             dock,
             move |_| dock.render()
         ));
+        gtk::IconTheme::for_display(&gtk::prelude::WidgetExt::display(&dock.window))
+            .connect_changed(glib::clone!(
+                #[weak]
+                dock,
+                move |_| dock.render()
+            ));
         dock.install_drop();
         dock.render();
         gio::DBusProxy::for_bus(
@@ -698,7 +706,9 @@ impl Tile {
         ]);
         self.button.set_size_request(size + 2 * PAD, size + 2 * PAD);
         self.image.set_pixel_size(size);
-        if let Some(icon) = app.icon() {
+        if let Some(icon) =
+            app_icon::resolve(app, &gtk::IconTheme::for_display(&self.image.display()))
+        {
             self.image.set_from_gicon(&icon);
         } else {
             self.image.set_icon_name(Some("application-x-executable"));

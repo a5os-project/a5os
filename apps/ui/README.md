@@ -59,8 +59,8 @@ they also honor reduced motion.
 
 ## App icons
 
-The [seven original SVGs](../data/) use a 128 × 128 view box. The upper
-edge catches light and a darker lower edge gives each silhouette depth.
+The [seven original SVGs](../data/) use a 128 × 128 view box. Use flat
+colors, simple silhouettes and a single identifying mark for each app.
 Keep the large identifying shapes readable at 24 px. Use symbolic icons
 for toolbar actions. The gallery embeds the SVGs directly so it can test
 the source artwork independently of the installed icon theme.
@@ -70,6 +70,16 @@ The source names `org.a5os.Files.svg`, `org.a5os.Lumen.svg` and
 `org.a5os.ScreenCapture.svg` are relative links to the artwork in their
 respective app packages. Edit the linked originals and preserve each app's
 installed icon name when staging it.
+
+The [desktop theme](../../packages/a5os-desktop/usr/share/icons/A5OS/) supplies
+the other launcher icons. [The generator](../../packages/a5os-desktop/icons/build.py)
+expands [16 px paths](../../packages/a5os-desktop/icons/paths) into symbolic
+actions, status variants, folders and MIME icons during packaging. Each row
+lists space-separated names, a stroke path and an optional solid path,
+separated by vertical bars. [Aliases](../../packages/a5os-desktop/icons/aliases) map
+additional desktop and toolkit names to those glyphs. Run
+`/usr/bin/python3 -I tests/icons.py` from the project root to verify GTK
+lookups and render the whole set.
 
 ## Verification
 

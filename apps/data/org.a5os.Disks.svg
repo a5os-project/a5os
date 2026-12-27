@@ -1,32 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="tray" x2="0" y2="1">
-      <stop stop-color="#685b9b"/><stop offset="1" stop-color="#2c2654"/>
-    </linearGradient>
-    <linearGradient id="case" x2=".22" y2="1">
-      <stop stop-color="#f8f6ff"/><stop offset=".54" stop-color="#d5d0ee"/><stop offset="1" stop-color="#a79dcf"/>
-    </linearGradient>
-    <linearGradient id="disk" x1=".1" x2=".92" y2=".9">
-      <stop stop-color="#b9a2ff"/><stop offset=".46" stop-color="#8156dc"/><stop offset="1" stop-color="#462189"/>
-    </linearGradient>
-    <linearGradient id="arm" x2=".7" y2="1">
-      <stop stop-color="#fff5c3"/><stop offset=".58" stop-color="#ffad58"/><stop offset="1" stop-color="#fa6a3b"/>
-    </linearGradient>
-  </defs>
-  <rect x="10" y="79" width="108" height="40" rx="14" fill="#191936"/>
-  <rect x="10" y="75" width="108" height="40" rx="14" fill="url(#tray)"/>
-  <path d="M22 20Q24 9 36 9H92Q104 9 106 20L118 81Q120 97 104 97H24Q8 97 10 81Z" fill="#8176ab"/>
-  <path d="M22 19Q24 8 36 8H92Q104 8 106 19L118 79Q120 93 104 93H24Q8 93 10 79Z" fill="url(#case)"/>
-  <path d="M24 19Q26 10 36 10H92Q102 10 104 19" fill="none" stroke="#fff" stroke-width="2"/>
-  <ellipse cx="62" cy="48" rx="37" ry="31" fill="#423675"/>
-  <ellipse cx="62" cy="46" rx="37" ry="30" fill="url(#disk)"/>
-  <path d="M62 46 27 36Q32 24 48 19ZM62 46 96 58Q90 69 75 73Z" fill="#f3eaff" opacity=".34"/>
-  <ellipse cx="62" cy="46" rx="23" ry="18" stroke="#efe7ff" stroke-width="1.5" opacity=".35" fill="none"/>
-  <ellipse cx="62" cy="46" rx="12" ry="10" fill="#edeaff"/>
-  <ellipse cx="62" cy="46" rx="6" ry="5" fill="#453079"/>
-  <path d="M70 61 95 63A12 12 0 1 1 86 82Z" fill="#80445f"/>
-  <path d="M69 58 95 60A12 12 0 1 1 86 79Z" fill="url(#arm)"/>
-  <circle cx="95" cy="72" r="5" fill="#743754"/>
-  <path d="M25 105H61" stroke="#181932" stroke-linecap="round" stroke-width="5"/>
-  <path d="M92 105H101" stroke="#70ffce" stroke-linecap="round" stroke-width="5"/>
+  <rect x="10" y="10" width="108" height="108" rx="29" fill="#afbcd3"/>
+  <circle cx="64" cy="61" r="40" fill="#edf2ff"/>
+  <circle cx="64" cy="61" r="13" fill="#484f6d"/>
+  <path fill="#484f6d" d="M61 65 100 85Q111 96 99 104Q91 108 83 99Z"/>
 </svg>

@@ -54,23 +54,23 @@ def fixture(title, icon, child):
 def run():
     keys.tap(keys.ESC)
     pause(.6)
-    fixture('Other workspace', 'accessories-calculator', Gtk.Label(label='42'))
+    fixture('Other workspace', 'org.a5os.Calculator', Gtk.Label(label='42'))
     probe('Move', GLib.Variant('(sii)', ('Other workspace', 1, 0)))
     pause(.2)
     notes = Gtk.Label(xalign=0, yalign=0, margin_top=40, margin_start=54)
     notes.set_markup('<span size="xx-large"><b>Weekend in Copenhagen</b></span>\n\n'
                      'Saturday   ·   Cycle along the harbour\n\n'
                      'Sunday      ·   Visit the botanical garden')
-    weekend = fixture('Weekend plans', 'org.gnome.TextEditor', notes)
+    weekend = fixture('Weekend plans', 'org.a5os.Editor', notes)
     picture = Gtk.Picture.new_for_filename(str(ART / 'horizon-day.jpg'))
-    day = fixture('Horizon — Day', 'org.gnome.Loupe', picture)
+    day = fixture('Horizon — Day', 'org.a5os.Preview', picture)
     folders = Gtk.Box(spacing=34, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
     for name in ['Documents', 'Music', 'Pictures', 'Videos']:
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         column.append(Gtk.Image(icon_name='folder-' + name.lower(), pixel_size=68))
         column.append(Gtk.Label(label=name))
         folders.append(column)
-    home = fixture('Home', 'org.gnome.Nautilus', folders)
+    home = fixture('Home', 'io.github.andershfranzen.Harbor', folders)
     pause(.5)
     keys.send(ALT, True)
     keys.tap(TAB)
