@@ -41,7 +41,7 @@ class Identity(unittest.TestCase):
             'web-search-provider@ubuntu.com', 'ubuntu-dock@ubuntu.com',
             'dash-to-dock@micxgx.gmail.com', 'snapd-search-provider@canonical.com',
             'snapd-prompting@canonical.com', 'dock@a5os', 'custom@local',
-            'tiling-assistant@ubuntu.com']}))
+            'ding@rastersoft.com', 'tiling-assistant@ubuntu.com']}))
         updated = helper['session'](mode)
         self.assertEqual(updated['enabledExtensions'], [
             'dock@a5os', 'snapd-prompting@canonical.com', 'custom@local',

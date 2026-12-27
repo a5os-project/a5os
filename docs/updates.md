@@ -42,7 +42,7 @@ gpg --show-keys --with-fingerprint "$key"
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
 `a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`,
-`a5os-greeter`, `a5os-session-base`, `flow-torrent` and `a5os-sculta`.
+`a5os-greeter`, `a5os-session-base`, `flow-torrent`, `a5os-sculta` and `xdg-desktop-portal-gnome`.
 The key stays out of the system-wide trusted keyring.
 
 ```sh
@@ -58,7 +58,7 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
-Before upgrading from 0.12 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
+Before upgrading from 0.14 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
 to make the new packages available.
 
 Review the changes in Software Updater, or use APT directly.
@@ -66,7 +66,7 @@ Review the changes in Software Updater, or use APT directly.
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
   a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps \
-  a5os-greeter a5os-session-base flow-torrent a5os-sculta
+  a5os-greeter a5os-session-base flow-torrent a5os-sculta xdg-desktop-portal-gnome
 ```
 
 The `--only-upgrade` option skips named packages that are absent. APT can
@@ -79,14 +79,23 @@ installed build.
 ### Upgrading from an earlier release
 
 **APT subscribers should regenerate the managed source before upgrading.**
-Sources from before 0.13 omit the greeter and session base. Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
+Before 0.15, sources omit the GNOME portal. The 0.14 desktop line and versions before 0.13 also omit the greeter and session base. Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
 package and omit `a5os-sculta`. Use the updated checkout to
 repeat the [subscription steps](#subscribe-an-installed-machine) with your
 existing channel and verified publisher key. After `sudo apt-get update`,
-check `apt-cache policy a5os-greeter a5os-session-base a5os-apps a5os-sculta` for candidates from the expected
+check `apt-cache policy xdg-desktop-portal-gnome a5os-greeter a5os-session-base a5os-apps a5os-sculta` for candidates from the expected
 archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
+
+Starting with 0.15, the session base uses GTK file selection and the
+matching GNOME portal. The full and minimal Ubuntu desktop metapackages
+both depend on Nautilus. A5OS takes over their required packages through
+the [session base](../display-manager/packaging/base/base.py). An APT-only
+upgrade leaves installed software in place. After upgrading, run the
+[cleanup commands](#package-cleanup) to remove Nautilus and both metapackages
+when present. Review the list first. Reboot for the session and portal
+changes. The transformation and installer include cleanup.
 
 Starting with 0.13.0, the desktop requires the matching session base and
 Rust greeter. Both are part of the signed manifest. The session base
@@ -118,6 +127,8 @@ Starting with 0.10.0, `a5os-desktop` depends on `a5os-apps`. This adds
 Settings, Preview, Editor and Player. APT resolves libmpv and the rendering
 tools on the target. Existing MIME preferences and pinned apps take
 precedence over the new session defaults.
+
+#### Package cleanup
 
 Starting with 0.9.2, the [cleanup policy](../README.md#package-cleanup)
 ships with `a5os-desktop`. A package-only upgrade leaves locally installed
@@ -238,9 +249,47 @@ directories. Use `file:///srv/a5os-archive` as the archive URI. Keep private
 signing material on the release machine. Test a clean installation and
 upgrades from the previous stable release with and without the legacy
 metapackage. Verify both fresh and customized GNOME accounts. Check that
-earlier signed indexes still verify. Confirm the new six-package index
+earlier signed indexes still verify. Confirm the new ten-package index
 includes `a5os-sculta` and omits `a5os-workstation`. Test with and without
 the full upstream `sculta` package installed.
+
+### GNOME portal maintenance
+
+Ubuntu 26.10's `ubuntu-session` requires `xdg-desktop-portal-gnome`.
+The [A5OS builder](../packages/xdg-desktop-portal-gnome/build-deb) verifies
+Ubuntu's amd64 package, retains its binary and copyright, drops the
+Nautilus dependency and removes FileChooser from the GNOME backend's
+advertised interfaces. The Ubuntu session selects GTK for file dialogs.
+The session base requires this exact portal revision. A newer stock portal
+could bring Nautilus back or cause APT to propose removing A5OS.
+
+**Track Ubuntu security notices and updates for this package.** A5OS must
+ship matching rebuilds for portal fixes. After refreshing Ubuntu indexes,
+check `apt-cache policy xdg-desktop-portal-gnome` against
+[the packaged version](../packages/xdg-desktop-portal-gnome/VERSION).
+Download the new Ubuntu revision from the signed indexes with
+`apt-get download xdg-desktop-portal-gnome=VERSION` and inspect its
+dependencies, registration and source changes. Update the filename,
+SHA-256 and packaging version together, advance A5OS VERSION, rebuild and
+run the portal, package and signed upgrade tests. Publish the tested set
+promptly. Keep Ubuntu security sources enabled. If a security fix must be
+applied before an A5OS rebuild is available, restore the Ubuntu packages.
+Before publishing, provide the complete corresponding Ubuntu source,
+Debian packaging and A5OS changes alongside the binaries in accordance
+with the included GPL and LGPL notices.
+
+### Returning to Ubuntu
+
+Before a base release upgrade, restore Ubuntu's session packages. Keep a
+snapshot and a working console. First [restore and verify GDM](../display-manager/TESTING.md#recovery)
+and install a terminal provider such as Ptyxis. Reinstall `nautilus` and
+`ubuntu-desktop-minimal` (also `ubuntu-desktop` for the full selection).
+Remove `a5os-desktop` and `a5os-session-base` after reviewing the simulation.
+Disable the A5OS channel and refresh APT. Use `apt-cache policy` to identify
+the latest Ubuntu portal version, then explicitly select that version with
+`sudo apt-get install xdg-desktop-portal-gnome=VERSION`. Review the version
+change and run `sudo apt-get check` and `dpkg --audit`. Reboot and confirm
+sign-in, files, dialogs and screen sharing before upgrading Ubuntu.
 
 ### Sculta source distribution
 

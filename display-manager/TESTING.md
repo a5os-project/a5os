@@ -22,7 +22,7 @@ bash tests/testing.sh
 bash tests/archive.sh
 ```
 
-The standard nine-package manifest is in `../dist/SHA256SUMS`. Use only the
+The standard ten-package manifest is in `../dist/SHA256SUMS`. Use only the
 files named in that manifest from a trusted build. Never force a downgrade.
 The desktop depends on the matching session base, which installs greetd and
 the matching greeter. The base preserves the hard dependencies of Ubuntu
@@ -90,13 +90,13 @@ It changes no host or installed power settings.
    plan agrees, run `sudo apt-get remove gdm3`. Keep the GNOME-required
    libgdm1 and gir1.2-gdm-1.0 packages. Check `dpkg --audit`,
    `apt-get check` as root and `apt-get -s autoremove`. Do not autoremove.
-   Reboot and repeat the session checks. Validate a newer nine-package
+   Reboot and repeat the session checks. Validate a newer ten-package
    revision using the same install procedure. Check service selection
    again. Exercise a clean reboot and rollback.
 4. This package-only trial does not run the transformation's browser or
    hardware steps. Use the same packages for both signed channels. Rebuild and compare the two desktop
-   dependency lists whenever Ubuntu changes either seed. Restore Ubuntu's
-   metapackages before an Ubuntu release upgrade.
+   dependency lists whenever Ubuntu changes either seed. Follow [the Ubuntu recovery procedure](../docs/updates.md#returning-to-ubuntu)
+   before an Ubuntu release upgrade.
 
 ## Recovery
 
@@ -105,8 +105,8 @@ keeping the A5OS packages, boot with systemd.unit=multi-user.target or use
 the recovery console. Simulate first and review the plan.
 
 ```sh
-sudo apt-get -s --no-install-recommends --no-remove install gdm3 ubuntu-desktop-minimal ubuntu-desktop
-sudo apt-get --no-install-recommends --no-remove install gdm3 ubuntu-desktop-minimal ubuntu-desktop
+sudo apt-get -s --no-install-recommends --no-remove install gdm3
+sudo apt-get --no-install-recommends --no-remove install gdm3
 sudo dpkg-reconfigure gdm3
 cat /etc/X11/default-display-manager
 readlink -f /etc/systemd/system/display-manager.service

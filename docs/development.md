@@ -18,7 +18,7 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 | `make quick` | Tests the account selector, driver decisions, installer, Rust apps and the Lumen and dock workspace |
 | `make greeter` | Exercises the Rust sign-in and opens isolated fallback GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
-| `make build` | Builds the nine packages and checks their manifest |
+| `make build` | Builds the ten packages and checks their manifest |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
 | `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the four desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
@@ -164,7 +164,7 @@ temporary copy of EFI variables and QEMU snapshot mode. It exposes no host
 devices or personal home and enables user-mode networking. Guest changes survive
 guest reboots until the QEMU process exits. Keep the base disk offline.
 
-In the guest, mount the read-only share and verify all nine packages.
+In the guest, mount the read-only share and verify all ten packages.
 
 ```sh
 sudo mkdir -p /mnt/a5os
@@ -176,7 +176,11 @@ sudo /usr/lib/a5os-greeter/select --apply
 /usr/lib/a5os-greeter/select --verify
 ```
 
-This tests the package transaction. For a full browser migration, run
+The package transaction leaves Nautilus installed on a stock VM. Run
+`/usr/bin/python3 -I /usr/share/a5os/cleanup.py plan` and review all removals
+before running the same command with `apply`. Check GTK file dialogs,
+Show in Folder and the Desktop folder of an existing account after reboot.
+For a full browser migration, run
 `./a5os plan` and `./a5os apply` as the disposable desktop user in the
 matching checkout with the candidate in `dist/`. The transformer rebuilds
 the desktop defaults from source. Use the signed testing archive for final

@@ -610,7 +610,6 @@ impl Places {
         let entries = bookmarks::list();
         let mut show_heading = true;
         for (kind, name, symbol) in [
-            (Desktop, "Desktop", "user-desktop-symbolic"),
             (Documents, "Documents", "folder-documents-symbolic"),
             (Downloads, "Downloads", "folder-download-symbolic"),
             (Music, "Music", "folder-music-symbolic"),
@@ -657,7 +656,6 @@ impl Places {
                     Some("Music") => "folder-music-symbolic",
                     Some("Pictures") => "folder-pictures-symbolic",
                     Some("Videos") => "folder-videos-symbolic",
-                    Some("Desktop") => "user-desktop-symbolic",
                     _ => "folder-symbolic",
                 }
             };

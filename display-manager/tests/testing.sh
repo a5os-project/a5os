@@ -6,13 +6,13 @@ version=$(<../VERSION)
 setdir="$PWD/../dist"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-(cd "$setdir" && sha256sum --check SHA256SUMS && [[ $(wc -l <SHA256SUMS) == 9 ]])
+(cd "$setdir" && sha256sum --check SHA256SUMS && [[ $(wc -l <SHA256SUMS) == 10 ]])
 mapfile -t packages < <(awk -v path="$setdir/" '{print path $2}' "$setdir/SHA256SUMS")
-[[ ${#packages[@]} == 9 ]]
+[[ ${#packages[@]} == 10 ]]
 for package in desktop greeter session-base harbor lumen screen-capture apps; do
     [[ $(dpkg-deb -f "$setdir/a5os-${package}_${version}_"*.deb Version) == "$version" ]]
 done
-for package in flow-torrent a5os-sculta; do
+for package in flow-torrent a5os-sculta xdg-desktop-portal-gnome; do
     [[ $(dpkg-deb -f "$setdir/${package}_"*.deb Package) == "$package" ]]
 done
 desktop=$(dpkg-deb -f "$setdir"/a5os-desktop_"${version}"_*.deb Depends)
@@ -46,8 +46,10 @@ for field in ("Depends", "Recommends"):
         assert data["X-" + package + "-Version"] == candidate.version
         if field == "Depends" or package == "ubuntu-desktop-minimal":
             expected.update(map(str.strip, candidate.record[field].split(",")))
-    expected -= {"gdm3", "ubuntu-desktop-minimal"}
+    expected -= {"gdm3", "ubuntu-desktop-minimal", "nautilus", "nautilus-sendto"}
     if field == "Depends":
+        version = Path("../packages/xdg-desktop-portal-gnome/VERSION").read_text().strip()
+        expected.update({f"xdg-desktop-portal-gnome (= {version})", "xdg-desktop-portal-gtk"})
         expected.update({"a5os-greeter (= " + sys.argv[2] + ")", "greetd (>= 0.10.3)"})
     else:
         expected -= {"firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
@@ -61,9 +63,9 @@ touch "$tmp/status"
 for option in --no-install-recommends gdm3-; do
     apt-get -s --no-remove -o "Dir::State::status=$tmp/status" \
         install "${packages[@]}" "$option" >"$tmp/plan"
-    if grep -E '^Inst (gdm3|ubuntu-desktop|ubuntu-desktop-minimal) ' "$tmp/plan"; then exit 1; fi
-    for name in greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
+    if grep -E '^Inst (nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal) ' "$tmp/plan"; then exit 1; fi
+    for name in ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"
     done
 done
-echo "Verified nine A5OS packages and GDM-free dependency resolution."
+echo "Verified ten A5OS packages and GDM-free dependency resolution."

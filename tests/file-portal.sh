@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Real broker, GTK chooser and document portal, on a private X display and bus.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+dpkg-deb -x "dist/xdg-desktop-portal-gnome_$(cat packages/xdg-desktop-portal-gnome/VERSION)_amd64.deb" "$tmp"
+dpkg-deb -x "dist/a5os-desktop_$(cat VERSION)_all.deb" "$tmp"
+# A local asset is subject to the same checksum gate as a download.
+if LC_ALL=C A5OS_PORTAL_DEB=/dev/null packages/xdg-desktop-portal-gnome/build-deb "$tmp" >"$tmp/rejected" 2>&1; then
+    echo 'Accepted a corrupt GNOME portal package' >&2
+    exit 1
+fi
+grep -q FAILED "$tmp/rejected"
+share="$tmp/usr/share"
+portal="$share/xdg-desktop-portal"
+for interface in AppChooser ScreenCast Screenshot; do
+    grep -Fq "org.freedesktop.impl.portal.$interface;" "$portal/portals/gnome.portal"
+done
+if grep -q FileChooser "$portal/portals/gnome.portal"; then exit 1; fi
+# The broker's test directory combines backend descriptors and preferences.
+ln -s ../ubuntu-portals.conf "$portal/portals/ubuntu-portals.conf"
+sed -i "s|Exec=/usr/libexec/|Exec=$tmp/usr/libexec/|" "$share/dbus-1/services/org.freedesktop.impl.portal.desktop.gnome.service"
+cp /usr/share/xdg-desktop-portal/portals/gtk.portal "$portal/portals/"
+mkdir -m700 "$tmp"/{home,run,config,cache,data,state}
+printf '[Application]\nname=org.a5os.ChooserTest\n[Instance]\ninstance-id=1234\n' >"$tmp/info"
+if ! env -i HOME="$tmp/home" PATH=/usr/bin:/bin LANG=C.UTF-8 tmp="$tmp" \
+    XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" \
+    XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
+    XDG_DATA_DIRS="$share:/usr/share" XDG_DESKTOP_PORTAL_DIR="$portal/portals" \
+    GIO_USE_VFS=local GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo \
+    timeout 60s xvfb-run -a dbus-run-session -- bash -eu >"$tmp/log" 2>&1 <<'SESSION'
+/usr/bin/python3 -I "$tmp/usr/share/a5os/user-dirs.py"
+xdg-user-dirs-update
+test ! -e "$HOME/Desktop"
+openbox >/dev/null 2>&1 &
+(cd "$HOME" && exec /usr/libexec/xdg-desktop-portal -v) &
+broker=$!
+trap 'kill "$broker" 2>/dev/null || true' EXIT
+gdbus wait --session --timeout 20 org.freedesktop.portal.Desktop
+printf opened >"$HOME/input"
+request() {
+    local method=$1 title=$2 file=$3
+    shift 3
+    "$@" "$method" "$title" "$file" &
+    client=$!
+    window=$(timeout 8s xdotool search --onlyvisible --sync --name "^$title$" | head -1)
+    test -n "$window"
+    xdotool windowactivate --sync "$window"
+    if [[ $title == Cancel ]]; then
+        xdotool key alt+c
+    else
+        xdotool key ctrl+l
+        xdotool type --delay 1 "$file"
+        sleep .4
+        xdotool key Return
+    fi
+    wait "$client"
+}
+native() { /usr/bin/python3 -I tests/file-portal.py "$@"; }
+request OpenFile Native "$HOME/input" native
+request SaveFile Save "$HOME/output" native
+test "$(cat "$HOME/output")" = saved
+request OpenFile Cancel "$HOME/input" native
+# Give a sandboxed client a private root, a Flatpak identity, the session
+# socket and the exported document mount. It cannot see the original file.
+socket=${DBUS_SESSION_BUS_ADDRESS#unix:path=}
+socket=${socket%%,*}
+mkdir -p "$XDG_RUNTIME_DIR/.flatpak/1234"
+sandbox() {
+    bwrap --info-fd 3 --ro-bind /usr /usr --symlink usr/lib /lib \
+        --symlink usr/lib64 /lib64 --proc /proc --dev /dev --ro-bind "$tmp/info" /.flatpak-info \
+        --ro-bind "$PWD/tests/file-portal.py" /client.py \
+        --bind "$XDG_RUNTIME_DIR/doc/by-app/org.a5os.ChooserTest" "$XDG_RUNTIME_DIR/doc" \
+        --ro-bind "$socket" "$socket" -- /usr/bin/python3 -I /client.py "$@" 3>"$XDG_RUNTIME_DIR/.flatpak/1234/bwrapinfo.json"
+}
+request OpenFile Sandbox "$HOME/input" sandbox
+request SaveFile SandboxSave "$HOME/new" sandbox
+test "$(cat "$HOME/new")" = saved
+SESSION
+then
+  tail -70 "$tmp/log" >&2
+  exit 1
+fi
+grep -F 'Using gtk.portal for org.freedesktop.impl.portal.FileChooser (interface specific config)' "$tmp/log"
+grep -E '^(Native|Save|Sandbox|SandboxSave) ' "$tmp/log"

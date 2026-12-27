@@ -44,6 +44,7 @@ esac
 arch=$(dpkg --print-architecture)
 [[ $arch == amd64 ]] || die 'A5OS currently requires amd64 for Flow and Sculta'
 declare -A upstream=(
+  [xdg-desktop-portal-gnome]=$(<"$src/packages/xdg-desktop-portal-gnome/VERSION")
   [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
   [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
 )
@@ -79,7 +80,7 @@ verify() {
    done < <(find usr ! -type d -print0))
   [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
   local changed
-  for name in a5os-greeter a5os-session-base; do
+  for name in a5os-greeter a5os-session-base xdg-desktop-portal-gnome; do
     changed=$(dpkg --verify "$name") || die "Cannot verify $name"
     [[ -z $changed ]] || die "$name package files changed: $changed"
   done
@@ -200,6 +201,10 @@ for package in "${!upstream[@]}"; do
     continue
   fi
   installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package" 2>/dev/null || true)
+  if [[ $package == xdg-desktop-portal-gnome && $installed == installed\ * ]] &&
+     dpkg --compare-versions "${installed#installed }" gt "${upstream[$package]}"; then
+    die "Newer GNOME portal installed. Update the A5OS portal build before transforming."
+  fi
   if [[ $installed != installed\ * ]] || dpkg --compare-versions "${installed#installed }" lt "${upstream[$package]}"; then
     files+=("$work/${native_debs[$package]}")
   fi
@@ -220,7 +225,7 @@ files+=("${exclusions[@]}")
 case "$(dpkg-query -W -f='${db:Status-Status}' gdm3 2>/dev/null || true)" in
   ''|not-installed|config-files) files+=(gdm3-) ;;
 esac
-/usr/bin/python3 -I "$cleanup" plan
+/usr/bin/python3 -I "$cleanup" plan "${files[@]}"
 if [[ $action == plan ]]; then
   cat "$work/a5os-desktop/$override"
   echo "Selects A5OS sign-in with greetd on the next boot. Keeps an installed GDM for recovery."
@@ -229,7 +234,7 @@ if [[ $action == plan ]]; then
   echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
   echo "Enables the A5OS top bar, Control Center and notification calendar in the desktop session."
   echo "Enables window tiling, overview, Alt+Tab, overlays, power and lock styling. Super+Ctrl+L locks, Super+L changes layouts."
-  echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
+  echo "Files replaces Nautilus. GTK handles portal file dialogs. Desktop icons retire and existing folders stay in place."
   echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
   echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."
   echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."

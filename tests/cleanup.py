@@ -34,6 +34,25 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(select(absent, True), ([], [p + '-' for p in optional]))
         self.assertEqual(select({}, False), ([], []))
 
+    def test_files_transition(self):
+        preview = helper['preview_files']
+        packages = ['ubuntu-desktop', 'ubuntu-desktop-minimal', 'nautilus', 'nautilus-data',
+                    'nautilus-sendto']
+        self.assertEqual(select({name: package() for name in packages}, True)[0], packages)
+        for name in packages:
+            with self.assertRaisesRegex(SystemExit, 'held'):
+                select({name: package(held=True)}, True)
+        with patch('subprocess.check_output') as resolver:
+            resolver.return_value = 'Remv nautilus [1:51]\nRemv ubuntu-desktop [1.577]\n'
+            self.assertEqual(preview([*packages, 'sysprof'], ['portal.deb']), ['sysprof'])
+            cmd = resolver.call_args.args[0]
+            self.assertIn('-s', cmd)
+            self.assertIn('portal.deb', cmd)
+            self.assertIn('nautilus-', cmd)
+            resolver.return_value += 'Remv ubuntu-session [51]\n'
+            with self.assertRaisesRegex(SystemExit, 'ubuntu-session'):
+                preview(packages, ['portal.deb'])
+
     def test_second_cleanup_keeps_development_and_agent_tools(self):
         targets = ('llvm-22', 'llvm-22-runtime', 'llvm-22-tools', 'clang-tools-22',
                    'nodejs-doc', 'ubuntu-docs', 'gnome-user-docs', 'sysprof', 'obconf',

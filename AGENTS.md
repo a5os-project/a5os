@@ -172,7 +172,7 @@ telemetry.
 
 Keep a single installation path. Every build ships `a5os-desktop`,
 `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`, `a5os-greeter`,
-`a5os-session-base`, `flow-torrent` and `a5os-sculta`. The first seven use [`VERSION`](VERSION). Flow and Sculta each have an independent
+`a5os-session-base`, `flow-torrent`, `a5os-sculta` and `xdg-desktop-portal-gnome`. The first seven use [`VERSION`](VERSION). Flow, Sculta and the GNOME portal each have an independent
 package version. Declare the common desktop and development dependencies
 in `a5os-desktop`. Keep installation commands free of profile arguments.
 
@@ -320,8 +320,16 @@ Leave internal artwork filenames alone unless all references move together.
   restores the normal Super action and the previous overview range.
 - Keep Harbor's desktop ID, folder MIME association, FileManager1 activation,
   application service, search provider and dock favorite consistent. Test
-  **Show in Folder** and existing handler overrides. GNOME Files can remain
-  installed. Avoid duplicate Shell search results.
+  **Show in Folder**, Open With, archives and existing handler overrides.
+  Keep Nautilus, its data and Send To out of transformed systems and images.
+  Preserve the session base's Ubuntu seed checks and release upgrader.
+  Follow [portal maintenance](docs/updates.md#gnome-portal-maintenance)
+  for Ubuntu fixes. Run `bash tests/file-portal.sh` for native and sandboxed
+  GTK file requests. Keep GNOME's other portal interfaces available.
+- Divert bundled Desktop Icons alongside Ubuntu Dock and omit DING from
+  the session. Restore both on removal. Test `user-dirs.py` before Ubuntu's
+  user folder update on new and existing accounts. Preserve personal paths,
+  bookmarks, overrides and all files. Never move or delete a Desktop folder.
 
 ### Desktop application workspace
 

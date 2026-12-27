@@ -40,9 +40,9 @@ Press **Super** to launch an app, switch to your third workspace with **Super+3*
 ## Install A5OS
 
 > [!WARNING]
-> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, selects A5OS sign-in with greetd for the next boot, changes boot defaults, replaces Terminal (Ptyxis) with Ghostty, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
+> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, removes Nautilus and Desktop Icons, selects A5OS sign-in with greetd for the next boot, changes boot defaults, replaces Terminal (Ptyxis) with Ghostty, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
 
-Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow and Sculta packages target this architecture.
+Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow, Sculta and GNOME portal packages target this architecture.
 
 ### 1. What gets installed
 
@@ -57,7 +57,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 
 ### 2. Install build tools and get the source
 
-Open Terminal as your regular desktop user. The build uses the checked-in Cargo lockfiles for Rust dependencies and downloads pinned Flow and Sculta releases from GitHub. It checks each upstream package against its SHA-256 digest before unpacking it.
+Open Terminal as your regular desktop user. The build uses the checked-in Cargo lockfiles for Rust dependencies and downloads pinned Flow and Sculta releases from GitHub and the GNOME portal from Ubuntu. It checks each upstream package against its SHA-256 digest before unpacking it.
 
 ```sh
 sudo apt-get update
@@ -88,6 +88,7 @@ Review the desktop defaults, browser changes and APT simulation. Allow extra dis
 | GNOME Software, its shared data and Debian and Flatpak plugins | Ubuntu App Center and any existing Flatpak CLI |
 | Ubuntu Insights | GNOME Shell dependencies, security updates and required system libraries |
 | LLVM 22 headers, static libraries, IR interpreter, command-line tools and clang-tools-22 | Clang, clangd, Rust, the linker tools and shared libLLVM |
+| Nautilus, its data and Send To utility, ubuntu-desktop and ubuntu-desktop-minimal | Files, GTK file dialogs and the A5OS session base with GNOME Shell, ubuntu-session and the Ubuntu release upgrader |
 | GNOME Initial Setup | A5OS Welcome and the existing desktop account |
 | Sysprof and Openbox Configuration Manager | Openbox and ImageMagick for isolated agent sessions |
 | Offline Node.js, GNOME and Ubuntu help content | Node.js and the Help viewer |
@@ -324,7 +325,9 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 
 [Files](harbor/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Click a file for an inline preview or choose **Properties** for details such as folder size. F8 toggles previews and Space opens a larger view.
 
-**Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. The Ubuntu session hides the extra Nautilus launcher while keeping Nautilus available by command.
+**Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. Files handles **Show in Folder** and properties. GTK provides Open and Save dialogs through the desktop portal, including for sandboxed apps. GNOME continues to provide screen sharing and the other GNOME portals.
+
+The desktop has no icons or special Desktop folder. On sign-in, a new account skips creating that folder. Existing Desktop folders and everything in them stay in place as ordinary folders. Open one from Home or bookmark it. A custom XDG Desktop path stays configured.
 
 | [Selection preview](harbor/docs/preview.png) | [Folder properties](harbor/docs/properties.png) |
 | --- | --- |
@@ -369,7 +372,7 @@ Sign-in uses a black background and unlock shows the desktop wallpaper. Ordinary
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 
-**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. GNOME retains desktop icons. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
+**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
@@ -404,7 +407,7 @@ Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser ca
 
 ## Updates
 
-**Upgrading from an earlier release?** For APT channel configurations from before 0.13.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find `a5os-greeter` and `a5os-session-base`. The old `a5os-workstation` package can stay installed.
+**Upgrading from an earlier release?** For APT channel configurations from before 0.15.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find the matching GNOME portal, greeter and session base. The old `a5os-workstation` package can stay installed.
 
 **From source**, pull a newer version, rebuild and review the plan before applying the update.
 
@@ -441,7 +444,9 @@ sudo apt-get remove a5os-desktop
 
 Ubuntu’s crash reporter needs a terminal provider. To restore Ubuntu’s Terminal, run `sudo apt-get install ptyxis` before removing A5OS. Removal unregisters Ghostty from `x-terminal-emulator` and leaves personal dock pins in place.
 
-Removing `a5os-desktop` restores the Ubuntu Dock files, unregisters the Plymouth theme and requests an initramfs update. APT also removes the legacy `a5os-workstation` package if present. Installed applications, graphics drivers, dependencies, personal preferences, browser and torrent associations and any separately configured APT channel may remain. Sign out and back in or reboot.
+Before removing the desktop defaults, reinstall Nautilus if you want Ubuntu Desktop Icons to work again. Removing A5OS leaves personal folders and the disabled XDG Desktop setting in place. To re-enable an existing folder, run `xdg-user-dirs-update --set DESKTOP "$HOME/Desktop"` as that user after removing the defaults. See [returning to Ubuntu](docs/updates.md#returning-to-ubuntu) before a base release upgrade.
+
+Removing `a5os-desktop` restores the Ubuntu Dock and Desktop Icons files, unregisters the Plymouth theme and requests an initramfs update. APT also removes the legacy `a5os-workstation` package if present. Installed applications, graphics drivers, dependencies, personal preferences, browser and torrent associations and any separately configured APT channel may remain. Sign out and back in or reboot.
 
 <details>
 <summary><strong>Restore a separately saved Firefox Snap snapshot</strong></summary>
@@ -483,11 +488,11 @@ make vm BASE=/absolute/path/to/ubuntu-26.10.qcow2
 
 The last command needs an existing powered-off VM disk. It boots a disposable snapshot and exposes the tested packages read-only. Publishing and installation are separate operations.
 
-Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds nine packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow and Sculta target amd64 and each has its own version. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
+Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds ten packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow, Sculta and the GNOME portal target amd64 and have independent versions. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
 
 `plan` and `apply` rebuild the desktop package. They reuse matching native packages after checking their local SHA-256 sums, or build them when missing. Run `./a5os build` after changing a native app.
 
-To reuse downloaded releases, point `A5OS_FLOW_DEB` and `A5OS_SCULTA_DEB` at the absolute paths of the original upstream debs. Both [Flow](packages/flow-torrent/build-deb) and [Sculta](packages/sculta/build-deb) still verify the pinned checksums. The signed APT archive authenticates releases. Before distributing Sculta binaries, follow the [GPL corresponding source guidance](docs/updates.md#sculta-source-distribution).
+To reuse downloaded releases, point `A5OS_FLOW_DEB`, `A5OS_SCULTA_DEB` and `A5OS_PORTAL_DEB` at the absolute paths of the original upstream debs. All three builders verify pinned checksums. Follow the [GNOME portal update and source requirements](docs/updates.md#gnome-portal-maintenance). The signed APT archive authenticates releases. Before distributing Sculta binaries, follow the [GPL corresponding source guidance](docs/updates.md#sculta-source-distribution).
 
 ### Experimental Rust sign-in
 
@@ -508,6 +513,7 @@ bash tests/check.sh
 bash tests/flow-default.sh
 bash tests/sculta-default.sh
 bash tests/harbor-default.sh
+bash tests/file-portal.sh
 bash tests/lumen-default.sh
 bash lumen/tests/actions.sh
 bash tests/screen-capture-default.sh
@@ -522,6 +528,7 @@ bash tests/apps-default.sh
 | [Agent tools](tests/agent-defaults.sh) | Private desktop input, worktree isolation, resource settings and limits, also run during integration |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline GLB export, mesh inspection and PNG rendering from `dist/` |
+| [File dialogs](tests/file-portal.sh) | GTK file selection, cancellation and document access in a private sandbox |
 | [Files](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
 | [Desktop apps](tests/apps-default.sh) | Packaged file associations, per-user choices, Settings activation, Editor saves, playback and logout on X11, plus [Wayland frame checks](tests/apps-wayland.sh) |
 | [Shell integration](docs/development.md#shell-integration) | The Wayland test exercises the three desktop controls, individual opt-outs, restoration and timed display rollback on two virtual outputs |
@@ -529,7 +536,7 @@ bash tests/apps-default.sh
 | [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
-The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon and xdg-utils for the agent and graphical tests. It may download `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
+The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon, xdg-utils, bubblewrap and working FUSE for the agent and graphical tests. It may download `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
 
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>

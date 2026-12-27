@@ -42,6 +42,7 @@ desktop: build greeter
 	bash tests/lumen-default.sh
 	bash lumen/tests/actions.sh
 	bash tests/harbor-default.sh
+	bash tests/file-portal.sh
 	bash tests/screen-capture-default.sh
 	bash tests/flow-default.sh
 	bash tests/apps-default.sh

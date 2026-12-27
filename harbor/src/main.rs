@@ -103,9 +103,7 @@ fn main() -> glib::ExitCode {
             && owner.borrow().is_none()
             && let Some(bus) = app.dbus_connection()
         {
-            // In service mode keep FileManager1 between windows. Desktop
-            // Icons may also activate a file operations provider that queues
-            // for the same name. Release it on --quit or if acquisition fails.
+            // Keep FileManager1 between windows until --quit or loss of the name.
             let service = RefCell::new(opts.contains("no-default-window").then(|| app.hold()));
             owner.replace(Some(gio::bus_own_name_on_connection(
                 &bus,

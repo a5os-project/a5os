@@ -11,10 +11,10 @@ def relationships(records, field):
     for record in (records if field == "Depends" else records[:1]):
         for entry in record[field].split(","):
             entry = entry.strip()
-            if entry in ("ubuntu-desktop-minimal", "gdm3"):
+            if entry in ("ubuntu-desktop-minimal", "gdm3", "nautilus", "nautilus-sendto"):
                 continue
-            if re.search(r"\b(gdm3|ubuntu-desktop-minimal)\b", entry):
-                raise ValueError(f"review new display manager dependency {entry}")
+            if re.search(r"\b(gdm3|ubuntu-desktop-minimal|nautilus)\b", entry):
+                raise ValueError(f"review new desktop dependency {entry}")
             if field == "Recommends" and entry in {
                     "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
                 continue  # Do not bring back packages removed by the transformation.
@@ -33,8 +33,9 @@ def main():
                    for o in candidate.origins):
             raise SystemExit(f"Expected a signed Ubuntu 26.10 candidate for {name}")
         records.append(candidate.record)
-    if not all("gdm3" in r["Depends"].split(", ") for r in records):
+    if not all({"gdm3", "nautilus"} <= set(r["Depends"].split(", ")) for r in records):
         raise SystemExit("Ubuntu desktop dependencies have changed. Review the session base.")
+    portal = (Path(__file__).resolve().parents[3] / "packages/xdg-desktop-portal-gnome/VERSION").read_text().strip()
     control = f"""Package: a5os-session-base
 Architecture: amd64
 Version: {version}
@@ -43,10 +44,11 @@ Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
 X-Ubuntu-Desktop-Version: {records[1]["Version"]}
 X-Ubuntu-Desktop-Minimal-Version: {records[0]["Version"]}
-Depends: a5os-greeter (= {version}), greetd (>= 0.10.3), {relationships(records, "Depends")}
+Depends: a5os-greeter (= {version}), greetd (>= 0.10.3),
+ xdg-desktop-portal-gnome (= {portal}), xdg-desktop-portal-gtk, {relationships(records, "Depends")}
 Recommends: {relationships(records, "Recommends")}
 Description: A5OS desktop base with greetd
- Retains Ubuntu Desktop package relationships without requiring its GDM daemon.
+ Retains Ubuntu Desktop package relationships without requiring GDM or Nautilus.
 """
     (Path(directory) / "DEBIAN/control").write_text(control)
 

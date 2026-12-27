@@ -11,10 +11,19 @@ unset DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS XAUTHO
 mkdir -p "$HOME"/{Documents,downloads} "$root"/{run,config,data,cache,state}
 chmod 700 "$root/run"
 echo 'Hello' > "$HOME/Documents/Lighthouse.txt"
+mkdir -p "$XDG_DATA_HOME/applications"
+cat > "$XDG_DATA_HOME/applications/open-fixture.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=HarborFixture
+Exec=/usr/bin/cp %f $root/chosen
+MimeType=text/plain;
+DESKTOP
+update-desktop-database "$XDG_DATA_HOME/applications"
 timeout 45s dbus-run-session -- bash -eu <<'INNER'
 export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 /usr/libexec/at-spi2-registryd > "$root/atspi.log" 2>&1 &
-gnome-shell --wayland --headless --no-x11 --virtual-monitor 1280x800 --wayland-display="$WAYLAND_DISPLAY" > "$root/shell.log" 2>&1 &
+gnome-shell --mode=user --wayland --headless --no-x11 --virtual-monitor 1280x800 --wayland-display="$WAYLAND_DISPLAY" > "$root/shell.log" 2>&1 &
 export shell=$!
 trap 'kill "$shell" 2>/dev/null || true; wait "$shell" || true; if [[ -f "$root/app.log" ]]; then cat "$root/app.log"; else tail -20 "$root/shell.log"; fi' EXIT
 for i in {1..150}; do
@@ -111,6 +120,20 @@ try:
     press(f11)
     time.sleep(.45)
     assert preview_size() > normal > 0, (normal, preview_size())
+    press(f11)
+    def click(node):
+        if node is None:
+            return False
+        if node.get_name() == 'Open With…' and node.get_role() == Atspi.Role.PUSH_BUTTON:
+            return node.get_action_iface().do_action(0)
+        return any(click(node.get_child_at_index(i)) for i in range(node.get_child_count()))
+    assert click(app)
+    wait_for('Open With', 'HarborFixture')
+    for char in 'harborfixture':
+        press(char)
+    time.sleep(.4)
+    press(enter)
+    assert (Path(os.environ['root']) / 'chosen').read_text() == 'Hello\n'
     press(esc)
     press(ctrl, 'f')
     for char in 'light':
@@ -127,7 +150,7 @@ try:
     press(ctrl, 'v')
     wait_for('Lighthouse.txt')
     assert (Path.home() / 'downloads' / 'Lighthouse.txt').read_text() == 'Hello\n'
-    print('Wayland accessibility, properties, rename, undo, preview, search and copy passed')
+    print('Wayland accessibility, properties, rename, undo, preview, Open With, search and copy passed')
 finally:
     command('Stop')
 PY

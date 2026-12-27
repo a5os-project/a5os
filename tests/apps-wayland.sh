@@ -17,7 +17,7 @@ probe="$share/gnome-shell/extensions/shell-test@local"
 mkdir "$probe"
 cp tests/shell/observer.js "$probe/extension.js"
 echo '{"uuid":"shell-test@local","shell-version":["51"],"name":"Menu probe","description":"Private test only"}' > "$probe/metadata.json"
-mkdir -p "$tmp"/{home/Desktop,run,config,cache,data,state} "$share/dbus-1/services" "$share/gnome-shell/modes"
+mkdir -p "$tmp"/{home,run,config,cache,data,state} "$share/dbus-1/services" "$share/gnome-shell/modes"
 chmod 700 "$tmp/run"
 cp --update=none /usr/share/glib-2.0/schemas/*.{xml,override} "$share/glib-2.0/schemas/"
 # GTK merges same-named themes across all data roots. Isolate this package's
@@ -32,7 +32,6 @@ id=io.github.andershfranzen.Harbor
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|g" \
   "$share/applications/$id.desktop" "$share/dbus-1/services/$id.service" \
   "$share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service"
-sed -i "s|/usr/share/a5os/|$share/a5os/|g" "$share/ubuntu/dbus-1/services/org.gnome.Nautilus.service"
 # Stage only recording actions, even if a test sends an unexpected key.
 power="$share/gnome-shell/extensions/power@a5os"
 cp tests/power/actions.js "$power/"

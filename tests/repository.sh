@@ -72,7 +72,7 @@ Acquire::Languages "none";
 EOF
 export APT_CONFIG="$PWD/fixture/apt.conf"
 ./a5os channel testing "file://$archive" --key "$key" --fingerprint "$fingerprint" > fixture/a5os.sources
-grep -Fx 'Include: a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base flow-torrent a5os-sculta' fixture/a5os.sources
+grep -Fx 'Include: a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base flow-torrent a5os-sculta xdg-desktop-portal-gnome' fixture/a5os.sources
 signed=repo/dists/stonking-testing/InRelease
 cp "$signed" original
 sed -i 's/^Label: A5OS/Label: Broken/' "$signed"
