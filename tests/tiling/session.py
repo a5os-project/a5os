@@ -119,17 +119,30 @@ def run():
     keys.tap(keys.ESC)
     settle(.5)
     left, right, third = 'Packing list', 'Field notes', 'Weather'
-    window(right, 'North Atlantic  /  Day 03\n\nThe ferry leaves at first light.\n'
-                  'Bring a spare battery for the camera.\n\n06:15    Meet at the harbour\n'
-                  '07:00    Depart for the islands\n09:30    Walk the headland')
-    window(left, 'On deck\n\n☑   Windproof jacket\n☑   Map and compass\n'
-                 '☐   Binoculars\n☐   Camera and batteries\n☐   Thermos')
+    notes = window(right, 'North Atlantic  /  Day 03\n\nThe ferry leaves at first light.\n'
+                          'Bring a spare battery for the camera.\n\n06:15    Meet at the harbour\n'
+                          '07:00    Depart for the islands\n09:30    Walk the headland')
+    packing = window(left, 'On deck\n\n☑   Windproof jacket\n☑   Map and compass\n'
+                           '☐   Binoculars\n☐   Camera and batteries\n☐   Thermos')
     original = rect(left)
     panel = state()['area'][0]['y']
     half = (12, panel + 12, 702, 900 - panel - 24)
     chord('j')
     assert rect(left) == half and rect(right)[0] == 726, state()
     capture('early')
+    # A minimized window stays tracked, but no longer shares a live divider.
+    neighbor = rect(right)
+    notes.minimize()
+    settle()
+    chord('=')
+    assert rect(left)[2] == 802 and rect(right) == neighbor, state()
+    chord('-')
+    call('Unminimize', GLib.Variant('(s)', (right,)))
+    settle()
+    packing.present()
+    settle()
+    assert rect(left) == half and rect(right) == neighbor, state()
+    print('Tiling left a minimized neighbor untouched during divider resize.')
     chord(0xff53)  # Right
     assert state()['focus'] == right, state()
     chord(0xff51, True)  # Shift+Left

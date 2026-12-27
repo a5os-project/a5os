@@ -108,22 +108,44 @@ export function populate(card, items, scale) {
     const columns = Math.ceil(Math.sqrt(items.length));
     const gap = Math.min(16 * scale, Math.floor(height / (columns + 2)));
     const cells = grid(items.length, columns, width - gap * 2, height - gap * 2, gap);
+    const inset = Math.min(4 * scale, Math.floor(gap / 2));
     items.forEach((item, i) => {
-        const {source} = item.clone;
-        item.sourceWidth = source.width;
-        item.sourceHeight = source.height;
         const cell = cells[i];
-        const factor = Math.min(cell.width / source.width, cell.height / source.height, 1);
-        const w = Math.max(1, Math.round(source.width * factor));
-        const h = Math.max(1, Math.round(source.height * factor));
-        const left = x + gap + cell.x + Math.floor((cell.width - w) / 2);
-        const top = y + gap + cell.y + Math.floor((cell.height - h) / 2);
-        item.bounds = {x: left, y: top, width: w, height: h};
-        item.clone.set_position(left, top);
-        item.clone.set_size(w, h);
-        // Keep the focus outline outside opaque client surfaces.
-        const inset = Math.min(4 * scale, Math.floor(gap / 2));
-        item.frame.set_position(left - inset, top - inset);
-        item.frame.set_size(w + 2 * inset, h + 2 * inset);
+        cell.x += x + gap;
+        cell.y += y + gap;
+        item.cell = cell;
+        item.inset = inset;
+        fitPreview(item, item.clone.source);
     });
+}
+
+// A client's aspect ratio affects only its own fit within the grid.
+export function resizePreviews(items) {
+    for (const item of items) {
+        const source = item.clone.source;
+        // A replaced or unmapped surface requires a full membership update.
+        if (!source || source !== item.window.get_compositor_private() ||
+            source.width <= 0 || source.height <= 0)
+            return false;
+        if (item.sourceWidth !== source.width || item.sourceHeight !== source.height)
+            fitPreview(item, source);
+    }
+    return true;
+}
+
+function fitPreview(item, {width, height}) {
+    const {cell, inset, clone, frame} = item;
+    item.sourceWidth = width;
+    item.sourceHeight = height;
+    const factor = Math.min(cell.width / width, cell.height / height, 1);
+    const w = Math.max(1, Math.round(width * factor));
+    const h = Math.max(1, Math.round(height * factor));
+    const left = cell.x + Math.floor((cell.width - w) / 2);
+    const top = cell.y + Math.floor((cell.height - h) / 2);
+    item.bounds = {x: left, y: top, width: w, height: h};
+    clone.set_position(left, top);
+    clone.set_size(w, h);
+    // Keep the focus outline outside opaque client surfaces.
+    frame.set_position(left - inset, top - inset);
+    frame.set_size(w + 2 * inset, h + 2 * inset);
 }

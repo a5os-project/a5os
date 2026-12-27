@@ -177,6 +177,25 @@ def check():
                   '        yield line.split(",")\n\n\nfor location, time in waypoints("coast.csv"):\n'
                   '    print(time, location)')
     open_view()
+
+    # Resize within a populated grid, including two clients in one GTK turn.
+    def items():
+        return {i['title']: i for i in snapshot()['cards'][2]['items']}
+
+    initial = items()
+    clones = {name: item['clone'] for name, item in initial.items()}
+    for width, height in [(500, 600), (900, 350), (540, 520), (710, 470)]:
+        previous = items()
+        photo.set_default_size(width, height)
+        code.set_default_size(width, height)
+        wait_for(lambda: all(item['bounds'] != previous[name]['bounds']
+                             for name, item in items().items() if name != 'Field notes'),
+                 'Client previews did not resize together')
+        current = items()
+        assert current['Field notes'] == initial['Field notes'], current
+        assert {name: item['clone'] for name, item in current.items()} == clones
+    assert items() == initial, items()
+    print('Overview repeated simultaneous resizes preserved the grid and live clones')
     drag('Horizon — Day', 1)
 
     def resize_during_drag():

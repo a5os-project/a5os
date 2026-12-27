@@ -6,7 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {grid, populate, preview, wallpaper, windowPreview} from './preview.js';
+import {grid, populate, preview, resizePreviews, wallpaper, windowPreview} from './preview.js';
 
 const BINDING = 'a5os-workspace-overview';
 const HINT = 'Drag windows to move   ·   Tab to select   ·   Enter to open   ·   Esc to close';
@@ -131,12 +131,22 @@ export default class WorkspaceOverview extends Extension {
         root.ease({opacity: 255, duration: 130, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
     }
 
-    _queueUpdate() {
-        if (this._later)
+    _queueUpdate(item = null) {
+        // A membership change supersedes any resizes queued for this frame.
+        if (this._later) {
+            if (item)
+                this._resized?.add(item);
+            else
+                this._resized = null;
             return;
+        }
+        this._resized = item ? new Set([item]) : null;
         this._later = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
             this._later = 0;
-            this._update();
+            const resized = this._resized;
+            this._resized = null;
+            if (!resized || !resizePreviews(resized))
+                this._update();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -160,7 +170,7 @@ export default class WorkspaceOverview extends Extension {
                 previous.delete(window);
             } else {
                 item = windowPreview(this._previews, window, source);
-                window.connectObject('size-changed', () => this._queueUpdate(),
+                window.connectObject('size-changed', () => this._queueUpdate(item),
                     'notify::on-all-workspaces', () => this._queueUpdate(),
                     'unmanaged', () => this._queueUpdate(),
                     'notify::title', () => {
@@ -347,6 +357,7 @@ export default class WorkspaceOverview extends Extension {
         if (this._later)
             global.compositor.get_laters().remove(this._later);
         this._later = 0;
+        this._resized = null;
         Main.popModal(this._grab);
         this._root.destroy();
         this._root = this._grab = this._cards = this._selected = null;

@@ -220,8 +220,12 @@ class HorizonPopup extends SwitcherPopup {
         const end = Math.min(index + count, list._items.length);
         for (let i = first; i < end; i++) {
             const item = list._items[i];
-            if (item.allocation.x2 > left && item.allocation.x1 < right)
-                item.child.showImages?.();
+            const {showImages} = item.child;
+            if (!showImages)
+                continue;
+            const bounds = item.allocation;
+            if (bounds.x2 > left && bounds.x1 < right)
+                showImages();
         }
     }
 

@@ -9,9 +9,14 @@ export default class TestObserver extends Extension {
         this._probe = Gio.DBusExportedObject.wrapJSObject(`
             <node><interface name="org.a5os.TilingTest">
                 <method name="Geometry"><arg type="s" direction="out"/></method>
+                <method name="Unminimize"><arg type="s" direction="in"/></method>
                 <method name="Capture"><arg type="s" direction="in"/></method>
             </interface></node>`, this);
         this._probe.export(Gio.DBus.session, '/org/a5os/TilingTest');
+    }
+
+    Unminimize(title) {
+        global.get_window_actors().find(a => a.meta_window.title === title).meta_window.unminimize();
     }
 
     Geometry() {

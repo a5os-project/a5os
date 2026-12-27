@@ -121,7 +121,7 @@ export default class Tiling extends Extension {
         return tile;
     }
 
-    _place(w, cell, monitor = w.get_monitor()) {
+    _place(w, cell, monitor = w.get_monitor(), rect = null) {
         const tile = this._track(w);
         if (tile.pinned) {
             w.unstick();
@@ -131,18 +131,22 @@ export default class Tiling extends Extension {
         tile.cell = cell;
         if (monitor !== w.get_monitor())
             w.move_to_monitor(monitor);
-        const area = w.get_work_area_for_monitor(monitor);
-        const rect = frame(cell, area, this._gap);
+        rect ??= frame(cell, w.get_work_area_for_monitor(monitor), this._gap);
         move(w, tile.pseudo ? fit(tile.saved, rect, true) : rect);
     }
 
     // Reject a split as a unit if a client cannot shrink to fit its slot.
-    _apply(entries) {
-        const gap = this._gap;
-        if (entries.some(([w, cell]) => !fits(w, frame(cell, w.get_work_area_current_monitor(), gap))))
-            return;
-        for (const [w, cell] of entries)
-            this._place(w, cell);
+    _apply(entries, gap = this._gap, resizeDimension = null) {
+        const placements = [];
+        for (const [w, cell] of entries) {
+            const monitor = w.get_monitor();
+            const rect = frame(cell, w.get_work_area_for_monitor(monitor), gap);
+            if ((resizeDimension && rect[resizeDimension] < 100) || !fits(w, rect))
+                return;
+            placements.push({w, cell, monitor, rect});
+        }
+        for (const {w, cell, monitor, rect} of placements)
+            this._place(w, cell, monitor, rect);
     }
 
     _refresh() {
@@ -315,17 +319,22 @@ export default class Tiling extends Extension {
         }
         const side = cell[axis + 2] < 1 || cell[axis] === 0 ? axis + 2 : axis;
         const edge = cell[side];
-        const change = (side === axis ? -delta : delta) / (area[size] - this._gap);
+        const gap = this._gap;
+        const change = (side === axis ? -delta : delta) / (area[size] - gap);
         const boundary = Math.max(0, Math.min(1, edge + change));
         const entries = [[w, cell]];
-        for (const peer of this._group(w)) {
-            const c = this._tiles.get(peer)?.cell;
-            if (c)
-                entries.push([peer, c]);
+        // Only tracked tiles can share this divider. Avoid traversing the
+        // workspace's floating windows on every repeated resize key.
+        if (edge > 0 && edge < 1) {
+            const monitor = w.get_monitor();
+            const workspace = active();
+            for (const [peer, other] of this._tiles) {
+                if (peer !== w && !other.pop && other.cell && peer.get_monitor() === monitor &&
+                    peer.located_on_workspace(workspace) && !peer.minimized && movable(peer))
+                    entries.push([peer, other.cell]);
+            }
         }
-        const affected = resize(entries, axis, side, boundary);
-        if (affected.every(([, c]) => frame(c, area, this._gap)[size] >= 100))
-            this._apply(affected);
+        this._apply(resize(entries, axis, side, boundary), gap, size);
     }
 
     _begin(w, op, sprite) {
