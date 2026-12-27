@@ -69,6 +69,26 @@ quiet_vt() {
 }
 quiet_vt && touch /run/quiet-greeter
 xdotool search --onlyvisible --name . windowfocus
+# Apply Danish in the real greeter. The guest's sample account and hex
+# challenge use keys shared with US. A new Cage must replace the old one.
+parent_pid() {
+    awk '/^PPid:/ { print $2 }' "/proc/$1/status"
+}
+old_cage=$(parent_pid "$first")
+wrapper=$(parent_pid "$old_cage")
+xdotool mousemove 1 1
+xdotool key --delay 150 67 space Home Down Return Tab Return
+sleep 3
+second=$(pidof a5os-greeter)
+new_cage=$(parent_pid "$second")
+if [ -n "$first" ] && [ -n "$second" ] && [ "$first" != "$second" ] &&
+    [ -n "$new_cage" ] && [ "$old_cage" != "$new_cage" ] &&
+    [ -n "$wrapper" ] && [ "$wrapper" = "$(parent_pid "$new_cage")" ] &&
+    [ -z "$(find /run/greeter -name 'a5os-layout-*')" ]; then
+    echo A5OS_LAYOUT_OK
+fi
+first=$second
+xdotool search --onlyvisible --name . windowfocus
 xdotool type incorrect
 xdotool key Return
 sleep 5

@@ -33,14 +33,25 @@ export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS XKB_DEFAULT_MO
 system_layout=$XKB_DEFAULT_LAYOUT
 system_variant=$XKB_DEFAULT_VARIANT
 umask 077
-state=$(mktemp -d)
-trap 'rm -rf "$state"' EXIT
-export A5OS_LAYOUT_REQUEST="$state/next"
+# Pick a fresh name in the greeter's private runtime directory. The frontend
+# creates the file only on Apply. Keep the private-directory fallback for
+# environments without a runtime directory or the Linux UUID source.
+if [ -d "${XDG_RUNTIME_DIR:-}" ] && [ -w "$XDG_RUNTIME_DIR" ] &&
+    IFS= read -r token 2>/dev/null < /proc/sys/kernel/random/uuid && [ -n "$token" ]; then
+    A5OS_LAYOUT_REQUEST="$XDG_RUNTIME_DIR/a5os-layout-$token"
+    trap 'if [ -f "$A5OS_LAYOUT_REQUEST" ]; then rm -f -- "$A5OS_LAYOUT_REQUEST"; fi' EXIT
+else
+    state=$(mktemp -d)
+    A5OS_LAYOUT_REQUEST="$state/next"
+    trap 'rm -rf -- "$state"' EXIT
+fi
+export A5OS_LAYOUT_REQUEST
 while :; do
     /usr/bin/cage -s -m extend -- /usr/bin/a5os-greeter --greet
-    [ -s "$state/next" ] || exit 0
-    layout=$(cat "$state/next")
-    rm -f "$state/next"
+    [ -s "$A5OS_LAYOUT_REQUEST" ] || exit 0
+    [ -f "$A5OS_LAYOUT_REQUEST" ] && [ ! -L "$A5OS_LAYOUT_REQUEST" ] || exit 1
+    layout=$(cat -- "$A5OS_LAYOUT_REQUEST")
+    rm -f -- "$A5OS_LAYOUT_REQUEST"
     case "$layout" in
         system)
             XKB_DEFAULT_LAYOUT=$system_layout

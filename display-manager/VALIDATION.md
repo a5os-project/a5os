@@ -1,5 +1,43 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Launcher through first frame in 0.13.8
+
+The Cage wrapper now picks a unique request path in the greeter's runtime
+directory. Only applying a keyboard layout creates a file. The original
+private temporary directory remains the fallback if the runtime directory
+or kernel UUID source is unavailable. On the common path a process trace
+with a Cage stand-in showed two launches instead of four. The wrapper skips
+`mktemp` before Cage and `rm` at exit.
+
+| Launcher to first frame | 0.13.7 median | 0.13.8 median | 0.13.7 p95 | 0.13.8 p95 | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh Wayland display and bus | 55.27 ms | 51.49 ms | 64.19 ms | 61.35 ms | 45/60 |
+| New display on the same bus | 49.52 ms | 45.85 ms | 58.53 ms | 56.64 ms | 48/60 |
+| Fresh display and bus with cold library copies | 120.66 ms | 113.58 ms | 145.37 ms | 145.52 ms | 48/60 |
+
+Each comparison alternated release packages on an Intel Core i7-14700,
+Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1 at 1×. A private mount namespace
+replaced the greeter command with a script that ran the packaged preview
+and reported its first paint through a pipe. The timer included the Rust
+launcher, wrapper and headless Cage startup. Each fresh run requested
+cache eviction of the disposable executable. The last row did the same
+for private copies of 111 libraries. The slowest cold launches varied
+enough that the p95 showed no improvement. The results exclude physical
+boot, PAM and GNOME startup.
+
+In 24 paired 1280 × 720 Xvfb runs at 1×, median proportional memory for
+the frontend was 10,212 and 10,216 KiB. A synthetic keypress reached the
+first visible dot in 7.05 and 5.87 ms respectively. The three-second idle
+samples used 0.03 and 0.04 CPU seconds. These small differences are within
+the variation expected from scheduling and sampling. The ready and masked
+screens matched pixel for pixel at both test sizes.
+
+The diskless VM switched layouts, replaced Cage under the same wrapper,
+rejected an incorrect response, accepted the guest's retry and returned
+to sign-in after the desktop probe exited. Both versions logged a connection
+refusal during the cancellation tests. The guest console remained quiet.
+The packaged AT-SPI test and offline package lifecycle checks passed.
+
 ## First frame and input in 0.13.7
 
 The Cage wrapper selects GTK's built-in Empty theme. The greeter styles
