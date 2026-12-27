@@ -1,7 +1,7 @@
 .quick-settings.a5os-controls {
-    padding: 16px;
+    padding: 14px;
     border-radius: 24px;
-    spacing: 12px;
+    spacing: 8px;
 }
 .a5os-controls .quick-settings-grid {
     spacing-rows: 8px;
@@ -32,19 +32,19 @@
 .a5os-controls .cc-level {
     font-size: 0.9em;
     font-weight: bold;
-    width: 3.2em;
+    width: 3.6em;
+    padding: 0 4px;
     text-align: center;
 }
 .a5os-controls .cc-access {
     spacing: 8px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(128,128,128,0.3);
 }
 .a5os-controls .cc-permission {
-    min-height: 3.6em;
+    min-height: 3.25em;
 }
 .a5os-controls .cc-links {
-    spacing: 6px;
+    border-radius: 12px;
+    background-color: rgba(128,128,128,0.10);
 }
 .a5os-controls .cc-action {
     spacing: 6px;
@@ -55,24 +55,25 @@
 }
 .a5os-controls .button.cc-button {
     border-radius: 12px;
-    padding: 9px;
+    padding: 6px;
 }
-.a5os-controls .cc-content {
-    spacing: 12px;
+.a5os-controls .cc-content,
+.a5os-controls .cc-players {
+    spacing: 8px;
 }
 .a5os-controls .cc-heading {
     font-weight: bold;
-    padding: 0 6px 4px;
+    padding: 2px 6px;
 }
 .a5os-controls .cc-player {
     border-radius: 16px;
     background-color: st-mix(-st-accent-color, rgba(128,128,128,0.12), 14%);
-    padding: 12px;
+    padding: 9px;
     spacing: 6px;
 }
 .a5os-controls .cc-note {
-    icon-size: 24px;
-    padding: 9px;
+    icon-size: 20px;
+    padding: 8px;
     margin-right: 4px;
     background-color: rgba(128,128,128,0.18);
     border-radius: 12px;
@@ -85,8 +86,7 @@
     font-size: 0.9em;
     max-width: 13em;
 }
-.a5os-controls .cc-player .icon-button,
-.a5os-controls .cc-stream .icon-button {
+.a5os-controls .cc-player .icon-button {
     padding: 7px;
 }
 .a5os-controls .cc-player .cc-play {
@@ -98,11 +98,18 @@
 .a5os-controls .cc-stream {
     spacing: 6px;
 }
-.a5os-controls .cc-app {
-    width: 7em;
+.a5os-controls .button.cc-mute {
+    border-radius: 10px;
+    padding: 5px 6px;
     font-size: 0.94em;
+    font-weight: normal;
 }
-.a5os-controls .cc-stream .slider:focus {
+.a5os-controls .cc-app {
+    width: 8.6em;
+    spacing: 10px;
+}
+.a5os-controls .cc-stream:focus {
+    background-color: rgba(128,128,128,0.22);
     box-shadow: inset 0 0 0 2px -st-accent-color;
     border-radius: 12px;
 }
@@ -134,12 +141,20 @@
     color: -st-accent-fg-color;
     background-color: -st-accent-color;
 }
+.a5os-controls.cc-light .button.cc-button,
+.a5os-controls.cc-light .button.cc-mute,
 .a5os-controls.cc-dark .quick-slider .icon-button,
-.a5os-controls.cc-dark .cc-stream .icon-button {
+.a5os-controls.cc-dark .button.cc-button,
+.a5os-controls.cc-dark .button.cc-mute {
     background-color: transparent;
 }
+.a5os-controls.cc-light .button.cc-button:hover,
+.a5os-controls.cc-light .button.cc-mute:hover {
+    background-color: rgba(37,34,53,0.12);
+}
 .a5os-controls.cc-dark .quick-slider .icon-button:hover,
-.a5os-controls.cc-dark .cc-stream .icon-button:hover {
+.a5os-controls.cc-dark .button.cc-button:hover,
+.a5os-controls.cc-dark .button.cc-mute:hover {
     background-color: #414353;
 }
 .a5os-controls.cc-dark .cc-artist,

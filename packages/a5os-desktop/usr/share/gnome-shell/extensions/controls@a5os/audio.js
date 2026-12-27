@@ -49,23 +49,34 @@ function track(player) {
 
 // Reuse Shell's MPRIS players. No extra bus watches or artwork downloads.
 export function addPlayers(box, source) {
+    box.visible = false;
     const players = new Map();
     function add(player) {
         const row = track(player);
         players.set(player, row);
         box.insert_child_at_index(row, 0);
+        box.visible = true;
     }
     source.connectObject('player-added', (_, player) => add(player),
         'player-removed', (_, player) => {
             players.get(player)?.destroy();
             players.delete(player);
+            box.visible = players.size > 0;
         }, box);
     source.players.forEach(add);
 }
 
-function appVolume(name, streams, normal) {
+function appVolume(name, normal) {
+    let streams = [];
     const row = new St.BoxLayout({style_class: 'cc-stream'});
-    const mute = iconButton('audio-volume-high-symbolic', '', () => {
+    const app = new St.BoxLayout({style_class: 'cc-app'});
+    const icon = new St.Icon({icon_size: 16});
+    app.add_child(icon);
+    app.add_child(new St.Label({text: name, y_align: CENTER}));
+    const mute = new St.Button({
+        style_class: 'button flat cc-mute', child: app, can_focus: true,
+    });
+    mute.connect('clicked', () => {
         const silence = streams.some(s => !s.is_muted);
         for (const stream of streams) {
             if (!silence && stream.volume === 0 && stream.set_volume(normal / 4))
@@ -75,9 +86,11 @@ function appVolume(name, streams, normal) {
     });
     const slider = new Slider(0);
     slider.accessible_name = `${name} volume`;
+    // The slider paints its own surface. Highlight the app being adjusted.
+    slider.connect('key-focus-in', () => row.add_style_pseudo_class('focus'));
+    slider.connect('key-focus-out', () => row.remove_style_pseudo_class('focus'));
     const level = new St.Label({style_class: 'cc-level', y_align: CENTER});
     row.add_child(mute);
-    row.add_child(new St.Label({text: name, style_class: 'cc-app', y_align: CENTER}));
     row.add_child(slider);
     row.add_child(level);
 
@@ -94,16 +107,33 @@ function appVolume(name, streams, normal) {
         const muted = streams.every(s => s.is_muted);
         const value = Math.max(...streams.map(s => s.is_muted ? 0 : s.volume)) / normal;
         slider.block_signal_handler(changed);
-        slider.value = muted ? 0 : value;
+        slider.value = value;
+        // Shell 51 keeps the last drag position as the base for arrows and scroll.
+        // Rebase after external changes, including a louder stream joining the group.
+        slider._unsnappedValue = null;
         slider.unblock_signal_handler(changed);
-        mute.icon_name = muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
+        const strength = value > 2 / 3 ? 'high' : value > 1 / 3 ? 'medium' : 'low';
+        icon.icon_name = muted ? 'audio-volume-muted-symbolic' : `audio-volume-${strength}-symbolic`;
         mute.accessible_name = muted ? `Unmute ${name}` : `Mute ${name}`;
-        level.text = muted ? '0%' : `${Math.round(value * 100)}%`;
+        level.text = muted ? 'Muted' : `${Math.round(value * 100)}%`;
     }
-    for (const stream of streams)
-        stream.connectObject('notify::volume', sync, 'notify::is-muted', sync, row);
-    sync();
-    return row;
+
+    // A second tab from the same app must not replace a focused or dragged slider.
+    function setStreams(current) {
+        if (streams.length === current.length && current.every(s => streams.includes(s)))
+            return;
+        for (const stream of streams) {
+            if (!current.includes(stream))
+                stream.disconnectObject(row);
+        }
+        for (const stream of current) {
+            if (!streams.includes(stream))
+                stream.connectObject('notify::volume', sync, 'notify::is-muted', sync, row);
+        }
+        streams = current;
+        sync();
+    }
+    return {row, setStreams};
 }
 
 export function addMixer(box) {
@@ -119,21 +149,20 @@ export function addMixer(box) {
                 apps.set(key, []);
             apps.get(key).push(stream);
         }
-        // Keep keyboard focus and active drags when a different app starts.
-        for (const [key, {row, streams}] of rows) {
-            const current = apps.get(key);
-            if (current?.length === streams.length && current.every(s => streams.includes(s)))
-                continue;
-            row.destroy();
-            rows.delete(key);
+        for (const [key, {row}] of rows) {
+            if (!apps.has(key)) {
+                row.destroy();
+                rows.delete(key);
+            }
         }
         for (const [key, streams] of apps) {
-            if (rows.has(key))
-                continue;
-            const name = streams[0].name || streams[0].description || 'Audio';
-            const row = appVolume(name, streams, control.get_vol_max_norm());
-            rows.set(key, {row, streams});
-            box.add_child(row);
+            if (!rows.has(key)) {
+                const name = streams[0].name || streams[0].description || 'Audio';
+                const app = appVolume(name, control.get_vol_max_norm());
+                rows.set(key, app);
+                box.add_child(app.row);
+            }
+            rows.get(key).setStreams(streams);
         }
         box.visible = rows.size > 0;
     }

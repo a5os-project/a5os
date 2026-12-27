@@ -33,7 +33,7 @@ function action(title, icon, callback) {
     row.add_child(new St.Icon({icon_name: icon, icon_size: 16}));
     row.add_child(label(title, 'cc-caption'));
     const button = new St.Button({
-        style_class: 'button cc-button', child: row,
+        style_class: 'button flat cc-button', child: row,
         accessible_name: title, can_focus: true, x_expand: true,
     });
     button.connect('clicked', callback);
@@ -42,7 +42,7 @@ function action(title, icon, callback) {
 
 function permission(settings, device, title, icon) {
     const key = `disable-${device}`;
-    const button = new QuickToggle({title});
+    const button = new QuickToggle({title, accessible_name: `Block ${device}`});
     button.add_style_class_name('cc-permission');
     function sync() {
         const blocked = settings.get_boolean(key);
@@ -82,6 +82,7 @@ function fitControls(menu, scroll) {
         });
     };
     menu._grid.connectObject('notify::height', fit, scroll);
+    global.display.connectObject('workareas-changed', fit, scroll);
     function cancel() {
         if (pending)
             GLib.Source.remove(pending);
@@ -185,16 +186,7 @@ export default class Controls extends Extension {
             fitControls(menu, scroll);
             menu.box.add_child(scroll);
 
-            const source = Main.panel.statusArea.dateMenu?._messageList?._messageView?._mediaSource;
-            if (source)
-                addPlayers(content, source);
-            const mixer = new St.BoxLayout({
-                style_class: 'cc-mixer', orientation: Clutter.Orientation.VERTICAL,
-            });
-            content.add_child(mixer);
-            mixer.add_child(label('App volume', 'cc-heading'));
-            addMixer(mixer);
-
+            // Keep privacy and Settings in the same place as streams and players come and go.
             const settings = new Gio.Settings({schema_id: 'org.gnome.desktop.privacy'});
             const access = new St.BoxLayout({style_class: 'cc-access'});
             access.add_child(permission(settings, 'microphone', 'Microphone', 'audio-input-microphone-symbolic'));
@@ -210,6 +202,21 @@ export default class Controls extends Extension {
             ])
                 links.add_child(action(name, icon, () => this._settings(route)));
             content.add_child(links);
+
+            const source = Main.panel.statusArea.dateMenu?._messageList?._messageView?._mediaSource;
+            if (source) {
+                const players = new St.BoxLayout({
+                    style_class: 'cc-players', orientation: Clutter.Orientation.VERTICAL,
+                });
+                content.add_child(players);
+                addPlayers(players, source);
+            }
+            const mixer = new St.BoxLayout({
+                style_class: 'cc-mixer', orientation: Clutter.Orientation.VERTICAL,
+            });
+            content.add_child(mixer);
+            mixer.add_child(label('App volume', 'cc-heading'));
+            addMixer(mixer);
         } catch (error) {
             this.disable();
             logError(error, 'A5OS Control Center could not attach');

@@ -26,6 +26,8 @@ export default class Probe extends Extension {
             power: !!Main.extensionManager.lookup('power@a5os')?.stateObj?._dialog,
             same: panel === this._panel && menu === this._menu,
             active: menu.box.has_style_class_name('a5os-controls'),
+            themed: menu.box.has_style_class_name('cc-dark') || menu.box.has_style_class_name('cc-light'),
+            width: global.stage.width,
             open: menu.isOpen, actors: {}, labels: [], height: global.stage.height,
             focused: global.stage.key_focus?.accessible_name,
         };
@@ -40,6 +42,8 @@ export default class Probe extends Extension {
         function visit(actor) {
             if (!actor.mapped)
                 return;
+            if (actor.has_style_class_name?.('cc-scroll'))
+                record(actor, 'Viewport');
             if (actor.reactive && (actor.title || actor.accessible_name))
                 record(actor, actor.title || actor.accessible_name);
             if (actor.text && actor.clutter_text)
