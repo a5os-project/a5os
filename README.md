@@ -413,6 +413,8 @@ The integration suite expects the [desktop and development dependencies](package
 
 ## Roadmap
 
+Track future shell replacements and Lumen commands in the [desktop to-do list](TODO.md).
+
 | Stage | Scope |
 | --- | --- |
 | 1 · Transformation | Versioned packages, installation plans, verification and upgrades |
