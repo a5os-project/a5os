@@ -5,7 +5,6 @@ PartOf=greetd.service
 [Path]
 PathChanged=/usr/lib/gnome-shell/libshell-51.so
 PathChanged=/usr/lib/a5os-greeter/session
-PathChanged=/usr/lib/a5os-greeter/desktop
 PathChanged=/usr/lib/a5os-greeter/unlock.js
 PathChanged=/usr/lib/a5os-greeter/shell/ui
 PathChanged=/usr/lib/a5os-greeter/shell/misc

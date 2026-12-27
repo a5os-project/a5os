@@ -1,6 +1,4 @@
 """Check the real installed Shell interfaces without starting a session."""
-import fcntl
-import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -9,7 +7,6 @@ import unittest
 from unittest.mock import patch
 
 session = runpy.run_path("packaging/session")
-desktop = runpy.run_path("packaging/desktop")
 
 
 class SessionTest(unittest.TestCase):
@@ -49,44 +46,6 @@ class EventEmitter {
 
     def test_check_does_not_start_a_session(self):
         subprocess.run(["packaging/session", "--check"], check=True, env={})
-
-    def test_existing_session_is_preserved_and_stale_state_recovered(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp) / "a5os-greeter"
-            directory.mkdir()
-            marker = directory / "stale"
-            marker.touch()
-            env = directory / "shell.env"
-            read = subprocess.check_output
-
-            def check_output(argv, **kwargs):
-                if argv[0] == "/usr/bin/systemctl":
-                    return f"{env} (ignore_errors=yes)"
-                return read(argv, **kwargs)
-
-            def launch(argv, **kwargs):
-                self.assertEqual(argv, ["/usr/bin/gnome-session", "--session=ubuntu"])
-                self.assertFalse(marker.exists())
-                self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
-                self.assertEqual(env.read_text(),
-                                 "G_RESOURCE_OVERLAYS=/org/gnome/shell=/usr/lib/a5os-greeter/shell\n")
-                self.assertEqual(list(directory.iterdir()), [env])
-                self.assertTrue(kwargs["pass_fds"])
-                return 0
-
-            with (patch.dict(os.environ, {"XDG_RUNTIME_DIR": tmp}, clear=True),
-                  patch.object(Path, "is_dir", return_value=True),
-                  patch("subprocess.check_output", side_effect=check_output),
-                  patch("subprocess.call", side_effect=launch) as child):
-                with directory.with_suffix(".lock").open("w") as guard:
-                    fcntl.flock(guard, fcntl.LOCK_EX)
-                    with self.assertRaises(BlockingIOError):
-                        desktop["main"]()
-                    self.assertTrue(marker.exists())
-                    child.assert_not_called()
-                self.assertEqual(desktop["main"](), 0)
-                child.assert_called_once()
-                self.assertFalse(directory.exists())
 
     def test_unreviewed_overlay_is_rejected(self):
         with patch.dict(session["REVIEWED"], {"overlays": {}}):

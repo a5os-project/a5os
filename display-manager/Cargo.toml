@@ -15,9 +15,12 @@ rustix = { version = "1", features = ["net", "process"] }
 pam-client2 = { version = "0.5.6", default-features = false }
 nix = { version = "0.31", features = ["user", "fs"] }
 elf = { version = "0.8.0", default-features = false, features = ["std"] }
+memmap2 = "0.9.12"
 
 [profile.dev]
 debug = 0
 
 [profile.release]
 strip = true
+lto = "fat"
+codegen-units = 1

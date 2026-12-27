@@ -126,6 +126,14 @@ pub fn show(
     recovery: bool,
     loop_: &glib::MainLoop,
 ) {
+    let (events, mut incoming) = mpsc::unbounded();
+    // Start the single-user check while building the window. Only a live
+    // prompt from the worker can enable input, even if the check is slow.
+    if let [only] = users.as_slice()
+        && !preview
+    {
+        auth::begin(only.clone(), events.clone());
+    }
     let overlay = gtk::Overlay::new();
     let column = gtk::Box::new(Orientation::Vertical, 0);
     column.set_halign(Align::Center);
@@ -206,7 +214,6 @@ pub fn show(
         overlay.add_overlay(&banner);
     }
 
-    let (events, mut incoming) = mpsc::unbounded();
     let form = Rc::new(Form {
         users,
         preview,
@@ -307,11 +314,13 @@ pub fn show(
     ));
     window.add_controller(keys);
     if let [only] = form.users.as_slice() {
+        form.identity.set_text(only);
         if recovery {
-            form.identity.set_text(only);
             form.recovery();
+        } else if preview {
+            form.display(Page::Secret, "Password:");
         } else {
-            form.begin(only);
+            form.display(Page::Busy, "");
         }
     } else {
         form.username();

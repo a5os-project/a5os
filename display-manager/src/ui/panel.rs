@@ -270,11 +270,35 @@ pub(super) fn install(
     form.keyboard.connect_show(glib::clone!(
         #[weak]
         window,
+        #[weak]
+        form,
         move |keyboard| {
+            if keyboard.first_child().is_none() {
+                keyboard.append(&form.keyboard());
+            }
             keyboard.set_width_request((window.width() - 24).clamp(320, 676));
         }
     ));
-    form.keyboard.append(&form.keyboard());
+    // Keep the drop-down, its list model and power controls off the initial
+    // password path. Reuse them on subsequent visits to preserve settings.
+    form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
+    overlay.add_overlay(&form.options);
+    form.options.connect_show(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        form,
+        #[strong]
+        loop_,
+        move |options| {
+            if options.child().is_none() {
+                build_options(&form, &window, &loop_, &layout);
+            }
+        }
+    ));
+}
+
+fn build_options(form: &Rc<Form>, window: &gtk::Window, loop_: &glib::MainLoop, layout: &str) {
     let list = gtk::Box::new(Orientation::Vertical, 2);
     list.set_halign(Align::Center);
     list.set_valign(Align::Center);
@@ -383,8 +407,6 @@ pub(super) fn install(
     recovery.add_css_class("recovery");
     list.append(&recovery);
     form.options.set_child(Some(&pages));
-    form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
-    overlay.add_overlay(&form.options);
 }
 
 fn power_row() -> gtk::Box {
