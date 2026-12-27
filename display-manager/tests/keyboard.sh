@@ -27,13 +27,14 @@ capture masked-again
 width=${size%x*}
 height=${size#*x}
 for shot in ready masked masked-again; do
-  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-123))+$((height/2+40))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
+  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-98))+$((height/2+24))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
 done
 if cmp -s "$HOME/ready" "$HOME/masked"; then echo "Missing password focus" >&2; exit 1; fi
 cmp "$HOME/masked" "$HOME/masked-again"
 xdotool key Return
 capture retry
 xdotool type again
+capture retyping
 xdotool key Return
 capture complete
 xdotool key Return
@@ -53,19 +54,30 @@ capture multiple
 xdotool type leo
 xdotool key Return
 capture second
+xdotool type sample
+xdotool mousemove "$((width/2-126))" "$((height/2+33))" click 1
+xdotool mousemove 1 1
+capture lock-click
 xdotool key Escape
 wait "$pid"
 # Check visible results, including the absence of an account-picker step.
 check() {
   local text
-  text=$(tesseract "$out/$size-$1.png" stdout --psm 11 2>/dev/null)
+  text=$(convert "$out/$size-$1.png" -resize 200% -colorspace gray -negate png:- |
+    tesseract stdin stdout --psm 11 2>/dev/null)
   grep -Eiq "$2" <<<"$text" || { echo "Unexpected $1 screen at $size" >&2; exit 1; }
 }
 check ready mira
 check retry 'try again'
+# Starting another attempt clears the previous failure without moving the field.
+for shot in ready retyping; do
+  convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+60))" +repage "gray:$HOME/$shot"
+done
+cmp "$HOME/ready" "$HOME/retyping"
 check complete 'no session was started'
 check restarted mira
 check unknown 'check your local username'
 check switched mira
 check multiple 'sample accounts'
 check second leo
+check lock-click 'try again'

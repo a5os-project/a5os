@@ -5,6 +5,11 @@ The Rust/GTK4 frontend owns the screen and keyboard interaction. Ubuntu's
 greetd runs PAM and starts sessions. Cage provides the greeter's Wayland
 display and exits before GNOME starts.
 
+> [!WARNING]
+> **Keep GDM on everyday machines.** In the [desktop VM trial](#desktop-vm-results),
+> GNOME 51 disabled screen locking under greetd. The desktop remained unlocked
+> after suspend and the login keyring stayed locked after sign-in.
+
 **GDM stays installed and selected during development.** This project builds
 an optional Debian package independently. It uses the parent A5OS version
 and builder conventions. The transformation, signed channels and installation
@@ -15,7 +20,9 @@ Debian package can change the default display manager.
 
 Run these commands from the repository root as an ordinary user. Use
 `agent-job` for builds and tests where available. Start with the A5OS Rust
-and GTK build dependencies. The preview also uses Xvfb, xauth, Openbox,
+and GTK build dependencies. GTK 4.22 or later renders the embedded A5OS
+boot wordmark directly from the shared SVG. Ubuntu 26.10 supplies GTK 4.24.
+The preview also uses Xvfb, xauth, Openbox,
 x11-utils, xdotool, dbus-daemon, ImageMagick, Ubuntu fonts and tesseract-ocr-eng.
 
 ```sh
@@ -40,7 +47,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
 
 - With one eligible account the frontend begins the PAM conversation
   immediately. A password prompt receives focus as soon as PAM requests
-  it. Type and press Enter. Esc clears the current entry.
+  it. Type and press Enter or click the lock. Esc clears the current entry.
+  The account name and F2 shortcut appear together at the bottom.
 - Multiple accounts open a focused username field. F2 or **Other account**
   cancels the current prompt and opens that field. Use **Ctrl+Alt+F3** for
   a separate console if sign-in fails. Recovery still requires an authorized
@@ -107,6 +115,31 @@ It cannot validate seat ownership, keyring unlock, accessibility services,
 keyboard layouts, multi-monitor behavior, suspend or GNOME lock/unlock.
 The frontend handles login only. GDM-specific features such as fast user
 switching and remote login need separate evaluation.
+
+## Desktop VM results
+
+On 2026-12-27, a disposable amd64 KVM guest ran the full `ubuntu-desktop`
+1.577 package on Canonical's Ubuntu 26.10 cloud image with kernel
+7.3.0-23-generic, GNOME Shell 51.0, GDM 51.0, greetd 0.10.3 and Cage 0.3.1.
+The trial used the packaged greeter from commit `15ccaf1`, the example
+configuration and Ubuntu's stock PAM files. The guest used one virtio
+display and two synthetic local accounts. This was an Ubuntu desktop with
+the greeter installed independently of the A5OS transformation.
+
+| Check | Result |
+| --- | --- |
+| Boot and authentication | The greeter opened on VT7 with password focus. PAM rejected an incorrect password and accepted the retry. |
+| GNOME handoff | Both accounts reached real Wayland sessions. The Ubuntu Shell service, graphical session target and Ubuntu extensions were active. A terminal opened from the keyboard. |
+| Account selection and recovery | Logout returned to the greeter. F2 cancelled a prompt. Reboot restored the username field with two accounts. Ctrl+Alt+F3 allowed an administrator to sign in. |
+| Screen lock | **Failed.** GNOME reported that screen locking requires GDM. Both Super+L and `loginctl lock-session` left `LockedHint=no` with locking enabled in Settings. |
+| Suspend | **Failed.** The GNOME power inhibitor timed out after 30 seconds. On resume the existing desktop was accessible without authentication. |
+| Login keyring | **Failed.** The existing login collection reported `Locked=true` after greetd sign-in. It unlocked automatically under GDM before and after the trial. |
+| Rollback | Reconfiguring GDM from VT3, restoring the original greetd config and rebooting restored graphical login, Super+L, password unlock and locking on suspend. |
+
+Both managers showed virtio GPU errors on resume. Switching to another VT
+and back restored the display. The restored GDM guest also encountered a
+kernel panic during power-off after suspend. A fresh boot without suspend
+powered off normally. Physical GPUs and multiple monitors remain untested.
 
 ## Deployment trial in a disposable Ubuntu Desktop VM only
 

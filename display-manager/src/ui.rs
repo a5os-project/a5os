@@ -34,8 +34,11 @@ struct Form {
     password: gtk::PasswordEntry,
     plain: gtk::Entry,
     submit: gtk::Button,
+    lock: gtk::Image,
+    footer: gtk::Box,
     other: gtk::Button,
     status: gtk::Label,
+    column: gtk::Box,
 }
 
 fn label(class: &str) -> gtk::Label {
@@ -47,50 +50,68 @@ fn label(class: &str) -> gtk::Label {
         .build()
 }
 
+fn svg(bytes: &'static [u8]) -> gtk::Svg {
+    gtk::Svg::from_bytes(&glib::Bytes::from_static(bytes))
+}
+
 pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &glib::MainLoop) {
     let overlay = gtk::Overlay::new();
     let column = gtk::Box::new(Orientation::Vertical, 0);
     column.set_halign(Align::Center);
     column.set_valign(Align::Center);
-    column.set_width_request(286);
+    column.set_width_request(304);
     overlay.set_child(Some(&column));
     window.set_child(Some(&overlay));
 
-    let brand = label("brand");
-    brand.set_markup("A<span foreground=\"#ff8758\">5</span><span weight=\"normal\">OS</span>");
+    let wordmark = svg(include_bytes!(
+        "../../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg"
+    ));
+    let brand = gtk::Picture::for_paintable(&wordmark);
+    brand.set_alternative_text(Some("A5OS"));
+    brand.set_halign(Align::Center);
+    brand.set_margin_start(40);
+    brand.set_margin_end(40);
+    brand.set_margin_bottom(28);
     column.append(&brand);
-    let identity = label("identity");
-    column.append(&identity);
     let prompt = label("prompt");
     column.append(&prompt);
 
     let line = gtk::Box::new(Orientation::Horizontal, 0);
     line.add_css_class("line");
     let password = gtk::PasswordEntry::builder()
+        .css_classes(["secret"])
         .hexpand(true)
         .placeholder_text("Password")
         .build();
     let plain = gtk::Entry::builder().hexpand(true).max_length(256).build();
-    let submit = gtk::Button::with_label("→");
-    submit.update_property(&[gtk::accessible::Property::Label("Continue")]);
+    let lock = gtk::Image::from_paintable(Some(&svg(include_bytes!("lock.svg"))));
+    lock.set_pixel_size(22);
+    let submit = gtk::Button::new();
     submit.set_tooltip_text(Some("Continue (Enter)"));
-    line.append(&password);
     line.append(&plain);
     line.append(&submit);
+    line.append(&password);
     column.append(&line);
     let status = label("status");
     status.set_accessible_role(gtk::AccessibleRole::Status);
     column.append(&status);
 
-    let other = gtk::Button::with_label("Other account   ·   F2");
-    other.add_css_class("other");
-    other.set_halign(Align::Center);
-    other.set_valign(Align::End);
-    overlay.add_overlay(&other);
+    let footer = gtk::Box::new(Orientation::Horizontal, 12);
+    footer.add_css_class("footer");
+    footer.set_halign(Align::Center);
+    footer.set_valign(Align::End);
+    let identity = label("identity");
+    identity.set_max_width_chars(16);
+    identity.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let other = gtk::Button::with_label("F2  Other account");
+    footer.append(&identity);
+    footer.append(&gtk::Separator::new(Orientation::Vertical));
+    footer.append(&other);
+    overlay.add_overlay(&footer);
 
     if preview {
         let banner = label("preview");
-        banner.set_text("Preview  ·  Use sample input only  ·  Esc to exit");
+        banner.set_text("Preview · Sample input only · Esc exits");
         banner.set_max_width_chars(48);
         banner.set_valign(Align::Start);
         overlay.add_overlay(&banner);
@@ -109,9 +130,22 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
         password,
         plain,
         submit,
+        lock,
+        footer,
         other,
         status,
+        column,
     });
+    for input in [
+        form.password.upcast_ref::<gtk::Editable>(),
+        form.plain.upcast_ref(),
+    ] {
+        input.connect_changed(glib::clone!(
+            #[weak]
+            form,
+            move |_| form.clear_failure()
+        ));
+    }
     form.password.connect_activate(glib::clone!(
         #[weak]
         form,
@@ -169,14 +203,17 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
                         Prompt::Confirm => form.display(Page::Confirm, ""),
                     }
                 }
-                Event::Notice(message) => form.status.set_text(&message),
+                Event::Notice(message) => {
+                    form.clear_failure();
+                    form.status.set_text(&message);
+                }
                 Event::Finished(Outcome::Started) => {
                     loop_.quit();
                     break;
                 }
                 Event::Finished(Outcome::Rejected) => {
                     form.begin(&form.identity.text());
-                    form.status.set_text("Sign-in failed. Try again.");
+                    form.failure("Sign-in failed. Try again.");
                 }
                 Event::Finished(Outcome::Unavailable) => {
                     form.display(Page::Retry, "Sign-in unavailable")
@@ -188,6 +225,18 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
 }
 
 impl Form {
+    fn failure(&self, message: &str) {
+        self.column.add_css_class("failed");
+        self.status.set_text(message);
+    }
+
+    fn clear_failure(&self) {
+        if self.column.has_css_class("failed") {
+            self.column.remove_css_class("failed");
+            self.status.set_text("");
+        }
+    }
+
     fn clear(&self) {
         self.password.set_text("");
         self.plain.set_text("");
@@ -206,22 +255,25 @@ impl Form {
         self.password.set_visible(page == Page::Secret);
         self.plain
             .set_visible(matches!(page, Page::Username | Page::Visible));
-        self.other.set_visible(page != Page::Username);
+        self.footer.set_visible(page != Page::Username);
         self.other.set_sensitive(page != Page::Busy);
         self.submit.set_sensitive(page != Page::Busy);
         self.submit.set_hexpand(!matches!(
             page,
             Page::Username | Page::Visible | Page::Secret
         ));
-        self.submit.set_label(match page {
+        let action = match page {
             Page::Busy => "Please wait…",
             Page::Confirm => "Sign in",
             Page::Retry => "Try again",
             Page::Complete => "Restart preview",
-            _ => "→",
-        });
+            _ => "Continue",
+        };
+        self.submit
+            .update_property(&[gtk::accessible::Property::Label(action)]);
         match page {
             Page::Secret => {
+                self.submit.set_child(Some(&self.lock));
                 let name = if standard { "Password" } else { prompt };
                 self.password.set_placeholder_text(Some(if standard {
                     "Password"
@@ -233,6 +285,7 @@ impl Form {
                 self.password.grab_focus();
             }
             Page::Username | Page::Visible => {
+                self.submit.set_label("→");
                 let name = if page == Page::Username {
                     "Username"
                 } else {
@@ -246,13 +299,14 @@ impl Form {
                 self.plain.grab_focus();
             }
             _ => {
+                self.submit.set_label(action);
                 self.submit.grab_focus();
             }
         }
     }
 
     fn username(&self) {
-        self.identity.set_text("Sign in");
+        self.clear_failure();
         self.status
             .set_text(if self.preview && self.users.len() > 1 {
                 "Sample accounts: mira, leo"
@@ -265,6 +319,7 @@ impl Form {
     }
 
     fn begin(&self, user: &str) {
+        self.clear_failure();
         self.status.set_text("");
         self.identity.set_text(user);
         if self.preview {
@@ -293,7 +348,7 @@ impl Form {
                     self.begin(&name);
                 } else {
                     self.clear();
-                    self.status.set_text("Check your local username.");
+                    self.failure("Check your local username.");
                     self.plain.grab_focus();
                 }
             }
@@ -308,7 +363,7 @@ impl Form {
                     self.status.set_text("No session was started.");
                 } else {
                     self.display(Page::Secret, "Password:");
-                    self.status.set_text("Sign-in failed. Try again.");
+                    self.failure("Sign-in failed. Try again.");
                 }
             }
             _ => {
