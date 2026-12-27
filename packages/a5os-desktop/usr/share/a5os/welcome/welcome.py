@@ -1,25 +1,19 @@
 """Per-user setup for the Ubuntu GNOME session. Run with the system Python."""
 import os
-from pathlib import Path
-import subprocess
 import sys
-from threading import Thread
 
-HERE = Path(__file__).resolve().parent
-ART = HERE.parents[1] / 'backgrounds/a5os'
 STEPS = ('Welcome', 'Appearance', 'Hardware', 'Accounts', 'Finish')
-WALLPAPERS = {'picture-uri': (ART / 'horizon-day.jpg').as_uri(),
-              'picture-uri-dark': (ART / 'horizon-dusk.jpg').as_uri()}
 
 
 def state_path():
-    root = os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state'
-    return Path(root) / 'a5os' / 'welcome'
+    root = os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state')
+    return os.path.join(root, 'a5os', 'welcome')
 
 
 def read_state():
     try:
-        value = state_path().read_text().strip()
+        with open(state_path()) as state:
+            value = state.read().strip()
     except (OSError, UnicodeError):
         return 'Welcome'
     if value == 'Software':
@@ -29,6 +23,8 @@ def read_state():
 
 def drivers():
     """Keep driver and Secure Boot questions in a real, interactive terminal."""
+    import subprocess
+
     if not sys.stdin.isatty():
         return 1
     tool = '/usr/bin/ubuntu-drivers'
@@ -57,11 +53,21 @@ if __name__ == '__main__':
     elif sys.argv[1:]:
         sys.exit('Usage: welcome.py [--autostart]')
 
+from functools import cached_property
+from pathlib import Path
+from threading import Thread
+
 import gi
 gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GioUnix, GLib, GObject, Gtk
+
+
+HERE = Path(__file__).resolve().parent
+ART = HERE.parents[1] / 'backgrounds/a5os'
+WALLPAPERS = {'picture-uri': (ART / 'horizon-day.jpg').as_uri(),
+              'picture-uri-dark': (ART / 'horizon-dusk.jpg').as_uri()}
 
 
 def column(spacing=0, **kwargs):
@@ -98,6 +104,25 @@ def load_preview(filename, target):
     GLib.idle_add(target.set_paintable, texture)
 
 
+def start_preview(filename):
+    target = Gtk.Picture()
+    Thread(target=load_preview, args=(filename, target), daemon=True).start()
+    return target
+
+
+def find_account_apps(callback):
+    # Lookups may scan desktop files under the user's XDG data directories.
+    apps = []
+    for desktop, name in [('chatgpt', 'ChatGPT'), ('com.anthropic.Claude', 'Claude'),
+                          ('t3code', 'T3 Code'), ('p2-signins', 'Workstation Sign-ins')]:
+        try:
+            info = GioUnix.DesktopAppInfo.new(desktop + '.desktop')
+        except TypeError:
+            continue
+        apps.append((name, info))
+    GLib.idle_add(callback, apps)
+
+
 def picture(source):
     image = Gtk.Picture(content_fit=Gtk.ContentFit.COVER)
     source.bind_property('paintable', image, 'paintable', GObject.BindingFlags.SYNC_CREATE)
@@ -127,15 +152,13 @@ class Welcome(Adw.ApplicationWindow):
         self.completed = state == 'done'
         self.ui = Gio.Settings.new('org.gnome.desktop.interface')
         self.dock = Gio.Settings.new('org.gnome.shell.extensions.dash-to-dock')
-        self.background = Gio.Settings.new('org.gnome.desktop.background')
         self.connect('close-request', self.on_close)
         self.toasts = Adw.ToastOverlay()
         self.set_content(self.toasts)
         self.dock_previews = []
-        self.day = Gtk.Picture()
-        self.dusk = Gtk.Picture()
-        for filename, target in [('horizon-dusk.jpg', self.dusk), ('horizon-day.jpg', self.day)]:
-            Thread(target=load_preview, args=(filename, target), daemon=True).start()
+        self.modes = []
+        self.finish_image = None
+        self.dusk = start_preview('horizon-dusk.jpg')
         self.stack = Gtk.Stack()
         self.stack.set_transition_duration(180)
         layout = Gtk.Overlay(child=self.stack)
@@ -163,9 +186,12 @@ class Welcome(Adw.ApplicationWindow):
         short.connect('unapply', lambda _: self.remove_css_class('short'))
         self.sync_style()
         self.ui.connect('changed::color-scheme', self.sync_style)
-        self.sync_dock()
         self.dock.connect('changed::dock-position', self.sync_dock)
         self.goto(0 if self.completed else STEPS.index(state))
+
+    @cached_property
+    def day(self):
+        return start_preview('horizon-day.jpg')
 
     def sync_style(self, *_):
         value = self.ui.get_string('color-scheme')
@@ -173,8 +199,9 @@ class Welcome(Adw.ApplicationWindow):
                   'prefer-light': Adw.ColorScheme.FORCE_LIGHT,
                   'default': Adw.ColorScheme.DEFAULT}[value]
         Adw.StyleManager.get_default().set_color_scheme(scheme)
-        for choice, mode in zip(self.modes, ('prefer-light', 'prefer-dark'), strict=True):
-            choice.set_active(value == mode)
+        if self.modes:
+            for choice, mode in zip(self.modes, ('prefer-light', 'prefer-dark'), strict=True):
+                choice.set_active(value == mode)
         self.sync_summary()
 
     def toast(self, message):
@@ -222,9 +249,13 @@ class Welcome(Adw.ApplicationWindow):
         main.append(self.counter)
         self.pages = Gtk.Stack(vexpand=True, vhomogeneous=False, hhomogeneous=False)
         self.pages.set_transition_duration(150)
+        # Register empty pages for responsive spacing before a breakpoint can
+        # apply. Populate each only on its first visit, including on resume.
+        self.pending_pages = {}
         builders = (self.appearance, self.hardware, self.accounts, self.summary)
         for name, builder in zip(STEPS[1:], builders, strict=True):
-            page = builder()
+            page = column(16, css_classes=['page'])
+            self.pending_pages[name] = (page, builder)
             short.add_setter(page, 'spacing', 10)
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             scroll.set_child(Adw.Clamp(child=page, maximum_size=640, tightening_threshold=590))
@@ -241,17 +272,15 @@ class Welcome(Adw.ApplicationWindow):
         container.append(main)
         return container
 
-    def page(self, title, hint):
-        page = column(16, css_classes=['page'])
+    def heading(self, page, title, hint):
         heading = column(5)
         heading.append(label(title, 'setup-heading'))
         heading.append(hint)
         page.append(heading)
-        return page
 
     def save(self, value):
         try:
-            path = state_path()
+            path = Path(state_path())
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             GLib.file_set_contents(str(path), value.encode())
             return True
@@ -266,6 +295,9 @@ class Welcome(Adw.ApplicationWindow):
             self.start.grab_focus()
             return
         step = STEPS[index]
+        if step in self.pending_pages:
+            page, build = self.pending_pages.pop(step)
+            build(page)
         self.pages.set_visible_child_name(step)
         self.counter.set_label(f'Step {index} of {len(STEPS)-1}')
         for i, item in enumerate(self.nav, 1):
@@ -313,11 +345,10 @@ class Welcome(Adw.ApplicationWindow):
             dock.set_valign({'TOP': Gtk.Align.START, 'BOTTOM': Gtk.Align.END}.get(edge, Gtk.Align.CENTER))
         self.sync_summary()
 
-    def appearance(self):
-        page = self.page('Make it yours', label('Changes apply to your desktop right away.', 'hint'))
+    def appearance(self, page):
+        self.heading(page, 'Make it yours', label('Changes apply to your desktop right away.', 'hint'))
         options = Gtk.Box(spacing=12, homogeneous=True)
         page.append(options)
-        self.modes = []
         for mode, name, source in [('prefer-light', 'Light', self.day), ('prefer-dark', 'Dark', self.dusk)]:
             preview = column()
             preview.append(self.desktop_preview(picture(source), 'sample'))
@@ -351,10 +382,12 @@ class Welcome(Adw.ApplicationWindow):
         self.apply_wallpaper = button('Apply', self.wallpaper, 'wallpaper')
         group.add(row('preferences-desktop-wallpaper', 'A5OS wallpaper',
                       'Day and dusk pair', self.apply_wallpaper))
+        self.background = Gio.Settings.new('org.gnome.desktop.background')
         for key in WALLPAPERS:
             self.background.connect('changed::' + key, self.sync_wallpaper)
         self.sync_wallpaper()
-        return page
+        self.sync_style()
+        self.sync_dock()
 
     def change(self, settings, key, value):
         if not settings.set_string(key, value):
@@ -389,8 +422,8 @@ class Welcome(Adw.ApplicationWindow):
         group.add(item)
         return item
 
-    def hardware(self):
-        page = self.page('Check your hardware', label('All checks are optional.', 'hint'))
+    def hardware(self, page):
+        self.heading(page, 'Check your hardware', label('All checks are optional.', 'hint'))
         group = Adw.PreferencesGroup()
         page.append(group)
         self.link(group, 'video-display', 'Displays', 'Adjust scale and Night Light',
@@ -404,10 +437,9 @@ class Welcome(Adw.ApplicationWindow):
                       ['/snap/bin/firmware-updater'])
         self.link(group, 'software-update-available', 'Software Updater', 'Check for system and security updates',
                   ['/usr/bin/update-manager'])
-        return page
 
-    def accounts(self):
-        page = self.page('Your accounts', label('Sign in through each app now or later.', 'hint'))
+    def accounts(self, page):
+        self.heading(page, 'Your accounts', label('Sign in through each app now or later.', 'hint'))
         group = Adw.PreferencesGroup()
         page.append(group)
         self.link(group, 'system-users', 'Online Accounts', 'Mail, calendars and cloud storage',
@@ -416,26 +448,27 @@ class Welcome(Adw.ApplicationWindow):
                   ['/usr/bin/a5os-settings', 'system', 'users'])
         self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Sign in using your browser',
                                 ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/gh', 'auth', 'login', '--web'])
-        for desktop, name in [('chatgpt', 'ChatGPT'), ('com.anthropic.Claude', 'Claude'),
-                              ('t3code', 'T3 Code'), ('p2-signins', 'Workstation Sign-ins')]:
-            try:
-                info = GioUnix.DesktopAppInfo.new(desktop + '.desktop')
-            except TypeError:
-                continue
-            self.link(group, 'user-available', name, '', info)
-        return page
 
-    def summary(self):
+        def add_apps(apps):
+            if self.get_application():
+                for name, info in apps:
+                    self.link(group, 'user-available', name, '', info)
+
+        Thread(target=find_account_apps, args=(add_apps,), daemon=True).start()
+
+    def summary(self, page):
         self.summary_text = label('', 'hint')
-        page = self.page('Your desktop is ready', self.summary_text)
+        self.heading(page, 'Your desktop is ready', self.summary_text)
         self.finish_image = Gtk.Stack()
         self.finish_image.add_named(picture(self.day), 'day')
         self.finish_image.add_named(picture(self.dusk), 'dusk')
         page.append(self.desktop_preview(self.finish_image, 'summary'))
         page.append(label('Press Super and search for A5OS Welcome to return here.', 'hint'))
-        return page
+        self.sync_dock()
 
     def sync_summary(self):
+        if self.finish_image is None:
+            return
         mode = {'prefer-dark': 'Dark', 'prefer-light': 'Light', 'default': 'System'}[self.ui.get_string('color-scheme')]
         self.finish_image.set_visible_child_name('day' if mode == 'Light' else 'dusk')
         dock = self.dock.get_string('dock-position').lower()

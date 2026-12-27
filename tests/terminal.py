@@ -11,7 +11,8 @@ os.environ['GSETTINGS_BACKEND'] = 'memory'
 from gi.repository import Gio
 from unittest.mock import patch
 
-terminal = runpy.run_path(sys.argv.pop(1))
+source = Path(sys.argv.pop(1))
+terminal = runpy.run_path(str(source))
 old, new = terminal['PTYXIS'], terminal['GHOSTTY']
 
 
@@ -55,6 +56,20 @@ class Profile(unittest.TestCase):
         self.addCleanup(env.stop)
         self.rc = self.home / '.bashrc'
         self.config = self.home / '.config/ghostty/config.ghostty'
+
+    def test_login_skips_initialized_profile(self):
+        os.environ['XDG_RUNTIME_DIR'] = str(self.home)
+        service = source.parents[2] / 'lib/systemd/user/a5os-terminal.service'
+        condition = next(line for line in service.read_text().splitlines()
+                         if line.startswith('ConditionPathExists='))
+        command = ['systemd-analyze', '--user', 'condition', condition]
+        for state in (None, self.home / 'custom-state'):
+            with self.subTest(state=state):
+                if state:
+                    os.environ['XDG_STATE_HOME'] = str(state)
+                subprocess.run(command, check=True, capture_output=True)
+                terminal['profile']()
+                self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
 
     def test_once(self):
         original = Path('/etc/skel/.bashrc').read_text() + '\nexport CUSTOM=keep\n'

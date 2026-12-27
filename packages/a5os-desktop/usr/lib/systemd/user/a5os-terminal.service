@@ -5,6 +5,7 @@ ConditionUser=!@system
 ConditionEnvironment=XDG_SESSION_CLASS=user
 ConditionKernelCommandLine=!boot=casper
 ConditionEnvironment=XDG_CURRENT_DESKTOP=ubuntu:GNOME
+ConditionPathExists=!%S/a5os/terminal/initialized
 
 [Service]
 Type=oneshot

@@ -7,7 +7,7 @@ import runpy
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 if os.environ.get('GSETTINGS_BACKEND') != 'memory' or not os.environ.get('A5OS_TEST_HOME'):
     sys.exit('Run via tests/check.sh with an isolated home and GSettings backend.')
@@ -21,7 +21,7 @@ app.register(None)
 
 class TestWelcome(unittest.TestCase):
     def setUp(self):
-        self.state = welcome['state_path']()
+        self.state = Path(welcome['state_path']())
         self.state.unlink(missing_ok=True)
         self.window = welcome['Welcome'](app)
         self.window.present()
@@ -73,6 +73,50 @@ class TestWelcome(unittest.TestCase):
     def test_skip(self):
         self.window.skip.emit('clicked')
         self.assertEqual(self.state.read_text(), 'done')
+
+    def test_build_pages_on_first_visit(self):
+        window = self.window
+        self.assertEqual(list(window.pending_pages), list(welcome['STEPS'][1:]))
+        self.assertNotIn('day', vars(window))
+        window.start.emit('clicked')
+        day = window.day
+        positions = window.positions
+        window.back.emit('clicked')
+        window.start.emit('clicked')
+        self.assertIs(window.positions, positions)
+        window.nav[-1].emit('clicked')
+        self.assertIs(window.day, day)
+        self.assertEqual(list(window.pending_pages), ['Hardware', 'Accounts'])
+
+    def test_resume_finish_before_appearance(self):
+        self.window.close()
+        self.state.write_text('Finish')
+        window = welcome['Welcome'](app)
+        window.present()
+        self.assertEqual(window.pages.get_visible_child_name(), 'Finish')
+        window.ui.set_string('color-scheme', 'prefer-light')
+        window.dock.set_string('dock-position', 'TOP')
+        self.assertEqual(window.summary_text.get_label(), 'Light appearance  ·  Dock on the top')
+        window.nav[0].emit('clicked')
+        self.assertTrue(window.modes[0].get_active())
+        self.assertEqual(window.positions.get_active_name(), 'TOP')
+
+    def test_account_apps_arrive_once_and_ignore_close(self):
+        window = self.window
+        thread = Mock()
+        with patch.dict(window.accounts.__globals__, Thread=thread):
+            window.goto(3)
+            window.goto(2)
+            window.goto(3)
+            thread.return_value.start.assert_called_once()
+            callback, = thread.call_args.kwargs['args']
+        app_info = object()
+        with patch.object(window, 'link') as link:
+            callback([('Example', app_info)])
+            self.assertEqual(link.call_args.args[1:], ('user-available', 'Example', '', app_info))
+            window.close()
+            callback([('Late', app_info)])
+            link.assert_called_once()
 
     def test_dock_and_summary(self):
         window = self.window
@@ -142,6 +186,9 @@ class TestWelcome(unittest.TestCase):
                 yield from buttons(child)
                 child = child.get_next_sibling()
 
+        self.window.start.emit('clicked')
+        self.window.next.emit('clicked')
+        self.window.next.emit('clicked')
         actions = {button.get_tooltip_text(): button for button in buttons(self.window)}
         for name, command in [
             ('Additional drivers', ['/usr/bin/python3', '-I', str(source.resolve()), '--drivers']),
