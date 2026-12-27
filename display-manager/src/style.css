@@ -36,6 +36,7 @@ button:disabled { color: #bbb; }
 .footer button { min-height: 34px; padding: 0 4px; }
 .footer button:hover, .footer button:focus-visible { color: #fff5ec; }
 .status { color: #bcb7b3; font-size: 14px; margin-top: 12px; min-height: 22px; }
+.status.caps, entry.secret image { color: #ffad79; }
 .preview { font-size: 13px; margin: 17px 0 0 12px; }
 .failed .line { border-color: #fa7373; }
 .failed .status { color: #ff9898; }
@@ -54,6 +55,24 @@ button:disabled { color: #bbb; }
   border-radius: 14px;
 }
 .settings .apply, .settings .confirm { color: #ffad79; }
+.settings .apply:disabled { color: #a39f9c; }
+.settings .question { font-size: 1.28em; font-weight: 600; }
+.settings .power .confirm { border-color: #b66945; }
+dropdown popover > contents {
+  background: #101010;
+  color: #fff5ec;
+  border: 1px solid #494542;
+  border-radius: 14px;
+  padding: 6px;
+}
+dropdown popover listview, dropdown popover row {
+  background: transparent;
+  color: #fff5ec;
+}
+dropdown popover row { padding: 9px 12px; border-radius: 9px; }
+dropdown popover row:hover, dropdown popover row:selected { background: #292421; }
+dropdown popover row:focus-visible { outline: 2px solid #ff976b; outline-offset: -2px; }
+dropdown popover row image { margin-left: 12px; color: #ff976b; }
 .settings separator { margin: 6px 12px; background: #373330; }
 .settings checkbutton { padding: 4px 10px; min-height: 24px; border-radius: 12px; }
 .settings check {

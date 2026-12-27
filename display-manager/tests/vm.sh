@@ -20,8 +20,8 @@ cp "$tmp/tools/usr/sbin/greetd" "$root/usr/sbin/"
 cp "$tmp/tools/usr/bin/cage" "$root/usr/bin/"
 libs=/usr/lib/x86_64-linux-gnu
 bins=(/usr/sbin/unix_chkpwd /usr/bin/{Xvfb,xkbcomp,xdotool,busybox,dbus-run-session,dbus-daemon} "$libs"/security/pam_unix.so)
-cp -L --parents "${bins[@]}" "$root"
-LD_LIBRARY_PATH="$tmp/tools$libs" ldd "${bins[@]}" "$root"/usr/{bin/{cage,a5os-greeter},lib/a5os-greeter/launch,sbin/greetd} |
+cp -L --parents /usr/lib/gnome-shell/libshell-51.so "${bins[@]}" "$root"
+LD_LIBRARY_PATH="$tmp/tools$libs" ldd "${bins[@]}" "$root"/usr/{bin/{cage,a5os-greeter},lib/a5os-greeter/{launch,session},sbin/greetd} |
   awk '/=> \// {print $3} /ld-linux/ {print $1}' | sort -u |
   while read -r lib; do install -Dm755 "$lib" "$root${lib#"$tmp/tools"}"; done
 tar -C / -cf - usr/share/{X11/xkb,xkeyboard-config-2,dbus-1/session.conf,fonts/truetype/ubuntu,fonts/truetype/lato,glib-2.0/schemas/gschemas.compiled} | tar -C "$root" -xf -

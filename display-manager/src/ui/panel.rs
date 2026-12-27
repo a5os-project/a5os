@@ -125,9 +125,37 @@ impl Form {
             .set_visible(!self.keyboard.is_visible() && self.page.get() != Page::Username);
     }
 
+    pub(super) fn dismiss_hint(&self) {
+        self.hint_epoch.set(self.hint_epoch.get().wrapping_add(1));
+        if !self.hint.text().is_empty() {
+            self.hint.set_text("");
+        }
+    }
+
+    // A reply from a slow helper belongs only to the prompt that requested it.
+    // Editing, changing panels and starting another attempt retire that reply.
+    fn run_action(
+        self: &Rc<Self>,
+        action: impl FnOnce(bool) -> Option<&'static str> + Send + 'static,
+    ) {
+        let epoch = self.hint_epoch.get();
+        let preview = self.preview;
+        let form = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            if let Ok(Some(message)) = gtk::gio::spawn_blocking(move || action(preview)).await
+                && let Some(form) = form.upgrade()
+                && form.hint_epoch.get() == epoch
+            {
+                form.hint.set_text(message);
+            }
+        });
+    }
+
     pub(super) fn show_options(&self, open: bool) {
         if open {
             self.clear();
+        } else {
+            self.dismiss_hint();
         }
         self.options.set_visible(open);
         self.column.set_visible(!open);
@@ -141,7 +169,7 @@ impl Form {
         }
     }
 
-    pub(super) fn speak_prompt(&self) {
+    pub(super) fn speak_prompt(self: &Rc<Self>) {
         self.show_options(false);
         // Only static guidance goes to the speech service. Never pass account
         // names, PAM messages, typed text or keyboard events.
@@ -159,36 +187,21 @@ impl Form {
             Page::Retry => "Sign-in unavailable. Control Alt F3 opens a recovery console.",
             Page::Complete => "Preview complete.",
         };
-        if self.preview {
-            self.status.set_text("Preview only. Speech off.");
-            return;
-        }
-        let status = self.status.clone();
-        glib::spawn_future_local(async move {
-            let result = gtk::gio::spawn_blocking(move || {
-                std::process::Command::new("/usr/bin/spd-say")
-                    .args(["-l", "en", guidance])
-                    .output()
-                    .is_ok_and(|r| r.status.success())
-            })
-            .await;
-            if !matches!(result, Ok(true)) {
-                status.set_text("Speech service unavailable.");
+        self.run_action(move |preview| {
+            if preview {
+                return Some("Preview only. Speech off.");
             }
+            let spoken = std::process::Command::new("/usr/bin/spd-say")
+                .args(["-l", "en", guidance])
+                .output()
+                .is_ok_and(|r| r.status.success());
+            (!spoken).then_some("Speech service unavailable.")
         });
     }
 
-    pub(super) fn change_output(&self, action: DisplayAction) {
+    pub(super) fn change_output(self: &Rc<Self>, action: DisplayAction) {
         self.show_options(false);
-        let preview = self.preview;
-        let status = self.status.clone();
-        glib::spawn_future_local(async move {
-            if let Ok(message) =
-                gtk::gio::spawn_blocking(move || controls::display(preview, action)).await
-            {
-                status.set_text(message);
-            }
-        });
+        self.run_action(move |preview| Some(controls::display(preview, action)));
     }
 
     fn change_layout(&self, layout: &str, loop_: &glib::MainLoop) {
@@ -197,7 +210,7 @@ impl Form {
         }
         self.show_options(false);
         if self.preview {
-            self.status
+            self.hint
                 .set_text(&format!("Preview layout · {}", layout.to_uppercase()));
             return;
         }
@@ -269,16 +282,29 @@ pub(super) fn install(
     list.add_css_class("settings");
     let layouts =
         gtk::DropDown::from_strings(&LAYOUTS.iter().map(|(_, label)| *label).collect::<Vec<_>>());
-    layouts.set_selected(
-        LAYOUTS
-            .iter()
-            .position(|(id, _)| *id == layout)
-            .unwrap_or(LAYOUTS.len() - 1) as u32,
-    );
+    // Named choices use the base layout. A system variant is a distinct
+    // choice even if the two-letter layout code happens to match.
+    let variant = std::env::var("XKB_DEFAULT_VARIANT").unwrap_or_default();
+    let current = LAYOUTS
+        .iter()
+        .position(|(id, _)| *id == layout && variant.is_empty())
+        .unwrap_or(LAYOUTS.len() - 1) as u32;
+    layouts.set_selected(current);
     layouts.update_property(&[gtk::accessible::Property::Label("Physical keyboard layout")]);
     list.append(&layouts);
     let apply = gtk::Button::with_label("Apply keyboard layout");
     apply.add_css_class("apply");
+    apply.set_sensitive(false);
+    layouts.connect_selected_notify(glib::clone!(
+        #[weak]
+        apply,
+        move |picker| apply.set_sensitive(picker.selected() != current)
+    ));
+    form.options.connect_hide(glib::clone!(
+        #[weak]
+        layouts,
+        move |_| layouts.set_selected(current)
+    ));
     apply.connect_clicked(glib::clone!(
         #[weak]
         form,
@@ -342,56 +368,10 @@ pub(super) fn install(
     list.append(&access);
 
     list.append(&gtk::Separator::new(Orientation::Horizontal));
-    let power = gtk::Box::new(Orientation::Horizontal, 8);
-    power.add_css_class("power");
-    power.set_homogeneous(true);
-    let confirm = gtk::Button::new();
-    let pending = Rc::new(Cell::new(None));
-    for action in [Power::Restart, Power::Off] {
-        let button = gtk::Button::with_label(action.label());
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            confirm,
-            #[strong]
-            pending,
-            move |_| {
-                pending.set(Some(action));
-                confirm.set_label(&format!("Confirm {}", action.label().to_lowercase()));
-                confirm.set_visible(true);
-            }
-        ));
-        power.append(&button);
-    }
-    confirm.add_css_class("confirm");
-    confirm.set_visible(false);
-    confirm.connect_clicked(glib::clone!(
-        #[weak]
-        form,
-        #[strong]
-        pending,
-        move |_| {
-            let Some(action) = pending.take() else { return };
-            let preview = form.preview;
-            let status = form.status.clone();
-            form.show_options(false);
-            glib::spawn_future_local(async move {
-                if let Ok(message) = gtk::gio::spawn_blocking(move || action.execute(preview)).await
-                {
-                    status.set_text(message);
-                }
-            });
-        }
-    ));
-    form.options.connect_hide(glib::clone!(
-        #[weak]
-        confirm,
-        move |_| {
-            pending.set(None);
-            confirm.set_visible(false);
-        }
-    ));
-    list.append(&power);
-    list.append(&confirm);
+    let pages = gtk::Stack::new();
+    pages.set_vhomogeneous(false);
+    pages.add_named(&list, Some("options"));
+    install_power(form, &pages, &list);
     let done = shortcut("Return to sign-in", "Esc");
     done.connect_clicked(glib::clone!(
         #[weak]
@@ -402,7 +382,88 @@ pub(super) fn install(
     let recovery = gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3"));
     recovery.add_css_class("recovery");
     list.append(&recovery);
-    form.options.set_child(Some(&list));
+    form.options.set_child(Some(&pages));
     form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
     overlay.add_overlay(&form.options);
+}
+
+fn power_row() -> gtk::Box {
+    let row = gtk::Box::new(Orientation::Horizontal, 8);
+    row.add_css_class("power");
+    row.set_homogeneous(true);
+    row
+}
+
+fn install_power(form: &Rc<Form>, pages: &gtk::Stack, list: &gtk::Box) {
+    let actions = power_row();
+    list.append(&actions);
+    let question = gtk::Label::new(None);
+    question.add_css_class("question");
+    let confirm = gtk::Button::new();
+    confirm.add_css_class("confirm");
+    let choices = power_row();
+    choices.append(&form.cancel_power);
+    choices.append(&confirm);
+    let page = gtk::Box::new(Orientation::Vertical, 24);
+    page.add_css_class("settings");
+    page.set_halign(Align::Center);
+    page.set_valign(Align::Center);
+    page.set_margin_bottom(form.options.margin_top());
+    page.set_width_request(336);
+    page.append(&question);
+    page.append(&choices);
+    pages.add_named(&page, Some("confirm"));
+    let pending = Rc::new(Cell::new(None));
+    for action in [Power::Restart, Power::Off] {
+        let button = gtk::Button::with_label(action.label());
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            form,
+            #[weak]
+            pages,
+            #[weak]
+            question,
+            #[weak]
+            confirm,
+            #[strong]
+            pending,
+            move |_| {
+                pending.set(Some(action));
+                question.set_text(&format!("{} this computer?", action.label()));
+                confirm.set_label(action.label());
+                pages.set_visible_child_name("confirm");
+                form.cancel_power.grab_focus();
+            }
+        ));
+        actions.append(&button);
+    }
+    form.cancel_power.connect_clicked(glib::clone!(
+        #[weak]
+        pages,
+        move |_| pages.set_visible_child_name("options")
+    ));
+    // Disarm on *every* exit, including F1 or a shortcut to another panel.
+    pages.connect_visible_child_notify(glib::clone!(
+        #[strong]
+        pending,
+        move |pages| {
+            if pages.visible_child_name().as_deref() != Some("confirm") {
+                pending.set(None);
+            }
+        }
+    ));
+    form.options.connect_hide(glib::clone!(
+        #[weak]
+        pages,
+        move |_| pages.set_visible_child_name("options")
+    ));
+    confirm.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| {
+            let Some(action) = pending.take() else { return };
+            form.show_options(false);
+            form.run_action(move |preview| Some(action.execute(preview)));
+        }
+    ));
 }

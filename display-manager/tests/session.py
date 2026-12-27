@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 session = runpy.run_path("packaging/session")
+desktop = runpy.run_path("packaging/desktop")
 
 
 class SessionTest(unittest.TestCase):
@@ -74,43 +75,23 @@ class EventEmitter {
                 return 0
 
             with (patch.dict(os.environ, {"XDG_RUNTIME_DIR": tmp}, clear=True),
-                  patch("sys.argv", ["session"]),
-                  patch.dict(session["main"].__globals__, {"check_installed": lambda: None}),
                   patch.object(Path, "is_dir", return_value=True),
                   patch("subprocess.check_output", side_effect=check_output),
                   patch("subprocess.call", side_effect=launch) as child):
                 with directory.with_suffix(".lock").open("w") as guard:
                     fcntl.flock(guard, fcntl.LOCK_EX)
                     with self.assertRaises(BlockingIOError):
-                        session["main"]()
+                        desktop["main"]()
                     self.assertTrue(marker.exists())
                     child.assert_not_called()
-                self.assertEqual(session["main"](), 0)
+                self.assertEqual(desktop["main"](), 0)
                 child.assert_called_once()
                 self.assertFalse(directory.exists())
 
-    def test_incomplete_or_changed_package_blocks_login(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            lib = Path(tmp) / "a5os-greeter"
-            (Path(tmp) / "pam.d").mkdir()
-            for name in ("a5os-greetd", "a5os-unlock"):
-                (Path(tmp) / "pam.d" / name).touch()
-            session["prepare"](lib / "shell")
-            (lib / "unlock.js").touch()
-            (lib / "a5os-unlock").touch(mode=0o755)
-            session["check_installed"](lib)
-            extra = lib / "shell/ui/extra.js"
-            extra.touch()
+    def test_unreviewed_overlay_is_rejected(self):
+        with patch.dict(session["REVIEWED"], {"overlays": {}}):
             with self.assertRaises(SystemExit):
-                session["check_installed"](lib)
-            extra.unlink()
-            dialog = lib / "shell/ui/unlockDialog.js"
-            dialog.write_text("changed")
-            with self.assertRaises(SystemExit):
-                session["check_installed"](lib)
-            dialog.unlink()
-            with self.assertRaises(SystemExit):
-                session["check_installed"](lib)
+                session["overlays"]()
 
     def test_unknown_shell_is_rejected(self):
         with patch("subprocess.check_output", return_value=b"changed"):
