@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -76,7 +77,7 @@ export default class Overlays extends Extension {
         this._injections = new InjectionManager();
         const manager = Main.osdWindowManager;
         // GNOME 51 routes both showAll and monitor-specific requests here.
-        // Leave the native bar, animations, timeout and stacking in Shell.
+        // Shell still controls placement, fades, stacking and the hide timer.
         this._injections.overrideMethod(manager, '_showOsdWindow', original =>
             (index, icon, label, level, maxLevel) => {
                 const window = manager._osdWindows[index];
@@ -84,8 +85,12 @@ export default class Overlays extends Extension {
                 const title = titleFor(name);
                 const muted = name?.endsWith('-muted-symbolic');
                 if (title && (muted || Number.isFinite(level))) {
-                    this._decorate(window, index, label, muted, level);
-                    label ||= title;
+                    label = this._decorate(window, index, title, label, muted, level);
+                    // A key during Shell's fade-out must also cancel its pending reset.
+                    if (window.visible && !window._hideTimeoutId) {
+                        window.remove_transition('opacity');
+                        window.opacity = 255;
+                    }
                 } else {
                     this._restore(window);
                 }
@@ -93,34 +98,68 @@ export default class Overlays extends Extension {
             });
     }
 
-    _decorate(window, index, label, muted, level) {
+    _createReading(window) {
         const box = window._hbox;
-        let item = this._windows.get(window);
-        if (!item) {
-            const value = new St.Label({
-                style_class: 'a5os-reading',
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            box.add_child(value);
-            box.add_style_class_name('a5os-osd');
-            const sync = () => applyTheme(box);
-            St.Settings.get().connectObject('notify::high-contrast', sync,
-                'notify::color-scheme', sync, 'notify::shell-color-scheme', sync, value);
-            sync();
-            item = {value, destroy: window.connect('destroy', () => this._windows.delete(window))};
-            this._windows.set(window, item);
-        }
+        const value = new St.Label({
+            style_class: 'a5os-reading',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const attributes = new Pango.AttrList();
+        attributes.insert(Pango.attr_font_features_new('tnum'));
+        value.clutter_text.set_attributes(attributes);
+        const ellipsize = window._label.clutter_text.ellipsize;
+        window._label.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
+        box.add_child(value);
+        box.add_style_class_name('a5os-osd');
+        const sync = () => applyTheme(box);
+        St.Settings.get().connectObject('notify::high-contrast', sync,
+            'notify::color-scheme', sync, 'notify::shell-color-scheme', sync, value);
+        sync();
+
+        const destroy = window.connect('destroy', () => {
+            this._injections.restoreMethod(window, 'setLevel');
+            this._windows.delete(window);
+        });
+        const item = {value, ellipsize, destroy};
+        // Shell normally eases each new target over 100 ms. Set the native
+        // bar directly so repeats and reversals match the number in this frame.
+        window._level.remove_transition('value');
+        this._injections.overrideMethod(window, 'setLevel', original => level => {
+            if (level == null) {
+                original.call(window, level);
+                return;
+            }
+            window._level.visible = !item.muted;
+            window._level.value = level;
+        });
+        this._windows.set(window, item);
+        return item;
+    }
+
+    _decorate(window, index, title, label, muted, level) {
+        const box = window._hbox;
+        const item = this._windows.get(window) ?? this._createReading(window);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        if (Main.layoutManager.monitors[index].width < 420 * scale)
+        if (Main.layoutManager.monitors[index].width < 520 * scale)
             box.add_style_class_name('osd-compact');
         else
             box.remove_style_class_name('osd-compact');
         item.label = label;
-        item.value.text = muted ? 'Muted' : `${Math.round(level * 100)}%`;
+        item.level = level;
+        const device = label?.trim().replace(/\s+/g, ' ') || title;
+        const text = muted ? 'Muted' : `${Math.round(level * 100)}%`;
+        item.muted = muted;
         if (muted)
             box.add_style_class_name('osd-muted');
         else
             box.remove_style_class_name('osd-muted');
+        const subject = device === title ? title : `${title}, ${device}`;
+        const accessibleName = `${subject}, ${text}`;
+        if (item.value.accessible_name !== accessibleName) {
+            item.value.text = text;
+            item.value.accessible_name = accessibleName;
+        }
+        return device;
     }
 
     _restore(window) {
@@ -129,17 +168,21 @@ export default class Overlays extends Extension {
             return;
         window.disconnect(item.destroy);
         this._windows.delete(window);
+        this._injections.restoreMethod(window, 'setLevel');
+        window._label.clutter_text.ellipsize = item.ellipsize;
         item.value.destroy();
         for (const style of ['a5os-osd', 'osd-light', 'osd-dark', 'osd-muted', 'osd-compact'])
             window._hbox.remove_style_class_name(style);
-        if (window.visible)
+        if (window.visible) {
+            window._level.visible = item.level != null;
             window.setLabel(item.label);
+        }
     }
 
     disable() {
-        this._injections.clear();
         for (const window of this._windows.keys())
             this._restore(window);
+        this._injections.clear();
         Main.wm.removeKeybinding('a5os-switch-output');
         Main.wm.removeKeybinding('a5os-brightness-up-precise');
         Main.wm.removeKeybinding('a5os-brightness-down-precise');

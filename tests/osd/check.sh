@@ -31,6 +31,7 @@ export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
+gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.desktop.a11y.interface high-contrast false
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$1/backgrounds/a5os/horizon-dusk.jpg"
 gsettings set org.gnome.desktop.background picture-uri "file://$1/backgrounds/a5os/horizon-day.jpg"

@@ -2,16 +2,21 @@
 
 [System Overlays](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/osd@a5os/)
 adds a percentage or **Muted** to GNOME 51's existing volume, microphone,
-display and keyboard backlight indicators. The native icon and level bar stay
-in place. GNOME keeps the device label, amplified volume range, monitor
-selection, animation settings and timeout. Repeated inputs update one reading
-per monitor. High contrast uses Shell's own palette.
+display and keyboard backlight indicators. Each monitor reuses one
+reading. The native bar and percentage change together, including during
+repeated key presses and reversals. Mute hides the saved level, while a
+zero brightness setting still shows **0%**. The device label can expand on
+wide displays. Long names keep both ends visible and the accessible reading
+includes the full device name. High contrast uses Shell's own palette.
 
 GNOME 51 routes hardware and software OSD requests through
-`OsdWindowManager._showOsdWindow`. The extension decorates that call once,
-leaves unrelated indicators alone and restores the original method on disable.
-Check that hook and the native window's `_hbox` when updating Shell versions.
-There is no second OSD service or listener for device changes.
+`OsdWindowManager._showOsdWindow`. While an indicator is decorated, its
+`setLevel` updates the bar directly to avoid restarting a 100 ms transition
+on each key press. Shell keeps its amplified range, monitor selection,
+fade settings and timeout. A new reading during fade-out cancels the pending
+hide. Check these hooks, `_hideTimeoutId`, `_hbox`, `_label` and `_level` when
+updating Shell versions. Unrelated indicators and live disable restore the
+native methods and layout. There is no separate device listener or service.
 
 ## Keys
 
@@ -49,9 +54,11 @@ on 1280 × 720 and 360 × 640 virtual displays with the Ubuntu theme, a temporar
 home and settings, private D-Bus and an unavailable audio socket. The test
 observer sends simulated levels through the Shell manager. It replaces the
 extension's brightness and mixer targets with fixtures before generating
-virtual keys. It checks repeats, muted and amplified states, long device
-names, unavailable outputs, light, dark and high contrast, timeout, unrelated
-OSDs and live disable and re-enable.
+virtual keys. It checks repeated Alt + Brightness, numeric and bar agreement
+through the full 0–100% range, reversals, mute with and without a saved level,
+amplification, long device names, accessible names, unavailable outputs,
+light, dark, large text, reduced motion and high contrast. It also checks
+fade interruption, timeout, unrelated OSDs and live disable and re-enable.
 
 Timing runs from a simulated Shell request to the first visible stage paint
 under software rendering. It excludes device handling, scanout and panel
