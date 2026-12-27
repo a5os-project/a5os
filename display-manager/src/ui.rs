@@ -59,7 +59,9 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
     let column = gtk::Box::new(Orientation::Vertical, 0);
     column.set_halign(Align::Center);
     column.set_valign(Align::Center);
-    column.set_width_request(304);
+    // Balance the reserved status line and the SVG’s top inset.
+    column.set_margin_top(24);
+    column.set_width_request(336);
     overlay.set_child(Some(&column));
     window.set_child(Some(&overlay));
 
@@ -69,8 +71,8 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
     let brand = gtk::Picture::for_paintable(&wordmark);
     brand.set_alternative_text(Some("A5OS"));
     brand.set_halign(Align::Center);
-    brand.set_margin_start(40);
-    brand.set_margin_end(40);
+    brand.set_margin_start(56);
+    brand.set_margin_end(56);
     brand.set_margin_bottom(28);
     column.append(&brand);
     let prompt = label("prompt");
@@ -85,7 +87,8 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
         .build();
     let plain = gtk::Entry::builder().hexpand(true).max_length(256).build();
     let lock = gtk::Image::from_paintable(Some(&svg(include_bytes!("lock.svg"))));
-    lock.set_pixel_size(22);
+    lock.set_pixel_size(23);
+    lock.set_margin_start(5);
     let submit = gtk::Button::new();
     submit.set_tooltip_text(Some("Continue (Enter)"));
     line.append(&plain);
@@ -313,7 +316,7 @@ impl Form {
             } else if self.preview {
                 "Sample account: mira"
             } else {
-                "Local username · Ctrl+Alt+F3 opens a recovery console"
+                "Recovery console · Ctrl+Alt+F3"
             });
         self.display(Page::Username, "");
     }

@@ -6,15 +6,16 @@ greetd runs PAM and starts sessions. Cage provides the greeter's Wayland
 display and exits before GNOME starts.
 
 > [!WARNING]
-> **Keep GDM on everyday machines.** In the [desktop VM trial](#desktop-vm-results),
-> GNOME 51 disabled screen locking under greetd. The desktop remained unlocked
-> after suspend and the login keyring stayed locked after sign-in.
+> **VM trial only.** Sign-in, lock, suspend protection and keyring unlock
+> worked with the GDM daemon package removed. The unlock integration uses
+> private GNOME Shell 51 interfaces. A Shell update can prevent sign-in.
+> Keep an independent recovery console and snapshot.
 
-**GDM stays installed and selected during development.** This project builds
-an optional Debian package independently. It uses the parent A5OS version
-and builder conventions. The transformation, signed channels and installation
-media do not include it. Never install greetd just to preview the UI. Its
-Debian package can change the default display manager.
+The project builds an optional Debian package independently. It uses the
+parent A5OS version and builder conventions. The transformation, signed
+channels and installation media do not include it. The host keeps GDM.
+Never install greetd just to preview the UI. Its Debian package can change
+the default display manager.
 
 ## Preview without touching a login session
 
@@ -23,7 +24,7 @@ Run these commands from the repository root as an ordinary user. Use
 and GTK build dependencies. GTK 4.22 or later renders the embedded A5OS
 boot wordmark directly from the shared SVG. Ubuntu 26.10 supplies GTK 4.24.
 The preview also uses Xvfb, xauth, Openbox,
-x11-utils, xdotool, dbus-daemon, ImageMagick, Ubuntu fonts and tesseract-ocr-eng.
+x11-utils, xdotool, dbus-daemon, ImageMagick, fonts-lato, Ubuntu fonts and tesseract-ocr-eng.
 
 ```sh
 cd display-manager
@@ -70,10 +71,50 @@ the next simulates success and Enter restarts the demo. Esc exits.
   GTK, the local socket, greetd and PAM necessarily process input in memory.
   Do not enable protocol traces or collect input recordings on real accounts.
 
+## Locking without the GDM daemon
+
+The login screen stays black. GNOME draws the signed-in user's wallpaper
+under a translucent tint, with no view of open windows. The two prompts
+share the A5OS wordmark, lock artwork, Lato type and Lumen's rounded query
+geometry. The password field is transparent. There is no avatar, clock
+page or swipe step. Escape clears input and cancels outstanding verification.
+The username identifies the locked session. Sign out to change users.
+
+- The example selects the dedicated `a5os-greetd` PAM service. Ubuntu's
+  authentication, account and session stacks still apply. The standard
+  GNOME Keyring PAM module unlocks the login keyring when its password
+  matches. The greeter never opens the keyring.
+- After PAM succeeds, the session launcher checks the installed Shell
+  resources against reviewed digests and creates three modified resources
+  in a private runtime directory. A user service drop-in lets just the
+  Ubuntu Shell service read the optional environment file there. Normal
+  logout removes the directory. Neither the installed Shell files nor the
+  system display-manager unit are replaced. Reboot the VM after an abnormal
+  session exit if the runtime directory persists.
+- The adaptations connect GNOME's native ScreenShield to a password-only
+  verifier and suppress fast user switching. GNOME retains the compositor
+  grab, idle policy, logind lock state, suspend inhibitor and parental controls.
+  These are private interfaces. Review upstream changes and retest before
+  updating the digests. Never hold back Ubuntu security updates for this.
+- The native password entry sends one answer over a private pipe to a
+  single-use Rust PAM client running as the same unprivileged user. The
+  client resolves its own UID, refuses root, checks both authentication
+  and account policy, and returns only an exit status. It has no setuid
+  bit, daemon, password argument or credential file. Shell ignores late
+  replies after cancellation. GTK, GNOME Shell and PAM necessarily hold
+  input in memory. Managed runtime copies cannot be guaranteed to be erased.
+- Test only local accounts with a nonempty password and default Ubuntu PAM.
+  The unlock path rejects unsupported multi-step conversations. Biometrics,
+  directory accounts, remote login, fast user switching, multiple concurrent
+  graphical seats and password resets at unlock are outside this trial.
+  Ubuntu GNOME Shell still depends on the GDM shared library and introspection
+  bindings even when the daemon is absent.
+
 ## Build and validate
 
 From this directory, `tests/check.sh` additionally needs rustfmt, Clippy,
-ShellCheck, dpkg-dev and an Ubuntu GNOME installation with current APT indexes.
+ShellCheck, dpkg-dev, libpam0g-dev, gjs, libglib2.0-bin and an Ubuntu
+GNOME installation with current APT indexes.
 
 ```sh
 bash tests/check.sh
@@ -82,12 +123,13 @@ dpkg-deb --info "$deb"
 dpkg-deb --contents "$deb"
 ```
 
-This runs Rust tests with a simulated Unix socket, lint, two builds with
-byte comparison, payload checks, APT simulation and the packaged preview.
-Use `scripts/build-deb` for the package alone. It ships the executable,
-Cage launcher, this guide and an example config. There are no maintainer
-scripts, PAM files, service overrides or changes to the system selection.
-Cage is a dependency. greetd is a suggestion so activation stays explicit.
+This runs Rust tests, simulated authentication and cancellation tests,
+Shell resource checks, lint, two builds with byte comparison, payload
+checks, APT simulation and the packaged preview. Use `scripts/build-deb`
+for the package alone. It ships no maintainer scripts. Only the two
+A5OS-specific PAM services and the optional Shell environment file hook
+are added. Cage is a dependency. greetd is a suggestion so activation
+stays explicit.
 
 ### Diskless VM test
 
@@ -113,33 +155,31 @@ The session executable is a probe. This test omits the GNOME desktop,
 systemd/logind, the distribution's full PAM stack, DRM and real VT switching.
 It cannot validate seat ownership, keyring unlock, accessibility services,
 keyboard layouts, multi-monitor behavior, suspend or GNOME lock/unlock.
-The frontend handles login only. GDM-specific features such as fast user
-switching and remote login need separate evaluation.
 
 ## Desktop VM results
 
-On 2026-12-27, a disposable amd64 KVM guest ran the full `ubuntu-desktop`
-1.577 package on Canonical's Ubuntu 26.10 cloud image with kernel
-7.3.0-23-generic, GNOME Shell 51.0, GDM 51.0, greetd 0.10.3 and Cage 0.3.1.
-The trial used the packaged greeter from commit `15ccaf1`, the example
-configuration and Ubuntu's stock PAM files. The guest used one virtio
-display and two synthetic local accounts. This was an Ubuntu desktop with
-the greeter installed independently of the A5OS transformation.
+On 2026-12-27 a disposable amd64 KVM guest used Canonical's Ubuntu 26.10
+cloud image with the full `ubuntu-desktop` 1.577 package, kernel
+7.3.0-23-generic, GNOME Shell 51.0-2ubuntu3, greetd 0.10.3 and Cage 0.3.1.
+The guest omitted optional browser, mail, crash dump and telemetry packages.
+This tested the greeter separately from the A5OS transformation. A synthetic
+account first logged in with GDM to establish a login keyring.
+
+The initial stock greetd test at `15ccaf1` failed to lock and left the
+keyring locked. The revised tests used the A5OS PAM services and session
+launcher. One snapshot had GDM masked. A second had `gdm3` removed.
 
 | Check | Result |
 | --- | --- |
-| Boot and authentication | The greeter opened on VT7 with password focus. PAM rejected an incorrect password and accepted the retry. |
-| GNOME handoff | Both accounts reached real Wayland sessions. The Ubuntu Shell service, graphical session target and Ubuntu extensions were active. A terminal opened from the keyboard. |
-| Account selection and recovery | Logout returned to the greeter. F2 cancelled a prompt. Reboot restored the username field with two accounts. Ctrl+Alt+F3 allowed an administrator to sign in. |
-| Screen lock | **Failed.** GNOME reported that screen locking requires GDM. Both Super+L and `loginctl lock-session` left `LockedHint=no` with locking enabled in Settings. |
-| Suspend | **Failed.** The GNOME power inhibitor timed out after 30 seconds. On resume the existing desktop was accessible without authentication. |
-| Login keyring | **Failed.** The existing login collection reported `Locked=true` after greetd sign-in. It unlocked automatically under GDM before and after the trial. |
-| Rollback | Reconfiguring GDM from VT3, restoring the original greetd config and rebooting restored graphical login, Super+L, password unlock and locking on suspend. |
+| Sign-in | VT7 opened with password focus. PAM rejected an incorrect password and accepted the retry. F2 opened username entry. Logout and reboot returned to the greeter. |
+| Desktop | A real Ubuntu Wayland session started. The Ubuntu Shell service, graphical session and LocalSearch ran. The existing login keyring reported `Locked=false`. |
+| Lock | Super+L and logind locking worked. An incorrect password and an expired account with a correct password stayed locked. A valid retry returned to the same session. Ubuntu's unprivileged pam_unix account check logged a setuid warning even when it correctly enforced expiry. |
+| Suspend | Deep sleep resumed locked. QEMU standard VGA showed the password prompt immediately after wake. A wrong password left `LockedHint=yes`. Correct input cleared it. |
+| Graphics | With virtio VGA, both GDM and greetd trials needed a VT switch to redraw on wake and saw a kernel panic during power-off after suspend. The standard VGA guest rebooted successfully after suspend. |
 
-Both managers showed virtio GPU errors on resume. Switching to another VT
-and back restored the display. The restored GDM guest also encountered a
-kernel panic during power-off after suspend. A fresh boot without suspend
-powered off normally. Physical GPUs and multiple monitors remain untested.
+The earlier trial also covered two local accounts and VT3 recovery. Physical
+GPUs, multiple displays, non-US keyboards, screen readers and real hardware
+suspend remain unverified. This is not a security review.
 
 ## Deployment trial in a disposable Ubuntu Desktop VM only
 
@@ -159,7 +199,7 @@ powered off normally. Physical GPUs and multiple monitors remain untested.
    readlink -f /etc/systemd/system/display-manager.service
    ```
 
-3. Review the Ubuntu greetd PAM files, the example and the package's
+3. Review both `/usr/lib/pam.d/a5os-*` files, the example and greetd’s
    original config. These commands assume a fresh guest with the stock
    config. Preserve any administrator changes separately. Stop if the
    backup exists. Never copy the test VM's account or PAM fixtures.
@@ -178,11 +218,36 @@ powered off normally. Physical GPUs and multiple monitors remain untested.
    lock/unlock, logout, reboot and console recovery. In GNOME verify
    `echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP"` reports
    `wayland ubuntu:GNOME`. Check the Ubuntu Shell mode, keyring behavior,
-   user services and desktop extensions before considering wider use.
+   user services and desktop extensions. In the synthetic user's terminal
+   run these checks and record the graphical session ID.
+
+   ```sh
+   loginctl list-sessions
+   systemctl is-active greetd
+   systemctl is-active gdm  # expect inactive
+   systemctl --user is-active graphical-session.target org.gnome.Shell@ubuntu.service
+   gdbus call --session --dest org.freedesktop.secrets \
+     --object-path /org/freedesktop/secrets/collection/login \
+     --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked
+   ```
+
+6. Lock with Super+L. From a separate guest console check
+   `loginctl show-session ID -p LockedHint -p Type -p Service` with that ID.
+   Expect `yes`, `wayland` and `a5os-greetd`. Check incorrect input, Escape
+   and correct input. Repeat after suspend. Verify the same session remains
+   and the hint clears only on successful unlock. Restore the snapshot if
+   any check fails.
+
+Ubuntu depends on `gdm3` through both desktop metapackages. Removing it in
+a separate test snapshot also removed `ubuntu-desktop` and
+`ubuntu-desktop-minimal`, which can affect future upgrades. Keep those
+packages installed for the normal trial. Selecting greetd is sufficient to
+stop using the GDM daemon. Do not run autoremove on a stripped test image.
 
 ## Roll back in the guest
 
-Use the hypervisor snapshot for full restoration. Alternatively, log in
+Use the hypervisor snapshot for full restoration, especially if you removed
+`gdm3` or masked its service. For the normal trial with GDM installed, log in
 on Ctrl+Alt+F3 or boot once with `systemd.unit=multi-user.target` on the
 kernel command line. Run `sudo dpkg-reconfigure gdm3` and select **gdm3**.
 Restore the preserved config if you made the backup.

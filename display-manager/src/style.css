@@ -1,31 +1,32 @@
 window {
   background: #000;
   color: #fff5ec;
-  font: 16px "Ubuntu Sans Mono", monospace;
+  font: 11pt "Lato", sans-serif;
 }
 .prompt { color: #ded8d2; margin-bottom: 14px; }
 .line {
-  background: #090909;
-  border: 2px solid #625e5a;
-  border-radius: 4px;
-  min-height: 48px;
+  /* Lumen query geometry with a transparent sign-in field. */
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.24);
+  border-radius: 20px;
+  min-height: 66px;
 }
-.line:focus-within { border-color: #f6986c; }
+.line:focus-within { border-color: rgba(255,255,255,0.48); }
 entry, button {
   background: transparent;
   border: none;
   box-shadow: none;
   outline: none;
   color: #fff5ec;
-  caret-color: #ff976b;
+  caret-color: #fff;
   padding: 0;
-  border-radius: 2px;
+  border-radius: 19px;
 }
-entry { padding-left: 16px; }
-entry.secret { padding: 0 12px 0 0; }
-placeholder { color: #a7a3a0; opacity: 1; }
-button { min-width: 48px; }
-button:hover, button:focus-visible { background: #282421; color: #fff5ec; }
+entry { padding: 10px 0 10px 19px; font-size: 1.33em; min-height: 46px; }
+entry.secret { padding: 10px 19px 10px 0; }
+placeholder { color: #b6b6b6; opacity: 1; }
+button { min-width: 56px; }
+button:hover, button:focus-visible { background: rgba(255,255,255,0.10); color: #fff5ec; }
 button:disabled { color: #bbb; }
 .footer { margin-bottom: 20px; font-size: 14px; }
 .footer separator { margin: 10px 0; background: #514d49; }

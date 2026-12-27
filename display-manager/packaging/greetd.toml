@@ -3,6 +3,7 @@ vt = 7
 switch = true
 
 [general]
+service = "a5os-greetd"
 source_profile = false
 
 [default_session]

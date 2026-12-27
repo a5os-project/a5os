@@ -81,7 +81,7 @@ fn login(
                     break Outcome::Cancelled;
                 }
                 let session = StartSession {
-                    cmd: &["/usr/bin/gnome-session", "--session=ubuntu"],
+                    cmd: &["/usr/lib/a5os-greeter/session"],
                     env: &[
                         "XDG_SESSION_TYPE=wayland",
                         "XDG_CURRENT_DESKTOP=ubuntu:GNOME",

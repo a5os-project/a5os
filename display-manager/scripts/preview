@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"/..
 binary=${GREETER_BIN:-${CARGO_TARGET_DIR:-target}/release/a5os-greeter}
-if [[ -z "${GREETER_BIN:-}" ]]; then cargo build --locked --release; fi
+if [[ -z "${GREETER_BIN:-}" ]]; then cargo build --locked --release --bin a5os-greeter; fi
 out=$(realpath -m "${1:-target/preview}")
 mkdir -p "$out"
 tmp=$(mktemp -d)

@@ -27,7 +27,7 @@ capture masked-again
 width=${size%x*}
 height=${size#*x}
 for shot in ready masked masked-again; do
-  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-98))+$((height/2+24))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
+  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
 done
 if cmp -s "$HOME/ready" "$HOME/masked"; then echo "Missing password focus" >&2; exit 1; fi
 cmp "$HOME/masked" "$HOME/masked-again"
@@ -55,7 +55,7 @@ xdotool type leo
 xdotool key Return
 capture second
 xdotool type sample
-xdotool mousemove "$((width/2-126))" "$((height/2+33))" click 1
+xdotool mousemove "$((width/2-138))" "$((height/2+45))" click 1
 xdotool mousemove 1 1
 capture lock-click
 xdotool key Escape
@@ -71,7 +71,7 @@ check ready mira
 check retry 'try again'
 # Starting another attempt clears the previous failure without moving the field.
 for shot in ready retyping; do
-  convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+60))" +repage "gray:$HOME/$shot"
+  convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+83))" +repage "gray:$HOME/$shot"
 done
 cmp "$HOME/ready" "$HOME/retyping"
 check complete 'no session was started'

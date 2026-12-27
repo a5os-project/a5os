@@ -7,6 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+/usr/bin/python3 -I tests/session.py
 shellcheck scripts/* packaging/launch tests/*.sh tests/vm-init
 scripts/build-deb
 scripts/build-deb "$tmp"
@@ -17,9 +18,20 @@ pkg="$tmp/stage"
 dpkg-deb --raw-extract "$tmp/$file" "$pkg"
 (cd "$pkg" && md5sum --check DEBIAN/md5sums)
 test -x "$pkg/usr/lib/a5os-greeter/launch"
+test -x "$pkg/usr/lib/a5os-greeter/session"
+test -x "$pkg/usr/lib/a5os-greeter/a5os-unlock"
+test ! -u "$pkg/usr/lib/a5os-greeter/a5os-unlock"
+cmp packaging/unlock.js "$pkg/usr/lib/a5os-greeter/unlock.js"
+cmp src/lock.svg "$pkg/usr/lib/a5os-greeter/lock.svg"
+cmp ../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg "$pkg/usr/lib/a5os-greeter/wordmark.svg"
+for service in a5os-greetd a5os-unlock; do
+  cmp "packaging/$service" "$pkg/usr/lib/pam.d/$service"
+done
 test -x "$pkg/usr/bin/a5os-greeter"
 test ! -e "$pkg/etc"
-test ! -e "$pkg/usr/lib/systemd"
+test ! -e "$pkg/usr/lib/systemd/system"
+cmp packaging/50-a5os-greeter.conf \
+  "$pkg/usr/lib/systemd/user/org.gnome.Shell@ubuntu.service.d/50-a5os-greeter.conf"
 test "$(ls -A "$pkg/DEBIAN")" = $'control\nmd5sums'
 cmp packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
 grep -Fxq 'Exec=/usr/bin/gnome-session --session=ubuntu' /usr/share/wayland-sessions/ubuntu.desktop

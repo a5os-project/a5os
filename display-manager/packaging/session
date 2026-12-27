@@ -1,0 +1,120 @@
+#!/usr/bin/python3 -I
+"""Start the Ubuntu session with a private GNOME Shell 51 password backend."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+SHELL = "/usr/lib/gnome-shell/libshell-51.so"
+ROOT = "/org/gnome/shell"
+# Reviewed Ubuntu 51.0-2ubuntu3 interfaces. Refuse unknown Shell revisions
+# instead of starting a desktop where the screen might not lock.
+REVIEWED = {
+    "ui/main.js": "f7bea84c795355bac91e897c78a7e3c2c0dea6003c1284f2d8ddba744755b6ae",
+    "ui/screenShield.js": "1c3f699aa77d012d9af1d8cff3f83b7cdd31849d512a9ddea620f1dea229bff8",
+    "misc/loginManager.js": "30c2b7e11d019e3ca908420fc29dbdff946d694b96bf996616c25b23e078496b",
+    "misc/systemActions.js": "373b194d35dee586d0beb82afbd985bcce744a60d4f64d078c7a7f55ff657446",
+    "ui/unlockDialog.js": "274b0d5ea553256b2964ee258413fd952cb1a0339a916293d728d535edf54d58",
+    "gdm/authPrompt.js": "87aa065f6653d07c1b47365d986e51d48c50d4ebf2789ac798df5313532e59b5",
+}
+
+
+def source(path):
+    data = subprocess.check_output(
+        ["/usr/bin/gresource", "extract", SHELL, f"{ROOT}/{path}"])
+    if hashlib.sha256(data).hexdigest() != REVIEWED[path]:
+        raise SystemExit(f"Unsupported GNOME Shell resource {path}")
+    return data.decode()
+
+
+def replace_block(text, start, end, value):
+    if text.count(start) != 1:
+        raise SystemExit("Unexpected GNOME Shell interface")
+    pos = text.index(start)
+    return text[:pos] + value + text[text.index(end, pos):]
+
+
+def prepare(directory):
+    for path in ("gdm/authPrompt.js", "ui/main.js", "ui/screenShield.js"):
+        source(path)
+    login = replace_block(source("misc/loginManager.js"), "function versionCompare(",
+                          "let _loginManager =", """
+export function canLock() { return haveSystemd(); }
+export async function registerSessionWithGDM() {}
+export async function registerDisplayWithGDM() {}
+
+""")
+    # Single-page dialog. Remove the GDM client and the clock's swipe,
+    # scroll and key controllers. The native entry receives the first key.
+    dialog = replace_block(source("ui/unlockDialog.js"), "        this._gdmClient = new",
+                           "        const clickGesture =", "")
+    dialog = replace_block(dialog, "        this._promptBox.hide();", "        this.allowCancel =",
+                           "        this._stack.add_child(this._promptBox);\n")
+    dialog = replace_block(dialog, "    _onKeyPress() {", "    _selectAuthMechanism(", "")
+    dialog = replace_block(dialog, "        this._clock.selectAuthHint(", "\n", "")
+    dialog = replace_block(dialog, "new AuthPrompt.AuthPrompt(this._gdmClient,",
+                           "AuthPrompt.AuthPromptMode.UNLOCK_ONLY", "new PamPrompt(null, ")
+    dialog = replace_block(dialog, "    _maybeDestroyAuthPrompt() {", "    _onReset(",
+                           """    _showPrompt() {
+        this._ensureAuthPrompt();
+    }
+
+    _fail() {
+        this.emit('failed');
+    }
+
+""")
+    dialog = replace_block(dialog, "    _swipeBegin(", "    _otherUserClicked()", "")
+    dialog = replace_block(dialog, "        this._otherUserButton.visible =",
+                           "\n    }", "        this._otherUserButton.visible = false;")
+    dialog = replace_block(dialog, "        this._isModal = true;", "\n",
+                           """        this._isModal = true;
+        this.connect('key-focus-in', () => this._showPrompt());
+        this._showPrompt();""")
+    # The opaque shield remains in place. Only the wallpaper actor underneath
+    # the prompt is visible through this tint, never windows or a screen capture.
+    dialog = replace_block(dialog, "            effect: new Shell.BlurEffect(", "\n", "")
+    dialog = replace_block(dialog, "        this._backgroundGroup.add_child(widget);",
+                           "\n    }", """        this._backgroundGroup.add_child(widget);
+        this._backgroundGroup.add_child(new St.Widget({
+            x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
+            style: 'background-color: rgba(4, 6, 12, 0.39);',
+        }));""")
+    dialog = "import {PamPrompt} from 'file:///usr/lib/a5os-greeter/unlock.js';\n" + dialog
+    actions = replace_block(source("misc/systemActions.js"), "        const allowSwitch =",
+                            "\n", "        const allowSwitch = false;")
+    for path, data in [("misc/loginManager.js", login), ("ui/unlockDialog.js", dialog),
+                       ("misc/systemActions.js", actions)]:
+        target = directory / path
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(data)
+
+
+def main():
+    if not os.access("/usr/lib/a5os-greeter/a5os-unlock", os.X_OK):
+        raise SystemExit("Missing A5OS PAM client")
+    if not Path("/run/systemd/seats").is_dir():
+        raise SystemExit("logind is required")
+    directory = Path(os.environ["XDG_RUNTIME_DIR"]) / "a5os-greeter"
+    env = directory / "shell.env"
+    files = subprocess.check_output([
+        "/usr/bin/systemctl", "--user", "show", "org.gnome.Shell@ubuntu.service",
+        "--property=EnvironmentFiles", "--value"], text=True)
+    if str(env) not in files.split():
+        raise SystemExit("GNOME Shell service configuration missing")
+    # One graphical seat per user. Do not overwrite another session's files.
+    directory.mkdir(mode=0o700)
+    try:
+        prepare(directory)
+        env.write_text(f"G_RESOURCE_OVERLAYS={ROOT}={directory}\n")
+        # greetd consumes the session class before starting our command.
+        # GNOME user units also use it to identify a graphical login.
+        os.environ["XDG_SESSION_CLASS"] = "user"
+        return subprocess.call(["/usr/bin/gnome-session", "--session=ubuntu"])
+    finally:
+        shutil.rmtree(directory)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,194 @@
+// Loaded only by the A5OS session's GNOME Shell 51 unlock dialog.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
+import St from 'gi://St';
+import {AuthPrompt} from 'resource:///org/gnome/shell/gdm/authPrompt.js';
+import {MessageType} from 'resource:///org/gnome/shell/gdm/userVerifier.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const serviceName = 'a5os-unlock';
+
+class PamVerifier extends EventEmitter {
+    selectedMechanism = {preemptiveInput: true};
+    allowedFailures = 0;
+    hasPendingMessages = false;
+
+    constructor(prompt) {
+        super();
+        this._prompt = prompt;
+    }
+
+    async begin(userName) {
+        this.reset();
+        if (userName !== GLib.get_user_name())
+            return;
+
+        const attempt = {};
+        this._attempt = attempt;
+        this.emit('ask-question', {
+            serviceName,
+            secret: true,
+            question: 'Password:',
+            answerHandler: answer => this._submit(attempt, answer),
+        });
+    }
+
+    _submit(attempt, answer) {
+        if (attempt !== this._attempt || !Main.screenShield.locked)
+            return;
+
+        try {
+            const flags = Gio.SubprocessFlags.STDIN_PIPE |
+                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE;
+            const child = Gio.Subprocess.new(['/usr/lib/a5os-greeter/a5os-unlock'], flags);
+            attempt.child = child;
+            child.communicate_utf8_async(answer, null, (proc, result) => {
+                let success = false;
+                try {
+                    proc.communicate_utf8_finish(result);
+                    success = proc.get_successful();
+                } catch {
+                    // A broken pipe, cancellation or child failure cannot unlock.
+                }
+                this._finish(attempt, success);
+            });
+        } catch {
+            this._finish(attempt, false);
+        }
+    }
+
+    _finish(attempt, success) {
+        if (attempt !== this._attempt)
+            return;
+        this._attempt = null;
+        const shield = Main.screenShield;
+        if (!shield.locked || shield._dialog?._authPrompt !== this._prompt)
+            return;
+
+        if (success && !Main.timeLimitsManager.shouldLockSession) {
+            this.emit('verification-complete');
+            shield.deactivate(true);
+            return;
+        }
+
+        this.emit('verification-failed', {serviceName, canRetry: true});
+        this.emit('show-message', {
+            message: _('Sign-in failed. Try again.'),
+            type: MessageType.ERROR,
+        });
+        this._prompt.promptStep = 0;
+        this.begin(GLib.get_user_name());
+    }
+
+    reset() {
+        const previous = this._attempt;
+        this._attempt = null;
+        previous?.child?.force_exit();
+    }
+
+    cancel() { this.reset(); }
+    clear() { this.reset(); }
+    destroy() {
+        this.reset();
+        this._prompt = null;
+    }
+
+    cancelRequested() { return false; }
+    async handlePendingMessages() {}
+}
+
+export const PamPrompt = GObject.registerClass(
+class PamPrompt extends AuthPrompt {
+    _init(...args) {
+        super._init(...args);
+        // Reuse the greeter's art and keep the native password entry, submit
+        // button, busy indicator, on-screen keyboard and accessibility hooks.
+        this.set_style('width: 336px; margin: 0; spacing: 28px;');
+        this._brand = new St.Widget({
+            accessible_name: 'A5OS',
+            x_align: Clutter.ActorAlign.CENTER,
+            style: "width: 224px; height: 73px; background-size: contain; " +
+                "background-image: url('file:///usr/lib/a5os-greeter/wordmark.svg');",
+        });
+        this.insert_child_at_index(this._brand, 0);
+        this._account = new St.Label({
+            text: GLib.get_user_name(),
+            x_align: Clutter.ActorAlign.CENTER,
+            style: 'font: 14px "Lato"; color: #ded8d2;',
+        });
+        this.add_child(this._account);
+        this.cancelButton.hide();
+        this._mainBox.get_last_child().hide(); // matching spacer for the cancel button
+        this._entryArea.set_style('margin: 0; height: 68px;');
+        this._mainBox.set_style('height: 68px;');
+        this._passwordEntry.show_peek_icon = false;
+        this._entryStyle =
+            'background-color: transparent; color: #fff5ec; ' +
+            'font: 19.5px "Lato"; caret-color: #fff; ' +
+            'padding: 0 19px 0 56px; height: 66px; border-radius: 20px; ' +
+            'border: 1px solid rgba(255,255,255,0.48);';
+        this._passwordEntry.set_style(this._entryStyle);
+        this._passwordEntry.clutter_text.connect('text-changed', () => {
+            this._passwordEntry.set_style(this._entryStyle);
+        });
+        this._defaultButtonWell.x_align = Clutter.ActorAlign.START;
+        this._nextButton.style_class = 'a5os-submit';
+        this._defaultButtonWell.style_class = 'a5os-submit-area';
+        this._nextButton.set_style('padding: 0; margin: 0; width: 60px; height: 68px;');
+        this._nextButton.set_child(new St.Widget({
+            x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+            style: "width: 23px; height: 23px; background-size: contain; " +
+                "background-image: url('file:///usr/lib/a5os-greeter/lock.svg');",
+        }));
+        this._message.set_style('font: 14px "Lato"; color: #ff9898;');
+        this.connect('next', () => this._passwordEntry.set_text(''));
+    }
+
+    _onVerificationFailed(args) {
+        super._onVerificationFailed(args);
+        this._passwordEntry.set_style(this._entryStyle + 'border-color: #fa7373;');
+    }
+
+    cancel() {
+        // Escape, inactivity and suspend cancel any in-flight PAM result,
+        // clear partial input and immediately ask a new question.
+        this._clearPreemptiveState();
+        this.reset();
+    }
+
+    setUser() {
+        // The account is fixed to this session. Never create an avatar.
+        this._userWell.hide();
+    }
+
+    vfunc_allocate(box) {
+        super.vfunc_allocate(box);
+        if (this._mainContent !== this._inputWell) {
+            this.translation_y = 0;
+            return;
+        }
+
+        // GNOME positions its stack for a full portrait. Center the visible
+        // group within the primary monitor, excluding the message and Caps
+        // Lock rows. Use logical monitor coordinates.
+        const monitor = this.get_parent().get_parent().get_parent();
+        const top = actor => {
+            let y = 0;
+            for (; actor !== monitor; actor = actor.get_parent())
+                y += actor.get_allocation_box().y1;
+            return y;
+        };
+        const first = top(this._brand);
+        const last = top(this._mainBox) + this._mainBox.height;
+        this.translation_y = Math.round((monitor.height - first - last - 10) / 2);
+        this._account.translation_y = Math.round(monitor.height - 37 -
+            this._account.height / 2 - top(this._account) - this.translation_y);
+    }
+
+    _createUserVerifier() {
+        return new PamVerifier(this);
+    }
+});
