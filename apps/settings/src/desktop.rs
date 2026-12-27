@@ -1,6 +1,7 @@
 use crate::widgets::*;
 use adw::prelude::*;
 use gtk::{gio, glib};
+mod shell;
 mod wallpaper;
 
 const DAY: &str = "/usr/share/backgrounds/a5os/horizon-day.jpg";
@@ -109,6 +110,7 @@ pub fn appearance(page: &adw::PreferencesPage) {
         "Animate windows and workspace transitions",
     );
     wallpaper::row(&desktop);
+    shell::controls(page);
 }
 
 const EDGES: [&str; 4] = ["LEFT", "RIGHT", "TOP", "BOTTOM"];
@@ -462,6 +464,29 @@ mod tests {
         assert_eq!(interface.string("color-scheme"), "prefer-light");
         light.emit_clicked();
         assert!(light.is_active());
+
+        let shell_settings = gio::Settings::new("org.gnome.shell");
+        let disabled = "disabled-extensions";
+        shell_settings
+            .set_strv(disabled, ["example@local", "panel@a5os"])
+            .unwrap();
+        let panel = adw::PreferencesPage::new();
+        shell::controls(&panel);
+        let bar = find(&panel, &|row: &adw::SwitchRow| row.title() == "Top Bar").unwrap();
+        let menu = find(&panel, &|row: &adw::SwitchRow| {
+            row.title() == "Control Center"
+        })
+        .unwrap();
+        assert!(!bar.is_active() && menu.is_active());
+        menu.set_active(false);
+        bar.set_active(true);
+        assert_eq!(
+            shell_settings.get::<Vec<String>>(disabled),
+            ["example@local", "controls@a5os"]
+        );
+        shell_settings.reset(disabled);
+        assert!(bar.is_active() && menu.is_active());
+        assert!(shell_settings.user_value("enabled-extensions").is_none());
 
         wallpaper::test_editor();
         let page = adw::PreferencesPage::new();
