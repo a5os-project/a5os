@@ -35,14 +35,14 @@
 }
 
 #panel.a5os-panel .a5os-workspace:checked {
-    color: white;
+    color: -st-accent-fg-color;
 }
 
 #panel.a5os-panel .a5os-marker {
     width: 2em;
     height: 1.7em;
     border-radius: 999px;
-    background-color: #ce3844;
+    background-color: -st-accent-color;
 }
 
 #panel.a5os-panel .clock-display .clock {

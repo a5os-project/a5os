@@ -72,7 +72,12 @@ export default class Panel extends Extension {
 
     _select(animate) {
         const active = global.workspace_manager.get_active_workspace_index();
-        this._buttons.get_children().forEach((button, i) => {
+        const buttons = this._buttons.get_children();
+        // Keep five targets even with a large workspace count. Follow the
+        // selection without letting the strip overlap the centered clock.
+        const start = Math.max(0, Math.min(active - 2, buttons.length - 5));
+        buttons.forEach((button, i) => {
+            button.visible = i >= start && i < start + 5;
             button.checked = i === active;
             if (button.checked)
                 this._moveMarker(button, animate);

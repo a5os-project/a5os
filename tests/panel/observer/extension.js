@@ -176,6 +176,22 @@ export default class TestObserver extends Extension {
         await click(buttons()[4]);
         await until(() => active() === 4, 'Scaled pointer input failed');
         await capture('scaled');
+        preferences.set_int('num-workspaces', 36);
+        await until(() => buttons().length === 36, 'Workspace count did not grow');
+        manager.get_workspace_by_index(35).activate(global.get_current_time());
+        await until(() => buttons()[35].mapped && buttons()[35].checked, 'Last workspace hidden');
+        await delay(350);
+        check(buttons().filter(b => b.mapped).length === 5, 'Too many workspaces on the panel');
+        check(strip().get_transformed_position()[0] + strip().width <
+            dateMenu.get_transformed_position()[0], 'Workspace strip overlaps clock');
+        await capture('last');
+        await click(buttons()[33]);
+        await until(() => active() === 33, 'Wrong workspace in the last group');
+        manager.get_workspace_by_index(2).activate(global.get_current_time());
+        await until(() => buttons()[2].mapped && buttons()[2].checked, 'First group hidden');
+        preferences.set_int('num-workspaces', 5);
+        await until(() => buttons().length === 5, 'Workspace count did not shrink');
+        print('PANEL reached workspace 36 without overlapping the clock');
         await configure(['-L', '-M', 'Meta-0', '--primary']);
         await until(() => panel.width === 1440, 'Panel did not follow restored primary');
         await click(buttons()[2]);
