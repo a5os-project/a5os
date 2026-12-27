@@ -9,13 +9,16 @@ Keep the existing session available while each replacement is tested.
 - [ ] **Physical display checks** — Exercise docking, fractional scale, high contrast and screen readers with real hardware.
 - [x] **Control Center** — Retain GNOME device controls and add app volume, media transport, privacy switches and Settings links.
 - [x] **Notifications** — Show grouped notifications, actions, dismissal, Do Not Disturb and the local calendar. Leave delivery and lock-screen policy with Shell.
-- [ ] **Workspace overview** — Show a live window picker across five workspaces. Preserve Super for Lumen and Super+1 through Super+5 for switching.
-- [ ] **Window tiling** — Support keyboard and pointer placement, resizing and moving windows between monitors. Retire the existing tiling extension after testing.
+- [x] **[Workspace overview](tests/overview/README.md)** — Drag windows across five workspaces or move them with the keyboard.
+- [x] **[Window tiling](tests/tiling/README.md)** — Replace Ubuntu Tiling Assistant with snapping, splits, columns, keyboard resizing and adjustable gaps.
+- [x] **[Window switcher](tests/switcher/README.md)** — Show live previews on the current workspace and switch with Alt+Tab.
 - [x] **Clipboard** — Let users explicitly save, find and clear text in Lumen. Skip marked private data and keep snippets in memory. Leave automatic collection off.
-- [ ] **Lock screen** — Integrate authentication with lock, unlock, suspend, keyring and recovery. Resolve the [GNOME 51 screen-lock blocker](display-manager/README.md#desktop-vm-results) before changing the default display manager.
+- [x] **[Lock screen](tests/lock/README.md)** — Use the A5OS wordmark and keep GNOME’s clock, notification privacy and unlock dialog.
+- [ ] **Display manager and authentication** — Integrate authentication with lock, unlock, suspend, keyring and recovery. Resolve the [GNOME 51 screen-lock blocker](display-manager/README.md#desktop-vm-results) before changing the default display manager.
 - [ ] **Desktop icons** — Decide between Harbor-managed icons and a clean desktop. Preserve access to files in the Desktop folder either way.
-- [ ] **Volume and brightness** — Give hardware keys and software controls the same accessible on-screen indicators. Avoid duplicate overlays.
-- [ ] **Power menu** — Provide a keyboard-accessible shutdown and restart dialog with cancellation and support for applications that inhibit shutdown.
+- [x] **[System overlays](tests/osd/README.md)** — Show volume, microphone and brightness levels on the existing indicators.
+- [x] **[Power menu](tests/power/README.md)** — Open from Control Center or Super+Escape, focus Cancel and delegate confirmed actions to GNOME.
+- [ ] **Power and resume** — Verify real inhibitors, suspend, resume and unlock in a disposable full desktop session.
 
 ## Lumen commands
 

@@ -4,7 +4,7 @@ use crate::widgets::{group, settings};
 use adw::prelude::*;
 
 const DISABLED: &str = "disabled-extensions";
-const COMPONENTS: [(&str, &str, &str); 3] = [
+const COMPONENTS: &[(&str, &str, &str)] = &[
     (
         "panel@a5os",
         "Top Bar",
@@ -20,17 +20,40 @@ const COMPONENTS: [(&str, &str, &str); 3] = [
         "Notifications and Calendar",
         "View notifications and your calendar with Super+M",
     ),
+    (
+        "overview@a5os",
+        "Workspace Overview",
+        "Preview workspaces and drag windows between them",
+    ),
+    (
+        "switcher@a5os",
+        "Window Switcher",
+        "Show window previews when pressing Alt+Tab",
+    ),
+    (
+        "osd@a5os",
+        "System Overlays",
+        "Show levels for sound, microphone and brightness",
+    ),
+    (
+        "power@a5os",
+        "Power Menu",
+        "Open session and power controls with Super+Escape",
+    ),
+    (
+        "tiling@a5os",
+        "Window Tiling",
+        "Arrange windows with shortcuts and edge snapping",
+    ),
 ];
 
 pub(super) fn controls(page: &adw::PreferencesPage) {
     let section = group(page, "Desktop Controls");
-    section.set_description(Some(
-        "Turn off an A5OS control to use the standard version for this account.",
-    ));
+    section.set_description(Some("Choose which controls are active for this account."));
     let Some(prefs) = settings(&section, "org.gnome.shell", &[DISABLED]) else {
         return;
     };
-    for (uuid, title, detail) in COMPONENTS {
+    for &(uuid, title, detail) in COMPONENTS {
         let row = adw::SwitchRow::builder()
             .title(title)
             .subtitle(detail)

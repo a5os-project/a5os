@@ -2,7 +2,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
-import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import {QuickToggle} from 'resource:///org/gnome/shell/ui/quickSettings.js';
@@ -137,6 +137,25 @@ export default class Controls extends Extension {
         try {
             const menu = this._menu;
             const system = panel._system.quickSettingsItems[0];
+            // Both pointer and keyboard activation open this same submenu.
+            // Keep GNOME's controls available if the A5OS dialog cannot open.
+            this._injections = new InjectionManager();
+            if (system.menu) {
+                this._injections.overrideMethod(system.menu, 'open', original => function (...args) {
+                    const power = Main.extensionManager.lookup('power@a5os')?.stateObj;
+                    if (power?.open && menu.isOpen && !Main.sessionMode.isLocked) {
+                        menu.close();
+                        try {
+                            if (power.open())
+                                return;
+                        } catch (error) {
+                            logError(error, 'Could not open A5OS power controls');
+                        }
+                        menu.open();
+                    }
+                    return original.apply(this, args);
+                });
+            }
             const title = this._own(label('Control Center', 'cc-title'));
             title.x_expand = true;
             system.child.insert_child_at_index(title, 0);
@@ -210,6 +229,8 @@ export default class Controls extends Extension {
     }
 
     disable() {
+        this._injections?.clear();
+        this._injections = null;
         this._menu?._grid?.disconnectObject(this);
         for (const style of ['a5os-controls', 'cc-dark', 'cc-light'])
             this._menu?.box.remove_style_class_name(style);

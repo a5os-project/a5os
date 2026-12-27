@@ -87,6 +87,15 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
+Starting with 0.12.0, sign out and back in to load the updated desktop.
+**Super+Ctrl+L** now locks the screen. **Super+L** changes the layout.
+Use **Super+Ctrl+Escape** to reclaim shortcuts from a Wayland app.
+Review [the shortcut changes](shortcuts.md) with **Super+K**. The session
+replaces Ubuntu Tiling Assistant and turns off Mutter edge tiling. Existing
+personal bindings and extension choices still take precedence. An account
+with an explicit enabled list may need to enable `lock@a5os` to see the
+wordmark. GNOME continues to handle unlocking.
+
 Starting with 0.11.0, sign out and back in to load the A5OS top bar,
 Control Center and notification calendar. Use **Settings → Appearance →
 Desktop Controls** to restore any of the original GNOME controls for

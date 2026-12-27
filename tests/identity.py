@@ -40,17 +40,20 @@ class Identity(unittest.TestCase):
         mode.write_text(json.dumps({'enabledExtensions': [
             'web-search-provider@ubuntu.com', 'ubuntu-dock@ubuntu.com',
             'dash-to-dock@micxgx.gmail.com', 'snapd-search-provider@canonical.com',
-            'snapd-prompting@canonical.com', 'dock@a5os', 'custom@local']}))
+            'snapd-prompting@canonical.com', 'dock@a5os', 'custom@local',
+            'tiling-assistant@ubuntu.com']}))
         updated = helper['session'](mode)
         self.assertEqual(updated['enabledExtensions'], [
             'dock@a5os', 'snapd-prompting@canonical.com', 'custom@local',
             'screen-capture@a5os', 'terminal@a5os',
-            'panel@a5os', 'controls@a5os', 'calendar@a5os'])
+            'panel@a5os', 'controls@a5os', 'calendar@a5os',
+            'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',
+            'switcher@a5os', 'osd@a5os', 'power@a5os'])
         mode.write_text(json.dumps(updated))
         self.assertEqual(updated, helper['session'](mode))
 
     def test_components(self):
-        for uuid in helper['SHELL_COMPONENTS']:
+        for uuid in (*helper['SHELL_COMPONENTS'], 'lock@a5os'):
             directory = self.root / uuid
             directory.mkdir()
             (directory / 'extension.js').touch()

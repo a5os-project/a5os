@@ -23,6 +23,7 @@ export default class Probe extends Extension {
         const panel = Main.panel.statusArea.quickSettings;
         const {menu} = panel;
         const state = {
+            power: !!Main.extensionManager.lookup('power@a5os')?.stateObj?._dialog,
             same: panel === this._panel && menu === this._menu,
             active: menu.box.has_style_class_name('a5os-controls'),
             open: menu.isOpen, actors: {}, labels: [], height: global.stage.height,

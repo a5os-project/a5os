@@ -47,3 +47,8 @@ re-enable, entry with high contrast enabled and cleanup on leaving the mode. Ins
 test observer and this extension. Check packaged defaults separately.
 Real authentication, lock policy, suspend/resume and screen reader behavior
 need a disposable full desktop session.
+
+On the Ubuntu GNOME 51 test system, switching high contrast on during
+the simulated lock raised `Argument file2 may not be null` in Shell's
+`_loadDefaultStylesheet`. The same error occurred with the A5OS lock
+extension absent. Enable high contrast before entering the fixture.

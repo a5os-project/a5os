@@ -83,6 +83,14 @@ export default class LumenExtension extends Extension {
             this._onMap(actor.meta_window));
         this._overlay = global.display.connect('overlay-key', () => this._onSuper());
         GObject.signal_handler_block(global.display, this._stock);
+        // The standalone launcher doesn't install A5OS shortcut defaults.
+        const shortcuts = Gio.SettingsSchemaSource.get_default().lookup('org.a5os.shortcuts', true);
+        if (shortcuts && Main.sessionMode.currentMode === 'ubuntu') {
+            this._shortcuts = new Gio.Settings({settings_schema: shortcuts});
+            Main.wm.addKeybinding('a5os-open-lumen', this._shortcuts,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.NORMAL,
+                () => this._onSuper(true));
+        }
 
         // A5OS keeps the window picker as the last vertical overview state.
         // Leave horizontal workspace gestures and standalone Lumen alone.
@@ -110,6 +118,9 @@ export default class LumenExtension extends Extension {
     }
 
     disable() {
+        if (this._shortcuts)
+            Main.wm.removeKeybinding('a5os-open-lumen');
+        this._shortcuts = null;
         if (this._overviewAdjustment?.upper === ControlsState.WINDOW_PICKER)
             this._overviewAdjustment.upper = ControlsState.APP_GRID;
         this._overviewAdjustment = null;
@@ -144,8 +155,8 @@ export default class LumenExtension extends Extension {
         invocation.return_value(new GLib.Variant('(b)', [Boolean(target)]));
     }
 
-    _onSuper() {
-        if (this._a11y.get_boolean('stickykeys-enable'))
+    _onSuper(explicit = false) {
+        if (!explicit && this._a11y.get_boolean('stickykeys-enable'))
             return;
         if (Main.actionMode === Shell.ActionMode.OVERVIEW) {
             Main.overview.hide();

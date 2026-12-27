@@ -11,12 +11,14 @@ MODE = SHELL / 'modes/ubuntu.json'
 LOGIN = SHARE / 'wayland-sessions/ubuntu.desktop'
 CATALOGS = tuple(SHARE / 'gnome-background-properties' / name for name in (
     'ubuntu-wallpapers.xml', 'stonking-wallpapers.xml'))
-SEARCH = ('web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
+OMITTED = ('tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
 OLD = 'ubuntu-dock@ubuntu.com'
 PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
 NEW = 'dock@a5os'
 SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
-                    'panel@a5os', 'controls@a5os', 'calendar@a5os')
+                    'panel@a5os', 'controls@a5os', 'calendar@a5os',
+                    'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',
+                    'switcher@a5os', 'osd@a5os', 'power@a5os')
 STOCK = SHELL / 'extensions' / OLD
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'
@@ -47,7 +49,7 @@ def session(source):
     extensions = mode['enabledExtensions']
     # Upgrades and staged tests may start from an already transformed mode.
     mode['enabledExtensions'] = list(dict.fromkeys(
-        NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in SEARCH))
+        NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in OMITTED))
     for extension in SHELL_COMPONENTS:
         if extension not in mode['enabledExtensions']:
             mode['enabledExtensions'].append(extension)
@@ -124,7 +126,7 @@ def restore():
 
 
 def verify_components(root):
-    for uuid in SHELL_COMPONENTS:
+    for uuid in (*SHELL_COMPONENTS, 'lock@a5os'):
         directory = root / uuid
         try:
             metadata = json.loads((directory / 'metadata.json').read_text())

@@ -5,8 +5,19 @@ use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+// Mutter also accepts physical XKB keycodes for shortcuts such as tile
+// resizing. Use the same keymap for the displayed label and conflict checks.
+pub(super) fn parse(accel: &str) -> Option<(gdk::Key, gdk::ModifierType)> {
+    gtk::accelerator_parse(accel).or_else(|| {
+        let display = gdk::Display::default()?;
+        let (_, codes, mods) = gtk::accelerator_parse_with_keycode(accel, Some(&display))?;
+        let keys = display.map_keycode(*codes.first()?)?;
+        Some((keys.first()?.1, mods))
+    })
+}
+
 fn conflict(prefs: &gio::Settings, key: &str, accel: &str) -> Option<String> {
-    let candidate = gtk::accelerator_parse(accel)?;
+    let candidate = parse(accel)?;
     let source = gio::SettingsSchemaSource::default()?;
     for id in [
         "org.gnome.desktop.wm.keybindings",
@@ -15,6 +26,11 @@ fn conflict(prefs: &gio::Settings, key: &str, accel: &str) -> Option<String> {
         "org.gnome.shell.keybindings",
         "org.gnome.settings-daemon.plugins.media-keys",
         "org.a5os.terminal",
+        "org.a5os.shortcuts",
+        "org.a5os.tiling",
+        "org.a5os.overview",
+        "org.a5os.power",
+        "org.a5os.osd",
     ] {
         let Some(schema) = source.lookup(id, true) else {
             continue;
@@ -27,11 +43,7 @@ fn conflict(prefs: &gio::Settings, key: &str, accel: &str) -> Option<String> {
             if other
                 .value(&name)
                 .get::<Vec<String>>()
-                .is_some_and(|items| {
-                    items
-                        .iter()
-                        .any(|s| gtk::accelerator_parse(s) == Some(candidate))
-                })
+                .is_some_and(|items| items.iter().any(|s| parse(s) == Some(candidate)))
             {
                 return Some(name.replace('-', " "));
             }
@@ -46,7 +58,7 @@ fn conflict(prefs: &gio::Settings, key: &str, accel: &str) -> Option<String> {
                 }
                 let binding =
                     gio::Settings::new_full(&custom, gio::SettingsBackend::NONE, Some(&path));
-                if gtk::accelerator_parse(binding.string("binding")) == Some(candidate) {
+                if parse(&binding.string("binding")) == Some(candidate) {
                     return Some(binding.string("name").into());
                 }
             }
@@ -165,9 +177,7 @@ pub(super) fn edit(row: &adw::ActionRow, prefs: &gio::Settings, key: &str) {
                         if !keys.is_empty() {
                             keys.remove(0);
                         }
-                        keys.retain(|s| {
-                            gtk::accelerator_parse(s) != gtk::accelerator_parse(accel.as_str())
-                        });
+                        keys.retain(|s| parse(s) != parse(accel.as_str()));
                         keys.insert(0, accel.clone());
                     }
                     _ => return,

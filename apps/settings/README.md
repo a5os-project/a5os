@@ -10,12 +10,15 @@ back button returns to the list. The application ID is `org.a5os.Settings`.
   Preview the crop or fit and choose Apply. Cancel leaves the wallpaper unchanged.
   Choose local JPEG, PNG or WebP images up to 64 MiB and 64 megapixels.
   Leave the selected file in place so the desktop can load it at login.
-  Under **Desktop Controls**, switch the top bar, Control Center and notification
-  calendar on or off independently for your account.
+  Under **Desktop Controls**, switch the top bar, Control Center, calendar,
+  workspace overview, tiling, window switcher, overlays and power menu
+  on or off independently for your account.
 - **Dock** sets the edge, 16–44 px icon limit, opacity and hiding behavior.
   **Workspaces** switches between fixed and dynamic layouts and sets which
-  displays participate. **Shortcuts** edits workspace, capture and window
-  bindings. Set replaces the first shortcut and preserves additional bindings.
+  displays participate. Set window gaps from 0 to 48 logical pixels.
+  Turning gaps off preserves their size. **Super+K** opens [Shortcuts](../../docs/shortcuts.md).
+  Expand a group to edit bindings. Settings checks for conflicts with
+  other desktop shortcuts, including the physical keys used to resize tiles. Set replaces the first shortcut and preserves additional bindings.
   Disable clears the action and Reset restores the schema default. Terminal
   switches add or remove only Super+Enter and F12.
 - **Connections** talks to NetworkManager and BlueZ for Ethernet, Wi-Fi and

@@ -26,15 +26,22 @@ mv "$share/icons/A5OS" "$share/icons/A5OS-Test"
 sed -i "s/^icon-theme='A5OS'$/icon-theme='A5OS-Test'/" "$share/glib-2.0/schemas/90_a5os.gschema.override"
 sed -i "s|/usr/share/backgrounds/a5os/|$share/backgrounds/a5os/|g" "$share/glib-2.0/schemas/90_a5os.gschema.override"
 glib-compile-schemas --strict "$share/glib-2.0/schemas"
+GSETTINGS_SCHEMA_DIR="$share/glib-2.0/schemas" GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=ubuntu:GNOME \
+  python3 -I tests/shell/bindings.py
 id=io.github.andershfranzen.Harbor
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|g" \
   "$share/applications/$id.desktop" "$share/dbus-1/services/$id.service" \
   "$share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service"
 sed -i "s|/usr/share/a5os/|$share/a5os/|g" "$share/ubuntu/dbus-1/services/org.gnome.Nautilus.service"
+# Stage only recording actions, even if a test sends an unexpected key.
+power="$share/gnome-shell/extensions/power@a5os"
+cp tests/power/actions.js "$power/"
+sed -i 's|resource:///org/gnome/shell/misc/systemActions.js|./actions.js|' "$power/extension.js"
+grep -q "import \* as SystemActions from './actions.js'" "$power/extension.js"
 update-desktop-database "$share/applications"
 sed "s|/usr/bin/gnome-control-center |$tmp/usr/bin/a5os-settings |" /usr/share/dbus-1/services/org.gnome.Settings.service > "$share/dbus-1/services/org.gnome.Settings.service"
 sed -i "s|/usr/bin/a5os-dock|$tmp/usr/bin/a5os-dock|g" "$share/gnome-shell/extensions/dock@a5os/extension.js"
-sed -i "s|/usr/bin/a5os-settings|$tmp/usr/bin/a5os-settings|g" "$share/gnome-shell/extensions/controls@a5os/extension.js"
+sed -i "s|/usr/bin/a5os-settings|$tmp/usr/bin/a5os-settings|g" "$share/gnome-shell/extensions/"{controls,shortcuts}@a5os/extension.js
 sed -i "s|/usr/bin/a5os-screen-capture|$tmp/usr/bin/a5os-screen-capture|g" "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
 sed -i "s|^Exec=/usr/bin/lumen |Exec=$tmp/usr/bin/lumen |" "$share/dbus-1/services/io.github.lumen.Launcher.service"
 python3 -I - "$share" <<'PY'
@@ -56,7 +63,7 @@ if ! env -i HARBOR_DISABLE_TAILSCALE=1 HOME="$tmp/home" USER="$(id -un)" PATH="$
   XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$share/glib-2.0/schemas" \
   GDK_BACKEND=wayland GSK_RENDERER=cairo WAYLAND_DISPLAY=lumen-test \
   LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" tmp="$tmp" A5OS_SHELL_BENCH="${A5OS_SHELL_BENCH:-0}" \
-  A5OS_DOCK_TEST=1 GTK_A11Y=atspi LIBGL_ALWAYS_SOFTWARE=1 timeout 75s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
+  A5OS_DOCK_TEST=1 GTK_A11Y=atspi LIBGL_ALWAYS_SOFTWARE=1 timeout 100s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
 export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 # No access to physical network, Bluetooth or power devices from Shell.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
@@ -105,11 +112,13 @@ PY
 gdbus call --session --dest org.mpris.MediaPlayer2.a5osPlayer --object-path /org/mpris/MediaPlayer2 --method org.mpris.MediaPlayer2.Quit
 SH
 then
+  grep -Ei "JS ERROR|extension.*error|error:|failed to grab" "$tmp/shell.log" | tail -n 20 >&2 || true
   tail -n 40 "$tmp/session.log" "$tmp/shell.log" >&2
   exit 1
 fi
+if grep -E '^POWER request|JS ERROR|Extension .*@a5os:|Could not open A5OS power controls' "$tmp/shell.log"; then exit 1; fi
 mkdir -p dist/shell
-cp "$tmp/home/"{desktop,controls,calendar,light,dark}.png dist/shell/
+cp "$tmp/home/"{desktop,controls,calendar,light,dark,shortcuts,power,overview}.png dist/shell/
 grep 'first visible frame' "$tmp/session.log" > dist/shell/frames.txt
 echo 'Super+3, Control Center and calendar shortcuts passed, including disable and recovery.'
 bash tests/shell/displays.sh "$tmp/usr/bin/a5os-settings"

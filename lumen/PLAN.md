@@ -15,7 +15,7 @@ Target Ubuntu 26.10, GNOME Shell 51 and Wayland first. Keep the Rust launcher us
 | User intent | Starting point | Default action |
 | --- | --- | --- |
 | Start a search | Tap Super | Show only the search bar until typing starts |
-| View workspaces | Press Super+Alt+Up | Open the window picker |
+| View workspaces | Press Super+Alt+Up | Open the A5OS workspace overview |
 | Open an app | Type a name, keyword or abbreviation | Enter switches to an existing window or launches through GIO |
 | Request a new window | Select a result for an installed app | Shift+Enter uses its desktop action or ordinary launch |
 | Return to work | Type @ followed by a window title | Enter activates the window on its workspace |

@@ -7,10 +7,13 @@ import time
 from gi.repository import Gio, GLib
 from keys import Keys
 from pinning import capture
+from stock import until
+from windows import Gtk, make_window, switched, wait_for as gtk_wait
 
 
 COMPONENTS = {'panel@a5os', 'controls@a5os', 'calendar@a5os'}
-REQUIRED = {'lumen@local', 'dock@a5os', 'shell-test@local', 'lumen-test-observer@local'}
+REQUIRED = {'lumen@local', 'dock@a5os', 'shell-test@local', 'lumen-test-observer@local',
+            'shortcuts@a5os', 'power@a5os', 'osd@a5os', 'switcher@a5os', 'tiling@a5os', 'overview@a5os'}
 
 
 def wait_for(predicate, message):
@@ -26,14 +29,19 @@ def active(expected):
     def check():
         lines = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True)
         enabled = set(lines.splitlines())
+        assert 'tiling-assistant@ubuntu.com' not in enabled, enabled
         return REQUIRED <= enabled and (enabled & COMPONENTS) == expected
     wait_for(check, f'Unexpected extensions, expected {expected} alongside {REQUIRED}')
 
 
-def chord(keys, letter):
+def chord(keys, letter, *modifiers):
     keys.send(keys.SUPER, True)
     try:
-        keys.tap(ord(letter))
+        for key in modifiers:
+            keys.send(key, True)
+        keys.tap(ord(letter) if isinstance(letter, str) else letter)
+        for key in reversed(modifiers):
+            keys.send(key, False)
     finally:
         keys.send(keys.SUPER, False)
 
@@ -61,6 +69,70 @@ def menus(keys, log, enabled, save=False):
         keys.tap(keys.ESC)
         wait_for(lambda: f'A5OS-MENU {name} closed' in log.read(), f'Escape failed in {name}')
         time.sleep(.3)
+
+
+def shortcuts(keys, log):
+    shift, ctrl, alt, tab = 0xffe1, 0xffe3, 0xffe9, 0xff09
+    log.seek(0, 2)
+    for mods, target in [((), '4'), ((shift,), '3'), ((ctrl,), '4'), ((ctrl,), '3')]:
+        chord(keys, tab, *mods)
+        switched(log, target)
+    chord(keys, ' ')
+    until(log, 'lumen')
+    keys.tap(keys.ESC)
+    until(log, 'unfocused')
+    app = Gtk.Application(application_id='org.a5os.ShortcutTest')
+    app.register(None)
+    neighbor = make_window(app, 'Second window')
+    window = make_window(app, 'Workspace transfer')
+    initial = window.get_width()
+    chord(keys, 'j')
+    gtk_wait(lambda: window.get_width() == neighbor.get_width() and
+             window.get_width() > initial, 'Super+J failed to split the work area')
+    keys.send(alt, True)
+    keys.tap(tab)
+    keys.send(alt, False)
+    gtk_wait(neighbor.is_active, 'Alt+Tab failed to focus the other tile')
+    chord(keys, 'w')
+    gtk_wait(window.is_active, 'Closing a tile lost focus')
+    chord(keys, 't')
+    gtk_wait(lambda: window.get_width() == initial, 'Super+T failed to restore floating size')
+    chord(keys, '1', shift)
+    switched(log, '1')
+    gtk_wait(window.is_active, 'Move and follow lost the focused window')
+    chord(keys, '3', shift, alt)
+    gtk_wait(lambda: not window.is_active(), 'Silent move left the window behind')
+    chord(keys, '3')
+    switched(log, '3')
+    gtk_wait(window.is_active, 'Silent move did not reach workspace 3')
+    chord(keys, 'f')
+    gtk_wait(window.is_fullscreen, 'Fullscreen shortcut failed')
+    chord(keys, 'f')
+    gtk_wait(lambda: not window.is_fullscreen(), 'Fullscreen was not reversible')
+    chord(keys, 'w')
+    gtk_wait(lambda: not window.get_visible(), 'Window close failed')
+    chord(keys, 'k')
+    subprocess.run(['gdbus', 'wait', '--session', '--timeout', '6', 'org.a5os.Settings'], check=True)
+    time.sleep(1)
+    capture(keys, 'shortcuts')
+    log.seek(0, 2)
+    chord(keys, 0xff52, alt)
+    wait_for(lambda: 'A5OS-OVERVIEW open' in log.read(), 'Workspace overview did not open')
+    time.sleep(.65)
+    capture(keys, 'overview')
+    keys.tap(keys.ESC)
+    wait_for(lambda: 'A5OS-OVERVIEW closed' in log.read(), 'Workspace overview did not close')
+    time.sleep(.5)
+    log.seek(0, 2)
+    chord(keys, keys.ESC)
+    wait_for(lambda: 'POWER refresh' in log.read(), 'Power menu failed to open')
+    time.sleep(.45)
+    capture(keys, 'power')
+    keys.tap(keys.ESC)
+    time.sleep(.4)
+    chord(keys, 'w')
+    time.sleep(.55)
+    print('Tiling, Alt+Tab, workspace cycling, moves, Lumen, fullscreen, close, Settings and power passed')
 
 
 def run():
@@ -93,6 +165,7 @@ def run():
                 active(expected)
                 menus(keys, log, expected)
             assert settings.get_user_value('enabled-extensions') is None
+            shortcuts(keys, log)
     finally:
         keys.stop()
     # Capture the desktop after Mutter's test input indicator has gone.

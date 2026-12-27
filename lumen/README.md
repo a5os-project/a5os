@@ -10,7 +10,7 @@ The panel follows the desktop’s [light appearance](assets/search-light.png) an
 
 | Shortcut | Action |
 | --- | --- |
-| Super | Show the search bar. Tap again to dismiss. |
+| Super or Super+Space on A5OS | Show the search bar. Tap again to dismiss. |
 | `@` or `@notes` | List open windows only, optionally filtered by title or app name. |
 | Enter | Switch to a window, restoring it if minimized, or launch an app. |
 | Tab | Switch the selected result between the actions shown below it. Enter performs the active action. |
@@ -18,7 +18,9 @@ The panel follows the desktop’s [light appearance](assets/search-light.png) an
 | Up / Down | Select a result. Page Up and Page Down move six rows. |
 | Escape | Clear the search, then dismiss. |
 | Super+1 through Super+5 | Switch workspaces on A5OS. |
-| Super+Alt+Up | Show the window picker on A5OS. |
+| Super+Alt+Up | Open the A5OS workspace overview. |
+| Super+Ctrl+Up | Open GNOME’s window picker on A5OS. |
+| Super+K | Edit [A5OS shortcuts](../docs/shortcuts.md). |
 | Ctrl+Q | Quit the background process. |
 
 On A5OS, drag an installed app from a result row to pin it. The dock

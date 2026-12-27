@@ -91,7 +91,7 @@ verify() {
   /usr/bin/python3 -I /usr/share/a5os/check-apps.py
   changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
   [[ -z $changed ]] || die "Lumen package files changed: $changed"
-  /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override ubuntu
+  /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/92_a5os_lock.gschema.override ubuntu
   /usr/bin/python3 -I "$src/check-defaults.py" "/$override" ubuntu
   /usr/bin/python3 -I "$src/check-defaults.py" "/$override" GNOME-Greeter
   /usr/bin/python3 -I /usr/share/a5os/nvidia.py verify
@@ -209,6 +209,7 @@ if [[ $action == plan ]]; then
   echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
   echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
   echo "Enables the A5OS top bar, Control Center and notification calendar in the desktop session."
+  echo "Enables window tiling, overview, Alt+Tab, overlays, power and lock styling. Super+Ctrl+L locks, Super+L changes layouts."
   echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
   echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
   echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."

@@ -265,11 +265,13 @@ test ! -e /usr/share/plymouth/themes/a5os/throbber-0001.png
 test -x /usr/bin/a5os-dock
 test ! -e /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
 grep -Fq 'dock@a5os' "$mode_file"
-for component in panel controls calendar; do
+for component in panel controls calendar overview tiling switcher shortcuts power osd; do
   grep -Fq "${component}@a5os" "$mode_file"
   test -s "/usr/share/gnome-shell/extensions/${component}@a5os/extension.js"
 done
-if grep -Eq 'dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
+test -s /usr/share/gnome-shell/extensions/lock@a5os/extension.js
+gsettings get org.gnome.shell enabled-extensions | grep -F "'lock@a5os'"
+if grep -Eq 'tiling-assistant@ubuntu.com|lock@a5os|dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
@@ -358,7 +360,7 @@ test ! -e /usr/bin/a5os-ghostty
 test ! -e /usr/share/ubuntu/xdg-terminal-exec/ubuntu-xdg-terminals.list
 test ! -e /usr/lib/environment.d/50-a5os-fonts.conf
 test ! -e "$replacement"
-for component in panel controls calendar; do
+for component in panel controls calendar overview tiling switcher shortcuts power osd; do
   test ! -e "/usr/share/gnome-shell/extensions/${component}@a5os"
 done
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
@@ -384,6 +386,11 @@ test ! -e /usr/bin/lumen
 test ! -e /usr/bin/a5os-dock
 test ! -e /usr/share/gnome-shell/extensions/lumen@local
 test ! -e /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override
+test ! -e /usr/share/glib-2.0/schemas/92_a5os_lock.gschema.override
+test ! -e /usr/share/gnome-shell/extensions/lock@a5os
+for schema in shortcuts overview tiling power osd; do
+  test ! -e "/usr/share/glib-2.0/schemas/org.a5os.$schema.gschema.xml"
+done
 [[ $(gsettings get org.gnome.shell enabled-extensions) == "$shell_before" ]]
 test ! -e /usr/bin/harbor
 test ! -e /usr/lib/harbor/harbor-extension-host

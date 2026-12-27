@@ -9,6 +9,7 @@
   <a href="#install-a5os">Install</a> ·
   <a href="#first-login">First login</a> ·
   <a href="#desktop-tour">Desktop tour</a> ·
+  <a href="docs/shortcuts.md">Shortcuts</a> ·
   <a href="#everyday-apps">Apps</a> ·
   <a href="#screen-capture">Screen Capture</a> ·
   <a href="#agent-tools">Agent tools</a> ·
@@ -174,13 +175,47 @@ background. Fullscreen hides it.
 | --- | --- | --- |
 | Control Center | **Super+S** | Adjust individual app volumes, pause playback, check microphone and camera preferences or jump to Settings. |
 | Notifications and Calendar | **Super+M** | Browse grouped notifications, open actions, toggle Do Not Disturb or check a date. |
-| Window picker | **Super+Alt+↑** | See the open windows on your current workspace. |
+| Workspace overview | **Super+Alt+↑** | Drag windows between workspaces or select one with Tab and move it with Shift+arrow. |
+| Window switcher | **Alt+Tab** | Preview windows on the current workspace. Release Alt to switch or press Escape to cancel. |
+| Power | **Super+Escape** | Lock immediately or confirm suspend, sign out, restart or shutdown. |
+| Shortcuts | **Super+K** | Find, change or reset a shortcut for your account. |
 
-Use [**Settings → Appearance → Desktop Controls**](artwork/previews/desktop-controls.png) to turn the top bar,
-Control Center and notification calendar on or off independently. Each
-switch affects only your account. The standard GNOME control returns
-when you turn off an A5OS component. After upgrading, sign out and back
-in once to load the updated session.
+Use **Settings → Appearance → Desktop Controls** to turn individual
+components on or off. Sign out and back in once after upgrading to load
+the updated session. Personal shortcuts can override the new defaults.
+
+### Windows and workspaces
+
+<p align="center">
+  <a href="artwork/previews/overview.png"><img src="artwork/previews/overview.png" width="48%" alt="Five live workspace previews with a window selected in workspace four"></a>
+  <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab switching between Files, a photo and a document"></a>
+</p>
+
+Open two windows and press **Super+J** to split the screen. Press it
+again to rotate the split. **Super+arrow** moves focus and
+**Super+Shift+arrow** swaps windows. **Super+T** restores the floating
+window. You can also drag a title bar to an edge or corner and check
+the size before you release. Set the gap in **Settings → Workspaces**.
+
+**Super+Tab** cycles workspaces. **Super+Ctrl+Tab** returns to the previous
+one. To move a window to workspace 3, press **Super+Shift+3**. Add **Alt**
+to send it there while you stay where you are.
+
+> [!IMPORTANT]
+> In 0.12, **Super+Ctrl+L** locks the screen. **Super+L** changes the
+> window layout. **Super+Ctrl+Escape** restores shortcuts captured by a
+> Wayland app. See the [full shortcut guide](docs/shortcuts.md) for the
+> Omarchy bindings and the differences on GNOME.
+
+<p align="center">
+  <a href="artwork/previews/power.png"><img src="artwork/previews/power.png" width="48%" alt="Power menu with Cancel focused"></a>
+  <a href="artwork/previews/lock.png"><img src="artwork/previews/lock.png" width="48%" alt="A5OS wordmark above the lock screen clock"></a>
+</p>
+
+The power menu opens with **Cancel** focused. GNOME handles authentication
+and checks for apps that need to finish work before shutdown. The
+[volume, microphone and brightness indicators](artwork/previews/osd.png)
+show a percentage or mute status. **Super+Mute** cycles audio outputs.
 
 ### Everyday apps
 
@@ -231,12 +266,12 @@ The [Screen Capture guide](screen-capture/README.md) covers editor shortcuts, sc
 
 | Shortcut | Action |
 | --- | --- |
-| <kbd>Super</kbd> | Open Lumen and type an app name or window title |
+| <kbd>Super</kbd> or <kbd>Super</kbd> + <kbd>Space</kbd> | Open Lumen and type an app name or window title |
 | <kbd>@</kbd> · <kbd>Shift</kbd> + <kbd>Enter</kbd> | Search only open windows · Request a new window for the selected app |
 | <kbd>↑</kbd> / <kbd>↓</kbd> · <kbd>Enter</kbd> | Choose and launch a result |
 | <kbd>Super</kbd> + <kbd>1</kbd> through <kbd>5</kbd> | Switch directly to a workspace |
 | <kbd>Super</kbd> + <kbd>Home</kbd> | Return to workspace one |
-| <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>↑</kbd> | Open the window picker |
+| <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>↑</kbd> | Open GNOME’s window picker |
 
 Try these [quick actions](lumen/README.md#quick-actions) after pressing **Super**.
 
@@ -326,7 +361,7 @@ GDM uses a dusk mountain scene. Ordinary startup shows a static, centered A5OS w
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 
-**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. GNOME retains its desktop icons and tiling controls. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
+**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. GNOME retains desktop icons. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
@@ -426,6 +461,7 @@ Follow the [development workflow](docs/development.md) to iterate without reinst
 ```sh
 make quick
 make greeter
+make windows
 make desktop
 make candidate
 make vm BASE=/absolute/path/to/ubuntu-26.10.qcow2
@@ -462,6 +498,7 @@ bash tests/apps-default.sh
 
 | Check | Coverage |
 | --- | --- |
+| [Windows and session controls](docs/development.md#shell-integration) | `make windows` covers tiling, live previews, overlays, power confirmation and the simulated lock screen on private displays |
 | [Integration](tests/check.sh) | Installation plan, repeatable builds, Welcome navigation and saved progress under Xvfb, package install and removal, browser backup failure, dock restoration and Plymouth selection |
 | [Signed updates](tests/repository.sh) | Invoked by the integration suite with a disposable signing key. Checks promotion, channel metadata, version ordering and rejection of altered packages. |
 | [Agent tools](tests/agent-defaults.sh) | Private desktop input, worktree isolation, resource settings and limits, also run during integration |
@@ -499,6 +536,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 5 · Bootable ISO | [Rust console installer](installer/README.md) with a dedicated boot target and no live desktop |
 | 6 · Desktop applications | [Shared UI, Settings, Preview, Editor and Player](#everyday-apps), plus archive handling in Files |
 | 7 · Desktop shell | [Top bar, Control Center and notification calendar](#a5os-shell), Lumen actions and desktop customization |
+| 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
 
 Run `make installer-preview` in a terminal to try the keyboard-driven wizard. The preview uses a simulated disk. Use invented credentials and press Ctrl+C to cancel. The planned real installation erases the entire selected disk and currently uses an unencrypted layout. A full installation has yet to be verified in a VM.
 

@@ -2,10 +2,10 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 .NOTPARALLEL:
-.PHONY: help quick build desktop greeter check candidate vm installer-preview
+.PHONY: help quick build desktop greeter windows check candidate vm installer-preview
 
 help:
-	@echo 'quick  build  greeter  desktop  check  candidate  vm BASE=...  installer-preview'
+	@echo 'quick  build  greeter  desktop  windows  check  candidate  vm BASE=...  installer-preview'
 	@echo 'See docs/development.md for the test and promotion workflow.'
 
 quick:
@@ -26,6 +26,15 @@ greeter:
 	bash tests/greeter/preview.sh normal 1440x900
 	bash tests/greeter/preview.sh narrow 1024x600
 	bash tests/greeter/preview.sh multiple 1280x720 1
+
+# Focused Wayland fixtures exercise the source without installing packages.
+windows:
+	bash tests/overview/check.sh
+	bash tests/tiling/session.sh
+	bash tests/switcher/session.sh
+	bash tests/osd/check.sh
+	bash tests/power/session.sh
+	bash tests/lock/preview.sh
 
 desktop: build greeter
 	bash tests/lumen-default.sh

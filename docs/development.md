@@ -19,6 +19,7 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 | `make greeter` | Opens isolated GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
 | `make build` | Builds the seven packages and checks their manifest |
+| `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
 | `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the four desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
@@ -45,6 +46,17 @@ The extensions use the existing GNOME status buttons, so accessibility,
 keyboard shortcuts and notification policy stay with Shell. The Ubuntu
 session mode supplies the defaults. A5OS Settings writes only the selected
 component's entry in the current user's disabled extension list.
+
+Run `agent-job make windows` after changing desktop interactions. The
+[overview](../tests/overview/README.md), [tiling](../tests/tiling/README.md)
+and [switcher](../tests/switcher/README.md) tests use real GTK windows and
+virtual monitors. [System overlays](../tests/osd/README.md) use simulated
+device levels. [Power](../tests/power/README.md) records actions without
+sending a power request. [Lock](../tests/lock/README.md) uses a simulated
+verifier. Check the wordmark, prompt, stock restoration and high contrast
+under `dist/lock/`. Changing high contrast during the simulated lock can
+trigger a GNOME 51 stylesheet error even with the extension absent. Test
+real unlock, suspend, accessibility and device keys on a disposable target.
 
 Run these checks as a regular user from the repository root. The menu
 fixtures use `jq`, `python3-dbus`, Evolution Data Server, PipeWire with
@@ -73,7 +85,13 @@ a private bus for both system and desktop requests, a temporary home and
 a 1440 × 900 virtual Wayland output at 60 Hz. It sends Super+3, Super+S,
 Super+M and Escape through Mutter, checks the active menu styles, disables
 Control Center alone, restores all three original components and then
-reactivates the A5OS components. It also checks native app activation
+reactivates the A5OS components. It checks the [shortcut map](shortcuts.md)
+against staged schema defaults, splits two GTK windows, switches with Alt+Tab,
+restores floating size, moves a window with and without following
+it, cycles workspaces, opens Lumen, toggles fullscreen and exercises the
+Shortcuts page, overview and power menu. The power button in Control Center
+is exercised separately by `tests/controls/check.sh`, including fallback
+when the power extension is disabled. The packaged test checks app activation
 and Player rendering. Inspect the screenshots under `dist/shell/`. The
 last step drives the packaged Settings window through AT-SPI on two
 virtual outputs and waits for Mutter to restore the previous layout.

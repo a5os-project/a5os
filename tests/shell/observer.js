@@ -5,6 +5,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 export default class ShellObserver extends Extension {
     enable() {
+        Main.uiGroup.connectObject('child-added', (_, child) => {
+            if (child.name === 'a5os-workspace-overview') {
+                print('A5OS-OVERVIEW open');
+                child.connect('destroy', () => print('A5OS-OVERVIEW closed'));
+            }
+        }, this);
         this._menus = ['dateMenu', 'quickSettings'].map(name => {
             const menu = Main.panel.statusArea[name].menu;
             const signal = menu.connect('open-state-changed', (_, open) => {
@@ -35,6 +41,7 @@ export default class ShellObserver extends Extension {
     }
 
     disable() {
+        Main.uiGroup.disconnectObject(this);
         this._stopFrame();
         for (const [menu, signal] of this._menus)
             menu.disconnect(signal);

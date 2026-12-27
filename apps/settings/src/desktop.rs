@@ -263,6 +263,27 @@ pub fn workspaces(page: &adw::PreferencesPage) {
         "Primary Display Only",
         "Keep other displays unchanged when switching workspaces",
     );
+    if let Some(schema) = gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup("org.a5os.tiling", true))
+    {
+        let tiling = gio::Settings::new_full(&schema, gio::SettingsBackend::NONE, None);
+        let tiles = group(page, "Window Tiling");
+        let enabled = switch(
+            &tiles,
+            &tiling,
+            "gaps-enabled",
+            "Window Gaps",
+            "Leave space between tiled windows",
+        );
+        let gap = adw::SpinRow::with_range(0., 48., 1.);
+        gap.set_title("Gap Size in Pixels");
+        tiling.bind("gap-size", &gap, "value").build();
+        enabled
+            .bind_property("active", &gap, "sensitive")
+            .sync_create()
+            .build();
+        tiles.add(&gap);
+    }
     let options = group(page, "Window Management");
     if let Some(window) = settings(&options, "org.gnome.mutter", &["center-new-windows"]) {
         switch(
@@ -275,7 +296,10 @@ pub fn workspaces(page: &adw::PreferencesPage) {
     }
     for (schema, title) in [
         ("org.gnome.shell.app-switcher", "App Switcher"),
-        ("org.gnome.shell.window-switcher", "Window Switcher"),
+        (
+            "org.gnome.shell.window-switcher",
+            "Fallback Window Switcher",
+        ),
     ] {
         if let Some(prefs) = settings(&options, schema, &["current-workspace-only"]) {
             switch(
@@ -283,7 +307,11 @@ pub fn workspaces(page: &adw::PreferencesPage) {
                 &prefs,
                 "current-workspace-only",
                 title,
-                "Only show items on the current workspace",
+                if schema == "org.gnome.shell.window-switcher" {
+                    "Limit the switcher to this workspace when A5OS Window Switcher is off"
+                } else {
+                    "Only show items on the current workspace"
+                },
             );
         }
     }
@@ -295,7 +323,7 @@ fn shortcuts_label(value: &glib::Variant) -> Option<glib::Value> {
         .into_iter()
         .filter(|s| !s.is_empty())
         .map(|accel| {
-            gtk::accelerator_parse(&accel)
+            bindings::parse(&accel)
                 .map(|(key, mods)| gtk::accelerator_get_label(key, mods).to_string())
                 .unwrap_or(accel)
         })
@@ -307,8 +335,11 @@ fn shortcuts_label(value: &glib::Variant) -> Option<glib::Value> {
     })
 }
 
-fn shortcut(group: &adw::PreferencesGroup, prefs: &gio::Settings, key: &str, title: &str) {
-    let row = info(group, title, "");
+fn shortcut_row(prefs: &gio::Settings, key: &str, title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .use_markup(false)
+        .build();
     row.add_suffix(&gtk::Image::from_icon_name("document-edit-symbolic"));
     let key_name = key.to_string();
     prefs.bind_writable(key, &row, "activatable", false);
@@ -322,6 +353,61 @@ fn shortcut(group: &adw::PreferencesGroup, prefs: &gio::Settings, key: &str, tit
         .get_only()
         .mapping(|v, _| shortcuts_label(v))
         .build();
+    row
+}
+
+fn shortcut(group: &adw::PreferencesGroup, prefs: &gio::Settings, key: &str, title: &str) {
+    group.add(&shortcut_row(prefs, key, title));
+}
+
+fn shortcut_groups(page: &adw::PreferencesPage) {
+    let Some(source) = gio::SettingsSchemaSource::default() else {
+        return;
+    };
+    let section = group(page, "A5OS Shortcuts");
+    section.set_description(Some(
+        "Select a shortcut to change it. Reset restores the default.",
+    ));
+    for (id, name) in [
+        ("org.a5os.shortcuts", "Navigation and Apps"),
+        ("org.a5os.tiling", "Window Tiling"),
+        ("org.a5os.overview", "Workspace Overview"),
+        ("org.a5os.power", "Power Menu"),
+        ("org.a5os.osd", "System Overlays"),
+    ] {
+        let Some(schema) = source.lookup(id, true) else {
+            continue;
+        };
+        let prefs = gio::Settings::new_full(&schema, gio::SettingsBackend::NONE, None);
+        let mut rows = Vec::new();
+        for key in schema.list_keys() {
+            if prefs.value(&key).type_() != glib::VariantTy::STRING_ARRAY {
+                continue;
+            }
+            let title = schema
+                .key(&key)
+                .summary()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| key.trim_start_matches("a5os-").replace('-', " "));
+            rows.push((title, key));
+        }
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort();
+        let expander = adw::ExpanderRow::builder().title(name).build();
+        for (title, key) in rows {
+            expander.add_row(&shortcut_row(&prefs, &key, &title));
+        }
+        section.add(&expander);
+    }
+    if let Some(prefs) = settings(
+        &section,
+        "org.gnome.settings-daemon.plugins.media-keys",
+        &["screensaver"],
+    ) {
+        shortcut(&section, &prefs, "screensaver", "Lock Screen");
+    }
 }
 
 fn terminal_binding(
@@ -367,6 +453,7 @@ fn terminal_binding(
 }
 
 pub fn shortcuts(page: &adw::PreferencesPage) {
+    shortcut_groups(page);
     let terminal = group(page, "Terminal");
     if let Some(prefs) = settings(
         &terminal,
@@ -412,13 +499,19 @@ pub fn shortcuts(page: &adw::PreferencesPage) {
             "switch-to-workspace-5",
         ],
     ) {
-        for n in 1..=5 {
-            shortcut(
-                &desktop,
-                &prefs,
-                &format!("switch-to-workspace-{n}"),
-                &format!("Switch to Workspace {n}"),
-            );
+        for (prefix, title, action) in [
+            ("switch-to-workspace", "Switch Workspaces", "Switch to"),
+            ("move-to-workspace", "Move Window and Follow", "Move to"),
+        ] {
+            let rows = adw::ExpanderRow::builder().title(title).build();
+            for n in 1..=10 {
+                rows.add_row(&shortcut_row(
+                    &prefs,
+                    &format!("{prefix}-{n}"),
+                    &format!("{action} Workspace {n}"),
+                ));
+            }
+            desktop.add(&rows);
         }
     }
     let windows = group(page, "Window Management");
@@ -431,6 +524,10 @@ pub fn shortcuts(page: &adw::PreferencesPage) {
             ("switch-applications", "Switch Applications"),
             ("switch-windows", "Switch Windows"),
             ("show-desktop", "Show Desktop"),
+            ("close", "Close Window"),
+            ("toggle-fullscreen", "Toggle Fullscreen"),
+            ("toggle-maximized", "Toggle Maximized"),
+            ("switch-input-source", "Switch Input Source"),
         ] {
             shortcut(&windows, &prefs, key, title);
         }
@@ -547,6 +644,30 @@ pub(crate) mod tests {
         let key = "a5os-quick-terminal";
         terminal.set_strv(key, ["<Super>F11", "F12"]).unwrap();
         shortcuts(&page);
+        let gaps = find(&page, &|row: &adw::SwitchRow| row.title() == "Window Gaps").unwrap();
+        let size = find(&page, &|row: &adw::SpinRow| {
+            row.title() == "Gap Size in Pixels"
+        })
+        .unwrap();
+        let tiles = gio::Settings::new("org.a5os.tiling");
+        size.set_value(21.);
+        assert_eq!(tiles.int("gap-size"), 21);
+        gaps.set_active(false);
+        assert!(!tiles.boolean("gaps-enabled") && !size.is_sensitive());
+        tiles.set_boolean("gaps-enabled", true).unwrap();
+        assert!(size.is_sensitive() && size.value() == 21.);
+        let group = find(&page, &|row: &adw::ExpanderRow| {
+            row.title() == "Window Tiling"
+        })
+        .unwrap();
+        group.set_expanded(true);
+        let width = find(&group, &|row: &adw::ActionRow| {
+            row.title() == "Decrease Width"
+        })
+        .unwrap();
+        assert!(!width.subtitle().unwrap().contains("0x14"));
+        tiles.set_strv("a5os-narrower", ["<Super>F8"]).unwrap();
+        assert!(width.subtitle().unwrap().contains("F8"));
         let quick = find(&page, &|row: &adw::SwitchRow| row.title().contains("F12")).unwrap();
         quick.set_active(false);
         assert_eq!(terminal.get::<Vec<String>>(key), ["<Super>F11"]);

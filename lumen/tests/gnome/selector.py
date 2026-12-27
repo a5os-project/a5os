@@ -131,9 +131,9 @@ def check_shortcuts(keys, log, *, grid=True):
         events = log.read()
         assert ' showing' not in events and ' lumen' not in events, events
         keys.send(keys.SUPER, True)
-        keys.send(0xffe9, True)  # Alt
+        keys.send(0xffe3, True)  # Ctrl for the stock picker
         keys.tap(0xff52)  # Up
-        keys.send(0xffe9, False)
+        keys.send(0xffe3, False)
         keys.send(keys.SUPER, False)
         _, state = until(log, 'overview')
         assert state == ['1', 'false'], state

@@ -28,6 +28,7 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | 5. Installation media | [Rust console installer](installer/README.md) | Boot directly into the wizard and validate the installed desktop separately |
 | 6. Applications | [Shared Rust GTK workspace](apps/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
 | 7. Desktop shell | [Top bar, Control Center and notification calendar](docs/development.md#shell-integration) | Keyboard access, individual opt-outs, tray privacy and restoration |
+| 8. Windows and session controls | [Shortcuts](docs/shortcuts.md), overview, tiling, Alt+Tab, system overlays, power and lock | Workspace isolation, safe cancellation, device policy and native authentication |
 
 Report local archive builds, public hosting and installable media separately.
 Describe only what is actually deployed and tested.
@@ -272,6 +273,19 @@ Leave internal artwork filenames alone unless all references move together.
   Keep the three components independent, including during a session mode
   change. Disconnect signals, destroy only added actors and restore native
   behavior on disable. Keep test observers out of packages.
+- The session also loads `shortcuts@a5os`, `overview@a5os`, `tiling@a5os`,
+  `switcher@a5os`, `osd@a5os` and `power@a5os`. Omit Ubuntu Tiling Assistant
+  from the generated mode and disable Mutter edge tiling. Keep stock files
+  for restoration. The [lock decoration](tests/lock/README.md) runs only
+  in unlock-dialog mode. Keep it alongside Lumen in the 92 schema override,
+  since GNOME drops the Ubuntu mode list while locked. Never take over
+  authentication or replace an explicit personal extension list.
+- Match the [documented Omarchy shortcuts](docs/shortcuts.md) where GNOME
+  has corresponding actions. Super+Ctrl+L locks, Super+L changes layouts
+  and Super+Ctrl+Escape releases inhibited shortcuts. Keep Super+Space in
+  Lumen and Super+K routed to Rust Settings. Update the schema, Settings,
+  [conflict checks](tests/shell/bindings.py) and guide together. Physical
+  resize keys use XKB codes. Resolve them through GDK in the editor.
 - [Appearance](apps/settings/src/desktop/shell.rs) uses per-account overrides.
   Never replace the user's entire extension list or enable these components
   on the login screen. Check the [combined menu test](tests/shell/session.py)
@@ -462,6 +476,7 @@ dpkg-deb --contents "$deb"
 | `bash tests/check.sh` | Lint, desktop entry and unit validation, installation plan, Welcome navigation and saved progress under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
 | `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
+| `make windows` | Six source-level Wayland checks, including simulated device levels, recording power actions and an isolated lock prompt. Also run `bash tests/apps-wayland.sh` after building the packages |
 | [Shell checks](docs/development.md#shell-integration) | Panel accessibility, media controls, notification actions, keyboard access, individual opt-outs and timed rollback on virtual displays |
 | `bash lumen/tests/actions.sh` | Lumen actions with private clipboard, file provider and argument-recording fixtures for power, updates and command execution |
 | `bash tests/flow-default.sh` | Offline Flow launch and fresh and customized torrent and magnet associations |

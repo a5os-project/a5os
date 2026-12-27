@@ -8,7 +8,7 @@ export XDG_DATA_HOME="$private/data" XDG_STATE_HOME="$private/state" XDG_CACHE_H
 export GSETTINGS_SCHEMA_DIR="$private/schemas"
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$GSETTINGS_SCHEMA_DIR"
 root=$(cd "$(dirname "$0")/../../.." && pwd)
-cp "$root/packages/a5os-desktop/usr/share/glib-2.0/schemas/org.a5os.terminal.gschema.xml" "$GSETTINGS_SCHEMA_DIR/"
+cp "$root/packages/a5os-desktop/usr/share/glib-2.0/schemas/"org.a5os.*.gschema.xml "$GSETTINGS_SCHEMA_DIR/"
 glib-compile-schemas --strict "$GSETTINGS_SCHEMA_DIR"
 export GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=ubuntu:GNOME
 export GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo

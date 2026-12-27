@@ -10,6 +10,9 @@ for package in "desktop_${version}_all" "lumen_${version}_${arch}" "screen-captu
   dpkg-deb -x "dist/a5os-$package.deb" "$tmp"
 done
 share="$tmp/usr/share"
+schemas="$share/glib-2.0/schemas"
+cp --update=none /usr/share/glib-2.0/schemas/*.{xml,override} "$schemas/"
+glib-compile-schemas --strict "$schemas"
 mkdir -p "$tmp"/{home/Desktop,run,config,cache,data} "$share/gnome-shell/modes"
 chmod 700 "$tmp/run"
 python3 -I - "$share" <<'PY'

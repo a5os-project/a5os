@@ -1,0 +1,92 @@
+<schemalist>
+  <schema id="org.a5os.shortcuts" path="/org/a5os/shortcuts/">
+    <key name="a5os-open-lumen" type="as">
+      <default>['&lt;Super&gt;space']</default>
+      <summary>Open Lumen</summary>
+    </key>
+    <key name="a5os-next-workspace" type="as">
+      <default>['&lt;Super&gt;Tab']</default>
+      <summary>Next Workspace</summary>
+    </key>
+    <key name="a5os-previous-workspace" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;Tab']</default>
+      <summary>Previous Workspace</summary>
+    </key>
+    <key name="a5os-former-workspace" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;Tab']</default>
+      <summary>Return to Last Workspace</summary>
+    </key>
+    <key name="a5os-shortcuts" type="as">
+      <default>['&lt;Super&gt;k']</default>
+      <summary>Keyboard Shortcuts</summary>
+    </key>
+    <key name="a5os-files" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;f']</default>
+      <summary>Open Files</summary>
+    </key>
+    <key name="a5os-editor" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;n']</default>
+      <summary>Open Editor</summary>
+    </key>
+    <key name="a5os-browser" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;b', '&lt;Super&gt;&lt;Shift&gt;Return']</default>
+      <summary>Open Chromium</summary>
+    </key>
+    <key name="a5os-sound" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;a']</default>
+      <summary>Sound Settings</summary>
+    </key>
+    <key name="a5os-bluetooth" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;b']</default>
+      <summary>Bluetooth Settings</summary>
+    </key>
+    <key name="a5os-wifi" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;w']</default>
+      <summary>Wi-Fi Settings</summary>
+    </key>
+    <key name="a5os-wallpaper" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;space']</default>
+      <summary>Wallpaper Settings</summary>
+    </key>
+    <key name="a5os-send-to-workspace-1" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;1']</default>
+      <summary>Send to Workspace 1 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-2" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;2']</default>
+      <summary>Send to Workspace 2 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-3" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;3']</default>
+      <summary>Send to Workspace 3 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-4" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;4']</default>
+      <summary>Send to Workspace 4 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-5" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;5']</default>
+      <summary>Send to Workspace 5 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-6" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;6']</default>
+      <summary>Send to Workspace 6 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-7" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;7']</default>
+      <summary>Send to Workspace 7 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-8" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;8']</default>
+      <summary>Send to Workspace 8 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-9" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;9']</default>
+      <summary>Send to Workspace 9 Without Following</summary>
+    </key>
+    <key name="a5os-send-to-workspace-10" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;&lt;Alt&gt;0']</default>
+      <summary>Send to Workspace 10 Without Following</summary>
+    </key>
+  </schema>
+</schemalist>

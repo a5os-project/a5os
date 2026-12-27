@@ -14,24 +14,81 @@ monospace-font-name='Ubuntu Sans Mono 11'
 titlebar-font='Inter Bold 11'
 titlebar-uses-system-font=false
 num-workspaces=5
+mouse-button-modifier='<Super>'
+resize-with-right-button=true
 
 [org.gnome.mutter:ubuntu]
 dynamic-workspaces=false
+edge-tiling=false
+
+[org.gnome.mutter.keybindings:ubuntu]
+toggle-tiled-left=[]
+toggle-tiled-right=[]
+switch-monitor=['XF86Display']
+
+[org.gnome.mutter.wayland.keybindings:ubuntu]
+restore-shortcuts=['<Super><Control>Escape']
+
+[org.gnome.settings-daemon.plugins.media-keys:ubuntu]
+screensaver=['<Super><Control>l']
+rotate-video-lock-static=['XF86RotationLockToggle']
+volume-step=5
+volume-up-quiet-static=['<Alt><Ctrl>XF86AudioRaiseVolume']
+volume-down-quiet-static=['<Alt><Ctrl>XF86AudioLowerVolume']
+volume-up-precise-static=['<Shift>XF86AudioRaiseVolume', '<Ctrl><Shift>XF86AudioRaiseVolume', '<Alt>XF86AudioRaiseVolume']
+volume-down-precise-static=['<Shift>XF86AudioLowerVolume', '<Ctrl><Shift>XF86AudioLowerVolume', '<Alt>XF86AudioLowerVolume']
+
+[org.gnome.shell.window-switcher:ubuntu]
+current-workspace-only=true
 
 [org.gnome.desktop.wm.keybindings:ubuntu]
-switch-to-workspace-1=['<Super>Home', '<Super>1']
+close=['<Super>w', '<Alt>F4']
+toggle-fullscreen=['<Super>f']
+toggle-maximized=['<Super><Alt>f', '<Alt>F10']
+switch-windows=['<Alt>Tab']
+switch-windows-backward=['<Shift><Alt>Tab']
+switch-applications=[]
+switch-applications-backward=[]
+switch-input-source=['<Super><Shift>space', 'XF86Keyboard']
+switch-input-source-backward=['<Shift>XF86Keyboard']
+move-to-monitor-left=[]
+move-to-monitor-right=[]
+move-to-monitor-up=[]
+move-to-monitor-down=[]
+switch-to-workspace-1=['<Super>1', '<Super>Home']
 switch-to-workspace-2=['<Super>2']
 switch-to-workspace-3=['<Super>3']
 switch-to-workspace-4=['<Super>4']
 switch-to-workspace-5=['<Super>5']
+switch-to-workspace-6=['<Super>6']
+switch-to-workspace-7=['<Super>7']
+switch-to-workspace-8=['<Super>8']
+switch-to-workspace-9=['<Super>9']
+switch-to-workspace-10=['<Super>0']
+move-to-workspace-1=['<Super><Shift>1', '<Super><Shift>Home']
+move-to-workspace-2=['<Super><Shift>2']
+move-to-workspace-3=['<Super><Shift>3']
+move-to-workspace-4=['<Super><Shift>4']
+move-to-workspace-5=['<Super><Shift>5']
+move-to-workspace-6=['<Super><Shift>6']
+move-to-workspace-7=['<Super><Shift>7']
+move-to-workspace-8=['<Super><Shift>8']
+move-to-workspace-9=['<Super><Shift>9']
+move-to-workspace-10=['<Super><Shift>0']
 
 [org.gnome.shell.keybindings:ubuntu]
+shift-overview-up=['<Super><Control>Up']
+toggle-quick-settings=['<Super><Control>h', '<Super>s']
 toggle-application-view=[]
 switch-to-application-1=[]
 switch-to-application-2=[]
 switch-to-application-3=[]
 switch-to-application-4=[]
 switch-to-application-5=[]
+switch-to-application-6=[]
+switch-to-application-7=[]
+switch-to-application-8=[]
+switch-to-application-9=[]
 
 [org.gnome.desktop.background:ubuntu]
 picture-uri='file:///usr/share/backgrounds/a5os/horizon-day.jpg'
@@ -51,6 +108,11 @@ app-hotkey-2=[]
 app-hotkey-3=[]
 app-hotkey-4=[]
 app-hotkey-5=[]
+app-hotkey-6=[]
+app-hotkey-7=[]
+app-hotkey-8=[]
+app-hotkey-9=[]
+app-hotkey-10=[]
 dock-position='LEFT'
 dash-max-icon-size=44
 click-action='minimize'
