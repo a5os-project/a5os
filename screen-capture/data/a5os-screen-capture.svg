@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="glass" x2="0.35" y2="1">
+      <stop stop-color="#42485e"/><stop offset="1" stop-color="#1b1e2d"/>
+    </linearGradient>
+    <linearGradient id="lens" x2="1" y2="1">
+      <stop stop-color="#ff8662"/><stop offset="1" stop-color="#eb304e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="12" width="112" height="110" rx="26" fill="#121522"/>
+  <rect x="8" y="7" width="112" height="110" rx="26" fill="url(#glass)"/>
+  <path d="M47 29H32v15m49-15h15v15M32 80v15h15m34 0h15V80" fill="none" stroke="#f8f8fc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="64" cy="62" r="23" fill="url(#lens)"/>
+  <path d="M51 60a14 14 0 0 1 11-11" stroke="white" opacity=".8" fill="none" stroke-width="5" stroke-linecap="round"/>
+</svg>

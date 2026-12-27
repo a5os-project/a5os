@@ -47,7 +47,7 @@ arch=$(dpkg --print-architecture)
 [[ $arch == amd64 ]] || die 'A5OS currently requires amd64 for the upstream Flow build'
 flow_version=$(<"$src/packages/flow-torrent/VERSION")
 flow_deb="flow-torrent_${flow_version}_${arch}.deb"
-native_packages=(a5os-harbor a5os-lumen)
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture)
 packages=("${native_packages[@]}" a5os-desktop)
 case "$profile" in
   desktop) ;;
@@ -79,6 +79,10 @@ verify() {
    done < <(find usr ! -type d -print0))
   [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
   local changed
+  [[ -x /usr/bin/a5os-screen-capture ]] || die "Screen Capture executable missing"
+  changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
+  [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
+  /usr/bin/a5os-screen-capture --version
   changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
   [[ -z $changed ]] || die "Lumen package files changed: $changed"
   /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override ubuntu
@@ -181,6 +185,7 @@ fi
 if [[ $action == plan ]]; then
   cat "$work/a5os-desktop/$override"
   echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
+  echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
   echo "Replaces Ubuntu Dock with Dash to Dock 111 in the Ubuntu GNOME session."
   echo "Harbor handles folders and Show in Folder in new Ubuntu profiles."
   echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."

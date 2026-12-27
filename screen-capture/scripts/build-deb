@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+out=${1:-"$PWD/../dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+cargo build --locked --release
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg="$tmp/a5os-screen-capture"
+share="$pkg/usr/share"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-screen-capture" "$pkg/usr/bin/a5os-screen-capture"
+install -Dm644 extension/{metadata.json,extension.js,scroll.js} -t "$share/gnome-shell/extensions/screen-capture@a5os/"
+install -Dm644 data/a5os-screen-capture.svg -t "$share/icons/hicolor/scalable/apps/"
+install -Dm644 data/a5os-screen-capture.desktop -t "$share/applications/"
+desktop-file-validate "$share/applications/a5os-screen-capture.desktop"
+echo 'Source: a5os-screen-capture' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-screen-capture")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-screen-capture
+Version: $version
+Architecture: $arch
+Section: graphics
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Description: Screen Capture and annotation tools for A5OS
+ A native Rust and GTK 4 screenshot tool for GNOME Wayland.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

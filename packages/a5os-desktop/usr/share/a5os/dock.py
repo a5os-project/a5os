@@ -1,4 +1,4 @@
-"""Replace only the dock in Ubuntu's shared GNOME extension bundle."""
+"""Configure A5OS extensions in the Ubuntu session and replace Ubuntu Dock."""
 import json
 import os
 from pathlib import Path
@@ -40,8 +40,9 @@ def session(source):
     mode = json.loads(source.read_text())
     extensions = mode['enabledExtensions']
     mode['enabledExtensions'] = [NEW if item == OLD else item for item in extensions]
-    if NEW not in mode['enabledExtensions']:
-        mode['enabledExtensions'].append(NEW)
+    for extension in (NEW, 'screen-capture@a5os'):
+        if extension not in mode['enabledExtensions']:
+            mode['enabledExtensions'].append(extension)
     return mode
 
 

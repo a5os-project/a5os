@@ -21,7 +21,7 @@ DIST = PROJECT / 'dist'
 VERSION = PROJECT / 'VERSION'
 ARCH = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
 PACKAGES = {'a5os-desktop': 'all', 'a5os-workstation': 'all',
-            'a5os-harbor': ARCH, 'a5os-lumen': ARCH, 'flow-torrent': ARCH}
+            'a5os-harbor': ARCH, 'a5os-lumen': ARCH, 'a5os-screen-capture': ARCH, 'flow-torrent': ARCH}
 FLOW_VERSION = PROJECT / 'packages/flow-torrent/VERSION'
 CHANNELS = ('testing', 'stable')
 INDEX = f'main/binary-{ARCH}/Packages'
@@ -134,6 +134,10 @@ def stage_build(root):
 
 def check_index(root, value, index):
     expected = set(PACKAGES)
+    # The previously signed five-package channels must still be readable
+    # when publishing or promoting the first Screen Capture release.
+    if apt_pkg.version_compare(value, '0.7.0+ubuntu26.10.1') < 0:
+        expected.remove('a5os-screen-capture')
     for paragraph in index.decode().strip().split('\n\n'):
         fields = apt_pkg.TagSection(paragraph + "\n")
         path = fields['Filename']

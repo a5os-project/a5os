@@ -6,7 +6,7 @@ version=$(<VERSION)
 arch=$(dpkg --print-architecture)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-for package in "desktop_${version}_all" "lumen_${version}_${arch}"; do
+for package in "desktop_${version}_all" "lumen_${version}_${arch}" "screen-capture_${version}_${arch}"; do
   dpkg-deb -x "dist/a5os-$package.deb" "$tmp"
 done
 share="$tmp/usr/share"

@@ -5,7 +5,7 @@ Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@),
+Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capture (>= @VERSION@),
  flow-torrent (>= @FLOW_VERSION@), python3-apt, gpg,
  git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
  ubuntu-desktop-minimal, ubuntu-session, ubuntu-settings,
@@ -14,6 +14,6 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@),
  ptyxis, gnome-text-editor, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1,
  gnome-control-center, ubuntu-drivers-common, update-manager, pkexec, snapd, fastfetch
 Description: A5OS desktop defaults for Ubuntu 26.10
- Includes Lumen, Harbor, Flow, Dash to Dock, agent workspaces, A5OS Welcome,
+ Includes Lumen, Harbor, Screen Capture, Flow, Dash to Dock, agent workspaces, A5OS Welcome,
  Fastfetch and the boot theme.
  Local preferences remain editable.

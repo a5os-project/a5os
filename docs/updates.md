@@ -1,6 +1,6 @@
 # A5OS updates
 
-A5OS uses APT for the desktop, workstation profile, Harbor, Lumen and Flow.
+A5OS uses APT for the desktop, workstation profile, Harbor, Lumen, Screen Capture and Flow.
 Ubuntu continues to supply the base system and security updates. Snapd updates
 Chromium. The A5OS transformation leaves Ubuntu's sources in place.
 
@@ -41,7 +41,7 @@ gpg --show-keys --with-fingerprint "$key"
 
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
-`a5os-desktop`, `a5os-workstation`, `a5os-harbor`, `a5os-lumen` and
+`a5os-desktop`, `a5os-workstation`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture` and
 `flow-torrent`. The key stays out of the system-wide trusted keyring.
 
 ```sh
@@ -57,11 +57,15 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
+When upgrading from a release before 0.7.0, rerun the channel command above
+with the current checkout and your chosen channel. This adds Screen Capture
+to the source’s package list so APT can install the new Desktop dependency.
+
 Review the changes in Software Updater, or use APT directly.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
-  a5os-desktop a5os-harbor a5os-lumen flow-torrent a5os-workstation
+  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture flow-torrent a5os-workstation
 ```
 
 The `--only-upgrade` option leaves an uninstalled Workstation profile out.

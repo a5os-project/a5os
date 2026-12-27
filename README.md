@@ -42,7 +42,7 @@ Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network co
 
 | Profile | What you get |
 | --- | --- |
-| [Desktop](packages/a5os-desktop/control.in) | A5OS Welcome, Harbor, Lumen, Flow, Dash to Dock, Chromium defaults, Fastfetch, agent tools, wallpapers, icons, fonts, login and boot artwork |
+| [Desktop](packages/a5os-desktop/control.in) | A5OS Welcome, Harbor, Lumen, Screen Capture, Flow, Dash to Dock, Chromium defaults, Fastfetch, agent tools, wallpapers, icons, fonts, login and boot artwork |
 | [Workstation](packages/a5os-workstation/control.in) | Everything in Desktop plus compilers, language runtimes, Git tools, database clients, media utilities and rootless Podman tooling |
 
 Desktop is the default. You can add Workstation from Welcome later. Reapplying Desktop keeps previously installed Workstation tools.
@@ -117,6 +117,12 @@ Welcome opens after GNOME initial setup for each Ubuntu desktop account. It skip
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
 
 ## Desktop tour
+
+### Screen Capture
+
+Press **Print Screen** or choose **Take Screenshot** in Quick Settings. Drag an area, click a window or click empty desktop space to capture the display. [Screen Capture](screen-capture/README.md) copies the image and saves a PNG in **Pictures → Screenshots**. The notification lets you open it or edit a copy.
+
+Hold **Shift** as you finish selecting to annotate or redact before saving or copying. Press **S** before dragging to capture a scrolling page. **Esc** cancels. Disable Screen Capture in Extensions to return to the GNOME picker.
 
 ### Lumen and workspaces
 
@@ -242,7 +248,7 @@ Keep Firefox closed. Replace `ID` with the saved set number and run `sudo snap r
 
 ## Development
 
-Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds five packages into `dist/` including a separately versioned Flow package. The Desktop and Workstation packages are architecture-independent. The [Harbor builder](harbor/scripts/build-deb) and [Lumen builder](lumen/scripts/build-deb) target the build machine’s architecture.
+Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds six packages into `dist/` including a separately versioned Flow package. The Desktop and Workstation packages are architecture-independent. The [Harbor](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb) and [Screen Capture](screen-capture/scripts/build-deb) builders target the build machine’s architecture.
 
 Plan and apply rebuild the profile packages. They reuse matching native packages after checking their local SHA-256 sums, or compile them when missing. Run `./a5os build` after changing a native app. For an offline Flow build, set `A5OS_FLOW_DEB` to the absolute path of the original upstream deb. The checksum check still applies. Checksums detect file changes. The signed APT archive authenticates releases.
 
@@ -257,6 +263,7 @@ bash tests/check.sh
 bash tests/flow-default.sh
 bash tests/harbor-default.sh
 bash tests/lumen-default.sh
+bash tests/screen-capture-default.sh
 ```
 
 | Check | Coverage |
@@ -266,6 +273,7 @@ bash tests/lumen-default.sh
 | [Agent tools](tests/agent-defaults.sh) | Private desktop input, worktree isolation, resource settings and limits, also run during integration |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Harbor](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
+| [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, app grid and extension behavior in a private Wayland session |
 
 The integration suite expects the target desktop dependencies to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon and xdg-utils for the agent and graphical tests. It may download Fastfetch and libyyjson0 before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in, drivers and upgrades in a disposable VM before deployment.

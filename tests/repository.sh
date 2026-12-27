@@ -46,7 +46,7 @@ mv backup.deb "$deb"
 cp first dist/SHA256SUMS
 mkdir next
 cp -R a5os release.py VERSION packages check-defaults.py next/
-ln -s "$PWD/harbor" "$PWD/lumen" next/
+ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" next/
 (
   cd next
   ./a5os version "$version.1"
@@ -54,7 +54,7 @@ ln -s "$PWD/harbor" "$PWD/lumen" next/
     packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override
   ./a5os build
   repo publish
-  rm harbor lumen
+  rm harbor lumen screen-capture
 )
 reject repo publish
 reject repo promote "$version"

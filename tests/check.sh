@@ -7,7 +7,7 @@ bash -n p2-setup.sh
 bash tests/agent-defaults.sh
 shellcheck packages/flow-torrent/build-deb
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
-shellcheck -x a5os lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan desktop
@@ -24,6 +24,7 @@ env -i HOME="$tmp/home" A5OS_TEST_HOME=1 PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUN
 cp -R a5os release.py VERSION check-defaults.py packages tests "$tmp"
 ln -s "$PWD/harbor" "$tmp/harbor"
 ln -s "$PWD/lumen" "$tmp/lumen"
+ln -s "$PWD/screen-capture" "$tmp/screen-capture"
 cd "$tmp"
 ./a5os build
 cp dist/SHA256SUMS first
@@ -32,7 +33,7 @@ cmp first dist/SHA256SUMS
 (cd dist && sha256sum --check SHA256SUMS)
 # Prepare signed updates for a second build before disabling networking.
 A5OS_TEST_ROOT="$tmp" bash tests/repository.sh
-rm harbor lumen
+rm harbor lumen screen-capture
 
 # Copy only the directories dpkg updates. Other shared data stays read-only.
 mkdir db
@@ -129,6 +130,11 @@ grep -Fq 'dash-to-dock@micxgx.gmail.com' "$mode_file"
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
+test -x /usr/bin/a5os-screen-capture
+test -s /usr/share/gnome-shell/extensions/screen-capture@a5os/extension.js
+test -s /usr/share/gnome-shell/extensions/screen-capture@a5os/scroll.js
+grep -Fq screen-capture@a5os "$mode_file"
+desktop-file-validate /usr/share/applications/a5os-screen-capture.desktop
 test -x /usr/bin/lumen
 test -s /usr/share/gnome-shell/extensions/lumen@local/extension.js
 test -s /usr/share/dbus-1/services/io.github.lumen.Launcher.service
@@ -176,7 +182,7 @@ cmp "$source_file" /tmp/stable
 subscribe testing
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
 ./a5os updates
-apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen
+apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture
 next/a5os verify desktop
 subscribe stable
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
@@ -199,7 +205,9 @@ if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(gsettings get "$dock" click-action) == "$before" ]]
 if ./a5os verify; then exit 1; fi
 test ! -e /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
-dpkg --remove a5os-harbor a5os-lumen
+dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture
+test ! -e /usr/bin/a5os-screen-capture
+test ! -e /usr/share/gnome-shell/extensions/screen-capture@a5os
 test ! -e /usr/bin/lumen
 test ! -e /usr/share/gnome-shell/extensions/lumen@local
 test ! -e /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override

@@ -1,0 +1,176 @@
+"""Exercise the packaged screenshot picker with private Mutter input."""
+from pathlib import Path
+import os
+import struct
+import subprocess
+import sys
+import time
+
+import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+from gi.repository import Gio, GLib, Gtk, Gdk
+from keys import Keys
+
+assert os.environ['WAYLAND_DISPLAY'] == 'lumen-test' and not os.getenv('DISPLAY')
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+owner, = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                       'GetConnectionUnixProcessID', GLib.Variant('(s)', ('org.gnome.Mutter.RemoteDesktop',)),
+                       None, 0, 3000, None).unpack()
+assert owner == int(sys.argv[1])
+keys = Keys()
+PRINT = 0xff61
+folder = Path.home() / 'Pictures/Screenshots'
+
+
+def move(dx, dy):
+    keys._call('NotifyPointerMotionRelative', GLib.Variant('(dd)', (dx, dy)))
+    time.sleep(.15)
+
+
+def button(pressed):
+    keys._call('NotifyPointerButton', GLib.Variant('(ib)', (272, pressed)))
+    time.sleep(.15)
+
+
+def output(count, size):
+    for _ in range(60):
+        files = sorted(folder.glob('screenshot-*.png'), key=lambda p: p.stat().st_mtime_ns)
+        if len(files) == count:
+            break
+        time.sleep(.1)
+    assert len(files) == count, files
+    png = files[-1].read_bytes()
+    assert struct.unpack('>II', png[16:24]) == size, (files, struct.unpack('>II', png[16:24]))
+    assert files[-1].stat().st_mode & 0o077 == 0
+    return png
+
+
+def pump(seconds):
+    loop = GLib.MainLoop()
+    GLib.timeout_add(int(seconds * 1000), loop.quit)
+    loop.run()
+
+
+def clipboard():
+    received = []
+
+    def ready(clip, result):
+        texture = clip.read_texture_finish(result)
+        received.append(texture.save_to_png_bytes().get_data())
+    Gdk.Display.get_default().get_clipboard().read_texture_async(None, ready)
+    for _ in range(25):
+        pump(.1)
+        if received:
+            return received[0]
+    raise AssertionError('No image in the private Wayland clipboard')
+
+
+def click():
+    button(True)
+    button(False)
+
+
+try:
+    keys.tap(keys.ESC)
+    pump(.6)
+    move(1, 1)
+    move(-2000, -2000)
+    move(240, 200)
+    keys.tap(PRINT)
+    pump(1.1)
+    button(True)
+    move(320, 180)
+    button(False)
+    original = output(1, (320, 180))
+    pump(.6)
+    # Hover the real GNOME banner to reveal Open and Edit, then choose Edit.
+    move(75, -300)
+    pump(1.1)
+    move(155, 76)
+    click()
+    pump(1.6)
+    move(-220, 184)
+    button(True)
+    move(130, 75)
+    button(False)
+    keys.tap(keys.ENTER)
+    annotated = output(2, (320, 180))
+    assert annotated != original
+    pump(.6)
+
+    # A real focused client reads back the exported clipboard after Screen Capture exits.
+    window = Gtk.Window(title='Screen Capture test window', decorated=False)
+    window.set_default_size(448, 288)
+    window.set_child(Gtk.Label(label='Frozen window'))
+    window.present()
+    pump(1.1)
+    data = clipboard()
+    assert struct.unpack('>II', data[16:24]) == (320, 180)
+    # Tab selects the topmost window even when the pointer is over the desktop.
+    keys.tap(PRINT)
+    pump(1.1)
+    keys.tap(0xff09)
+    keys.tap(keys.ENTER)
+    output(3, (448, 288))
+    pump(.55)
+    window.destroy()
+    pump(.4)
+    keys.tap(PRINT)
+    pump(1.1)
+    click()
+    output(4, (1280, 720))
+    pump(.5)
+    keys.tap(PRINT)
+    pump(1.1)
+    keys.tap(PRINT)
+    pump(.4)
+    subprocess.run(['a5os-screen-capture', 'region'], check=True)
+    pump(1.1)
+    keys.tap(keys.ESC)
+    pump(.5)
+    assert len(list(folder.glob('*.png'))) == 4
+
+    # Present three known, overlapping views under the live scroll guide.
+    win = Gtk.Window(title="Scrolling test")
+    area = Gtk.Picture()
+
+    def scroll_to(top):
+        data = b''.join(bytes((y * 23 % 251, y * 13 % 71, 100)) * 1280
+                        for y in range(top, top + 720))
+        texture = Gdk.MemoryTexture.new(1280, 720, Gdk.MemoryFormat.R8G8B8,
+                                        GLib.Bytes.new(data), 1280 * 3)
+        area.set_paintable(texture)
+
+    scroll_to(0)
+    win.set_child(area)
+    win.fullscreen()
+    win.present()
+    pump(1.2)
+    move(1, 1)
+    move(-2000, -2000)
+    move(310, 210)
+    keys.tap(PRINT)
+    pump(1.2)
+    keys.tap(ord('s'))
+    button(True)
+    move(480, 300)
+    button(False)
+    pump(1.3)
+    scroll_to(90)
+    pump(.8)
+    scroll_to(220)
+    pump(.9)
+    keys.tap(PRINT)
+    pump(1.5)
+    keys.tap(keys.ENTER)
+    output(5, (480, 520))
+    win.destroy()
+
+    subprocess.run(['gnome-extensions', 'disable', 'screen-capture@a5os'], check=True)
+    pump(.5)
+    active = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True)
+    assert 'screen-capture@a5os' not in active
+    assert subprocess.run(['a5os-screen-capture'], capture_output=True).returncode != 0
+finally:
+    keys.stop()

@@ -1,0 +1,10 @@
+window.snap { background: #14151b; color: #f5f5fa; }
+.snap headerbar { background: #22242d; color: #fff; padding: 4px 8px; }
+.snap button { background: transparent; color: #f5f5fa; box-shadow: none; border: 0; border-radius: 9px; }
+.snap button:hover { background: #363945; }
+.snap button:checked { background: #444859; box-shadow: inset 0 0 0 1px #80889b; }
+.snap button.suggested-action { background: #c92c3f; color: white; font-weight: bold; padding: 0 15px; }
+.snap button.suggested-action:hover { background: #de354a; }
+.snap .tools { margin: 10px 0; padding: 5px; background: #252732; border-radius: 14px; }
+.snap .tools button { padding: 6px; min-width: 24px; min-height: 24px; }
+.snap entry.caption { margin: 0 36px; }
