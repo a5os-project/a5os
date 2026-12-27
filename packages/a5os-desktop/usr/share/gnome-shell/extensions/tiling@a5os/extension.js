@@ -1,0 +1,424 @@
+import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {FULL, fit, frame, layout, nearest, rotate, snap, split} from './layout.js';
+
+const EXCLUDED = new Set(['org.a5os.QuickTerminal', 'org.a5os.Dock', 'io.github.lumen.Launcher']);
+
+function normal(w) {
+    return w && w.get_window_type() === Meta.WindowType.NORMAL && !w.skip_taskbar &&
+        !w.get_transient_for() && !EXCLUDED.has(w.get_wm_class()) &&
+        !EXCLUDED.has(w.get_gtk_application_id());
+}
+
+function movable(w) {
+    return normal(w) && !w.fullscreen && w.allows_move() && w.allows_resize();
+}
+
+function fits(w, rect) {
+    const [width, height] = w.get_min_size();
+    return rect.width >= Math.max(1, width) && rect.height >= Math.max(1, height);
+}
+
+function move(w, rect) {
+    if (w.is_maximized())
+        w.unmaximize();
+    w.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+}
+
+function active() {
+    return global.workspace_manager.get_active_workspace();
+}
+
+function windows() {
+    return global.display.get_tab_list(Meta.TabList.NORMAL, active())
+        .filter(w => !w.minimized && normal(w));
+}
+
+export default class Tiling extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._tiles = new Map();
+        this._columns = new WeakSet();
+        this._bindings = [];
+        const bind = (key, action, repeat = false) => {
+            const name = 'a5os-' + key;
+            const flags = repeat ? Meta.KeyBindingFlags.NONE : Meta.KeyBindingFlags.IGNORE_AUTOREPEAT;
+            Main.wm.addKeybinding(name, this._settings, flags, Shell.ActionMode.NORMAL,
+                () => action(global.display.focus_window));
+            this._bindings.push(name);
+        };
+        for (const dir of ['left', 'right', 'up', 'down']) {
+            bind('focus-' + dir, w => this._direction(w, dir, false));
+            bind('swap-' + dir, w => this._direction(w, dir, true));
+        }
+        bind('split', w => this._split(w));
+        bind('layout', () => this._layout());
+        bind('floating', w => this._float(w));
+        bind('pseudo', w => this._pseudo(w));
+        bind('pop', w => this._pop(w));
+        bind('gaps', () => this._settings.set_boolean('gaps-enabled',
+            !this._settings.get_boolean('gaps-enabled')));
+        bind('narrower', w => this._resize(w, 0, -100), true);
+        bind('wider', w => this._resize(w, 0, 100), true);
+        bind('shorter', w => this._resize(w, 1, -100), true);
+        bind('taller', w => this._resize(w, 1, 100), true);
+
+        const refresh = () => this._refresh();
+        this._settings.connectObject('changed::gaps-enabled', refresh, 'changed::gap-size', refresh, this);
+        global.display.connectObject(
+            'workareas-changed', refresh,
+            'grab-op-begin', (_, w, op, sprite) => this._begin(w, op, sprite),
+            'grab-op-end', (_, w) => this._end(w), this);
+    }
+
+    disable() {
+        this._cancel();
+        for (const name of this._bindings)
+            Main.wm.removeKeybinding(name);
+        global.display.disconnectObject(this);
+        this._settings.disconnectObject(this);
+        for (const w of this._tiles.keys()) {
+            const tile = this._forget(w);
+            if (movable(w) && !w.is_maximized() && w.get_monitor() >= 0)
+                move(w, fit(tile.saved, w.get_work_area_current_monitor(), tile.monitor !== w.get_monitor()));
+        }
+        this._settings = null;
+    }
+
+    get _gap() {
+        return this._settings.get_boolean('gaps-enabled') ? this._settings.get_int('gap-size') : 0;
+    }
+
+    _track(w, saved, monitor) {
+        if (!this._tiles.has(w)) {
+            this._tiles.set(w, {saved: saved ?? w.get_frame_rect(), monitor: monitor ?? w.get_monitor()});
+            w.connectObject('unmanaged', () => {
+                w.disconnectObject(this);
+                this._tiles.delete(w);
+            }, this);
+        }
+        return this._tiles.get(w);
+    }
+
+    _forget(w) {
+        const tile = this._tiles.get(w);
+        if (tile?.pinned)
+            w.unstick();
+        w.disconnectObject(this);
+        this._tiles.delete(w);
+        return tile;
+    }
+
+    _place(w, cell, monitor = w.get_monitor()) {
+        const tile = this._track(w);
+        if (tile.pinned) {
+            w.unstick();
+            tile.pinned = false;
+        }
+        tile.pop = false;
+        tile.cell = cell;
+        if (monitor !== w.get_monitor())
+            w.move_to_monitor(monitor);
+        const area = w.get_work_area_for_monitor(monitor);
+        const rect = frame(cell, area, this._gap);
+        move(w, tile.pseudo ? fit(tile.saved, rect, true) : rect);
+    }
+
+    // Reject a split as a unit if a client cannot shrink to fit its slot.
+    _apply(entries) {
+        const gap = this._gap;
+        if (entries.some(([w, cell]) => !fits(w, frame(cell, w.get_work_area_current_monitor(), gap))))
+            return;
+        for (const [w, cell] of entries)
+            this._place(w, cell);
+    }
+
+    _refresh() {
+        if (this._drag?.moving) {
+            this._drag.target = null;
+            this._preview();
+        }
+        const groups = new Map();
+        for (const [w, tile] of this._tiles) {
+            const monitor = w.get_monitor();
+            if (tile.pop || w === this._drag?.w || monitor < 0 || w.fullscreen || w.is_maximized())
+                continue;
+            if (!groups.has(monitor))
+                groups.set(monitor, []);
+            groups.get(monitor).push([w, tile.cell]);
+        }
+        for (const entries of groups.values())
+            this._apply(entries);
+    }
+
+    _group(w, monitor = w.get_monitor()) {
+        return windows().filter(other => other !== w && other.get_monitor() === monitor &&
+            movable(other) && !this._tiles.get(other)?.pop);
+    }
+
+    _float(w) {
+        if (!movable(w))
+            return;
+        const tile = this._forget(w);
+        if (tile) {
+            move(w, fit(tile.saved, w.get_work_area_current_monitor(), tile.monitor !== w.get_monitor()));
+            return;
+        }
+        const peers = this._group(w).filter(other => this._tiles.has(other));
+        if (!peers.length)
+            this._place(w, FULL);
+        else
+            this._arrange([...peers, w]);
+    }
+
+    _pseudo(w) {
+        if (!movable(w))
+            return;
+        if (!this._tiles.has(w))
+            this._float(w);
+        const tile = this._tiles.get(w);
+        if (!tile)
+            return;
+        tile.pseudo = !tile.pseudo;
+        this._place(w, tile.cell ?? FULL);
+    }
+
+    _pop(w) {
+        if (!movable(w))
+            return;
+        const tile = this._track(w);
+        if (tile.pop) {
+            if (tile.cell)
+                this._place(w, tile.cell);
+            else
+                this._float(w);
+            return;
+        }
+        tile.pop = true;
+        tile.pinned = !w.is_on_all_workspaces();
+        if (tile.pinned)
+            w.stick();
+        move(w, fit({width: 1300, height: 900}, w.get_work_area_current_monitor(), true));
+        w.raise();
+    }
+
+    _arrange(group) {
+        const cells = layout(group.length, this._columns.has(active()));
+        this._apply(group.map((w, i) => [w, cells[i]]));
+    }
+
+    _layout() {
+        if (this._columns.has(active()))
+            this._columns.delete(active());
+        else
+            this._columns.add(active());
+        for (const {index} of Main.layoutManager.monitors) {
+            const group = this._group(null, index)
+                .sort((a, b) => a.get_stable_sequence() - b.get_stable_sequence());
+            if (group.length === 2 && !this._columns.has(active())) {
+                const halves = split(FULL, 1);
+                this._apply(group.map((w, i) => [w, halves[i]]));
+            } else {
+                this._arrange(group);
+            }
+        }
+    }
+
+    _split(w) {
+        if (!movable(w))
+            return;
+        const peers = this._group(w);
+        const tiled = peers.filter(p => this._tiles.has(p));
+        const cell = this._tiles.get(w)?.cell;
+        if (cell) {
+            for (const peer of tiled) {
+                const other = this._tiles.get(peer)?.cell;
+                const pair = other && rotate(cell, other);
+                if (pair) {
+                    this._apply([[w, pair[0]], [peer, pair[1]]]);
+                    return;
+                }
+            }
+        }
+        if (tiled.length >= 2) {
+            // A large leaf facing a subdivided branch has no single sibling.
+            // Transpose the full partition so the branch stays intact.
+            if (cell) {
+                this._apply([w, ...tiled].map(p => {
+                    const [x, y, right, bottom] = this._tiles.get(p).cell;
+                    return [p, [y, x, bottom, right]];
+                }));
+            } else {
+                this._arrange([w, ...tiled]);
+            }
+            return;
+        }
+        const halves = split(FULL, cell?.[2] === .5 ? 1 : 0);
+        const peer = tiled[0] ?? peers[0];
+        this._apply(peer ? [[w, halves[0]], [peer, halves[1]]] : [[w, halves[0]]]);
+    }
+
+    _direction(w, direction, swap) {
+        if (!normal(w))
+            return;
+        const other = nearest(w.get_frame_rect(), windows().filter(p => p !== w)
+            .map(p => [p, p.get_frame_rect()]), direction);
+        if (!other)
+            return;
+        if (!swap) {
+            Main.activateWindow(other);
+            return;
+        }
+        if (!movable(w) || !movable(other))
+            return;
+        const slots = [other, w].map(p => ({
+            cell: this._tiles.get(p)?.cell, monitor: p.get_monitor(), rect: p.get_frame_rect(),
+        }));
+        if ([w, other].some((p, i) => !fits(p, slots[i].rect)))
+            return;
+        [w, other].forEach((p, i) => {
+            const {cell, monitor, rect} = slots[i];
+            if (cell)
+                this._place(p, cell, monitor);
+            else {
+                this._forget(p);
+                move(p, rect);
+            }
+        });
+    }
+
+    _resize(w, axis, delta) {
+        if (!movable(w))
+            return;
+        const area = w.get_work_area_current_monitor();
+        const size = axis ? 'height' : 'width';
+        const tile = this._tiles.get(w);
+        const cell = tile?.pop ? null : tile?.cell;
+        if (!cell) {
+            const rect = w.get_frame_rect();
+            rect[size] = Math.max(100, rect[size] + delta);
+            move(w, fit(rect, area));
+            return;
+        }
+        const side = cell[axis + 2] < 1 || cell[axis] === 0 ? axis + 2 : axis;
+        const edge = cell[side];
+        const change = (side === axis ? -delta : delta) / (area[size] - this._gap);
+        const boundary = Math.max(0, Math.min(1, edge + change));
+        const affected = new Map([[w, cell.with(side, boundary)]]);
+        if (edge > 0 && edge < 1) {
+            for (const peer of this._group(w)) {
+                const c = this._tiles.get(peer)?.cell;
+                if (!c)
+                    continue;
+                for (const i of [axis, axis + 2]) {
+                    if (c[i] === edge)
+                        affected.set(peer, c.with(i, boundary));
+                }
+            }
+        }
+        if ([...affected.values()].every(c => frame(c, area, this._gap)[size] >= 100))
+            this._apply([...affected]);
+    }
+
+    _begin(w, op, sprite) {
+        if (!movable(w))
+            return;
+        const moving = op === Meta.GrabOp.MOVING || op === Meta.GrabOp.MOVING_UNCONSTRAINED;
+        if (!moving && !this._tiles.has(w))
+            return;
+        this._drag = {w, sprite, moving, start: w.get_frame_rect(), monitor: w.get_monitor()};
+        w.connectObject('unmanaged', () => this._cancel(), this._drag);
+        if (moving)
+            w.connectObject('position-changed', () => this._preview(), this._drag);
+        global.stage.connectObject('captured-event', (_, event) => {
+            if (event.type() === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape)
+                this._cancel();
+            return Clutter.EVENT_PROPAGATE;
+        }, this._drag);
+    }
+
+    _preview() {
+        const {w, sprite} = this._drag;
+        const coords = sprite?.get_coords();
+        const [x, y] = coords ? [coords.x, coords.y] : global.get_pointer();
+        const monitor = Main.layoutManager.monitors.find(m =>
+            x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+        if (!monitor) {
+            this._cancel();
+            return;
+        }
+        const area = w.get_work_area_for_monitor(monitor.index);
+        // Avoid inspecting other clients during normal motion in the interior.
+        const target = snap(x, y, area, () => [...this._tiles]
+            .filter(([p, t]) => p !== w && !t.pop && p.get_monitor() === monitor.index &&
+                p.located_on_workspace(active()) && !p.minimized && !p.fullscreen && !p.is_maximized())
+            .map(([, t]) => t.cell));
+        const rect = target && frame(target.cell, area, this._gap);
+        if (!rect || !fits(w, rect)) {
+            this._drag.target = null;
+            this._overlay?.hide();
+            return;
+        }
+        const previous = this._drag.target;
+        if (previous?.monitor === monitor.index && previous.title === target.title &&
+            target.cell.every((v, i) => v === previous.cell[i]))
+            return;
+        this._drag.target = {...target, monitor: monitor.index};
+        if (!this._overlay) {
+            this._overlay = new St.Bin({
+                style_class: 'a5os-snap',
+                child: new St.Label({
+                    style_class: 'a5os-snap-label',
+                    x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+                }),
+            });
+            Main.uiGroup.add_child(this._overlay);
+        }
+        this._overlay.child.text = `${target.title}   ·   ${rect.width} × ${rect.height}`;
+        this._overlay.accessible_name = this._overlay.child.text;
+        this._overlay.set_position(rect.x, rect.y);
+        this._overlay.set_size(rect.width, rect.height);
+        this._overlay.show();
+    }
+
+    _end(w) {
+        if (w !== this._drag?.w)
+            return;
+        const {target, start, monitor, moving} = this._drag;
+        this._cancel();
+        const rect = w.get_frame_rect();
+        if (rect.x === start.x && rect.y === start.y &&
+            rect.width === start.width && rect.height === start.height)
+            return;
+        if (!target && this._tiles.get(w)?.pop)
+            return;
+        if (!moving) {
+            // A committed manual resize establishes a new floating rectangle.
+            this._forget(w);
+            return;
+        }
+        if (target) {
+            const tile = this._track(w, start, monitor);
+            tile.pseudo = false;
+            this._place(w, target.cell, target.monitor);
+        } else if (this._tiles.has(w)) {
+            const {saved} = this._forget(w);
+            move(w, fit({x: rect.x, y: rect.y, width: saved.width, height: saved.height},
+                w.get_work_area_current_monitor()));
+        }
+    }
+
+    _cancel() {
+        if (!this._drag)
+            return;
+        this._drag.w.disconnectObject(this._drag);
+        global.stage.disconnectObject(this._drag);
+        this._drag = null;
+        this._overlay?.destroy();
+        this._overlay = null;
+    }
+}

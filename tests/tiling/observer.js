@@ -1,0 +1,50 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+export default class TestObserver extends Extension {
+    enable() {
+        this._probe = Gio.DBusExportedObject.wrapJSObject(`
+            <node><interface name="org.a5os.TilingTest">
+                <method name="Geometry"><arg type="s" direction="out"/></method>
+                <method name="Capture"><arg type="s" direction="in"/></method>
+            </interface></node>`, this);
+        this._probe.export(Gio.DBus.session, '/org/a5os/TilingTest');
+    }
+
+    Geometry() {
+        const windows = {};
+        for (const actor of global.get_window_actors()) {
+            const w = actor.meta_window;
+            const {x, y, width, height} = w.get_frame_rect();
+            windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces()};
+        }
+        const overlay = Main.uiGroup.get_children().find(c => c.style_class === 'a5os-snap' && c.visible);
+        const area = Main.layoutManager.monitors.map(m => {
+            const {x, y, width, height} = Main.layoutManager.getWorkAreaForMonitor(m.index);
+            return {x, y, width, height};
+        });
+        return JSON.stringify({windows, area, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
+            preview: overlay?.accessible_name ?? null});
+    }
+
+    async CaptureAsync([label], invocation) {
+        try {
+            if (!/^[a-z-]+$/.test(label))
+                throw new Error('Bad capture name');
+            const file = Gio.File.new_for_path(GLib.get_home_dir() + '/tiling-' + label + '.png');
+            const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+            await new Shell.Screenshot().screenshot(false, stream);
+            stream.close(null);
+            invocation.return_value(null);
+        } catch (e) {
+            invocation.return_dbus_error('org.a5os.TilingTest.Failed', String(e));
+        }
+    }
+
+    disable() {
+        this._probe.unexport();
+    }
+}

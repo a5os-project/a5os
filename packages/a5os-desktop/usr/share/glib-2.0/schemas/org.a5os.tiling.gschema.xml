@@ -1,0 +1,68 @@
+<schemalist>
+  <schema id="org.a5os.tiling" path="/org/a5os/tiling/">
+    <key name="gap-size" type="i">
+      <range min="0" max="48"/>
+      <default>12</default>
+      <summary>Space between tiled windows and around the work area in logical pixels</summary>
+    </key>
+    <key name="gaps-enabled" type="b">
+      <default>true</default>
+      <summary>Apply the configured gap size</summary>
+    </key>
+    <key name="a5os-split" type="as">
+      <default>['&lt;Super&gt;j']</default>
+    </key>
+    <key name="a5os-layout" type="as">
+      <default>['&lt;Super&gt;l']</default>
+    </key>
+    <key name="a5os-floating" type="as">
+      <default>['&lt;Super&gt;t']</default>
+    </key>
+    <key name="a5os-pseudo" type="as">
+      <default>['&lt;Super&gt;p']</default>
+    </key>
+    <key name="a5os-pop" type="as">
+      <default>['&lt;Super&gt;o']</default>
+    </key>
+    <key name="a5os-gaps" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;BackSpace']</default>
+    </key>
+    <!-- Omarchy uses physical keycodes 20 and 21 (US minus and equal). -->
+    <key name="a5os-narrower" type="as">
+      <default>['&lt;Super&gt;0x14']</default>
+    </key>
+    <key name="a5os-wider" type="as">
+      <default>['&lt;Super&gt;0x15']</default>
+    </key>
+    <key name="a5os-shorter" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;0x14']</default>
+    </key>
+    <key name="a5os-taller" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;0x15']</default>
+    </key>
+    <key name="a5os-focus-left" type="as">
+      <default>['&lt;Super&gt;Left']</default>
+    </key>
+    <key name="a5os-swap-left" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;Left']</default>
+    </key>
+    <key name="a5os-focus-right" type="as">
+      <default>['&lt;Super&gt;Right']</default>
+    </key>
+    <key name="a5os-swap-right" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;Right']</default>
+    </key>
+    <key name="a5os-focus-up" type="as">
+      <default>['&lt;Super&gt;Up']</default>
+    </key>
+    <key name="a5os-swap-up" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;Up']</default>
+    </key>
+    <key name="a5os-focus-down" type="as">
+      <default>['&lt;Super&gt;Down']</default>
+    </key>
+    <key name="a5os-swap-down" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;Down']</default>
+    </key>
+  </schema>
+</schemalist>

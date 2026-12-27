@@ -1,0 +1,8 @@
+{
+  "uuid": "tiling@a5os",
+  "name": "A5OS Tiling",
+  "description": "Snap windows, change splits and move between tiles.",
+  "settings-schema": "org.a5os.tiling",
+  "shell-version": ["51"],
+  "version": 1
+}
