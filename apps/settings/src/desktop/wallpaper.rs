@@ -47,18 +47,66 @@ fn builtin(file: &str) -> Option<(&'static Scene, &'static str)> {
     })
 }
 
-// Reuse the two default images across Appearance and the wallpaper editor.
-// Custom pictures are only retained for the lifetime of the dialog.
-pub(super) async fn horizon(path: &'static str) -> Option<gdk::Texture> {
+// Share built-in textures while the cards or dialog still display them.
+// Never retain a custom picture outside the dialog.
+async fn artwork(path: &'static str) -> Option<gdk::Texture> {
     thread_local! {
-        static CACHE: RefCell<HashMap<&'static str, gdk::Texture>> = RefCell::default();
+        static CACHE: RefCell<HashMap<&'static str, glib::WeakRef<gdk::Texture>>> = RefCell::default();
     }
-    if let Some(texture) = CACHE.with_borrow(|cache| cache.get(path).cloned()) {
+    if let Some(texture) = CACHE.with_borrow(|cache| cache.get(path)?.upgrade()) {
         return Some(texture);
     }
     let texture = decode(&gio::File::for_path(path)).await?;
-    CACHE.with_borrow_mut(|cache| cache.insert(path, texture.clone()));
+    CACHE.with_borrow_mut(|cache| cache.insert(path, texture.downgrade()));
     Some(texture)
+}
+
+pub(super) fn style_preview(picture: &gtk::Picture, fallback: &'static str) {
+    let key = if fallback == DAY { LIGHT } else { DARK };
+    let prefs = gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup(SCHEMA, true))
+        .filter(|schema| schema.has_key(key))
+        .map(|schema| gio::Settings::new_full(&schema, gio::SettingsBackend::NONE, None));
+    let selected = move |prefs: Option<&gio::Settings>| {
+        prefs
+            .and_then(|prefs| builtin(&prefs.string(key)))
+            .map(|(scene, variant)| {
+                if variant == "Day" {
+                    scene.day
+                } else {
+                    scene.dusk
+                }
+            })
+            .unwrap_or(fallback)
+    };
+    let picture_ref = picture.downgrade();
+    let update = move |prefs: Option<&gio::Settings>| {
+        let path = selected(prefs);
+        let picture = picture_ref.clone();
+        let prefs = prefs.cloned();
+        glib::spawn_future_local(async move {
+            let texture = match artwork(path).await {
+                None if path != fallback => artwork(fallback).await,
+                texture => texture,
+            };
+            // A new selection may have arrived while the file decoded.
+            if let Some(picture) = picture.upgrade()
+                && selected(prefs.as_ref()) == path
+            {
+                picture.set_paintable(texture.as_ref());
+            }
+        });
+    };
+    update(prefs.as_ref());
+    if let Some(prefs) = prefs {
+        let id = prefs.connect_changed(Some(key), move |prefs, _| update(Some(prefs)));
+        let subscription = Cell::new(Some((prefs, id)));
+        picture.connect_destroy(move |_| {
+            if let Some((prefs, id)) = subscription.take() {
+                prefs.disconnect(id);
+            }
+        });
+    }
 }
 
 fn uri(path: &str) -> String {
@@ -71,7 +119,7 @@ pub(super) fn row(group: &adw::PreferencesGroup) {
     }
     let row = adw::ActionRow::builder()
         .title("Wallpaper")
-        .subtitle("Choose a background for light and dark styles")
+        .subtitle("Horizon, Ascent, Beacon or your own picture")
         .activatable(true)
         .build();
     row.add_prefix(&gtk::Image::from_icon_name(
@@ -204,8 +252,8 @@ fn editor() -> adw::Dialog {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
-        .margin_start(20)
-        .margin_end(20)
+        .margin_start(14)
+        .margin_end(14)
         .margin_bottom(18)
         .margin_top(6)
         .build();
@@ -252,7 +300,12 @@ fn editor() -> adw::Dialog {
         .bind_property("visible-child-name", &pairs, "visible-child-name")
         .sync_create()
         .build();
-    content.append(&gtk::StackSwitcher::builder().stack(&scenes).build());
+    content.append(
+        &gtk::StackSwitcher::builder()
+            .stack(&scenes)
+            .css_classes(["wallpaper-scenes", "linked"])
+            .build(),
+    );
     content.append(&scenes);
     let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     bottom.append(&pairs);
@@ -321,12 +374,7 @@ fn gallery(
             #[weak]
             pair,
             async move {
-                let texture = if matches!(path, DAY | DUSK) {
-                    horizon(path).await
-                } else {
-                    decode(&gio::File::for_path(path)).await
-                };
-                if let Some(texture) = texture {
+                if let Some(texture) = artwork(path).await {
                     image.set_paintable(Some(&texture));
                     editor.textures.borrow_mut().insert(uri(path), texture);
                     button.set_sensitive(true);
@@ -350,7 +398,8 @@ fn gallery(
             .pixel_size(28)
             .build(),
     );
-    custom.append(&gtk::Label::new(Some("Choose File")));
+    custom.append(&gtk::Label::new(Some("File…")));
+    add.set_tooltip_text(Some("Choose a local picture"));
     add.set_child(Some(&custom));
     add.connect_clicked(glib::clone!(
         #[strong]

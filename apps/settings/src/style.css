@@ -29,3 +29,38 @@
 .a5os button.swatch.purple { background: #9141ac; }
 .a5os button.swatch.slate { background: #6f8396; }
 .a5os button.swatch.brown { background: #986a44; }
+
+.a5os .settings-sidebar {
+  background: color-mix(in srgb, var(--a5os-surface) 60%, var(--window-bg-color));
+}
+.a5os .settings-sidebar .navigation-sidebar > row {
+  min-height: 31px;
+  padding-top: 0; padding-bottom: 0;
+}
+.a5os .settings-sidebar .navigation-sidebar > row:selected {
+  font-weight: bold;
+  background: alpha(var(--a5os-sky), .18);
+  color: var(--window-fg-color);
+}
+.a5os .settings-sidebar .navigation-sidebar > row:selected image {
+  color: var(--a5os-sky);
+}
+.a5os .settings-sidebar .navigation-sidebar > separator {
+  margin: 4px 12px;
+}
+.a5os .shortcut-icon { color: var(--a5os-sky); }
+.a5os .wallpaper-scenes > button {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.a5os .shortcut-row .subtitle {
+  color: var(--a5os-secondary);
+  font-weight: 500;
+  opacity: 1;
+}
+/* Keep row heights stable when filtering changes the last visible item. */
+.a5os .shortcut-page list.boxed-list > row:last-child,
+.a5os .shortcut-page list.nested > row:last-child {
+  border-bottom: 1px solid transparent;
+}

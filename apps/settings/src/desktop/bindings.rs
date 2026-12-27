@@ -45,7 +45,15 @@ fn conflict(prefs: &gio::Settings, key: &str, accel: &str) -> Option<String> {
                 .get::<Vec<String>>()
                 .is_some_and(|items| items.iter().any(|s| parse(s) == Some(candidate)))
             {
-                return Some(name.replace('-', " "));
+                return Some(if id.starts_with("org.a5os.") {
+                    schema
+                        .key(&name)
+                        .summary()
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| name.replace('-', " "))
+                } else {
+                    name.replace('-', " ")
+                });
             }
         }
         if id.ends_with("media-keys")
@@ -79,20 +87,28 @@ fn valid(key: gdk::Key, mods: gdk::ModifierType) -> bool {
 }
 
 pub(super) fn edit(row: &adw::ActionRow, prefs: &gio::Settings, key: &str) {
-    let dialog = adw::AlertDialog::new(
-        Some(&row.title()),
-        Some(
-            "Press a new key combination. Escape cancels. Set replaces the first shortcut and keeps any others.",
-        ),
-    );
+    let hint = if prefs.strv(key).len() > 1 {
+        "Press a new combination for the first shortcut. Other shortcuts stay assigned."
+    } else {
+        "Press a new key combination. Escape cancels."
+    };
+    let dialog = adw::AlertDialog::new(Some(&row.title()), Some(hint));
+    dialog.set_prefer_wide_layout(true);
     let preview = gtk::Label::builder()
-        .label("Waiting for keys…")
+        .label(format!("Current · {}", row.subtitle().unwrap_or_default()))
         .wrap(true)
-        .css_classes(["title-3"])
-        .margin_top(12)
-        .margin_bottom(12)
+        .justify(gtk::Justification::Center)
+        .css_classes(["heading"])
+        .hexpand(true)
         .build();
-    dialog.set_extra_child(Some(&preview));
+    let target = gtk::Box::builder()
+        .css_classes(["a5os-card"])
+        .focusable(true)
+        .build();
+    target.append(&preview);
+    dialog.set_extra_child(Some(&target));
+    // Keep Enter away from Reset and Disable until explicitly tabbed to.
+    dialog.set_focus(Some(&target));
     dialog.add_responses(&[
         ("reset", "Reset"),
         ("disable", "Disable"),
@@ -102,6 +118,9 @@ pub(super) fn edit(row: &adw::ActionRow, prefs: &gio::Settings, key: &str) {
     dialog.set_response_appearance("set", adw::ResponseAppearance::Suggested);
     dialog.set_response_enabled("set", false);
     dialog.set_close_response("cancel");
+    dialog.set_default_response(Some("set"));
+    dialog.set_response_appearance("disable", adw::ResponseAppearance::Destructive);
+    dialog.set_response_enabled("disable", !prefs.strv(key).is_empty());
     let capture = gtk::EventControllerKey::new();
     capture.set_propagation_phase(gtk::PropagationPhase::Capture);
     let value = Rc::new(RefCell::new(String::new()));
@@ -117,7 +136,14 @@ pub(super) fn edit(row: &adw::ActionRow, prefs: &gio::Settings, key: &str) {
         value,
         #[upgrade_or]
         glib::Propagation::Proceed,
-        move |_, pressed, _, state| {
+        move |controller, pressed, _, state| {
+            if controller
+                .current_event()
+                .and_then(|event| event.downcast::<gdk::KeyEvent>().ok())
+                .is_some_and(|event| event.is_modifier())
+            {
+                return glib::Propagation::Proceed;
+            }
             if pressed == gdk::Key::Escape
                 || pressed == gdk::Key::Tab
                 || pressed == gdk::Key::ISO_Left_Tab
@@ -127,15 +153,22 @@ pub(super) fn edit(row: &adw::ActionRow, prefs: &gio::Settings, key: &str) {
             }
             let mods = state & gtk::accelerator_get_default_mod_mask();
             let pressed = pressed.to_lower();
+            target.grab_focus();
             dialog.set_response_enabled("set", false);
             if valid(pressed, mods) {
                 let accel = gtk::accelerator_name(pressed, mods);
                 if let Some(other) = conflict(&prefs, &key, &accel) {
-                    preview.set_label(&format!("Already used by {other}"));
+                    preview.set_label(&format!(
+                        "{} is used by {other}",
+                        gtk::accelerator_get_label(pressed, mods)
+                    ));
                 } else {
                     preview.set_label(&gtk::accelerator_get_label(pressed, mods));
                     value.replace(accel.into());
                     dialog.set_response_enabled("set", true);
+                    if let Some(set) = dialog.default_widget() {
+                        set.grab_focus();
+                    }
                 }
             } else {
                 preview.set_label("Include Ctrl, Alt or Super, or use a function key");

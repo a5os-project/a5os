@@ -3,7 +3,9 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 mod bindings;
 mod shell;
+mod shortcuts;
 mod wallpaper;
+pub use shortcuts::shortcuts;
 
 const DAY: &str = "/usr/share/backgrounds/a5os/horizon-day.jpg";
 const DUSK: &str = "/usr/share/backgrounds/a5os/horizon-dusk.jpg";
@@ -44,15 +46,7 @@ fn mode(
         .overflow(gtk::Overflow::Hidden)
         .css_classes(["landscape"])
         .build();
-    glib::spawn_future_local(glib::clone!(
-        #[weak]
-        picture,
-        async move {
-            if let Some(texture) = wallpaper::horizon(path).await {
-                picture.set_paintable(Some(&texture));
-            }
-        }
-    ));
+    wallpaper::style_preview(&picture, path);
     content.append(&picture);
     content.append(&gtk::Label::new(Some(title)));
     button.set_child(Some(&content));
@@ -79,27 +73,34 @@ pub fn appearance(page: &adw::PreferencesPage) {
     system.add_css_class("flat");
     style.set_header_suffix(Some(&system));
 
+    wallpaper::row(&group(page, ""));
     let colors = group(page, "Accent Color");
     let swatches = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
-        .min_children_per_line(5)
-        .max_children_per_line(10)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
         .css_classes(["swatches"])
         .build();
-    for color in [
+    let colors_by_name = [
         "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate", "brown",
-    ] {
-        let button = choice(&prefs, "accent-color", color);
-        button.add_css_class("swatch");
-        button.add_css_class(color);
-        button.set_halign(gtk::Align::Center);
-        button.set_icon_name("object-select-symbolic");
-        let mut label = color.to_owned();
-        label[..1].make_ascii_uppercase();
-        button.set_tooltip_text(Some(&label));
-        button.update_property(&[gtk::accessible::Property::Label(&label)]);
-        swatches.append(&button);
+    ];
+    // Wrap into two equal rows when ten swatches no longer fit.
+    for five in colors_by_name.chunks(5) {
+        let strip = gtk::Box::builder().homogeneous(true).spacing(6).build();
+        for &color in five {
+            let button = choice(&prefs, "accent-color", color);
+            button.add_css_class("swatch");
+            button.add_css_class(color);
+            button.set_halign(gtk::Align::Center);
+            button.set_icon_name("object-select-symbolic");
+            let mut label = color.to_owned();
+            label[..1].make_ascii_uppercase();
+            button.set_tooltip_text(Some(&label));
+            button.update_property(&[gtk::accessible::Property::Label(&label)]);
+            strip.append(&button);
+        }
+        swatches.append(&strip);
     }
     colors.add(&swatches);
     let desktop = group(page, "Desktop");
@@ -110,7 +111,6 @@ pub fn appearance(page: &adw::PreferencesPage) {
         "Animations",
         "Animate windows and workspace transitions",
     );
-    wallpaper::row(&desktop);
     shell::controls(page);
 }
 
@@ -317,223 +317,6 @@ pub fn workspaces(page: &adw::PreferencesPage) {
     }
 }
 
-fn shortcuts_label(value: &glib::Variant) -> Option<glib::Value> {
-    let labels: Vec<_> = value
-        .get::<Vec<String>>()?
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .map(|accel| {
-            bindings::parse(&accel)
-                .map(|(key, mods)| gtk::accelerator_get_label(key, mods).to_string())
-                .unwrap_or(accel)
-        })
-        .collect();
-    Some(if labels.is_empty() {
-        "Disabled".to_value()
-    } else {
-        labels.join("  ·  ").to_value()
-    })
-}
-
-fn shortcut_row(prefs: &gio::Settings, key: &str, title: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(title)
-        .use_markup(false)
-        .build();
-    row.add_suffix(&gtk::Image::from_icon_name("document-edit-symbolic"));
-    let key_name = key.to_string();
-    prefs.bind_writable(key, &row, "activatable", false);
-    row.connect_activated(glib::clone!(
-        #[strong]
-        prefs,
-        move |row| bindings::edit(row, &prefs, &key_name)
-    ));
-    prefs
-        .bind(key, &row, "subtitle")
-        .get_only()
-        .mapping(|v, _| shortcuts_label(v))
-        .build();
-    row
-}
-
-fn shortcut(group: &adw::PreferencesGroup, prefs: &gio::Settings, key: &str, title: &str) {
-    group.add(&shortcut_row(prefs, key, title));
-}
-
-fn shortcut_groups(page: &adw::PreferencesPage) {
-    let Some(source) = gio::SettingsSchemaSource::default() else {
-        return;
-    };
-    let section = group(page, "A5OS Shortcuts");
-    section.set_description(Some(
-        "Select a shortcut to change it. Reset restores the default.",
-    ));
-    for (id, name) in [
-        ("org.a5os.shortcuts", "Navigation and Apps"),
-        ("org.a5os.tiling", "Window Tiling"),
-        ("org.a5os.overview", "Workspace Overview"),
-        ("org.a5os.power", "Power Menu"),
-        ("org.a5os.osd", "System Overlays"),
-    ] {
-        let Some(schema) = source.lookup(id, true) else {
-            continue;
-        };
-        let prefs = gio::Settings::new_full(&schema, gio::SettingsBackend::NONE, None);
-        let mut rows = Vec::new();
-        for key in schema.list_keys() {
-            if prefs.value(&key).type_() != glib::VariantTy::STRING_ARRAY {
-                continue;
-            }
-            let title = schema
-                .key(&key)
-                .summary()
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| key.trim_start_matches("a5os-").replace('-', " "));
-            rows.push((title, key));
-        }
-        if rows.is_empty() {
-            continue;
-        }
-        rows.sort();
-        let expander = adw::ExpanderRow::builder().title(name).build();
-        for (title, key) in rows {
-            expander.add_row(&shortcut_row(&prefs, &key, &title));
-        }
-        section.add(&expander);
-    }
-    if let Some(prefs) = settings(
-        &section,
-        "org.gnome.settings-daemon.plugins.media-keys",
-        &["screensaver"],
-    ) {
-        shortcut(&section, &prefs, "screensaver", "Lock Screen");
-    }
-}
-
-fn terminal_binding(
-    group: &adw::PreferencesGroup,
-    prefs: &gio::Settings,
-    key: &'static str,
-    title: &str,
-    accel: &'static str,
-) {
-    let row = adw::SwitchRow::builder()
-        .title(title)
-        .use_markup(false)
-        .build();
-    prefs
-        .bind(key, &row, "active")
-        .mapping(move |v, _| {
-            Some(
-                v.get::<Vec<String>>()?
-                    .iter()
-                    .any(|s| s == accel)
-                    .to_value(),
-            )
-        })
-        .set_mapping(glib::clone!(
-            #[strong]
-            prefs,
-            move |v, _| {
-                let mut keys = prefs.get::<Vec<String>>(key);
-                keys.retain(|s| s != accel);
-                if v.get::<bool>().ok()? {
-                    keys.push(accel.to_owned());
-                }
-                Some(keys.to_variant())
-            }
-        ))
-        .build();
-    prefs
-        .bind(key, &row, "subtitle")
-        .get_only()
-        .mapping(|v, _| shortcuts_label(v))
-        .build();
-    group.add(&row);
-}
-
-pub fn shortcuts(page: &adw::PreferencesPage) {
-    shortcut_groups(page);
-    let terminal = group(page, "Terminal");
-    if let Some(prefs) = settings(
-        &terminal,
-        "org.a5os.terminal",
-        &["a5os-open-terminal", "a5os-quick-terminal"],
-    ) {
-        terminal_binding(
-            &terminal,
-            &prefs,
-            "a5os-open-terminal",
-            "Open Terminal with Super+Enter",
-            "<Super>Return",
-        );
-        terminal_binding(
-            &terminal,
-            &prefs,
-            "a5os-quick-terminal",
-            "Toggle Ghostty with F12",
-            "F12",
-        );
-    }
-    let desktop = group(page, "Desktop");
-    info(
-        &desktop,
-        "Open Lumen",
-        "Super, when the Lumen extension is enabled",
-    );
-    if let Some(prefs) = settings(
-        &desktop,
-        "org.gnome.shell.keybindings",
-        &["show-screenshot-ui"],
-    ) {
-        shortcut(&desktop, &prefs, "show-screenshot-ui", "Screen Capture");
-    }
-    if let Some(prefs) = settings(
-        &desktop,
-        "org.gnome.desktop.wm.keybindings",
-        &[
-            "switch-to-workspace-1",
-            "switch-to-workspace-2",
-            "switch-to-workspace-3",
-            "switch-to-workspace-4",
-            "switch-to-workspace-5",
-        ],
-    ) {
-        for (prefix, title, action) in [
-            ("switch-to-workspace", "Switch Workspaces", "Switch to"),
-            ("move-to-workspace", "Move Window and Follow", "Move to"),
-        ] {
-            let rows = adw::ExpanderRow::builder().title(title).build();
-            for n in 1..=10 {
-                rows.add_row(&shortcut_row(
-                    &prefs,
-                    &format!("{prefix}-{n}"),
-                    &format!("{action} Workspace {n}"),
-                ));
-            }
-            desktop.add(&rows);
-        }
-    }
-    let windows = group(page, "Window Management");
-    if let Some(prefs) = settings(
-        &windows,
-        "org.gnome.desktop.wm.keybindings",
-        &["switch-applications", "switch-windows", "show-desktop"],
-    ) {
-        for (key, title) in [
-            ("switch-applications", "Switch Applications"),
-            ("switch-windows", "Switch Windows"),
-            ("show-desktop", "Show Desktop"),
-            ("close", "Close Window"),
-            ("toggle-fullscreen", "Toggle Fullscreen"),
-            ("toggle-maximized", "Toggle Maximized"),
-            ("switch-input-source", "Switch Input Source"),
-        ] {
-            shortcut(&windows, &prefs, key, title);
-        }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -668,6 +451,22 @@ pub(crate) mod tests {
         assert!(!width.subtitle().unwrap().contains("0x14"));
         tiles.set_strv("a5os-narrower", ["<Super>F8"]).unwrap();
         assert!(width.subtitle().unwrap().contains("F8"));
+        let search = find(&page, &|entry: &gtk::SearchEntry| {
+            entry.placeholder_text().as_deref() == Some("Find an action or key combination")
+        })
+        .unwrap();
+        group.set_expanded(false);
+        search.set_text(" tiling  F8 ");
+        assert!(group.is_expanded() && width.get_visible());
+        search.set_text("unknown shortcut");
+        assert!(!group.get_visible() && !width.get_visible());
+        search.set_text("");
+        assert!(!group.is_expanded() && group.get_visible());
+        group.set_expanded(true);
+        search.set_text("Lock Screen");
+        assert!(!group.get_visible());
+        search.set_text("");
+        assert!(group.is_expanded() && width.get_visible());
         let quick = find(&page, &|row: &adw::SwitchRow| row.title().contains("F12")).unwrap();
         quick.set_active(false);
         assert_eq!(terminal.get::<Vec<String>>(key), ["<Super>F11"]);

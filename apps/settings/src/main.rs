@@ -34,7 +34,7 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Appearance",
         icon: "preferences-desktop-appearance-symbolic",
-        keywords: "light dark style accent color theme wallpaper background horizon animation top bar desktop controls control center calendar notifications",
+        keywords: "light dark style accent color theme wallpaper background horizon ascent beacon day dusk animation top bar desktop controls control center calendar notifications overview switcher system overlays power menu edge snapping tiling",
         populate: desktop::appearance,
     },
     Section {
@@ -46,13 +46,13 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Workspaces",
         icon: "preferences-desktop-multitasking-symbolic",
-        keywords: "desktops dynamic fixed multitasking monitors",
+        keywords: "desktops dynamic fixed multitasking monitors window tiling gaps gap size center switcher",
         populate: desktop::workspaces,
     },
     Section {
         name: "Shortcuts",
         icon: "preferences-desktop-keyboard-shortcuts-symbolic",
-        keywords: "keyboard terminal ghostty super f12 lumen screenshot screen capture workspace",
+        keywords: "keyboard bindings hotkeys keys terminal ghostty super f12 lumen screenshot screen capture workspace tiling layout resize gaps lock screen",
         populate: desktop::shortcuts,
     },
     Section {
@@ -181,9 +181,11 @@ fn activate(app: &adw::Application, index: usize) {
     window.add_breakpoint(narrow);
 
     let sidebar = adw::ToolbarView::new();
+    sidebar.add_css_class("settings-sidebar");
     sidebar.add_top_bar(&adw::HeaderBar::new());
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Search settings")
+        .tooltip_text("Search settings (Ctrl+F)")
         .margin_start(12)
         .margin_end(12)
         .margin_top(6)
@@ -193,12 +195,31 @@ fn activate(app: &adw::Application, index: usize) {
     let list = gtk::ListBox::builder()
         .css_classes(["navigation-sidebar"])
         .build();
+    let mut rows = Vec::new();
     for section in SECTIONS {
         let item = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         item.append(&gtk::Image::from_icon_name(section.icon));
         item.append(&gtk::Label::new(Some(section.name)));
-        list.append(&item);
+        let row = gtk::ListBoxRow::builder().child(&item).build();
+        list.append(&row);
+        rows.push(row);
     }
+    list.set_header_func(glib::clone!(
+        #[weak]
+        search,
+        move |row, _| {
+            if search.text().trim().is_empty()
+                && matches!(
+                    SECTIONS[row.index() as usize].name,
+                    "Connections" | "Default Apps" | "System"
+                )
+            {
+                row.set_header(Some(&gtk::Separator::new(gtk::Orientation::Horizontal)));
+            } else {
+                row.set_header(gtk::Widget::NONE);
+            }
+        }
+    ));
     let empty = a5os_ui::empty_state("system-search-symbolic", "No matches", "Try another search");
     empty.set_visible(false);
     let results = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -214,32 +235,52 @@ fn activate(app: &adw::Application, index: usize) {
     list.connect_row_activated(glib::clone!(
         #[weak]
         split,
+        #[strong]
+        rows,
         move |_, row| {
-            display(&split, row.index() as usize);
+            if let Some(index) = rows.iter().position(|item| item == row) {
+                display(&split, index);
+            }
         }
     ));
     search.connect_changed(glib::clone!(
         #[weak]
         list,
+        #[strong]
+        rows,
         move |entry| {
+            let query = entry.text().trim().to_lowercase();
             let mut found = false;
-            for (i, section) in SECTIONS.iter().enumerate() {
-                let show = section.matches(&entry.text());
-                list.row_at_index(i as i32).unwrap().set_visible(show);
+            for (row, section) in rows.iter().zip(SECTIONS) {
+                let show = section.matches(&query);
+                row.set_visible(show);
                 found |= show;
             }
+            // Title matches come before keyword hits (e.g. Color before Appearance).
+            let rank = rows
+                .iter()
+                .zip(SECTIONS)
+                .enumerate()
+                .map(|(i, (row, section))| {
+                    (
+                        row.clone(),
+                        (!section.name.to_lowercase().contains(&query), i),
+                    )
+                })
+                .collect::<std::collections::HashMap<_, _>>();
+            list.set_sort_func(move |a, b| rank[a].cmp(&rank[b]).into());
+            list.invalidate_headers();
             empty.set_visible(!found);
         }
     ));
     search.connect_activate(glib::clone!(
         #[weak]
         list,
-        move |entry| {
-            if let Some(index) = SECTIONS
-                .iter()
-                .position(|section| section.matches(&entry.text()))
+        move |_| {
+            if let Some(row) = (0..SECTIONS.len() as i32)
+                .filter_map(|i| list.row_at_index(i))
+                .find(|row| row.get_visible())
             {
-                let row = list.row_at_index(index as i32).unwrap();
                 list.select_row(Some(&row));
                 row.activate();
             }
@@ -255,6 +296,7 @@ fn activate(app: &adw::Application, index: usize) {
         move |_, _| {
             split.set_show_content(false);
             search.grab_focus();
+            search.select_region(0, -1);
         }
     ));
     window.add_action(&find);
@@ -268,10 +310,10 @@ fn activate(app: &adw::Application, index: usize) {
         search,
         move |_, value| {
             if let Some(i) = value.and_then(|v| v.get::<u32>())
-                && let Some(row) = list.row_at_index(i as i32)
+                && let Some(row) = rows.get(i as usize)
             {
                 search.set_text("");
-                list.select_row(Some(&row));
+                list.select_row(Some(row));
                 row.activate();
             }
         }
@@ -323,5 +365,10 @@ mod tests {
         assert!(SECTIONS[1].matches(" TOP  dock "));
         assert!(!SECTIONS[1].matches("dock bluetooth"));
         assert!(SECTIONS.iter().all(|s| s.matches(" ")));
+        assert!(SECTIONS[0].matches("Beacon wallpaper"));
+        assert!(SECTIONS[0].matches("ascent dusk"));
+        assert!(SECTIONS[0].matches("system overlays"));
+        assert!(SECTIONS[2].matches("tiling gaps"));
+        assert!(SECTIONS[3].matches("resize keys"));
     }
 }

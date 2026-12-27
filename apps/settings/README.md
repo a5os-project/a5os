@@ -1,13 +1,16 @@
 # A5OS Settings
 
 Launch **Settings** or run `a5os-settings`. Press **Ctrl+F** to filter
-sections and **Enter** to open the first match. In a narrow window, the
-back button returns to the list. The application ID is `org.a5os.Settings`.
+sections and **Enter** to open the first match. Section names appear above
+keyword matches. Press **Ctrl+F** again to replace the search. In a narrow
+window, the back button returns to the list. The application ID is
+`org.a5os.Settings`.
 
 - **Appearance** controls style, accent color and animations. Open the wallpaper
   editor to browse Horizon, Ascent and Beacon. Choose Day or Dusk for the
   selected style, or use the pair to set both styles together.
-  Preview the crop or fit and choose Apply. Cancel leaves the wallpaper unchanged.
+  Preview the crop or fit and choose Apply. The Light and Dark cards reflect
+  the chosen built-in pictures. Cancel leaves the wallpaper unchanged.
   Choose local JPEG, PNG or WebP images up to 64 MiB and 64 megapixels.
   Leave the selected file in place so the desktop can load it at login.
   Under **Desktop Controls**, switch the top bar, Control Center, calendar,
@@ -17,8 +20,13 @@ back button returns to the list. The application ID is `org.a5os.Settings`.
   **Workspaces** switches between fixed and dynamic layouts and sets which
   displays participate. Set window gaps from 0 to 48 logical pixels.
   Turning gaps off preserves their size. **Super+K** opens [Shortcuts](../../docs/shortcuts.md).
-  Expand a group to edit bindings. Settings checks for conflicts with
-  other desktop shortcuts, including the physical keys used to resize tiles. Set replaces the first shortcut and preserves additional bindings.
+  Start typing an action or key combination to filter the list. For example,
+  search for **width** or **Super+Ctrl+L**. Press **Enter** to edit the first
+  matching shortcut. Press the new combination, then **Enter** to set it
+  or **Escape** to cancel. Clear the search to restore open groups.
+  Settings checks for conflicts with other desktop shortcuts, including the
+  physical keys used to resize tiles. Set replaces the first shortcut and
+  preserves additional bindings.
   Disable clears the action and Reset restores the schema default. Terminal
   switches add or remove only Super+Enter and F12.
 - **Connections** talks to NetworkManager and BlueZ for Ethernet, Wi-Fi and
