@@ -35,13 +35,17 @@ keyring was used. Keyring checks read only the test collection's Locked flag.
   subsequently panicked in kernel shutdown after systemd reached poweroff.target.
   A separate, stock GDM snapshot reproduced the same failure on the same
   kernel and VGA device. A normal cold-boot greeter power-off succeeded.
-  The cause of the post-suspend failure remains open.
+  A minimal RAM guest reproduced a hang after the power-down message
+  with Q35 and SeaBIOS 1.17 on QEMU 11.0.3, independently of the desktop.
+  With the same kernel, both Q35 with OVMF and pc with SeaBIOS passed
+  deep sleep, QMP wake and power-off. The bad combination remains excluded.
+  No guest or host suspend policy was relaxed.
 - A package upgrade retained greetd and the session-base relationships.
   On a separate snapshot, reinstalling gdm3 and both Ubuntu desktop packages,
   reselecting GDM and rebooting restored a working gdm-password Wayland
   login and unlocked keyring. No A5OS Shell overlay was active in that session.
 
-The final 0.8.0+ubuntu26.10.1+dm3 revision upgraded over dm2 with no
+The 0.8.0+ubuntu26.10.1+dm3 revision upgraded over dm2 with no
 removals and no pending dpkg configuration. A reboot started greetd with
 Cage in extend mode. Ctrl+Alt+F3 reached the recovery console and
 Ctrl+Alt+F7 restored the greeter. A fresh login opened the Wayland desktop
@@ -51,6 +55,68 @@ Wake displayed the password field immediately. A valid response cleared
 the lock in the original session. After adding a second local account,
 logout returned to username entry. F2 cancelled that account's prompt
 and the original account signed back in with its keyring unlocked.
+
+## Signed upgrade and recovery on dm5
+
+A second Q35 guest used OVMF, six vCPUs, 10,000 MiB RAM, standard VGA and
+the same kernel and desktop versions. The signed Ubuntu amd64 cloud image
+had SHA-256 `6a412b880c4ba62ce0a4834eebaf62dcc922471f186198871694284799e18680`.
+This guest installed ubuntu-desktop without recommendations, plus the
+project's build and test dependencies.
+
+- The minimal GDM baseline could sign in but had no Secret Service. Adding
+  gnome-keyring and its PAM module restored an unlocked login collection.
+  dm5 now explicitly depends on both. Empty-state APT resolution with
+  recommendations disabled confirms both are selected without gdm3.
+- Installing dm3 retained GDM until deliberate selection of greetd. Removing
+  gdm3 also removed the two Ubuntu desktop metapackages. APT then identified
+  only dconf-cli as unused. No autoremove was performed. The dm3 to dm4
+  upgrade completed, but an initial test that expected zero unused packages
+  flagged that same utility. The test now compares before and after lists
+  and fails for any new removal candidate.
+- APT verified a temporary signed local archive and upgraded dm4 to
+  `0.8.0+ubuntu26.10.1+dm5` with six upgrades and no removals. Package
+  checks passed and greetd remained selected. After reboot, the watcher
+  detected an extra empty file in the overlay. Restarting the greeter with
+  no user signed in displayed the recovery screen before PAM. Ctrl+Alt+F3
+  reached a console. Removing the marker restored a successful check.
+  Ctrl+Alt+F7 and Enter returned to the password field.
+- Sign-in started an a5os-greetd Wayland session and unlocked the existing
+  keyring. The runtime adapter directory contained only shell.env. The
+  three adapted JS files belonged to root in the installed package.
+  Super+L showed the password prompt immediately. Incorrect input kept
+  the session locked. Correct input unlocked it. QMP and the kernel journal
+  confirmed deep sleep and resume. The session woke locked, then unlocked
+  in place. Power-off completed with a clean QEMU exit and no panic.
+- A separate dm5 disk snapshot reinstalled gdm3, ubuntu-desktop and
+  ubuntu-desktop-minimal without removals. Selecting GDM and rebooting
+  restored a gdm-password Wayland session with an unlocked login keyring,
+  no A5OS Shell environment file and no failed system units.
+
+## Reproducing the upgrade
+
+From the display-manager directory, run `scripts/build-testing` and
+`bash tests/testing.sh` first. Run `bash tests/archive.sh` to validate the
+eight-package index and signatures with a disposable signing key. Supply a
+new absolute tar path to export the temporary public certificate and archive.
+Keep the printed fingerprint separately. The test key expires after one day.
+
+Use only a disposable Ubuntu KVM guest with a snapshot, an older complete
+testing build, greetd selected and gdm3 already removed. Transfer the tar
+and `tests/guest-upgrade.sh` to the guest. Extract the tar into a fresh
+root-owned directory readable by APT. Run the following inside that guest,
+with the fingerprint supplied independently by the builder.
+
+```sh
+sudo bash guest-upgrade.sh /var/tmp/desktop-packages/archive "$fingerprint"
+```
+
+The script uses a temporary APT source and package lists, verifies a real
+version increase for the six version-linked A5OS packages and checks the
+selection, lock adapter and package state. Flow and Sculta retain their
+own versions. Reboot and repeat the login, lock and recovery checks in
+the testing guide. This fixture never enrolls a source in the normal
+A5OS channel client.
 
 ## Authentication review
 
@@ -73,7 +139,7 @@ review of those assumptions and the PAM integration remains required.
 
 ## Automated checks and limits
 
-The component suite covers format, Clippy, 12 Rust tests, five Python/GJS
+The component suite covers format, Clippy, 12 Rust tests, six Python/GJS
 checks, ShellCheck, repeatable Debian builds, installed payloads, simulated
 APT resolution and isolated GTK interaction at 1280×720 and 360×480.
 The diskless KVM test exercised real greetd and pam_unix. A two-output
@@ -84,10 +150,24 @@ the compositor protocol. Real monitor hotplug and physical GPUs still need
 testing. The testing-set check also resolved an empty APT status database
 without gdm3 or either Ubuntu desktop metapackage.
 
-The parent checkout's integration suite encountered the existing downgrade
-guard because installed A5OS 0.9.3 was newer than the checkout's 0.8.0.
-A disposable source copy using a newer test version reached the rootless
-offline stage, which expects Ubuntu Dock at its stock location. The existing
-A5OS installation has already diverted it. That suite remains incomplete.
-The guest trials used the local Debian packages, without signing, publishing,
-running the regular transformation or building installation media.
+The unchanged parent `bash tests/check.sh` from commit `3abfadc` passed
+inside a clean Ubuntu Desktop 26.10 guest. This covers the regular six
+packages, including signed channel changes, rootless Podman installation,
+upgrade, removal and restoration. Running directly on an already transformed
+machine had encountered the downgrade check and a previously diverted
+Ubuntu Dock. Neither guard was disabled. The offline test needs gvfs-fuse,
+xdg-utils with its recommendations and libssl3t64 present in the guest.
+
+Run `agent-job bash tests/clean-ubuntu.sh` from this directory to prepare
+a disposable KVM guest for the parent checks from the committed snapshot.
+It requires the Ubuntu cloud image keyring, curl, gpgv, QEMU, KVM, APT
+access, 10 GB of guest memory and room for a sparse 48 GB disk. The trial
+used the provisioning steps interactively. The standalone wrapper was
+syntax checked separately.
+
+No public repository, production key, normal transformation on a real
+desktop or installation medium was involved. The regular A5OS installation
+and signed channel still select Ubuntu's desktop metapackages. A release
+would need coordinated changes to those packages, the installer and the
+channel allowlist. The isolated test archive exercises the package path
+without changing any of them.

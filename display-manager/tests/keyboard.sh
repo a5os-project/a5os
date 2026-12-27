@@ -82,6 +82,12 @@ xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space Escape
 capture contrast
 xdotool key Escape
 wait "$pid"
+launch --recovery
+capture recovery
+xdotool key Return
+capture repaired
+xdotool key Escape
+wait "$pid"
 launch --multiple
 capture multiple
 xdotool type leo
@@ -122,6 +128,8 @@ for shot in ready contrast; do
   convert "$out/$size-$shot.png" -crop "100x12+$((width-140))+0" +repage -threshold 85% -depth 8 "gray:$HOME/$shot"
 done
 if cmp -s "$HOME/ready" "$HOME/contrast"; then echo "Missing high contrast" >&2; exit 1; fi
+check recovery 'lock check failed'
+check repaired mira
 check multiple 'sample accounts'
 check second leo
 check lock-click 'try again'

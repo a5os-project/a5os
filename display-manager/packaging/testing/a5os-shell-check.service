@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify A5OS lock compatibility after desktop updates
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ExecStart=/usr/lib/a5os-greeter/session --health

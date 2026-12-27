@@ -2,18 +2,21 @@
 """Start the Ubuntu session with a private GNOME Shell 51 password backend."""
 import fcntl
 import hashlib
-import sys
-import tempfile
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 SHELL = "/usr/lib/gnome-shell/libshell-51.so"
 ROOT = "/org/gnome/shell"
+LIB = Path("/usr/lib/a5os-greeter")
+NOTICE = "// GNOME Shell, GPL-2.0-or-later. Modified by A5OS on 2026-12-27 for greetd.\n"
 # Reviewed Ubuntu 51.0-2ubuntu3 interfaces. Refuse unknown Shell revisions
 # instead of starting a desktop where the screen might not lock.
 REVIEWED = {
+    "gdm/userVerifier.js": "903079dc368350efd1f26a73f9bf360309808a5bb654ea70d326bb5ec44ef986",
+    "misc/signals.js": "2ab4a50c8793d7c30e4b400c136bc35f2dc3e9611b08bce0a202fd9eda3cef88",
     "ui/main.js": "f7bea84c795355bac91e897c78a7e3c2c0dea6003c1284f2d8ddba744755b6ae",
     "ui/screenShield.js": "1c3f699aa77d012d9af1d8cff3f83b7cdd31849d512a9ddea620f1dea229bff8",
     "misc/loginManager.js": "30c2b7e11d019e3ca908420fc29dbdff946d694b96bf996616c25b23e078496b",
@@ -23,9 +26,9 @@ REVIEWED = {
 }
 
 
-def source(path):
+def source(path, shell=SHELL):
     data = subprocess.check_output(
-        ["/usr/bin/gresource", "extract", SHELL, f"{ROOT}/{path}"])
+        ["/usr/bin/gresource", "extract", shell, f"{ROOT}/{path}"])
     if hashlib.sha256(data).hexdigest() != REVIEWED[path]:
         raise SystemExit(f"Unsupported GNOME Shell resource {path}")
     return data.decode()
@@ -38,10 +41,9 @@ def replace_block(text, start, end, value):
     return text[:pos] + value + text[text.index(end, pos):]
 
 
-def prepare(directory):
-    for path in ("gdm/authPrompt.js", "ui/main.js", "ui/screenShield.js"):
-        source(path)
-    login = replace_block(source("misc/loginManager.js"), "function versionCompare(",
+def overlays(shell=SHELL):
+    modules = {path: source(path, shell) for path in REVIEWED}
+    login = replace_block(modules["misc/loginManager.js"], "function versionCompare(",
                           "let _loginManager =", """
 export function canLock() { return haveSystemd(); }
 export async function registerSessionWithGDM() {}
@@ -50,7 +52,7 @@ export async function registerDisplayWithGDM() {}
 """)
     # Single-page dialog. Remove the GDM client and the clock's swipe,
     # scroll and key controllers. The native entry receives the first key.
-    dialog = replace_block(source("ui/unlockDialog.js"), "        this._gdmClient = new",
+    dialog = replace_block(modules["ui/unlockDialog.js"], "        this._gdmClient = new",
                            "        const clickGesture =", "")
     dialog = replace_block(dialog, "        this._promptBox.hide();", "        this.allowCancel =",
                            "        this._stack.add_child(this._promptBox);\n")
@@ -85,28 +87,58 @@ export async function registerDisplayWithGDM() {}
             style: 'background-color: rgba(4, 6, 12, 0.39);',
         }));""")
     dialog = "import {PamPrompt} from 'file:///usr/lib/a5os-greeter/unlock.js';\n" + dialog
-    actions = replace_block(source("misc/systemActions.js"), "        const allowSwitch =",
+    actions = replace_block(modules["misc/systemActions.js"], "        const allowSwitch =",
                             "\n", "        const allowSwitch = false;")
-    for path, data in [("misc/loginManager.js", login), ("ui/unlockDialog.js", dialog),
-                       ("misc/systemActions.js", actions)]:
+    return {
+        "misc/loginManager.js": NOTICE + login,
+        "ui/unlockDialog.js": NOTICE + dialog,
+        "misc/systemActions.js": NOTICE + actions,
+    }
+
+
+def prepare(directory):
+    # Build time only. Never write executable JavaScript into a user profile.
+    for path, data in overlays().items():
         target = directory / path
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(data)
 
 
+def check_installed(lib=LIB):
+    expected = overlays()
+    directory = lib / "shell"
+    entries = list(directory.rglob("*"))
+    if directory.is_symlink() or any(p.is_symlink() for p in entries):
+        raise SystemExit("Unexpected link in A5OS Shell overlay")
+    files = {str(p.relative_to(directory)) for p in entries if not p.is_dir()}
+    if files != set(expected):
+        raise SystemExit("Incorrect A5OS Shell overlay files")
+    for path, data in expected.items():
+        target = directory / path
+        if target.read_bytes() != data.encode():
+            raise SystemExit(f"Unexpected A5OS Shell overlay {path}")
+    for name in ("a5os-unlock", "unlock.js", "../pam.d/a5os-unlock", "../pam.d/a5os-greetd"):
+        component = lib / name
+        if component.is_symlink() or not component.is_file():
+            raise SystemExit(f"Missing A5OS component {name}")
+    if not os.access(lib / "a5os-unlock", os.X_OK):
+        raise SystemExit("A5OS unlock client is not executable")
+
+
 def main():
-    global SHELL
     if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
-        if len(sys.argv) == 3:
-            SHELL = sys.argv[2]
-        with tempfile.TemporaryDirectory() as tmp:
-            prepare(Path(tmp))
+        overlays(*sys.argv[2:])
         print("Reviewed Shell resources and A5OS overlays verified.")
         return 0
+    if sys.argv[1:2] == ["--stage"] and len(sys.argv) == 3:
+        prepare(Path(sys.argv[2]))
+        return 0
+    if sys.argv[1:] == ["--health"]:
+        check_installed()
+        return 0
     if len(sys.argv) != 1:
-        raise SystemExit("Usage: session [--check [libshell]]")
-    if not os.access("/usr/lib/a5os-greeter/a5os-unlock", os.X_OK):
-        raise SystemExit("Missing A5OS PAM client")
+        raise SystemExit("Usage: session [--check [libshell] | --health | --stage DIRECTORY]")
+    check_installed()
     if not Path("/run/systemd/seats").is_dir():
         raise SystemExit("logind is required")
     directory = Path(os.environ["XDG_RUNTIME_DIR"]) / "a5os-greeter"
@@ -126,8 +158,7 @@ def main():
         shutil.rmtree(directory)
     directory.mkdir(mode=0o700)
     try:
-        prepare(directory)
-        env.write_text(f"G_RESOURCE_OVERLAYS={ROOT}={directory}\n")
+        env.write_text(f"G_RESOURCE_OVERLAYS={ROOT}={LIB}/shell\n")
         # greetd consumes the session class before starting our command.
         # GNOME user units also use it to identify a graphical login.
         os.environ["XDG_SESSION_CLASS"] = "user"

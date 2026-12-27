@@ -12,6 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 base=$tmp/base
 mkdir -p "$base/DEBIAN" "$tmp/source" "$tmp/packages"
+install -Dm644 -t "$base/usr/lib/systemd/system" packaging/testing/a5os-shell-check.{service,path}
 install -Dm644 packaging/testing/50-a5os.conf "$base/usr/lib/systemd/system/greetd.service.d/50-a5os.conf"
 install -Dm644 packaging/greetd.toml "$base/usr/share/a5os-greeter/greetd.toml"
 /usr/bin/python3 -I packaging/testing/base.py "$base" "$version"

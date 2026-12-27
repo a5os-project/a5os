@@ -3,7 +3,7 @@
 This local testing build targets Ubuntu Desktop 26.10 amd64 and the Ubuntu
 GNOME 51 Wayland session. Use a disposable VM with a working recovery
 console and a snapshot. The build leaves the normal A5OS installer, archive
-and installed display manager alone. No ISO or signed repository is created.
+and installed display manager alone. The optional archive test signs a temporary fixture with a disposable key. No ISO is created.
 
 ## Build and inspect
 
@@ -13,9 +13,11 @@ from the project and greeter READMEs, python3-apt and current Ubuntu indexes.
 ```sh
 bash tests/check.sh
 bash tests/vm.sh
+bash tests/power.sh
 bash tests/displays.sh
 scripts/build-testing
 bash tests/testing.sh
+bash tests/archive.sh
 ```
 
 The builder checks the signed APT candidate for GNOME Shell, derives the
@@ -36,6 +38,17 @@ An existing A5OS installation needs the complete set with a version newer
 than its installed packages. Never force a downgrade. The test suffix is
 local to this project. Advance it before distributing a new revision.
 
+## Firmware and power
+
+For KVM use Q35 with UEFI (OVMF and a separate writable copy of its
+variable store), or the pc machine with SeaBIOS. Avoid Q35 with SeaBIOS
+on QEMU 11.0.3 with Ubuntu kernel 7.3.0-23. Power-off after deep sleep can
+hang or panic even without a desktop. The power test requires ovmf,
+qemu-system-x86, busybox, KVM and an available Ubuntu kernel package.
+It uses disposable RAM filesystems on both supported test configurations,
+observes actual suspension over QMP and requires wake and clean power-off.
+It changes no host or installed power settings.
+
 ## Trial in a guest
 
 1. Start with GDM working. Take a snapshot, verify Ctrl+Alt+F3 and an
@@ -49,7 +62,7 @@ local to this project. Advance it before distributing a new revision.
    sha256sum -c SHA256SUMS
    sudo apt-get -s --no-install-recommends --no-remove install ./*.deb
    sudo apt-get --no-install-recommends --no-remove install ./*.deb
-   /usr/lib/a5os-greeter/session --check
+   /usr/lib/a5os-greeter/session --health
    systemctl cat greetd
    cat /etc/X11/default-display-manager
    readlink -f /etc/systemd/system/display-manager.service
@@ -106,9 +119,18 @@ session launch. Return to GDM before applying an incompatible update.
 Do not freeze security updates or accept new hashes automatically. Review
 changed modules and authentication behavior, adapt the overlays, rerun
 the tests and repeat the VM checks before accepting a new revision.
-The check does not intercept unattended upgrades. Private GNOME interfaces
-remain a maintenance risk and the package checks cannot prove runtime
-compatibility.
+The testing package also starts `a5os-shell-check.path` with greetd. It
+runs the same installed-file check as an isolated, unprivileged service
+when monitored files change. This leaves APT and security upgrades alone.
+After an upgrade check `systemctl status a5os-shell-check.path` and
+`journalctl -u a5os-shell-check.service`. Run
+`/usr/lib/a5os-greeter/session --health` for the current result. The
+greeter checks before opening each conversation and the session checks
+again before GNOME starts. If either fails, repair the package set on
+Ctrl+Alt+F3, return on Ctrl+Alt+F7 and try again. A new unsupported
+interface requires a reviewed adapter build or the rollback above.
+Private GNOME interfaces remain a maintenance risk. Successful static
+checks alone cannot prove runtime compatibility.
 
 Before release, require an independent review of PAM, Shell cancellation,
 process isolation and guest recovery. Verify local and locked accounts,

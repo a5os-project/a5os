@@ -15,6 +15,9 @@ install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-greeter" "$pkg/usr/bin/
 lib="$pkg/usr/lib/a5os-greeter"
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-unlock" "$lib/a5os-unlock"
 install -m755 packaging/launch packaging/session "$lib/"
+packaging/session --stage "$lib/shell"
+install -Dm644 /usr/share/doc/gnome-shell/copyright "$pkg/usr/share/doc/a5os-greeter/gnome-shell-copyright"
+install -Dm644 /usr/share/common-licenses/GPL-2 "$pkg/usr/share/doc/a5os-greeter/GPL-2"
 install -m644 packaging/unlock.js src/lock.svg ../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg "$lib/"
 install -Dm644 -t "$pkg/usr/lib/pam.d" packaging/a5os-{greetd,unlock}
 install -Dm644 packaging/50-a5os-greeter.conf \
@@ -30,7 +33,7 @@ Architecture: $arch
 Section: x11
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: cage (>= 0.3.1), ubuntu-session, fonts-lato, wlr-randr, xkb-data, speech-dispatcher, speech-dispatcher-espeak-ng, libpam-gnome-keyring, libglib2.0-bin, python3, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Depends: cage (>= 0.3.1), ubuntu-session, fonts-lato, wlr-randr, xkb-data, speech-dispatcher, speech-dispatcher-espeak-ng, gnome-keyring, libpam-gnome-keyring, libglib2.0-bin, python3, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
 Suggests: greetd (>= 0.10.3)
 Description: A5OS Wayland sign-in frontend for greetd
  Keyboard-first GTK greeter for the Ubuntu GNOME session.

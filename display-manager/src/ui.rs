@@ -59,7 +59,13 @@ fn svg(bytes: &'static [u8]) -> gtk::Svg {
     gtk::Svg::from_bytes(&glib::Bytes::from_static(bytes))
 }
 
-pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &glib::MainLoop) {
+pub fn show(
+    window: &gtk::Window,
+    users: Vec<String>,
+    preview: bool,
+    recovery: bool,
+    loop_: &glib::MainLoop,
+) {
     let overlay = gtk::Overlay::new();
     let column = gtk::Box::new(Orientation::Vertical, 0);
     column.set_halign(Align::Center);
@@ -221,7 +227,12 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
     ));
     window.add_controller(keys);
     if let [only] = form.users.as_slice() {
-        form.begin(only);
+        if recovery {
+            form.identity.set_text(only);
+            form.recovery();
+        } else {
+            form.begin(only);
+        }
     } else {
         form.username();
     }
@@ -253,6 +264,7 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
                     form.begin(&form.identity.text());
                     form.failure("Sign-in failed. Try again.");
                 }
+                Event::Finished(Outcome::Incompatible) => form.recovery(),
                 Event::Finished(Outcome::Unavailable) => {
                     form.display(Page::Retry, "Sign-in unavailable")
                 }
@@ -263,6 +275,11 @@ pub fn show(window: &gtk::Window, users: Vec<String>, preview: bool, loop_: &gli
 }
 
 impl Form {
+    fn recovery(&self) {
+        self.display(Page::Retry, "Desktop lock check failed");
+        self.status.set_text("Recovery console · Ctrl+Alt+F3");
+    }
+
     fn failure(&self, message: &str) {
         self.column.add_css_class("failed");
         self.status.set_text(message);

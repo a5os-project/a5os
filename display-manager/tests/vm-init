@@ -35,6 +35,7 @@ exec /usr/bin/dbus-run-session -- /usr/lib/a5os-greeter/launch
 NESTED
 cat >/usr/lib/a5os-greeter/session <<'SESSION'
 #!/bin/sh
+[ "${1:-}" = --health ] && exit 0
 [ "$(id -u)" = 1000 ] && [ "$#" = 0 ] &&
     [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = ubuntu:GNOME ] &&
     [ -z "$GREETD_SOCK" ] && touch /home/mira/started

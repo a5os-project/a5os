@@ -22,6 +22,9 @@ dpkg-deb -R "$setdir"/a5os-session-base_*.deb "$base"
 (cd "$base" && md5sum --check DEBIAN/md5sums)
 cmp packaging/greetd.toml "$base/usr/share/a5os-greeter/greetd.toml"
 cmp packaging/testing/50-a5os.conf "$base/usr/lib/systemd/system/greetd.service.d/50-a5os.conf"
+for unit in a5os-shell-check.path a5os-shell-check.service; do
+    cmp "packaging/testing/$unit" "$base/usr/lib/systemd/system/$unit"
+done
 test ! -e "$base/etc"
 [[ $(ls -A "$base/DEBIAN") == $'control\nmd5sums' ]]
 /usr/bin/python3 -I - "$base/DEBIAN/control" "$version" <<'PY'
@@ -54,5 +57,7 @@ apt-get -s --no-install-recommends --no-remove -o "Dir::State::status=$tmp/statu
     install "${packages[@]}" >"$tmp/plan"
 if grep -E '^Inst (gdm3|ubuntu-desktop|ubuntu-desktop-minimal) ' "$tmp/plan"; then exit 1; fi
 grep -q '^Inst greetd ' "$tmp/plan"
+grep -q '^Inst gnome-keyring ' "$tmp/plan"
+grep -q '^Inst libpam-gnome-keyring ' "$tmp/plan"
 grep -q '^Inst a5os-desktop ' "$tmp/plan"
 echo "Verified eight testing packages and GDM-free dependency resolution."

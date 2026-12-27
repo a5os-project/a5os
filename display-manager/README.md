@@ -98,13 +98,16 @@ The username identifies the locked session. Sign out to change users.
   authentication, account and session stacks still apply. The standard
   GNOME Keyring PAM module unlocks the login keyring when its password
   matches. The greeter never opens the keyring.
-- After PAM succeeds, the session launcher checks the installed Shell
-  resources against reviewed digests and creates three modified resources
-  in a private runtime directory. A user service drop-in lets just the
-  Ubuntu Shell service read the optional environment file there. Normal
-  logout removes the directory. Neither the installed Shell files nor the
-  system display-manager unit are replaced. A per-user lock prevents concurrent
-  launches and lets the next login discard a stale overlay after a crash.
+- The build checks eight GNOME Shell resources and generates three adapted
+  JavaScript source files under the package-owned `/usr/lib/a5os-greeter/shell`.
+  It ships GNOME's notices and the GPL with the source. Before PAM and again
+  before starting the desktop, the launcher compares the installed interfaces
+  and package files with the reviewed versions. A failed check displays a
+  retry action and console instructions. Preview it with `--preview --recovery`.
+- A per-user lock protects a small environment file in the runtime directory.
+  Only the Ubuntu Shell service reads it. Logout removes it. No session
+  generates executable files in that directory. The Ubuntu Shell library
+  and system display-manager unit remain intact.
 - The adaptations connect GNOME's native ScreenShield to a password-only
   verifier and suppress fast user switching. GNOME retains the compositor
   grab, idle policy, logind lock state, suspend inhibitor and parental controls.
@@ -115,8 +118,8 @@ The username identifies the locked session. Sign out to change users.
   client resolves its own UID, refuses root, checks both authentication
   and account policy, and returns only an exit status. It has no setuid
   bit, daemon, password argument or credential file. Shell ignores late
-  replies after cancellation or a 90-second timeout. GTK, GNOME Shell and PAM necessarily hold
-  input in memory. Managed runtime copies cannot be guaranteed to be erased.
+  replies after cancellation or a 90-second timeout. GTK, GNOME Shell and
+  PAM necessarily hold input in memory. Managed runtime copies cannot be guaranteed to be erased.
 - Test only local accounts with a nonempty password and default Ubuntu PAM.
   The unlock path rejects unsupported multi-step conversations. Biometrics,
   directory accounts, remote login, fast user switching, multiple concurrent
@@ -191,7 +194,7 @@ launcher. One snapshot had GDM masked. A second had `gdm3` removed.
 | Suspend | Deep sleep resumed locked. QEMU standard VGA showed the password prompt immediately after wake. A wrong password left `LockedHint=yes`. Correct input cleared it. |
 | Graphics | With virtio VGA, both GDM and greetd trials needed a VT switch to redraw on wake and saw a kernel panic during power-off after suspend. The standard VGA guest rebooted successfully after suspend. |
 
-The earlier trial also covered two local accounts and VT3 recovery. See [the testing guide](TESTING.md) for subsequent full A5OS results,
+The earlier trial also covered two local accounts and VT3 recovery. See [the validation report](VALIDATION.md) for subsequent full A5OS results,
 including a power-off panic after suspend on standard VGA with both managers.
 Physical GPUs, assistive hardware and real hardware suspend remain unverified.
 Independent security review is outstanding.

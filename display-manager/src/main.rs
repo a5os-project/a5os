@@ -18,6 +18,7 @@ fn run() -> Result<(), &'static str> {
         .as_slice()
     {
         ["--preview"] => (true, vec!["mira".into()]),
+        ["--preview", "--recovery"] => (true, vec!["mira".into()]),
         ["--preview", "--multiple"] => (true, vec!["mira".into(), "leo".into()]),
         ["--greet"] => {
             set_dumpable_behavior(DumpableBehavior::NotDumpable)
@@ -26,7 +27,7 @@ fn run() -> Result<(), &'static str> {
                 .map_err(|_| "Requires the dedicated _greetd account.")?;
             (false, users.names)
         }
-        _ => return Err("Usage: a5os-greeter --preview [--multiple] | --greet"),
+        _ => return Err("Usage: a5os-greeter --preview [--multiple | --recovery] | --greet"),
     };
     gtk::init().map_err(|_| "Cannot initialize GTK.")?;
     let display = gtk::gdk::Display::default().ok_or("Missing display.")?;
@@ -83,7 +84,13 @@ fn run() -> Result<(), &'static str> {
         });
     }
     window.fullscreen();
-    ui::show(&window, users, preview, &loop_);
+    ui::show(
+        &window,
+        users,
+        preview,
+        args.last().is_some_and(|s| s == "--recovery"),
+        &loop_,
+    );
     window.present();
     loop_.run();
     Ok(())

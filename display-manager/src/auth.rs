@@ -19,11 +19,24 @@ pub enum Outcome {
     Cancelled,
     Rejected,
     Unavailable,
+    Incompatible,
     Started,
 }
 
 pub fn begin(username: String, events: UnboundedSender<Event>) {
     std::thread::spawn(move || {
+        // Avoid starting a conversation when an unreviewed Shell update
+        // would send the user straight back to the login screen. The
+        // session launcher repeats the check after PAM to cover upgrades.
+        let ready = std::process::Command::new("/usr/lib/a5os-greeter/session")
+            .arg("--health")
+            .stdin(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !ready {
+            let _ = events.unbounded_send(Event::Finished(Outcome::Incompatible));
+            return;
+        }
         let result = ipc::connect().and_then(|mut socket| login(&mut socket, &username, &events));
         let _ = events.unbounded_send(Event::Finished(result.unwrap_or(Outcome::Unavailable)));
     });
