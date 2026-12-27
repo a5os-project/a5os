@@ -1,0 +1,53 @@
+/* Opt-in Horizon actions leave selection, switches and destructive actions
+   on their native accent and semantic colors. */
+window.a5os {
+    --a5os-sunset: #a43811;
+    --a5os-sky: #7661bf;
+    --a5os-tint: #ff905f;
+    --a5os-focus: #6650bd;
+    --a5os-secondary: #625e71;
+    --a5os-surface: #ffffff;
+    --a5os-outline: #dfdce5;
+    --window-bg-color: #f7f6fa;
+    --window-fg-color: #242236;
+    --headerbar-bg-color: #faf9fc;
+    --headerbar-fg-color: var(--window-fg-color);
+    --card-bg-color: var(--a5os-surface);
+    --card-fg-color: var(--window-fg-color);
+    --popover-bg-color: var(--a5os-surface);
+    --popover-fg-color: var(--window-fg-color);
+    --dialog-bg-color: var(--a5os-surface);
+    --dialog-fg-color: var(--window-fg-color);
+}
+window.a5os .a5os-header {
+    background-image: linear-gradient(110deg,
+        color-mix(in srgb, var(--a5os-tint) 9%, transparent),
+        transparent 48%,
+        color-mix(in srgb, var(--a5os-sky) 8%, transparent));
+}
+window.a5os .a5os-card {
+    box-shadow: inset 0 0 0 1px var(--a5os-outline), 0 2px 4px rgba(27, 21, 54, .04);
+}
+window.a5os .a5os-empty > image {
+    color: var(--a5os-sunset);
+    background-image: linear-gradient(145deg,
+        color-mix(in srgb, var(--a5os-tint) 24%, transparent),
+        color-mix(in srgb, var(--a5os-sky) 13%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a5os-tint) 18%, transparent);
+}
+window.a5os button.a5os-primary {
+    --accent-bg-color: var(--a5os-tint);
+    --accent-fg-color: #311a24;
+}
+window.a5os button:not(.suggested-action):not(.destructive-action):focus-visible,
+window.a5os button.a5os-primary:focus-visible,
+window.a5os popover.menu modelbutton:focus-visible {
+    outline: 2px solid var(--a5os-focus);
+    outline-offset: -2px;
+}
+window.a5os button.a5os-primary:focus-visible {
+    outline-offset: 2px;
+}
+window.a5os popover.menu modelbutton:hover {
+    background-color: color-mix(in srgb, var(--a5os-sky) 14%, transparent);
+}

@@ -1,0 +1,15 @@
+theme = light:/usr/share/a5os/terminal/Horizon-Light,dark:/usr/share/a5os/terminal/Horizon-Dark
+font-family = JetBrains Mono
+font-size = 12
+window-padding-x = 14
+window-padding-y = 14
+background-opacity = 1
+cursor-style = block
+cursor-style-blink = true
+shell-integration-features = no-cursor
+mouse-hide-while-typing = true
+window-inherit-working-directory = true
+scrollback-limit = 50000000
+keybind = ctrl+shift+t=new_tab
+keybind = ctrl+shift+d=new_split:right
+keybind = ctrl+shift+e=new_split:down

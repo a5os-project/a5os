@@ -1,4 +1,6 @@
 """Exercise the native assistant with an ephemeral display, home and settings."""
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import runpy
@@ -74,12 +76,52 @@ class TestWelcome(unittest.TestCase):
         window.close()
         self.assertEqual(self.state.read_text(), 'Accounts')
 
+    def test_launch_actions(self):
+        def buttons(widget):
+            if isinstance(widget, welcome['Gtk'].Button):
+                yield widget
+            child = widget.get_first_child()
+            while child is not None:
+                yield from buttons(child)
+                child = child.get_next_sibling()
+
+        actions = {button.get_tooltip_text(): button for button in buttons(self.window)}
+        for name, command in [
+            ('Additional drivers', ['/usr/bin/python3', '-I', str(source.resolve()), '--drivers']),
+            ('GitHub CLI', ['/usr/bin/gh', 'auth', 'login', '--web']),
+        ]:
+            with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
+                actions[name].emit('clicked')
+                launch.assert_called_once_with(['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', *command])
+
+        for name, command in [
+            ('Displays', ['/usr/bin/a5os-settings', 'display']),
+            ('Network', ['/usr/bin/a5os-settings', 'network']),
+            ('My account', ['/usr/bin/a5os-settings', 'system', 'users']),
+            ('Online Accounts', ['/usr/bin/gnome-online-accounts-gtk']),
+        ]:
+            with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
+                actions[name].emit('clicked')
+                launch.assert_called_once_with(command)
+
     def test_driver_scan_declined(self):
         answer = subprocess.CompletedProcess([], 0, stdout='example-driver')
         with patch('subprocess.run', return_value=answer) as run, patch('sys.stdin.isatty', return_value=True), \
-                patch('builtins.input', return_value=''):
+                patch('builtins.input', return_value='') as prompt, redirect_stdout(StringIO()) as output:
             self.assertEqual(welcome['drivers'](), 0)
             run.assert_called_once()
+            self.assertNotIn('Ubuntu', output.getvalue())
+            self.assertEqual(prompt.call_args_list[0].args, ('Install the recommended drivers? [y/N] ',))
+
+    def test_driver_scan_empty(self):
+        answer = subprocess.CompletedProcess([], 0, stdout='')
+        with patch('subprocess.run', return_value=answer) as run, patch('sys.stdin.isatty', return_value=True), \
+                patch('builtins.input', return_value='') as prompt, redirect_stdout(StringIO()) as output:
+            self.assertEqual(welcome['drivers'](), 0)
+            run.assert_called_once()
+            prompt.assert_called_once_with('Press Enter to close. ')
+            self.assertIn('No additional drivers are recommended.', output.getvalue())
+            self.assertNotIn('Ubuntu', output.getvalue())
 
 
 if __name__ == '__main__':

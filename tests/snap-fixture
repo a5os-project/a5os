@@ -1,6 +1,10 @@
 #!/bin/sh
 # The offline test container has no snapd. Record the order of browser operations.
 set -eu
+saved_firefox() {
+    echo 'Set Snap Age Version Rev Size Notes'
+    echo '42 firefox 2026-12-27T16:53:00+01:00 1 1 12MB -'
+}
 case "$*" in
     list)
         echo 'Name Version Rev Tracking Publisher Notes'
@@ -17,13 +21,27 @@ Exec=/snap/bin/chromium %U
 MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
 DESKTOP
         ;;
-    'save firefox')
+    'saved --abs-time firefox')
+        echo 'Set Snap Age Version Rev Size Notes'
+        echo '12 firefox 2026-01-10T12:00:00+01:00 1 1 42MB auto' ;;
+    'save --abs-time firefox')
         test -x /snap/bin/chromium
         touch /tmp/snapshot-attempted
         test ! -e /tmp/fail-snapshot
-        touch /tmp/firefox-saved ;;
-    'remove firefox')
+        touch /tmp/firefox-saved
+        saved_firefox ;;
+    'check-snapshot 42 firefox')
         test -e /tmp/firefox-saved
+        touch /tmp/firefox-checked ;;
+    'remove --purge firefox')
+        test -e /tmp/firefox-checked
         touch /tmp/firefox-removed ;;
+    'saved --abs-time --id=42')
+        test -e /tmp/firefox-removed
+        saved_firefox ;;
+    'forget 42 firefox')
+        test -e /tmp/firefox-removed
+        test ! -e /tmp/firefox-forgotten
+        touch /tmp/firefox-forgotten ;;
     *) exit 1 ;;
 esac

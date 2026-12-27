@@ -1,10 +1,13 @@
 //! Virtualized GIO directory and search results. All widget work runs on the GTK context.
 mod content;
 mod cut;
-pub(crate) use content::matches as text_matches;
+pub(crate) use content::{matches as text_matches, office_document, office_preview};
 pub(crate) use cut::mark_cut;
 mod drop;
+#[cfg(test)]
+mod motion;
 mod thumbnails;
+use adw::prelude::AnimationExt;
 pub use drop::{DropAction, dispatch_drop, drop_actions, resolve_drop};
 use gtk::{gdk, gdk_pixbuf, gio, glib, pango, prelude::*};
 use std::{
@@ -102,10 +105,12 @@ fn wildcard(pattern: &[char], text: &str) -> bool {
 }
 
 pub const COLUMNS: &[(&str, &str, i32)] = &[
-    ("name", "Name", 195),
-    ("size", "Size", 105),
-    ("type", "Type", 150),
-    ("modified", "Modified", 185),
+    // Keep the standard columns visible beside a docked inspector. The
+    // name column expands into the remaining width and all are resizable.
+    ("name", "Name", 158),
+    ("size", "Size", 85),
+    ("type", "Type", 115),
+    ("modified", "Modified", 130),
     ("created", "Created", 185),
     ("accessed", "Accessed", 185),
     ("owner", "Owner", 120),
@@ -276,6 +281,7 @@ fn load_image(icon: &gtk::Image, file: gio::File, size: i32) {
 }
 
 struct Entry {
+    extensions: std::cell::OnceCell<Rc<crate::extensions::Info>>,
     file: gio::File,
     name: String,
     key: glib::FilenameCollationKey,
@@ -314,6 +320,7 @@ impl Entry {
             None
         };
         Self {
+            extensions: Default::default(),
             key: glib::FilenameCollationKey::from(name.to_lowercase()),
             folder: info.file_type() == gio::FileType::Directory,
             file,
@@ -341,6 +348,10 @@ impl Entry {
         }
     }
 
+    fn extensions(&self) -> &Rc<crate::extensions::Info> {
+        self.extensions.get_or_init(Default::default)
+    }
+
     fn property(&self, key: &str) -> String {
         match key {
             "owner" => self
@@ -359,6 +370,7 @@ impl Entry {
             "permissions" if self.info.has_attribute("unix::mode") => {
                 Some(permissions(self.info.attribute_uint32("unix::mode")))
             }
+            _ if key.starts_with("extension:") => self.extensions().attribute(&self.file, key),
             _ => None,
         }
         .unwrap_or_else(|| "—".into())
@@ -382,7 +394,8 @@ impl Entry {
             .attribute_string("metadata::custom-icon")
             .filter(|uri| uri.starts_with("file:///"))
             .map(|uri| gio::File::for_uri(&uri));
-        if custom.is_none() && !options.preview(self.info.size()) {
+        if custom.is_none() && !options.preview(self.info.attribute_uint64("standard::size") as i64)
+        {
             return icon;
         }
         let cached = self
@@ -423,7 +436,7 @@ impl Entry {
             "modified" | "created" | "accessed" | "recency" | "deleted" => {
                 format_date(self.timestamp(key), detailed)
             }
-            "size" if self.folder => "—".into(),
+            "size" if self.folder || !self.info.has_attribute("standard::size") => "—".into(),
             "size" => glib::format_size(self.info.size().max(0) as u64).to_string(),
             "type" => self.kind.clone(),
             _ => self.property(key),
@@ -438,7 +451,9 @@ impl Entry {
         label.set_ellipsize(pango::EllipsizeMode::End);
         label.set_xalign(0.);
         label.set_hexpand(true);
-        if key == "size" && options.counts && self.folder && self.file.is_native() {
+        if key.starts_with("extension:") {
+            self.extensions().label(&self.file, key, &label);
+        } else if key == "size" && options.counts && self.folder && self.file.is_native() {
             folder_count(self.file.clone(), &label, hidden);
         } else {
             row.set_tooltip_text(Some(&text));
@@ -467,13 +482,20 @@ impl Entry {
         row.set_margin_end(8);
         row.set_tooltip_text(Some(&self.file.parse_name()));
         let image = self.image(size, options);
-        if self.info.boolean("standard::is-symlink") {
+        let link = self.info.boolean("standard::is-symlink");
+        let extensions = crate::extensions::Info::enabled();
+        if link || extensions {
             let overlay = gtk::Overlay::new();
             overlay.set_child(Some(&image));
-            let badge = gtk::Image::from_icon_name("emblem-symbolic-link");
-            badge.set_halign(gtk::Align::Start);
-            badge.set_valign(gtk::Align::End);
-            overlay.add_overlay(&badge);
+            if link {
+                let badge = gtk::Image::from_icon_name("emblem-symbolic-link");
+                badge.set_halign(gtk::Align::Start);
+                badge.set_valign(gtk::Align::End);
+                overlay.add_overlay(&badge);
+            }
+            if extensions {
+                self.extensions().emblems(&self.file, &overlay, size);
+            }
             row.append(&overlay);
         } else {
             row.append(&image);
@@ -538,8 +560,9 @@ fn entry(obj: &glib::Object) -> std::cell::Ref<'_, Entry> {
 }
 
 fn sorter(key: &str, descending: bool, folders_first: bool) -> gtk::CustomSorter {
+    let extension = key.starts_with("extension:");
     let key = key.to_owned();
-    gtk::CustomSorter::new(move |a, b| {
+    let sorter = gtk::CustomSorter::new(move |a, b| {
         let a = entry(a);
         let b = entry(b);
         if folders_first && a.folder != b.folder {
@@ -558,8 +581,12 @@ fn sorter(key: &str, descending: bool, folders_first: bool) -> gtk::CustomSorter
                 .attribute_uint32("unix::mode")
                 .cmp(&b.info.attribute_uint32("unix::mode")),
             "owner" | "group" | "location" | "mime" => a.property(&key).cmp(&b.property(&key)),
-            "size" => a.info.size().cmp(&b.info.size()),
+            "size" => a
+                .info
+                .attribute_uint64("standard::size")
+                .cmp(&b.info.attribute_uint64("standard::size")),
             "type" => a.kind.cmp(&b.kind),
+            _ if extension => a.property(&key).cmp(&b.property(&key)),
             _ => std::cmp::Ordering::Equal,
         }
         .then_with(|| a.key.cmp(&b.key));
@@ -568,13 +595,19 @@ fn sorter(key: &str, descending: bool, folders_first: bool) -> gtk::CustomSorter
             std::cmp::Ordering::Less => gtk::Ordering::Smaller,
             std::cmp::Ordering::Greater => gtk::Ordering::Larger,
         }
-    })
+    });
+    if extension {
+        crate::extensions::watch(&sorter);
+    }
+    sorter
 }
 
 type Callback = Box<dyn Fn(Event)>;
 
 struct Inner {
     root: gtk::Overlay,
+    entrance: adw::TimedAnimation,
+    awaiting_contents: Cell<bool>,
     scroll: gtk::ScrolledWindow,
     status: adw::StatusPage,
     spinner: gtk::Spinner,
@@ -623,6 +656,11 @@ impl View {
             gtk::SortListModel::new(Some(filtered.clone()), Some(sorter("name", false, true)));
         let selection = gtk::MultiSelection::new(Some(sorted.clone()));
         let root = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
+        // Animate a single composited surface. Keep the actual list in
+        // place for hit testing, drag targets, scrolling and keyboard focus.
+        let opacity = adw::PropertyAnimationTarget::new(&root, "opacity");
+        let entrance = adw::TimedAnimation::new(&root, 0.66, 1., 145, opacity);
+        entrance.set_easing(adw::Easing::EaseOutCubic);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
@@ -643,6 +681,8 @@ impl View {
         root.add_overlay(&spinner);
         let this = Self(Rc::new(Inner {
             root,
+            entrance,
+            awaiting_contents: Cell::default(),
             scroll,
             status,
             spinner,
@@ -687,8 +727,26 @@ impl View {
             callback(event);
         }
     }
+    fn reveal_contents(&self) {
+        let view = &self.0;
+        if view.root.is_mapped()
+            && view.root.settings().is_gtk_enable_animations()
+            && view.entrance.state() != adw::AnimationState::Playing
+            && view.drag.drag().is_none()
+            && view.drop_target.current_drop().is_none()
+        {
+            view.entrance.play();
+        }
+    }
+
     fn changed(&self) {
-        self.emit(Event::Changed(self.0.selection.n_items() as usize));
+        let count = self.0.selection.n_items() as usize;
+        // A slow directory may arrive in batches. Fade the first visible
+        // result or the empty/error page exactly once per navigation.
+        if (count > 0 || self.0.status.is_visible()) && self.0.awaiting_contents.take() {
+            self.reveal_contents();
+        }
+        self.emit(Event::Changed(count));
     }
     fn file_at(&self, pos: u32) -> Option<gio::File> {
         self.0
@@ -818,6 +876,22 @@ impl View {
         true
     }
 
+    pub fn single_item(&self) -> Option<(gio::File, gio::FileInfo, u32, u32)> {
+        let bits = self.0.selection.selection();
+        if bits.size() != 1 {
+            return None;
+        }
+        let pos = bits.nth(0);
+        let object = self.0.selection.item(pos)?;
+        let row = entry(&object);
+        Some((
+            row.file.clone(),
+            row.info.clone(),
+            pos,
+            self.0.selection.n_items(),
+        ))
+    }
+
     pub fn selected(&self) -> Vec<gio::File> {
         let bits = self.0.selection.selection();
         (0..bits.size() as u32)
@@ -829,7 +903,7 @@ impl View {
         (0..bits.size() as u32).try_fold(0u64, |sum, i| {
             let obj = self.0.selection.item(bits.nth(i))?;
             let entry = entry(&obj);
-            if entry.folder {
+            if entry.folder || !entry.info.has_attribute("standard::size") {
                 return None;
             }
             sum.checked_add(entry.info.size().try_into().ok()?)
@@ -1026,7 +1100,8 @@ impl View {
         }
     }
 
-    fn factory(&self, list: bool, zoom: i32, key: &'static str) -> gtk::SignalListItemFactory {
+    fn factory(&self, list: bool, zoom: i32, key: &str) -> gtk::SignalListItemFactory {
+        let key = key.to_owned();
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, object| {
             let item = object.downcast_ref::<gtk::ListItem>().unwrap();
@@ -1059,7 +1134,7 @@ impl View {
                     }
                 } else {
                     entry(&obj)
-                        .detail(key, &options, inner.hidden.get())
+                        .detail(&key, &options, inner.hidden.get())
                         .upcast()
                 };
                 row.add_css_class("harbor-cell");
@@ -1087,6 +1162,9 @@ impl View {
         folders_first: bool,
     ) {
         let zoom = zoom.clamp(48, 160);
+        let switching_views = self.0.scroll.child().is_some_and(|old| {
+            old.is::<gtk::ColumnView>() != list && self.0.selection.n_items() != 0
+        });
         let selected = self.selected();
         self.0
             .sorted
@@ -1108,7 +1186,16 @@ impl View {
                 list.set_enable_rubberband(true);
                 list.set_show_row_separators(true);
                 list.set_single_click_activate(self.0.single_click.get());
-                for &(id, title, width) in COLUMNS {
+                let extra = crate::extensions::columns();
+                let extended: Vec<_> = extra
+                    .iter()
+                    .map(|c| (c.id(), c.label.as_str(), 165))
+                    .collect();
+                for (id, title, width) in COLUMNS.iter().copied().chain(
+                    extended
+                        .iter()
+                        .map(|(id, label, width)| (id.as_str(), *label, *width)),
+                ) {
                     if id != "name" && !options.columns.iter().any(|key| key == id) {
                         continue;
                     }
@@ -1180,6 +1267,9 @@ impl View {
             self.0.syncing_sort.set(false);
         }
         self.restore(&selected, false);
+        if switching_views {
+            self.reveal_contents();
+        }
     }
 
     fn hit(&self, x: f64, y: f64) -> Option<u32> {
@@ -1456,7 +1546,7 @@ impl View {
             let same = prior.name == fresh.name
                 && prior.folder == fresh.folder
                 && prior.modified == fresh.modified
-                && prior.info.size() == fresh.info.size()
+                && prior.info.attribute_uint64("standard::size") == fresh.info.attribute_uint64("standard::size")
                 && prior.kind == fresh.kind
                 // Expanding a directory or counting it changes its access time.
                 && (prior.folder || prior.timestamp("accessed")==fresh.timestamp("accessed"))
@@ -1496,12 +1586,21 @@ impl View {
         if let Some(monitor) = self.0.monitor.take() {
             monitor.cancel();
         }
-        self.0.folder.replace(folder);
+        let previous = self.0.folder.replace(folder.clone());
+        let navigating = match (&previous, &folder) {
+            (Some(old), Some(new)) => !old.equal(new),
+            (None, None) => false,
+            _ => true,
+        };
+        self.0.awaiting_contents.set(false);
         self.0.status.set_visible(false);
         self.0.spinner.start();
         if !refresh {
             self.0.pending.take();
             self.0.source.remove_all();
+            self.0
+                .awaiting_contents
+                .set(navigating && self.0.root.is_mapped());
             self.0.scroll.vadjustment().set_value(0.);
             self.changed();
         }

@@ -16,3 +16,5 @@ mkdir -m 700 "$XDG_RUNTIME_DIR"
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER XAUTHORITY
 export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory HARBOR_CUT_FIXTURE=1
 timeout 30s xvfb-run -a dbus-run-session -- "$binary" --ignored --exact "$test_name"
+export HARBOR_VIEW_FIXTURE=1 HARBOR_DISABLE_TAILSCALE=1
+timeout 30s xvfb-run -a dbus-run-session -- "$binary" --ignored --exact view::motion::navigation_keeps_focus_and_honors_reduced_motion

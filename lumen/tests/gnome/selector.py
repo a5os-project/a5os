@@ -109,7 +109,7 @@ def test(keys, log, stress):
     print('Missing executable falls back to stock')
 
 
-def check_shortcuts(keys, log):
+def check_shortcuts(keys, log, *, grid=True):
     for workspace in '23451':
         keys.send(keys.SUPER, True)
         keys.tap(ord(workspace))
@@ -118,17 +118,35 @@ def check_shortcuts(keys, log):
         assert number == [workspace], number
         time.sleep(.4)
     print('All five Super+number shortcuts switched workspaces')
+    log.read()
     keys.send(keys.SUPER, True)
     keys.tap(ord('a'))
     keys.send(keys.SUPER, False)
-    until(log, 'shown')
-    keys.tap(keys.SUPER)
-    until(log, 'hidden')
-    print('Super+A still opens the stock grid')
+    if grid:
+        until(log, 'shown')
+        keys.tap(keys.SUPER)
+        until(log, 'hidden')
+    else:
+        time.sleep(.5)
+        events = log.read()
+        assert ' showing' not in events and ' lumen' not in events, events
+        keys.send(keys.SUPER, True)
+        keys.send(0xffe9, True)  # Alt
+        keys.tap(0xff52)  # Up
+        keys.send(0xffe9, False)
+        keys.send(keys.SUPER, False)
+        _, state = until(log, 'overview')
+        assert state == ['1', 'false'], state
+        keys.tap(keys.ESC)
+        until(log, 'hidden')
+        print('Super+A leaves the grid closed and the window picker remains accessible.')
     subprocess.run(['gnome-extensions', 'disable', 'lumen@local'], check=True)
     time.sleep(.3)
     keys.tap(keys.SUPER)
     until(log, 'shown')
+    if not grid:
+        _, state = until(log, 'overview')
+        assert state == ['2', 'false'], state
     print('Disabling restores the stock overview')
     keys.tap(keys.ESC)
     until(log, 'hidden')

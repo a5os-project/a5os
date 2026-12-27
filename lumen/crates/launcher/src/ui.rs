@@ -4,13 +4,22 @@ use std::{
     time::Duration,
 };
 
-use gtk::{gdk, gio, glib, pango, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use lumen_search::{Window, WindowIndex};
 
 use crate::{
     APP_ID, Catalog,
+    actions::{self, Action},
+    calculate, chrome,
+    clips::{self, Clips},
+    files,
     rows::{self, Row},
 };
+
+// Match the row and vertical padding in style.css.
+const PAGE: i32 = 6;
+const ROW_HEIGHT: i32 = 50;
+const LIST_PADDING: i32 = 18;
 
 // One immutable snapshot per Super press. Nothing queries the shell while typing.
 type Snapshot = Vec<(String, String, String, String, u32)>;
@@ -76,16 +85,23 @@ struct Launcher {
     results: gio::ListStore,
     selection: gtk::SingleSelection,
     list: gtk::ListView,
+    panel: gtk::Overlay,
     empty: gtk::Label,
-    status: gtk::Label,
+    error: gtk::Label,
+    shortcuts: gtk::Label,
+    alternate: Cell<bool>,
+    reviewing: Cell<bool>,
+    catalog_results: Cell<bool>,
+    clips: RefCell<Clips>,
+    pending: RefCell<Option<glib::JoinHandle<()>>>,
     catalog: RefCell<Catalog>,
     windows: RefCell<WindowIndex>,
-    shortcuts: gtk::Label,
     switching: RefCell<Option<gio::Cancellable>>,
     monitor: gio::AppInfoMonitor,
     request: Cell<Option<i64>>,
     early_enter: Cell<Option<Intent>>,
     focused_at: Cell<i64>,
+    dragging: Rc<Cell<bool>>,
     initial_times: RefCell<Vec<u32>>,
     deferred: RefCell<Option<glib::SourceId>>,
 }
@@ -94,98 +110,113 @@ impl Launcher {
     fn new(app: &gtk::Application) -> Rc<Self> {
         let window = gtk::ApplicationWindow::builder()
             .application(app)
-            .title("Lumen")
-            .decorated(false)
+            .title("App and Window Search")
             .resizable(false)
-            .default_width(620)
-            .default_height(476)
+            .default_width(640)
             .hide_on_close(true)
             .build();
-        window.add_css_class("lumen");
-        let css = gtk::CssProvider::new();
-        css.load_from_string(include_str!("style.css"));
-        gtk::style_context_add_provider_for_display(
-            &WidgetExt::display(&window),
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+        chrome::style(&window);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.set_child(Some(&body));
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         header.add_css_class("query");
         let icon = gtk::Image::from_icon_name("system-search-symbolic");
-        icon.set_pixel_size(23);
+        icon.set_pixel_size(26);
         header.append(&icon);
         let entry = gtk::Entry::builder()
-            .placeholder_text("Search apps and windows")
+            .placeholder_text("Search")
             .hexpand(true)
             .has_frame(false)
             .max_length(256)
             .build();
-        entry.update_property(&[gtk::accessible::Property::Label("Search apps and windows")]);
+        entry.set_enable_undo(false);
+        entry.update_property(&[gtk::accessible::Property::Label(
+            "Search apps, windows, files and actions",
+        )]);
         header.append(&entry);
-        let escape = gtk::Button::with_label("Esc");
-        escape.set_tooltip_text(Some("Clear or close"));
-        escape.set_valign(gtk::Align::Center);
-        header.append(&escape);
+        entry.set_secondary_icon_tooltip_text(Some("Clear search"));
         body.append(&header);
 
         let results = gio::ListStore::new::<glib::BoxedAnyObject>();
         let selection = gtk::SingleSelection::new(Some(results.clone()));
-        let list = gtk::ListView::new(Some(selection.clone()), Some(rows::factory()));
-        list.set_single_click_activate(true);
+        selection.set_autoselect(false);
+        selection.set_can_unselect(true);
+        let dragging = Rc::new(Cell::new(false));
+        let list = gtk::ListView::new(
+            Some(selection.clone()),
+            Some(rows::factory(dragging.clone())),
+        );
         list.set_focusable(false);
         let scroller = gtk::ScrolledWindow::builder()
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
+            .propagate_natural_height(true)
+            .min_content_height(ROW_HEIGHT + LIST_PADDING)
+            .max_content_height(PAGE * ROW_HEIGHT + LIST_PADDING)
             .build();
-        let overlay = gtk::Overlay::new();
-        overlay.set_child(Some(&scroller));
+        let panel = gtk::Overlay::new();
+        panel.add_css_class("results");
+        panel.set_visible(false);
+        panel.set_child(Some(&scroller));
         let empty = gtk::Label::new(None);
-        empty.add_css_class("dim-label");
-        overlay.add_overlay(&empty);
-        body.append(&overlay);
+        empty.add_css_class("empty");
+        empty.set_wrap(true);
+        panel.add_overlay(&empty);
+        body.append(&panel);
 
-        let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        footer.add_css_class("footer");
-        let status = gtk::Label::builder()
-            .hexpand(true)
-            .xalign(0.0)
-            .ellipsize(pango::EllipsizeMode::End)
-            .build();
-        footer.append(&status);
         let shortcuts = gtk::Label::new(None);
-        footer.append(&shortcuts);
-        body.append(&footer);
+        shortcuts.add_css_class("shortcuts");
+        shortcuts.set_halign(gtk::Align::End);
+        shortcuts.set_visible(false);
+        body.append(&shortcuts);
+
+        let error = gtk::Label::new(None);
+        error.add_css_class("error");
+        error.set_wrap(true);
+        error.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        error.set_max_width_chars(64);
+        error.set_justify(gtk::Justification::Center);
+        error.set_visible(false);
+        body.append(&error);
         let this = Rc::new(Self {
             window,
             entry,
             results,
             selection,
             list,
-            status,
+            panel,
+            error,
+            shortcuts,
+            alternate: Cell::new(false),
+            reviewing: Cell::new(false),
+            catalog_results: Cell::new(false),
+            clips: RefCell::default(),
+            pending: RefCell::default(),
             empty,
             monitor: gio::AppInfoMonitor::get(),
             request: Cell::new(None),
             early_enter: Cell::new(None),
             focused_at: Cell::new(0),
+            dragging,
             initial_times: RefCell::default(),
             deferred: RefCell::new(None),
             catalog: RefCell::new(Catalog::load()),
             windows: RefCell::default(),
             switching: RefCell::default(),
-            shortcuts,
         });
-        this.wire(escape);
+        this.wire();
         WidgetExt::realize(&this.window);
-        this.search(None);
         this
     }
 
-    fn wire(self: &Rc<Self>, escape: gtk::Button) {
+    fn wire(self: &Rc<Self>) {
         let this = self;
+        this.selection.connect_selected_item_notify(glib::clone!(
+            #[weak]
+            this,
+            move |_| this.update_shortcuts(false)
+        ));
         this.entry.connect_changed(glib::clone!(
             #[weak]
             this,
@@ -196,28 +227,15 @@ impl Launcher {
             this,
             move |_| this.enter(Intent::Open)
         ));
-        this.selection.connect_selected_item_notify(glib::clone!(
-            #[weak]
-            this,
-            move |selection| {
-                let item = selection
-                    .selected_item()
-                    .and_downcast::<glib::BoxedAnyObject>();
-                this.shortcuts.set_text(
-                    item.as_ref()
-                        .map_or("", |item| item.borrow::<Row>().shortcuts()),
-                );
-            }
-        ));
         this.list.connect_activate(glib::clone!(
             #[weak]
             this,
             move |_, pos| this.activate(pos, Intent::Open)
         ));
-        escape.connect_clicked(glib::clone!(
+        this.entry.connect_icon_release(glib::clone!(
             #[weak]
             this,
-            move |_| this.escape()
+            move |_, _| this.escape()
         ));
         this.window.connect_is_active_notify(glib::clone!(
             #[weak]
@@ -225,7 +243,9 @@ impl Launcher {
             move |window| {
                 if window.is_active() {
                     this.focused_at.set(glib::monotonic_time());
-                } else if window.is_visible() {
+                // A native Wayland drag temporarily transfers keyboard focus.
+                // Keep its source surface alive until GTK finishes the transfer.
+                } else if window.is_visible() && !this.dragging.get() {
                     this.dismiss();
                 }
             }
@@ -255,6 +275,9 @@ impl Launcher {
                 }
                 match key {
                     gdk::Key::Escape => this.escape(),
+                    gdk::Key::Tab | gdk::Key::ISO_Left_Tab => {
+                        this.update_shortcuts(!this.alternate.get())
+                    }
                     gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter
                         if state.contains(gdk::ModifierType::SHIFT_MASK) =>
                     {
@@ -264,11 +287,14 @@ impl Launcher {
                         let step = match key {
                             gdk::Key::Down => 1,
                             gdk::Key::Up => -1,
-                            gdk::Key::Page_Down => 6,
-                            _ => -6,
+                            gdk::Key::Page_Down => PAGE,
+                            _ => -PAGE,
                         };
-                        let pos = this.selection.selected().saturating_add_signed(step);
-                        this.select(pos.min(this.results.n_items().saturating_sub(1)));
+                        let pos = match this.selection.selected() {
+                            gtk::INVALID_LIST_POSITION => 0,
+                            selected => selected.saturating_add_signed(step),
+                        };
+                        this.select(pos.min(this.selection.n_items().saturating_sub(1)));
                     }
                     _ => return glib::Propagation::Proceed,
                 }
@@ -300,7 +326,9 @@ impl Launcher {
                                 .selected_item()
                                 .and_downcast::<glib::BoxedAnyObject>();
                             this.catalog.replace(Catalog::load());
-                            this.search(selected.as_ref());
+                            if this.catalog_results.get() {
+                                this.search(selected.as_ref());
+                            }
                         }
                     ),
                 );
@@ -309,48 +337,191 @@ impl Launcher {
     }
 
     fn select(&self, pos: u32) {
-        if pos < self.results.n_items() {
+        if pos < self.selection.n_items() {
             self.selection.set_selected(pos);
             self.list.scroll_to(pos, gtk::ListScrollFlags::NONE, None);
         }
     }
 
-    fn search(&self, preserve: Option<&glib::BoxedAnyObject>) {
+    fn update_shortcuts(&self, alternate: bool) {
+        self.alternate.set(false);
+        let Some(item) = self
+            .selection
+            .selected_item()
+            .and_downcast::<glib::BoxedAnyObject>()
+        else {
+            self.shortcuts.set_visible(false);
+            return;
+        };
+        let (primary, secondary) = match &*item.borrow::<Row>() {
+            Row::Action(action) => action.shortcuts(self.reviewing.get()),
+            Row::App(..) => ("Open", Some("New window")),
+            Row::Window(_, app) => ("Switch", app.is_some().then_some("New window")),
+        };
+        let text = if let Some(secondary) = secondary {
+            self.alternate.set(alternate);
+            let (active, other) = if alternate {
+                (secondary, primary)
+            } else {
+                (primary, secondary)
+            };
+            format!("<b>Enter</b>   {active}       ·       <b>Tab</b>   {other}")
+        } else {
+            format!("<b>Enter</b>   {primary}")
+        };
+        self.shortcuts.set_markup(&text);
+        self.shortcuts.set_visible(true);
+    }
+
+    fn search(self: &Rc<Self>, preserve: Option<&glib::BoxedAnyObject>) {
+        if let Some(task) = self.pending.take() {
+            task.abort();
+        }
+        self.catalog_results.set(false);
+        self.reviewing.set(false);
+        let input = self.entry.text();
+        let query = input.trim();
+        self.error.set_visible(false);
+        self.shortcuts.set_visible(false);
+        if query.is_empty() {
+            // A collapsed panel must have no target for Enter or Shift+Enter.
+            self.panel.set_visible(false);
+            self.results.remove_all();
+            self.entry.set_secondary_icon_name(None);
+            return;
+        }
+        if let Some(term) = query.strip_prefix('/') {
+            self.search_files(term.trim());
+            return;
+        }
+        if let Some(text) = query.strip_prefix('>') {
+            let text = text.trim();
+            if text.is_empty() {
+                self.show(vec![], "Type a command to review in Terminal", None);
+            } else if input.chars().count() >= 256
+                || text.chars().any(|c| {
+                    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+            {
+                self.show(
+                    vec![],
+                    "Use a single line of fewer than 256 characters",
+                    None,
+                );
+            } else {
+                self.show(vec![Row::Action(Action::Terminal(text.into()))], "", None);
+            }
+            return;
+        }
+        if query.eq_ignore_ascii_case("clip")
+            || query
+                .get(..5)
+                .is_some_and(|s| s.eq_ignore_ascii_case("clip "))
+        {
+            let rows = self
+                .clips
+                .borrow()
+                .results(&query[4..])
+                .into_iter()
+                .map(Row::Action)
+                .collect();
+            self.show(rows, "No matching saved text", None);
+            return;
+        }
+        if let Some(answer) = calculate::evaluate(query) {
+            match answer {
+                Ok(answer) => self.show(vec![Row::Action(Action::Copy(answer))], "", None),
+                Err(message) => self.show(vec![], message, None),
+            }
+            return;
+        }
+        self.catalog_results.set(true);
         let catalog = self.catalog.borrow();
         let windows = self.windows.borrow();
-        let query = self.entry.text();
-        let hits = catalog.index.search_all(&query, &windows);
-        let mut selected = 0;
-        let mut items = Vec::with_capacity(hits.len());
-        for hit in hits {
-            let row = Row::new(hit, &catalog, &windows);
-            if let Some(old) = preserve
-                && row.same_target(&old.borrow::<Row>())
-            {
-                selected = items.len() as u32;
-            }
-            items.push(glib::BoxedAnyObject::new(row));
-        }
-        let count = items.len();
-        self.results.splice(0, self.results.n_items(), &items);
-        self.select(selected);
-        self.empty.set_visible(count == 0);
-        self.empty.set_text(if query.trim_start().starts_with('@') {
-            "No matching windows. Try another title."
+        let rows = actions::shortcut(query)
+            .into_iter()
+            .map(Row::Action)
+            .chain(
+                catalog
+                    .index
+                    .search_all(query, &windows)
+                    .into_iter()
+                    .map(|hit| Row::new(hit, &catalog, &windows)),
+            )
+            .collect();
+        let empty = if query.trim_start().starts_with('@') {
+            "No matching windows"
         } else if catalog.apps.is_empty() && windows.entries().is_empty() {
-            "No visible applications installed"
+            "No applications available"
         } else {
-            "No matches. Try another name or keyword."
+            "No matching apps or windows"
+        };
+        self.show(rows, empty, preserve);
+    }
+
+    fn show(&self, rows: Vec<Row>, empty: &str, preserve: Option<&glib::BoxedAnyObject>) {
+        let alternate = self.alternate.get();
+        let selected = preserve.and_then(|old| {
+            rows.iter()
+                .position(|row| row.same_target(&old.borrow::<Row>()))
         });
-        self.status.remove_css_class("error");
-        if query.is_empty() && !windows.entries().is_empty() {
-            self.status.set_text("@   Windows only");
+        let items: Vec<_> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+        self.results.splice(0, self.results.n_items(), &items);
+        if let Some(index) = selected {
+            self.select(index as u32);
+        } else if preserve.is_none() {
+            self.select(0);
         } else {
-            self.status.set_text(&format!(
-                "{count} result{}",
-                if count == 1 { "" } else { "s" }
-            ));
+            self.selection.set_selected(gtk::INVALID_LIST_POSITION);
         }
+        self.update_shortcuts(selected.is_some() && alternate);
+        self.empty.set_visible(items.is_empty());
+        self.empty.set_text(empty);
+        self.entry
+            .set_secondary_icon_name(Some("window-close-symbolic"));
+        self.panel.set_visible(true);
+    }
+
+    // Dropping GIO futures cancels their requests. A changed query or
+    // dismissal also aborts debounce timers and suppresses stale completions.
+    fn run_task<T: 'static>(
+        self: &Rc<Self>,
+        work: impl Future<Output = Result<T, &'static str>> + 'static,
+        finish: impl FnOnce(&Rc<Self>, T) + 'static,
+    ) {
+        let weak = Rc::downgrade(self);
+        let handle = glib::spawn_future_local(async move {
+            let result = work.await;
+            if let Some(this) = weak.upgrade() {
+                this.pending.take();
+                match result {
+                    Ok(value) => finish(&this, value),
+                    Err(message) => this.error(message),
+                }
+            }
+        });
+        self.pending.replace(Some(handle));
+    }
+
+    fn search_files(self: &Rc<Self>, term: &str) {
+        if term.chars().count() < 2 {
+            self.show(vec![], "Type at least two characters after /", None);
+            return;
+        }
+        self.show(vec![], "Searching Files…", None);
+        let Some(bus) = self.window.application().and_then(|a| a.dbus_connection()) else {
+            self.show(vec![], "File search needs a desktop session", None);
+            return;
+        };
+        self.run_task(files::search(bus, term.to_owned()), |this, hits| {
+            this.show(
+                hits.into_iter()
+                    .map(|hit| Row::Action(Action::File(hit)))
+                    .collect(),
+                "No matching files",
+                None,
+            );
+        });
     }
 
     // Mutter can deliver a queued press after a newer press during the first
@@ -423,7 +594,6 @@ impl Launcher {
                 })
                 .collect();
             self.windows.replace(WindowIndex::new(windows));
-            self.search(None);
         }
         self.present();
     }
@@ -438,6 +608,16 @@ impl Launcher {
             self.entry.set_position(-1);
         }
         let early = self.early_enter.take();
+        // The Shell handoff may supply a pending Enter over D-Bus. Require
+        // a local activation of the visible Save row for clipboard reads.
+        if self
+            .selection
+            .selected_item()
+            .and_downcast::<glib::BoxedAnyObject>()
+            .is_some_and(|item| matches!(*item.borrow::<Row>(), Row::Action(Action::Save)))
+        {
+            return;
+        }
         if submit {
             self.submit(intent);
         } else if let Some(intent) = early {
@@ -491,17 +671,25 @@ impl Launcher {
     }
 
     fn activate(self: &Rc<Self>, pos: u32, intent: Intent) {
-        if self.switching.borrow().is_some() {
+        if self.switching.borrow().is_some() || self.pending.borrow().is_some() {
             return;
         }
         let Some(item) = self
-            .results
+            .selection
             .item(pos)
             .and_downcast::<glib::BoxedAnyObject>()
         else {
             return;
         };
         let row = item.borrow::<Row>();
+        let alternate = self.alternate.get() && pos == self.selection.selected();
+        if let Row::Action(action) = &*row {
+            if intent == Intent::Open {
+                self.perform(action, alternate);
+            }
+            return;
+        }
+        let intent = if alternate { Intent::NewWindow } else { intent };
         if intent == Intent::Open
             && let Row::Window(window, _) = &*row
         {
@@ -526,6 +714,92 @@ impl Launcher {
             return;
         }
         self.catalog.borrow_mut().index.record_launch(index);
+        self.dismiss();
+    }
+
+    fn perform(self: &Rc<Self>, action: &Action, alternate: bool) {
+        match action {
+            Action::Copy(answer) => {
+                let mut value = answer.text.clone();
+                if alternate {
+                    value = format!(
+                        "{} = {value}",
+                        self.entry.text().trim().trim_start_matches('=')
+                    );
+                }
+                self.entry.clipboard().set_text(&value);
+            }
+            Action::File(file) => {
+                let Some(bus) = self.window.application().and_then(|a| a.dbus_connection()) else {
+                    self.error("Could not reach the desktop session.");
+                    return;
+                };
+                let context = WidgetExt::display(&self.window)
+                    .app_launch_context()
+                    .upcast();
+                let file = file.clone();
+                self.run_task(
+                    async move { file.open(bus, alternate, context).await },
+                    |this, ()| this.dismiss(),
+                );
+                return;
+            }
+            Action::Cancel => {
+                self.escape();
+                return;
+            }
+            Action::Power(..) | Action::Terminal(_) if !self.reviewing.get() => {
+                self.cancel_submit();
+                self.catalog_results.set(false);
+                self.reviewing.set(true);
+                self.show(
+                    vec![Row::Action(Action::Cancel), Row::Action(action.clone())],
+                    "",
+                    None,
+                );
+                let prompt = match action {
+                    Action::Terminal(text) => format!("Run this command in Terminal?\n{text}"),
+                    Action::Power(_, "--logout") => {
+                        "Log out? GNOME will ask for confirmation.".into()
+                    }
+                    _ => format!(
+                        "{} the computer? GNOME will ask for confirmation.",
+                        action.presentation().1
+                    ),
+                };
+                self.error(&prompt);
+                return;
+            }
+            Action::Save => {
+                self.run_task(clips::read(self.entry.clipboard()), |this, text| {
+                    this.clips.borrow_mut().save(text);
+                    this.search(None);
+                });
+                return;
+            }
+            Action::Clip(text) if alternate => {
+                self.clips.borrow_mut().remove(text);
+                self.search(None);
+                return;
+            }
+            Action::Clip(text) => self.entry.clipboard().set_text(text),
+            Action::Clear => {
+                self.clips.take();
+                self.search(None);
+                return;
+            }
+            _ => {
+                let target = if alternate && matches!(action, Action::Updates) {
+                    &Action::Panel("Updates", "updates")
+                } else {
+                    action
+                };
+                if let Err(message) = target.launch() {
+                    self.error(message);
+                    return;
+                }
+            }
+        }
         self.dismiss();
     }
 
@@ -575,9 +849,16 @@ impl Launcher {
     }
 
     fn error(&self, message: &str) {
-        self.status.add_css_class("error");
-        self.status.set_text(message);
-        self.shortcuts.set_text("");
+        // The user may have cleared the search during a window switch.
+        if !self.panel.is_visible() {
+            return;
+        }
+        if self.results.n_items() == 0 {
+            self.empty.set_text(message);
+            return;
+        }
+        self.error.set_text(message);
+        self.error.set_visible(true);
         self.entry.grab_focus_without_selecting();
     }
 
@@ -606,13 +887,7 @@ impl Launcher {
         }
         self.window.set_visible(false);
         // Keep only the application catalog between opens, never window titles.
-        let had_windows = !self.windows.take().entries().is_empty();
-        if !self.entry.text().is_empty() {
-            self.entry.set_text("");
-        } else if had_windows || self.status.has_css_class("error") {
-            self.search(None);
-        } else {
-            self.select(0);
-        }
+        self.windows.take();
+        self.entry.set_text("");
     }
 }

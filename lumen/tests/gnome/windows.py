@@ -75,16 +75,51 @@ def new_window(keys, log, text, marker, restart=None):
     marker.unlink()
 
 
-def check_windows(keys, log, binary):
+def check_windows(keys, log, binary, app=None):
     keys.tap(keys.ESC)
     time.sleep(.5)
-    app = Gtk.Application(application_id='io.github.lumen.Paperclip')
-    app.register(None)
+    if app is None:
+        app = Gtk.Application(application_id='io.github.lumen.Paperclip')
+        app.register(None)
     maple = make_window(app, 'Maple')
     move_to(keys, log, '4')
-    birch = make_window(app, 'Birch')
+    birch = make_window(app, 'Birch — Chromium')
     move_to(keys, log, '5')
     wait_for(lambda: not birch.is_active(), 'Birch remained focused on workspace 5')
+
+    # Even with two windows and a launch fixture, Super opens just the field.
+    search(keys, log, '')
+    _, bar = until(log, 'panel')
+    assert int(bar[3]) < 100, bar
+    keys.tap(keys.ENTER)
+    keys.tap(ord(' '))
+    keys.tap(0xff54)  # Down
+    keys.tap(keys.ENTER)
+    time.sleep(.15)
+    events = log.read()
+    assert not any(e in events for e in ('unfocused', 'workspace', 'panel ')), events
+    keys.tap(0xff08)  # Backspace
+
+    keys.tap(ord('@'))
+    _, expanded = until(log, 'panel')
+    assert expanded[:3] == bar[:3] and int(expanded[3]) > int(bar[3]), (bar, expanded)
+    keys.tap(0xff08)
+    _, cleared = until(log, 'panel')
+    assert cleared == bar, (cleared, bar)
+    keys.send(0xffe1, True)  # Shift_L
+    keys.tap(keys.ENTER)
+    keys.send(0xffe1, False)
+    time.sleep(.15)
+    assert not (Path.home() / 'new-window').exists(), 'Hidden window activated'
+
+    keys.tap(ord('m'))
+    until(log, 'panel')
+    keys.tap(keys.ESC)
+    _, cleared = until(log, 'panel')
+    assert cleared == bar, (cleared, bar)
+    keys.tap(keys.ESC)
+    until(log, 'unfocused')
+    print('Super opened only the search bar. Typing expanded it and clearing restored it.')
 
     search(keys, log, 'paperclip')
     keys.tap(keys.ENTER)
@@ -105,7 +140,7 @@ def check_windows(keys, log, binary):
     time.sleep(.2)
     assert not (Path.home() / 'launched').exists(), '@ matched an unopened application'
     keys.tap(keys.ESC)
-    type_ahead(keys, '@birch')
+    type_ahead(keys, '@chromium')
     keys.tap(keys.ENTER)
     switched(log, '4')
     wait_for(birch.is_active, 'Window-only search did not activate Birch')

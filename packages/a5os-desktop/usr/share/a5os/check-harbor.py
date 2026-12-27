@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as home:
     from gi.repository import Gio
     handler = Gio.AppInfo.get_default_for_type("inode/directory", False)
     if not handler or handler.get_id() != "io.github.andershfranzen.Harbor.desktop":
-        raise SystemExit("Harbor is not the Ubuntu session default for folders")
+        raise SystemExit("Files is not the Ubuntu session default for folders")
     if not Path("/usr/share/gnome-shell/search-providers/io.github.andershfranzen.Harbor.search-provider.ini").is_file():
-        raise SystemExit("Harbor search provider is missing")
-    print("Harbor is the default file manager for new Ubuntu profiles.")
+        raise SystemExit("The Files search provider is missing")
+    print("Files is the default file manager for new Ubuntu profiles.")

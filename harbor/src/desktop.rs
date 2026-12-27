@@ -115,11 +115,16 @@ async fn find(dir: gio::File, query: String, settings: Settings) -> Vec<Hit> {
                     break;
                 }
                 for info in batch {
-                    if !settings.hidden && (info.is_hidden() || info.is_backup()) {
+                    if !settings.hidden
+                        && (info.boolean("standard::is-hidden")
+                            || info.boolean("standard::is-backup"))
+                    {
                         continue;
                     }
                     let file = iter.child(&info);
-                    if recurse && info.file_type() == gio::FileType::Directory && !info.is_symlink()
+                    if recurse
+                        && info.file_type() == gio::FileType::Directory
+                        && !info.boolean("standard::is-symlink")
                     {
                         queue.push_back((file.clone(), depth + 1));
                     }
@@ -128,7 +133,8 @@ async fn find(dir: gio::File, query: String, settings: Settings) -> Vec<Hit> {
                         score
                     } else if settings.default_contents
                         && (indexed.contains(&file.uri())
-                            || (info.size() <= 2 * 1024 * 1024
+                            || (info.has_attribute("standard::size")
+                                && info.size() <= 2 * 1024 * 1024
                                 && info.content_type().is_some_and(|t| {
                                     t.starts_with("text/")
                                         || gio::content_type_is_a(&t, "text/plain")

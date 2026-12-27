@@ -1,11 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="g" x1="0" x2=".6" y1="0" y2="1">
-      <stop stop-color="#b497ff"/><stop offset="1" stop-color="#6641dc"/>
+    <linearGradient id="rim" x2=".4" y2="1">
+      <stop stop-color="#f0ddff"/><stop offset=".4" stop-color="#ac8bff"/><stop offset="1" stop-color="#6541d9"/>
+    </linearGradient>
+    <linearGradient id="grip" x2="1" y2=".1">
+      <stop stop-color="#4221a1"/><stop offset=".45" stop-color="#9665f3"/><stop offset=".7" stop-color="#b99bff"/><stop offset="1" stop-color="#7141cc"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".28" cy=".2" r=".92">
+      <stop stop-color="#775bf4"/><stop offset=".68" stop-color="#3822a4"/><stop offset="1" stop-color="#150e64"/>
+    </radialGradient>
+    <linearGradient id="star" x2=".5" y2="1">
+      <stop stop-color="#fff"/><stop offset=".56" stop-color="#fff6c2"/><stop offset="1" stop-color="#ffa645"/>
     </linearGradient>
   </defs>
-  <rect x="8" y="12" width="112" height="112" rx="31" fill="#40239b"/>
-  <rect x="8" y="6" width="112" height="112" rx="31" fill="url(#g)"/>
-  <path d="M56 20c4 31 9 37 37 42-28 4-33 11-37 42-5-31-9-38-38-42 29-5 33-11 38-42" fill="white"/>
-  <path d="M91 18c2 14 5 17 18 19-13 2-16 5-18 20-2-15-5-18-18-20 13-2 16-5 18-19" fill="#ffe48e"/>
+  <g transform="translate(95 93) rotate(-45)">
+    <rect x="-10" y="-25" width="20" height="58" rx="10" fill="#21105d"/>
+    <rect x="-13" y="-11" width="26" height="44" rx="12" fill="#291071"/>
+    <rect x="-11" y="-14" width="24" height="44" rx="11" fill="url(#grip)"/>
+  </g>
+  <circle cx="53" cy="55" r="47" fill="#341977"/>
+  <circle cx="53" cy="51" r="47" fill="url(#rim)" stroke="#7150ce" stroke-width="1.5"/>
+  <circle cx="53" cy="51" r="38" fill="url(#glass)"/>
+  <path fill="#e1defe" opacity=".25" d="M15 51a38 38 0 0 1 68-23C55 20 48 61 15 57Z"/>
+  <path fill="url(#star)" d="M53 19C59 42 61 45 84 51 61 57 59 60 53 83 47 60 45 57 22 51 45 45 47 42 53 19Z"/>
+  <path fill="#ffb448" d="M104 6q2 12 14 14-12 2-14 14-2-12-14-14 12-2 14-14Z"/>
 </svg>

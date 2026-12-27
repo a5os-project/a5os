@@ -1,0 +1,15 @@
+[workspace]
+members = ["ui", "editor", "player", "preview", "settings"]
+exclude = ["target", "scripts", "tests", "data"]
+resolver = "3"
+
+[workspace.dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
+a5os-ui = { path = "ui" }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+codegen-units = 8

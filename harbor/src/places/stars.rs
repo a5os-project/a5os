@@ -1,5 +1,6 @@
-//! URI membership belongs to Settings. Keep local identities separately so
+//! Harbor stars belong to Settings. Keep local identities separately so
 //! moving an item with another program doesn't strand its star at the old URI.
+mod follow;
 use super::{Event, Places, State, alert};
 use gtk::{gio, glib, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -148,6 +149,7 @@ thread_local! {
 #[derive(Default)]
 pub(super) struct Tracker {
     members: RefCell<Option<BTreeSet<String>>>,
+    follow: follow::Follow,
     records: RefCell<Records>,
     monitors: RefCell<Vec<gio::FileMonitor>>,
     windows: RefCell<Vec<Weak<State>>>,
@@ -171,6 +173,7 @@ impl Tracker {
             {
                 tracker.records.replace(records);
             }
+            tracker.resume_following();
             slot.replace(Rc::downgrade(&tracker));
             tracker
         })
@@ -183,11 +186,12 @@ impl Tracker {
     }
 
     pub(super) fn sync(self: &Rc<Self>, stars: &BTreeSet<String>) {
-        if self.members.borrow().as_ref() == Some(stars) {
+        let stars = self.follow.combined(stars);
+        if self.members.borrow().as_ref() == Some(&stars) {
             return;
         }
         self.members.replace(Some(stars.clone()));
-        self.watch(stars);
+        self.watch(&stars);
         self.refresh();
     }
 
@@ -308,59 +312,17 @@ impl Tracker {
     }
 }
 
-// Read only from a throwaway copy. TinySPARQL can create locks or sidecar
-// files even for read queries, which must never touch another app's database.
-fn import_database(source: &Path) -> anyhow::Result<Vec<String>> {
-    let copy = tempfile::tempdir()?;
-    anyhow::ensure!(
-        source.join("meta.db").is_file(),
-        "No GNOME Files star database was found."
-    );
-    for name in ["meta.db", "meta.db-wal"] {
-        let from = source.join(name);
-        if from.is_file() {
-            fs::copy(from, copy.path().join(name))?;
-        }
-    }
-    let query = r#"SELECT DISTINCT ?uri ?value WHERE {
-        ?uri ?predicate ?value .
-        FILTER (STRENDS(STR(?predicate), "hasTag") || STRENDS(STR(?predicate), "starred"))
-    }"#;
-    let output = std::process::Command::new("tinysparql")
-        .args(["query", "--database"])
-        .arg(copy.path())
-        .args(["--query", query])
-        .env("LC_ALL", "C.UTF-8")
-        .output()?;
-    anyhow::ensure!(
-        output.status.success(),
-        "Could not read the GNOME star database."
-    );
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .filter_map(|s| s.rsplit_once(", "))
-        .filter(|(uri, value)| {
-            uri.starts_with("file:///")
-                && (value.ends_with("#predefined-tag-favorite") || matches!(*value, "true" | "1"))
-        })
-        .map(|(uri, _)| uri.to_string())
-        .collect())
-}
-
 pub(super) fn import(places: &Places) {
     let Some(win) = places.0.window.upgrade() else {
         return;
     };
     let weak = Rc::downgrade(&places.0);
     glib::spawn_future_local(async move {
-        let result =
-            gio::spawn_blocking(|| import_database(&glib::user_data_dir().join("nautilus/tags")))
-                .await;
+        let result = gio::spawn_blocking(follow::read_stars).await;
         let uris = match result {
             Ok(Ok(uris)) if !uris.is_empty() => uris,
             Ok(Ok(_)) => {
-                alert(&win, "No supported GNOME stars were found.");
+                alert(&win, "No supported GNOME favorites were found.");
                 return;
             }
             Ok(Err(e)) => {
@@ -368,14 +330,14 @@ pub(super) fn import(places: &Places) {
                 return;
             }
             Err(_) => {
-                alert(&win, "Unable to read stars.");
+                alert(&win, "Unable to read favorites.");
                 return;
             }
         };
         let confirm = gtk::AlertDialog::builder()
-            .message("Import GNOME stars?")
+            .message("Import GNOME favorites?")
             .detail(format!(
-                "Add {} starred locations to Harbor. The original list will stay unchanged.",
+                "Add {} locations to Favorites. The original list will stay unchanged.",
                 uris.len()
             ))
             .buttons(["Cancel", "Import"])

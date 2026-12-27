@@ -1,6 +1,7 @@
 """Converge Ubuntu Desktop's browser packages on a running, snap-enabled system."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,33 @@ def associations(personal):
                 Gio.Settings.sync()
 
 
+def snapshot_rows(command, selector):
+    output = subprocess.check_output(
+        [*ADMIN, '/usr/bin/snap', command, '--abs-time', selector],
+        text=True, env=dict(os.environ, LC_ALL='C'))
+    if output.strip() == 'No snapshots found.':
+        return []
+    table = [line.split() for line in output.splitlines() if line.strip()]
+    if (len(table) < 2 or table[0] != 'Set Snap Age Version Rev Size Notes'.split()
+            or any(len(row) < 7 or not re.fullmatch(r'[1-9][0-9]*', row[0]) for row in table[1:])):
+        sys.exit('Could not identify Firefox snapshots. No snapshots were deleted.')
+    return table[1:]
+
+
+def save_firefox():
+    previous = {row[0] for row in snapshot_rows('saved', 'firefox')}
+    # snap save lists the new set. Never infer ownership from the latest set ID.
+    rows = snapshot_rows('save', 'firefox')
+    if len(rows) != 1:
+        sys.exit('Expected one new Firefox snapshot. Firefox was left installed.')
+    snapshot = rows[0]
+    if (snapshot[0] in previous or snapshot[1] != 'firefox'
+            or len(snapshot) != 7 or snapshot[-1] != '-'):
+        sys.exit('Could not identify the new Firefox snapshot. Firefox was left installed.')
+    subprocess.run([*ADMIN, '/usr/bin/snap', 'check-snapshot', snapshot[0], 'firefox'], check=True)
+    return snapshot
+
+
 def apply():
     current = snaps()
     if 'chromium' not in current:
@@ -70,13 +98,18 @@ def apply():
     if os.geteuid() != 0:
         associations(personal=True)
     if 'firefox' in current:
-        print('Saving a Firefox snapshot for all users before removal.', flush=True)
-        subprocess.run([*ADMIN, '/usr/bin/snap', 'save', 'firefox'], check=True)
+        print('Saving a temporary Firefox snapshot for all users until migration succeeds.', flush=True)
+        snapshot = save_firefox()
     if firefox_deb():
         # dpkg refuses to break dependencies. Never let a solver remove other packages.
         subprocess.run([*ADMIN, '/usr/bin/dpkg', '--remove', 'firefox'], check=True)
     if 'firefox' in current:
-        subprocess.run([*ADMIN, '/usr/bin/snap', 'remove', 'firefox'], check=True)
+        # Avoid a second automatic snapshot. Keep the checked backup on any failure.
+        subprocess.run([*ADMIN, '/usr/bin/snap', 'remove', '--purge', 'firefox'], check=True)
+        verify()
+        if snapshot_rows('saved', f'--id={snapshot[0]}') != [snapshot]:
+            sys.exit('Firefox snapshot changed during migration. Skipping snapshot cleanup.')
+        subprocess.run([*ADMIN, '/usr/bin/snap', 'forget', snapshot[0], 'firefox'], check=True)
 
 
 def verify():

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ImageMagick
+TryExec=/usr/bin/display-im7.q16
+Exec=/usr/bin/display-im7.q16 -nostdin %F
+Icon=display-im7.q16
+NoDisplay=true
+Terminal=false

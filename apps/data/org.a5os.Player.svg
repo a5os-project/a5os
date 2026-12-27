@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="disc" x2=".38" y2="1">
+      <stop stop-color="#ffce55"/><stop offset=".38" stop-color="#ff704a"/><stop offset=".75" stop-color="#fa385c"/><stop offset="1" stop-color="#bc165d"/>
+    </linearGradient>
+    <linearGradient id="play" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#fff1d2"/>
+    </linearGradient>
+    <path id="triangle" d="M46 37q0-9 8-5l44 25q8 5 0 10L54 92q-8 4-8-5Z"/>
+  </defs>
+  <circle cx="64" cy="66" r="56" fill="#76164e"/>
+  <circle cx="64" cy="61" r="56" fill="url(#disc)"/>
+  <path fill="#fff7bc" opacity=".32" d="M9 51A56 56 0 0 1 98 16C53 0 34 47 9 51Z"/>
+  <path fill="#8f0f59" opacity=".46" d="M23 99c41 14 69-2 96-49a56 56 0 0 1-96 49Z"/>
+  <g fill="none" stroke-linecap="round" stroke-width="3">
+    <path stroke="#fff4b7" opacity=".7" d="M17 62a47 47 0 0 1 30-45M25 67a39 39 0 0 1 9-31"/>
+    <path stroke="#ff9e7d" opacity=".67" d="M110 71a47 47 0 0 1-35 36"/>
+  </g>
+  <use xlink:href="#triangle" transform="translate(0 5)" fill="#99104d" opacity=".65"/>
+  <use xlink:href="#triangle" fill="url(#play)"/>
+</svg>

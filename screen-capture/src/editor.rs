@@ -109,7 +109,7 @@ impl Mark {
                 cr.fill()?;
             }
             Tool::Text | Tool::Number => {
-                cr.select_font_face("Lato", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+                cr.select_font_face("Inter", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
                 if self.tool == Tool::Number {
                     cr.arc(x, y, 14. * unit, 0., TAU);
                     cr.fill()?;

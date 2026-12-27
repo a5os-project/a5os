@@ -2,6 +2,8 @@
 set -e
 if [ "$1" = remove ]; then
     /usr/bin/python3 -I /usr/share/a5os/dock.py restore
+    /usr/bin/python3 -I /usr/share/a5os/settings.py restore
+    update-alternatives --remove x-terminal-emulator /usr/bin/a5os-ghostty
     update-alternatives --remove default.plymouth /usr/share/plymouth/themes/a5os/a5os.plymouth
     dpkg-trigger --no-await update-initramfs
 

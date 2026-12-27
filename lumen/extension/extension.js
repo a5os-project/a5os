@@ -8,6 +8,7 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js';
 
 const APP = 'io.github.lumen.Launcher';
 const PATH = '/io/github/lumen/Launcher';
@@ -22,8 +23,8 @@ const WINDOWS_IFACE = `
 </node>`;
 const TIMEOUT_MS = 2000;
 // Match the GTK header so the first frame and the native entry line up.
-const WINDOW_WIDTH = 620;
-const WINDOW_HEIGHT = 476;
+const WINDOW_WIDTH = 640;
+const WINDOW_HEIGHT = 400;
 
 function isLauncher(window) {
     return window?.get_gtk_application_id() === APP;
@@ -39,7 +40,7 @@ function switchableWindows() {
     // every workspace, with the usual task switcher exclusions.
     return global.display.get_tab_list(Meta.TabList.NORMAL, null).filter(window =>
         !window.skip_taskbar && !isLauncher(window) && window.get_workspace() &&
-        window.get_gtk_application_id() !== 'org.gnome.Shell');
+        !['org.gnome.Shell', 'org.a5os.Dock'].includes(window.get_gtk_application_id()));
 }
 
 function windowId(window) {
@@ -83,6 +84,21 @@ export default class LumenExtension extends Extension {
         this._overlay = global.display.connect('overlay-key', () => this._onSuper());
         GObject.signal_handler_block(global.display, this._stock);
 
+        // A5OS keeps the window picker as the last vertical overview state.
+        // Leave horizontal workspace gestures and standalone Lumen alone.
+        const adjustment = Main.overview._overview?.controls?._stateAdjustment;
+        const bindings = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'});
+        if (Main.sessionMode.currentMode === 'ubuntu' &&
+            !bindings.get_strv('toggle-application-view').length &&
+            adjustment?.upper === ControlsState.APP_GRID) {
+            this._overviewAdjustment = adjustment;
+            adjustment.upper = ControlsState.WINDOW_PICKER;
+            // Shell initializes the picker state even when Ubuntu starts on
+            // the desktop. Match the hidden overview before the first shortcut.
+            if (!Main.overview.visible && !adjustment.getStateTransitionParams().transitioning)
+                adjustment.value = ControlsState.HIDDEN;
+        }
+
         // Warm the catalog and GTK without opening a window. GNOME Shell 51
         // promisifies Gio.DBusConnection.call in its environment module.
         this._lifetime = new Gio.Cancellable();
@@ -94,6 +110,9 @@ export default class LumenExtension extends Extension {
     }
 
     disable() {
+        if (this._overviewAdjustment?.upper === ControlsState.WINDOW_PICKER)
+            this._overviewAdjustment.upper = ControlsState.APP_GRID;
+        this._overviewAdjustment = null;
         this._lifetime.cancel();
         this._clearRequest();
         Gio.bus_unwatch_name(this._watch);
@@ -156,14 +175,15 @@ export default class LumenExtension extends Extension {
     _createEntry() {
         const entry = new St.Entry({
             style_class: 'search-entry',
-            hint_text: 'Search apps and windows',
+            hint_text: 'Search',
+            accessible_name: 'Search apps and windows',
             visible: false,
             can_focus: true,
-            height: 66,
+            height: 68,
         });
         entry.set_primary_icon(new St.Icon({
             icon_name: 'system-search-symbolic',
-            icon_size: 23,
+            icon_size: 26,
         }));
         entry.clutter_text.max_length = 256;
         entry.clutter_text.connect('activate', () => {
@@ -211,6 +231,21 @@ export default class LumenExtension extends Extension {
     _beginEntry(request) {
         const area = Main.layoutManager.getWorkAreaForMonitor(request.monitor);
         const width = Math.min(WINDOW_WIDTH, area.width);
+        const settings = St.Settings.get();
+        const dark = settings.color_scheme === St.SystemColorScheme.PREFER_DARK;
+        const accent = dark ? '#ff9a6b' : '#c94b22';
+        const palette = settings.high_contrast ? '' : `
+            background-color: ${dark ? '#28263b' : '#fbf7f5'};
+            color: ${dark ? '#fcf8f6' : '#211d30'};
+            caret-color: ${accent};
+            border: 1px solid rgba(255,255,255,0.24);
+            box-shadow: 0 8px 26px rgba(4,6,20,0.24);`;
+        this._entry.style = `margin: 0; padding: 0 22px; border-radius: 25px;
+            font-family: Lato; font-size: 1.53em; font-weight: normal;
+            transition-duration: 0ms; ${palette}`;
+        this._entry.get_primary_icon().style = `margin-right: 8px;
+            ${settings.high_contrast ? '' : `color: ${accent};`}`;
+        this._entry.get_hint_actor().style = 'margin: 0;';
         request.submit = false;
         request.newWindow = false;
         this._entry.width = width;
@@ -297,9 +332,11 @@ export default class LumenExtension extends Extension {
         if (monitor) {
             const area = layout.getWorkAreaForMonitor(monitor.index);
             const frame = window.get_frame_rect();
+            // Keep the search field fixed as the result list shrinks.
+            const height = Math.max(WINDOW_HEIGHT, frame.height);
             window.move_frame(false,
                 area.x + Math.max(0, Math.round((area.width - frame.width) / 2)),
-                area.y + Math.max(0, Math.round((area.height - frame.height) / 2)));
+                area.y + Math.max(0, Math.round((area.height - height) / 2)));
         }
         // GNOME 51 sets the initial animation transform before emitting
         // our map callback. Present the launcher fully visible on frame one.

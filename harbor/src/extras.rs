@@ -13,8 +13,8 @@ fn error(parent: &gtk::Window, title: &str, message: impl AsRef<str>) {
 pub fn destination(parent: &gtk::Window, action: &str, done: impl Fn(gio::File) + 'static) {
     let (title, label) = match action {
         "move-to" => ("Move to Folder", "Move Here"),
-        "extract" => ("Extract to Local Folder", "Extract Here"),
-        "compress" => ("Create Archive in Local Folder", "Select Folder"),
+        "extract" => ("Extract to Folder", "Extract Here"),
+        "compress" => ("Create Archive in Folder", "Select Folder"),
         _ => ("Copy to Folder", "Copy Here"),
     };
     let chooser = gtk::FileDialog::builder()

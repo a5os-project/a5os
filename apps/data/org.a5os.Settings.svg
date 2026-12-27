@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="slate" x2=".28" y2="1">
+      <stop stop-color="#7c92b5"/><stop offset=".55" stop-color="#434f77"/><stop offset="1" stop-color="#232843"/>
+    </linearGradient>
+    <linearGradient id="ceramic" x2=".25" y2="1">
+      <stop stop-color="#fff"/><stop offset=".5" stop-color="#ecf7ff"/><stop offset="1" stop-color="#abbee0"/>
+    </linearGradient>
+    <linearGradient id="dial" x2=".4" y2="1">
+      <stop stop-color="#ffce6d"/><stop offset="1" stop-color="#ff6137"/>
+    </linearGradient>
+    <path id="gear" d="M56 19h16l3 11 8 3 10-5 11 11-5 10 3 8 11 3v16l-11 3-3 8 5 10-11 11-10-5-8 3-3 11H56l-3-11-8-3-10 5-11-11 5-10-3-8-11-3V60l11-3 3-8-5-10 11-11 10 5 8-3Z" stroke-linejoin="round" stroke-width="4"/>
+  </defs>
+  <rect x="9" y="12" width="110" height="110" rx="28" fill="#171d37"/>
+  <rect x="9" y="7" width="110" height="110" rx="28" fill="url(#slate)"/>
+  <path fill="#fff" opacity=".3" d="M9 35Q10 7 37 7h54q26 0 28 28-5-25-28-25H37Q14 10 9 35Z"/>
+  <g transform="translate(9.6 4) scale(.85)">
+    <use xlink:href="#gear" y="5" fill="#181e38" stroke="#181e38"/>
+    <use xlink:href="#gear" fill="url(#ceramic)" stroke="url(#ceramic)"/>
+  </g>
+  <circle cx="64" cy="62" r="23" fill="#8599be"/>
+  <circle cx="64" cy="63" r="21" fill="#222b4a"/>
+  <circle cx="64" cy="64" r="14" fill="#b63f21"/>
+  <circle cx="64" cy="61" r="14" fill="url(#dial)"/>
+  <path stroke="#602835" stroke-width="4" stroke-linecap="round" d="m66 59 6-6"/>
+</svg>

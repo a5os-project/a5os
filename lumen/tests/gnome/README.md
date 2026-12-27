@@ -7,7 +7,7 @@ GNOME_TEST_SETUP=tests/gnome/setup-stock.sh agent-job tests/gnome/session.sh \
     /usr/bin/python3 tests/gnome/stock.py 50
 ```
 
-Omit `agent-job` if that workstation helper is unavailable. The wrapper starts a headless compositor with a private session bus, temporary home, runtime and XDG directories, and a keyfile settings backend. It loads a test observer alongside GNOME's built-in overview. The observer only records signals and inspects search state. Software rendering is requested via `LIBGL_ALWAYS_SOFTWARE=1`. The process can still see the host's installed apps and system services. This is a desktop test harness, not a security sandbox.
+Omit `agent-job` if that workstation helper is unavailable. The wrapper starts a headless compositor with a private session bus, temporary home, runtime and XDG directories, and a keyfile settings backend. It loads a test observer alongside GNOME's built-in overview. The benchmark observer records signals and inspects search state. The packaged A5OS test also enables a private observer interface to check dock geometry and capture the virtual display. Software rendering is requested via `LIBGL_ALWAYS_SOFTWARE=1`. The process can still see the host's installed apps and system services. This is a desktop test harness, not a security sandbox.
 
 ## Results
 
@@ -40,7 +40,9 @@ GNOME_TEST_SETUP=tests/gnome/setup-lumen.sh agent-job tests/gnome/session.sh \
     /usr/bin/python3 tests/gnome/launch.py
 ```
 
-The selector test covers typing during the focus change, launch, no-match retry, live app installation and removal, arrow keys, focus restoration to a Wayland client, all five workspace shortcuts, the stock Super+A grid, disabling and re-enabling, and fallback when the binary goes missing.
+The selector test covers typing during the focus change, launch, no-match retry, live app installation and removal, arrow keys, focus restoration to a Wayland client, all five workspace shortcuts, the stock Super+A grid on standalone installations, disabling and re-enabling, and fallback when the binary goes missing.
+
+Run [the packaged A5OS test](../../../tests/lumen-default.sh) from the distribution root after `./a5os build`. It verifies the hidden grid, the window picker, absence of the launcher in the dock, drag-to-pin, cancellation, off-dock release, launch, minimize and restore, all four dock positions and intelligent hiding. Its screenshots are in `dist/dock/`.
 
 Both launch benchmarks use the same test app. After three warmups they send Super, wait until 400 ms from the start, type `smoke`, wait 350 ms, and press Enter. The app runs `touch` on a marker in the temporary home. The harness checks for that file every millisecond. These pauses allow both implementations to settle. They dominate the total time. The paint timestamp is the first stage paint with Lumen focused or the first stage paint after the stock overview starts opening. Neither measures visible pixels on hardware.
 
@@ -63,8 +65,31 @@ GNOME_TEST_SETUP=tests/gnome/setup-windows.sh agent-job tests/gnome/session.sh \
     /usr/bin/python3 tests/gnome/windows.py
 ```
 
-The test opens two GTK4 windows of the same fixture app on workspaces 1 and 4. Starting on workspace 5, it checks that Enter activates the most recent window by app name, that a title selects its sibling, and that `@` limits results to windows and restores a minimized window. The client checks keyboard focus and the shell observer checks workspace changes.
+The test opens two GTK4 windows of the same fixture app on workspaces 1 and 4. Starting on workspace 5, it checks that Super opens just the search bar, blank input cannot activate a result, and typing expands the panel without moving the bar. Backspace and Escape restore the original size. It then checks that Enter activates the most recent window by app name, that a title selects its sibling, and that `@` limits results to windows and restores a minimized window. The client checks keyboard focus and the shell observer checks workspace changes.
 
 Separate marker files distinguish the desktop entry's ordinary launch from its `new-window` action. The test exercises Shift+Enter while Lumen is warm and during a cold start, then closes the selected window after search and verifies that Enter leaves the launcher open without switching to its sibling or starting the app.
 
 For warm switching timings, use the same command with `tests/gnome/window_bench.py`. It alternates between two windows of the test app on the same workspace by title. The script discards four warmups and measures 50 switches. On this GNOME 51 virtual display, Super to the first observed stage paint with Lumen focused took 12.09 ms median and 18.46 ms p95. Enter to the test client's GTK focus notification took 7.15 ms median and 8.83 ms p95, including the test's focus polling interval. The test uses a small fixture catalog. These numbers exclude physical display latency and workspace animations.
+
+## Quick action latency
+
+From the Lumen directory, build the release binary and run
+
+```sh
+agent-job cargo build --release --locked -p lumen
+GNOME_TEST_SETUP=tests/gnome/setup-selector.sh agent-job tests/gnome/session.sh \
+    /usr/bin/python3 tests/gnome/action_bench.py
+```
+
+On an Intel Core i7-14700 running Ubuntu 26.10, GNOME Shell 51.0 and a
+1280×720 virtual Wayland monitor at 60 Hz and 100% scale, the test used
+software rendering and the selector fixture catalog. One fresh process
+took 703.89 ms from Super to the first paint with Lumen focused. The
+extension normally warms the process when the desktop starts.
+
+After four warmups, 50 warm opens took 22.90 ms median and 26.48 ms p95.
+The last key in `42+3` to the first stage paint with the action footer
+expanded took 23.32 ms median and 26.08 ms p95. The observer uses panel
+geometry as a proxy for the result. Physical input and display scanout
+are outside this measurement. The Xvfb interaction test checks actual
+copied values separately.

@@ -6,7 +6,7 @@ shots=${HARBOR_SCREENSHOTS:-}
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache
-export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
+export HARBOR_DISABLE_TAILSCALE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
 unset DISPLAY WAYLAND_DISPLAY XAUTHORITY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS
 mkdir -p "$HOME"/{Desktop,Documents,Downloads,Music,Pictures,Videos,Projects} "$root"/{run,config,data,cache}
 chmod 700 "$root/run"
@@ -25,7 +25,7 @@ openbox --sm-disable >"$root/wm.log" 2>&1 &
 "$binary" "$HOME" >"$root/app.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; cat "$root/app.log"' EXIT
-xdotool search --sync --onlyvisible --name 'Home — Harbor' >/dev/null
+xdotool search --sync --onlyvisible --name 'Home — Files' >/dev/null
 sleep .5
 key(){ xdotool key --clearmodifiers "$@"; sleep .3; }
 type(){ xdotool type --delay 10 "$1"; sleep .2; }
@@ -55,9 +55,10 @@ key ctrl+shift+z; sleep .7; snap archive-redo
 grep -q 'Harbor archive' "$HOME/Projects/bundle/folder/hello.txt"
 ;;
 folder-view)
+key ctrl+1
 go '~/Documents'
-xdotool mousemove 985 85 click 1; sleep .5; snap layout-menu
-xdotool mousemove 956 557 click 1; sleep .3
+xdotool mousemove 977 85 click 1; sleep .5; snap layout-menu
+xdotool mousemove 956 613 click 1; sleep .3
 key ctrl+2; key ctrl+plus; snap custom-layout
 go '~/Projects'; snap shared-layout
 go '~/Documents'; snap restored-layout
@@ -131,6 +132,7 @@ snap breadcrumb
 key Escape
 ;;
 hover)
+key ctrl+1
 xdotool mousemove 532 290 mousedown 1
 sleep .2
 xdotool mousemove 530 240
@@ -145,9 +147,10 @@ xdotool getactivewindow getwindowname | grep -q Documents
 test -f "$HOME/Notes.txt"
 test ! -e "$HOME/Documents/Notes.txt"
 ;;
-remote|remote-auth)
+remote|remote-auth|remote-archive)
 args=()
 if [[ "$scenario" == remote-auth ]]; then args+=(--authenticated); fi
+if [[ "$scenario" == remote-archive ]]; then args+=(--archives); fi
 python3 "$fixture" "$root/dav" "${args[@]}" &
 server=$!
 trap 'kill "$server" "$pid" 2>/dev/null || true; cat "$root/app.log"' EXIT
@@ -167,12 +170,29 @@ if [[ "$scenario" == remote-auth ]]; then
     type harbor; key Tab; type seashell; key Return; sleep 1
 fi
 snap remote
+if [[ "$scenario" == remote-archive ]]; then
+    key ctrl+a
+    gdbus call --session --dest io.github.andershfranzen.Harbor \
+        --object-path /io/github/andershfranzen/Harbor/window/1 \
+        --method org.gtk.Actions.Activate compress '[]' '{}'
+    sleep .5
+    key ctrl+a; type 'bundle'; key Return
+    sleep 1; snap remote-zip
+    gio cat "${uri}bundle.zip" > "$root/bundle.zip"
+    python3 -m zipfile -t "$root/bundle.zip"
+    key ctrl+s; type '*.zip'; key Return; key Return
+    sleep 1; snap remote-extracted
+    printf 'Harbor remote test\n' > "$root/expected"
+    gio cat "${uri}bundle/remote.txt" | cmp - "$root/expected"
+    go '~'
+else
 key ctrl+a; key ctrl+c; go '~/Downloads'; key ctrl+v; sleep .7; snap copied
 printf 'Harbor remote test\n' | cmp - "$HOME/Downloads/remote.txt"
 if [[ "$scenario" == remote-auth ]]; then
     go '~/Documents'
     key ctrl+a; key ctrl+c; go "$uri"; key ctrl+v; sleep 1; snap uploaded
     gio cat "${uri}sample.txt" | cmp - "$HOME/Documents/sample.txt"
+fi
 fi
 gio mount -u "$uri"
 ;;
@@ -194,6 +214,7 @@ grep -q '"tree": true' "$XDG_CONFIG_HOME/harbor/settings.json"
 xdotool mousemove 341 172 click 1; sleep .6; snap expanded
 ;;
 basic)
+key ctrl+1
 snap grid
 key ctrl+l; type '~/Docu'; key Tab; key Return
 sleep .5

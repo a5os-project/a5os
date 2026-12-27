@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify packaged Harbor in a new, disposable Ubuntu GNOME Wayland session.
+# Verify packaged Files in a new, disposable Ubuntu GNOME Wayland session.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(<VERSION)
@@ -18,12 +18,14 @@ glib-compile-schemas --strict "$schemas"
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|g" \
   "$share/applications/$id.desktop" "$share/dbus-1/services/$id.service" \
   "$share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service"
+sed -i "s|/usr/share/a5os/|$share/a5os/|g" \
+  "$share/ubuntu/dbus-1/services/org.gnome.Nautilus.service"
 update-desktop-database "$share/applications"
 mkdir -p "$tmp"/{home/Documents,home/Downloads,run,config,cache,data,state}
 chmod 700 "$tmp/run"
 echo "Harbor" > "$tmp/home/Documents/Beacon.txt"
 touch "$tmp/home/Harbor-Lighthouse"
-if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+if ! env -i HARBOR_DISABLE_TAILSCALE=1 HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
   XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \
   XDG_STATE_HOME="$tmp/state" XDG_DATA_HOME="$tmp/data" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
   XDG_DATA_DIRS="$share/ubuntu:$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share" \
@@ -44,8 +46,27 @@ sleep 1
 [[ $(gsettings get org.gnome.desktop.search-providers disabled) != *"$id.desktop"* ]]
 [[ $(gsettings get org.gnome.desktop.search-providers disabled) == *org.gnome.Nautilus.desktop* ]]
 [[ $(xdg-mime query default inode/directory) == "$id.desktop" ]]
+# Ubuntu's session data should shadow the stock launcher without changing
+# the underlying package or suppressing an explicit user MIME choice.
+/usr/bin/python3 - <<'PYTHON'
+import os
+from gi.repository import Gio
+app = Gio.DesktopAppInfo.new(os.environ["id"]+".desktop")
+assert app.get_name()=="Files" and app.should_show()
+stock = Gio.DesktopAppInfo.new("org.gnome.Nautilus.desktop")
+assert not stock or not stock.should_show()
+visible=[a.get_id() for a in Gio.AppInfo.get_all() if a.get_name()=="Files" and a.should_show()]
+assert visible==[app.get_id()], visible
+PYTHON
 fm(){ gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method "$@"; }
+# Reproduce a Desktop Icons activation even when the extension starts late.
+if [[ -x /usr/bin/nautilus ]]; then
+  gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus \
+      --method org.freedesktop.DBus.Peer.Ping
+fi
 fm org.freedesktop.FileManager1.ShowItems "['file://$HOME/Documents/Beacon.txt']" ''
+owner(){ gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetNameOwner "$1"; }
+[[ $(owner org.freedesktop.FileManager1) == "$(owner "$id")" ]]
 gio open "$HOME/Downloads"
 fm org.freedesktop.FileManager1.ShowItemProperties "['file://$HOME/Documents/Beacon.txt']" ''
 gdbus call --session --dest "$id" --object-path /io/github/andershfranzen/Harbor/SearchProvider \
@@ -67,19 +88,25 @@ for _ in range(60):
     root=Atspi.get_desktop(0)
     for i in range(root.get_child_count()):
         app=root.get_child_at_index(i)
-        if app and 'harbor' in (app.get_name() or '').lower():
+        if app and (app.get_name() or '').lower() in ('files', 'harbor'):
             try:
                 visible = set(names(app))
             except GLib.Error:
                 continue
-            if ({'Documents — Harbor','Downloads — Harbor','Beacon.txt',
+            if ({'Documents — Files','Downloads — Files','Beacon.txt',
                  'Properties','Size','Location','Permissions'} <= visible
                     and any((label or '').startswith('Beacon.txt selected') for label in visible)):
                 raise SystemExit(0)
-print(visible if 'visible' in globals() else 'No accessible Harbor application')
-raise SystemExit("Packaged Harbor did not open the fixture folders and file")
+print(visible if 'visible' in globals() else 'No accessible Files application')
+raise SystemExit("Packaged Files did not open the fixture folders and file")
 PY
 "$tmp/usr/bin/harbor" --quit
+# The session service must release its hold on explicit quit.
+for _ in {1..30}; do
+  if ! owner "$id" >/dev/null 2>&1; then break; fi
+  sleep .1
+done
+if owner "$id" >/dev/null 2>&1; then echo 'Files failed to quit' >&2; exit 1; fi
 # User choices must win over the default, even with the A5OS data path first.
 mkdir -p "$XDG_DATA_HOME/applications"
 cat > "$XDG_DATA_HOME/applications/fixture.desktop" <<'DESKTOP'

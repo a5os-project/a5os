@@ -126,10 +126,21 @@ def render(light):
     canvas += rng.normal(0, 2.45, (H, W, 1)).astype('f')
     img = Image.fromarray(canvas.clip(0,255).astype('uint8'))
     img.save(OUTPUT / ('horizon-day.jpg' if light else 'horizon-dusk.jpg'), quality=95, subsampling=0)
+
     if not light:
-        backdrop = img.resize((1920,1080)).filter(ImageFilter.GaussianBlur(34))
-        Image.blend(backdrop, Image.new('RGB', backdrop.size, '#090e20'), .58).save(
-            OUTPUT / 'greeter.jpg', quality=94)
+        greeter()
+
+
+def greeter():
+    # Keep the ridges and reflection legible around the central login prompt.
+    # Work from the packaged dusk JPEG so greeter-only changes are repeatable.
+    with Image.open(OUTPUT / 'horizon-dusk.jpg') as image:
+        scene = image.resize((2560, 1440), Image.Resampling.LANCZOS)
+    scene = np.asarray(scene.filter(ImageFilter.GaussianBlur(2.5)), dtype='f')
+    y, x = np.ogrid[-1:1:1440j, -1:1:2560j]
+    shade = .86 - .52 * np.exp(-5*x*x - 1.7*y*y) - .18 * y*y
+    scene *= shade[..., None] * [1.12, .87, .64]
+    Image.fromarray(scene.clip(0, 255).astype('uint8')).save(OUTPUT / 'greeter.jpg', quality=94)
 
 
 if __name__ == '__main__':

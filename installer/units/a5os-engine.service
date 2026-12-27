@@ -1,0 +1,14 @@
+[Unit]
+Description=A5OS installation engine
+ConditionKernelCommandLine=a5os.install=1
+ConditionKernelCommandLine=boot=casper
+ConditionKernelCommandLine=autoinstall
+ConditionPathExists=/run/a5os-installer/confirmed
+ConditionPathExists=/autoinstall.yaml
+After=snapd.seeded.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/snap run subiquity.subiquity-server
+Restart=no
+LimitCORE=0

@@ -1,0 +1,7 @@
+{
+  "uuid": "calendar@a5os",
+  "name": "A5OS Calendar",
+  "description": "Review grouped notifications, silence banners and browse the calendar from the panel clock.",
+  "shell-version": ["51"],
+  "version": 1
+}

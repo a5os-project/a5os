@@ -12,6 +12,7 @@ use std::{
     rc::Rc,
 };
 
+mod archive;
 mod search;
 use search::Filters;
 type Config = Rc<RefCell<Settings>>;
@@ -36,6 +37,7 @@ pub struct Browser {
     window: adw::ApplicationWindow,
     settings: Config,
     split: adw::OverlaySplitView,
+    inspector: details::Inspector,
     places: Places,
     tabs: adw::TabView,
     pages: RefCell<Vec<Rc<Tab>>>,
@@ -52,7 +54,6 @@ pub struct Browser {
     status: gtk::Label,
     back: gtk::Button,
     forward: gtk::Button,
-    layout: gtk::Button,
     options: gtk::MenuButton,
     main_menu: gtk::MenuButton,
 }
@@ -114,7 +115,11 @@ const ACTIONS: &[(&str, &[&str])] = &[
     ("terminal", &["<Ctrl><Shift>o"]),
     ("copy-path", &["<Ctrl><Shift>c"]),
     ("properties", &["<Alt>Return"]),
+    ("close-properties", &[]),
     ("preview", &["space"]),
+    ("preview-pane", &["F8"]),
+    ("preview-next", &[]),
+    ("preview-previous", &[]),
     ("open-with", &[]),
     ("link-target", &[]),
     ("open", &["<Alt>Down"]),
@@ -140,6 +145,7 @@ const ACTIONS: &[(&str, &[&str])] = &[
     ("new-folder", &["<Ctrl><Shift>n"]),
     ("new-file", &[]),
     ("compress", &[]),
+    ("compress-to", &[]),
     ("extract", &[]),
     ("undo", &["<Ctrl>z"]),
     ("redo", &["<Ctrl><Shift>z"]),
@@ -163,6 +169,14 @@ thread_local! {
 }
 
 impl Browser {
+    pub fn extensions_ready() {
+        for b in Self::windows() {
+            let settings = b.settings.borrow().clone();
+            for tab in b.pages.borrow().iter() {
+                Self::layout_tab(tab, &settings);
+            }
+        }
+    }
     fn windows() -> Vec<Rc<Self>> {
         WINDOWS.with_borrow_mut(|windows| {
             windows.retain(|w| w.strong_count() > 0);
@@ -229,7 +243,7 @@ impl Browser {
         let s = settings.borrow().clone();
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .title("Harbor")
+            .title("Files")
             .default_width(s.width)
             .default_height(s.height)
             .width_request(520)
@@ -241,7 +255,7 @@ impl Browser {
         sh.set_show_end_title_buttons(false);
         sh.set_title_widget(Some(
             &gtk::Label::builder()
-                .label("Harbor")
+                .label("Files")
                 .css_classes(["harbor-sidebar-title"])
                 .build(),
         ));
@@ -263,6 +277,8 @@ impl Browser {
         let bar = gtk::Stack::builder()
             .hexpand(true)
             .hhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(130)
             .build();
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -300,17 +316,12 @@ impl Browser {
             .icon_name("open-menu-symbolic")
             .tooltip_text("Main Menu (F10)")
             .build();
-        let layout = button("view-list-symbolic", "Switch View", "layout");
         let options = gtk::MenuButton::builder()
-            .icon_name("pan-down-symbolic")
-            .tooltip_text("Sort and Zoom")
+            .always_show_arrow(true)
+            .tooltip_text("View Options (Layout, Sort and Zoom)")
             .build();
-        let pair = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        pair.add_css_class("linked");
-        pair.append(&layout);
-        pair.append(&options);
         header.pack_end(&main_menu);
-        header.pack_end(&pair);
+        header.pack_end(&options);
         header.pack_end(&button(
             "system-search-symbolic",
             "Search (Ctrl+F)",
@@ -363,8 +374,18 @@ impl Browser {
         }
         trash_bar.set_visible(false);
         body.add_top_bar(&trash_bar);
+        let inspector = details::Inspector::new(&tabs, s.preview_pane);
+        header.pack_end(&inspector.toggle);
+        let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            630.,
+            adw::LengthUnit::Sp,
+        ));
+        compact.add_setter(&inspector.split, "collapsed", Some(&true.to_value()));
+        compact.add_setter(&forward, "visible", Some(&false.to_value()));
+        compact.add_setter(&scroll, "min-content-width", Some(&50.to_value()));
         let toast = adw::ToastOverlay::new();
-        toast.set_child(Some(&tabs));
+        toast.set_child(Some(&inspector.split));
         body.set_content(Some(&toast));
         let status = gtk::Label::builder()
             .css_classes(["harbor-status", "dim-label"])
@@ -385,12 +406,15 @@ impl Browser {
             adw::LengthUnit::Sp,
         ));
         bp.add_setter(&split, "collapsed", Some(&true.to_value()));
+        compact.add_setter(&split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(bp);
+        window.add_breakpoint(compact);
         window.set_content(Some(&split));
         let b = Rc::new(Self {
             window,
             settings,
             split,
+            inspector,
             places,
             tabs,
             pages: RefCell::default(),
@@ -407,12 +431,17 @@ impl Browser {
             trash_bar,
             back,
             forward,
-            layout,
             options,
             main_menu,
         });
         WINDOWS.with_borrow_mut(|windows| windows.push(Rc::downgrade(&b)));
         b.wire();
+        let weak = Rc::downgrade(&b);
+        b.inspector.toggle.connect_clicked(move |_| {
+            if let Some(b) = weak.upgrade() {
+                b.action("preview-pane");
+            }
+        });
         header.pack_end(&b.ops.get().unwrap().progress_button());
         b.wire_navigation(&strip);
         for file in files {
@@ -462,13 +491,36 @@ impl Browser {
         }
     }
     pub fn show_properties(app: &adw::Application, settings: Config, files: Vec<gio::File>) {
-        if let Some(w) = app.active_window() {
-            details::properties(&w, files);
+        let Some(first) = files.first() else { return };
+        let dir = first.parent().unwrap_or_else(home);
+        let b = if let Some((b, t)) = Self::existing(&dir) {
+            b.tabs.set_selected_page(&t.page);
+            b
         } else {
-            let dir = files[0].parent().unwrap_or_else(home);
-            let b = Self::show(app, settings, &[dir]);
-            details::properties(b.parent(), files);
+            Self::show(app, settings, &[dir])
+        };
+        b.window.present();
+        if let Some(t) = b.active() {
+            t.view.select(&files);
         }
+        b.properties(files);
+    }
+
+    fn properties(&self, files: Vec<gio::File>) {
+        if let Some(t) = self.active() {
+            self.inspector
+                .show_properties(self.parent(), &t.view, t.dir(), files);
+        }
+    }
+
+    fn close_properties(&self) -> bool {
+        if !self.inspector.close_properties() {
+            return false;
+        }
+        if let Some(t) = self.active() {
+            self.inspector.update(&t.view, &t.dir());
+        }
+        true
     }
     pub fn search_home(app: &adw::Application, settings: Config, query: &str) {
         let b = Self::show(app, settings, &[home()]);
@@ -582,6 +634,20 @@ impl Browser {
             }
         });
         self.window.add_action(&launch);
+        let copy_color = gio::SimpleAction::new("copy-color", Some(glib::VariantTy::STRING));
+        let weak = Rc::downgrade(self);
+        copy_color.connect_activate(move |_, value| {
+            if let Some(b) = weak.upgrade()
+                && let Some(hex) = value.and_then(|v| v.str())
+                && hex.len() == 7
+                && hex.starts_with('#')
+                && hex[1..].bytes().all(|c| c.is_ascii_hexdigit())
+            {
+                b.window.clipboard().set_text(hex);
+                b.notify(&format!("Copied {hex}"));
+            }
+        });
+        self.window.add_action(&copy_color);
         for &(name, keys) in ACTIONS {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
@@ -603,6 +669,7 @@ impl Browser {
             if let Some(b) = weak.upgrade() {
                 match event {
                     places::Event::StarMoved(old, new) => b.relocate(&old, &new),
+                    places::Event::StarsChanged => b.refresh_stars(),
                     places::Event::Open(dir) => b.go(dir),
                     places::Event::Tab(dir) => b.add_tab(dir),
                     places::Event::Window(dir) => b.spawn(dir),
@@ -801,7 +868,8 @@ impl Browser {
         cancel.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape
                 && let Some(b) = weak.upgrade()
-                && b.pages.borrow().iter().any(|t| t.view.cancel_drag())
+                && (b.pages.borrow().iter().any(|t| t.view.cancel_drag())
+                    || (b.window.visible_dialog().is_none() && b.close_properties()))
             {
                 return glib::Propagation::Stop;
             }
@@ -921,21 +989,25 @@ impl Browser {
             self.sync();
         }
     }
+    fn refresh_stars(&self) {
+        self.places.track_stars(&self.settings.borrow().stars);
+        for tab in self.pages.borrow().iter() {
+            if tab.dir().has_uri_scheme("starred") {
+                self.reload(tab);
+            }
+        }
+    }
     fn drop_files(&self, files: Vec<gio::File>, dest: gio::File, action: view::DropAction) {
         if dest.has_uri_scheme("trash") {
             self.ops.get().unwrap().run("trash", files, dest);
         } else if dest.has_uri_scheme("starred") {
-            self.settings
-                .borrow_mut()
-                .stars
-                .extend(files.iter().map(|f| f.uri().to_string()));
+            self.places
+                .set_starred(&mut self.settings.borrow_mut().stars, &files, true);
             self.save();
-            for tab in self.pages.borrow().iter() {
-                if tab.dir().has_uri_scheme("starred") {
-                    self.reload(tab)
-                }
+            for window in Self::windows() {
+                window.refresh_stars();
             }
-            self.notify("Added to Starred");
+            self.notify("Added to Favorites");
         } else if !virtual_dir(&dest) {
             match action {
                 view::DropAction::Link => self.ops.get().unwrap().run("link", files, dest),
@@ -1001,6 +1073,9 @@ impl Browser {
                     let same = b.settings.borrow().order(&t.dir()).0 == key;
                     if same {
                         b.action("descending")
+                    } else if key.starts_with("extension:") {
+                        b.change(|s| s.sort_by(&t.dir(), &format!("sort-{key}")));
+                        b.menus();
                     } else {
                         b.action(&format!("sort-{key}"))
                     }
@@ -1085,8 +1160,8 @@ impl Browser {
                 }
                 Ok(info)
                     if info.file_type() == gio::FileType::Regular
-                        && !info.is_symlink()
-                        && file.has_uri_scheme("file")
+                        && !info.boolean("standard::is-symlink")
+                        && !virtual_dir(&file)
                         && b.settings.borrow().extract_on_open
                         && crate::ops::opens_as_archive(&name(&file)) =>
                 {
@@ -1125,6 +1200,11 @@ impl Browser {
     fn layout_tab(t: &Tab, s: &Settings) {
         let view = s.folder_view(&t.dir());
         let mut columns = view.columns;
+        for c in crate::extensions::columns() {
+            if c.enabled(&columns) && !columns.contains(&c.id()) {
+                columns.push(c.id());
+            }
+        }
         let special = if t.dir().has_uri_scheme("trash") {
             Some("deleted")
         } else if t.dir().has_uri_scheme("recent") {
@@ -1164,7 +1244,11 @@ impl Browser {
         let q = t.query.borrow().clone();
         if dir.has_uri_scheme("starred") {
             t.view.load_files(
-                s.stars.iter().map(|u| gio::File::for_uri(u)).collect(),
+                self.places
+                    .starred(&s.stars)
+                    .iter()
+                    .map(|u| gio::File::for_uri(u))
+                    .collect(),
                 &q,
                 t.contents.get(),
             );
@@ -1213,7 +1297,7 @@ impl Browser {
         let Some(t) = self.active() else { return };
         let dir = t.dir();
         self.window
-            .set_title(Some(&format!("{} — Harbor", name(&dir))));
+            .set_title(Some(&format!("{} — Files", name(&dir))));
         self.menus();
         self.places.set_location(&dir);
         self.locations_changed();
@@ -1275,6 +1359,7 @@ impl Browser {
         self.status(&t);
     }
     fn status(&self, t: &Tab) {
+        self.inspector.update(&t.view, &t.dir());
         let sel = t.view.selected();
         let n = t.count.get();
         let text = match sel.len() {
@@ -1295,10 +1380,10 @@ impl Browser {
         let s = self.settings.borrow();
         let dir = self.active().map(|t| t.dir()).unwrap_or_else(home);
         let view = s.folder_view(&dir);
-        self.layout.set_icon_name(if view.list {
-            "view-grid-symbolic"
-        } else {
+        self.options.set_icon_name(if view.list {
             "view-list-symbolic"
+        } else {
+            "view-grid-symbolic"
         });
         let menu = gio::Menu::new();
         section(
@@ -1340,14 +1425,25 @@ impl Browser {
                     },
                     "hidden",
                 ),
+                (
+                    if s.preview_pane {
+                        "Hide Preview Pane"
+                    } else {
+                        "Show Preview Pane"
+                    },
+                    "preview-pane",
+                ),
                 ("Refresh", "reload"),
                 ("Preferences", "preferences"),
                 ("Keyboard Shortcuts", "help"),
-                ("About Harbor", "about"),
+                ("About Files", "about"),
             ],
         );
         self.main_menu.set_menu_model(Some(&menu));
         let menu = gio::Menu::new();
+        let layout = gio::MenuItem::new(None, None);
+        layout.set_attribute_value("custom", Some(&"layout".to_variant()));
+        menu.append_item(&layout);
         section(
             &menu,
             &[
@@ -1412,7 +1508,42 @@ impl Browser {
             };
             section(&menu, &[(label, "folder-view")]);
         }
-        self.options.set_menu_model(Some(&menu));
+        let popover = gtk::PopoverMenu::from_model(Some(&menu));
+        let layouts = gtk::Box::builder()
+            .homogeneous(true)
+            .css_classes(["linked"])
+            .margin_top(4)
+            .margin_bottom(4)
+            .margin_start(6)
+            .margin_end(6)
+            .build();
+        let choice = |label: &str, icon: &str, action: &str, key: &str| {
+            let content = adw::ButtonContent::builder()
+                .icon_name(icon)
+                .label(label)
+                .build();
+            let button = gtk::ToggleButton::builder()
+                .child(&content)
+                .action_name(action)
+                .tooltip_text(format!("{label} View ({key})"))
+                .build();
+            let weak = popover.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(menu) = weak.upgrade() {
+                    menu.popdown();
+                }
+            });
+            layouts.append(&button);
+            button
+        };
+        let list = choice("List", "view-list-symbolic", "win.list", "Ctrl+2");
+        let grid = choice("Grid", "view-grid-symbolic", "win.grid", "Ctrl+1");
+        grid.set_group(Some(&list));
+        let active = if view.list { &list } else { &grid };
+        active.set_active(true);
+        active.add_css_class("suggested-action");
+        popover.add_child(&layouts, "layout");
+        self.options.set_popover(Some(&popover));
     }
     fn context(&self, widget: &gtk::Widget, x: f64, y: f64) {
         let Some(t) = self.active() else { return };
@@ -1547,14 +1678,16 @@ impl Browser {
             {
                 section(&more, &[("Set as Wallpaper…", "wallpaper")]);
             }
-            let starred = sel
-                .iter()
-                .all(|f| self.settings.borrow().stars.contains(f.uri().as_str()));
+            let stars = self.places.starred(&self.settings.borrow().stars);
+            let starred = sel.iter().all(|f| stars.contains(f.uri().as_str()));
             if !virtual_dir(&t.dir()) {
                 section(
                     &more,
                     &[("Duplicate", "duplicate"), ("Compress…", "compress")],
                 );
+                if !t.dir().has_uri_scheme("file") {
+                    section(&more, &[("Compress to…", "compress-to")]);
+                }
                 if self.settings.borrow().show_link && sel.iter().all(|f| f.is_native()) {
                     section(&more, &[("Create Link", "link")]);
                 }
@@ -1563,7 +1696,7 @@ impl Browser {
                 .iter()
                 .all(|f| !t.view.is_folder(f) && crate::ops::can_extract(&name(f)))
             {
-                if t.dir().has_uri_scheme("file") {
+                if !virtual_dir(&t.dir()) {
                     section(
                         &menu,
                         &[("Extract Here", "extract"), ("Extract to…", "extract-to")],
@@ -1582,7 +1715,14 @@ impl Browser {
             section(
                 &menu,
                 &[
-                    (if starred { "Unstar" } else { "Star" }, "star"),
+                    (
+                        if starred {
+                            "Remove from Favorites"
+                        } else {
+                            "Add to Favorites"
+                        },
+                        "star",
+                    ),
                     ("Move to Trash", "trash"),
                     ("Properties", "properties"),
                 ],
@@ -1600,7 +1740,8 @@ impl Browser {
         if scripts.n_items() > 0 {
             menu.append_submenu(Some("Scripts"), &scripts);
         }
-        Self::popup(widget, &menu, x, y);
+        let pop = Self::popup(widget, &menu, x, y);
+        crate::extensions::menu(&pop, &menu, self.parent(), &sel, &t.dir());
     }
     fn history_menu(self: &Rc<Self>, button: &gtk::Button, forward: bool) {
         let click = gtk::GestureClick::new();
@@ -1688,13 +1829,18 @@ impl Browser {
         });
         button.add_controller(drop);
     }
-    fn popup(widget: &gtk::Widget, menu: &gio::Menu, x: f64, y: f64) {
+    fn popup(widget: &gtk::Widget, menu: &gio::Menu, x: f64, y: f64) -> gtk::PopoverMenu {
         let pop = gtk::PopoverMenu::from_model(Some(menu));
         pop.set_has_arrow(false);
         pop.set_parent(widget);
         pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        pop.connect_closed(|p| p.unparent());
+        // GTK still needs the window's action group after emitting closed.
+        pop.connect_closed(|p| {
+            let pop = p.clone();
+            glib::idle_add_local_once(move || pop.unparent());
+        });
         pop.popup();
+        pop
     }
     fn step(self: &Rc<Self>, forward: bool, steps: u32) {
         let Some(t) = self.active() else { return };
@@ -1750,7 +1896,7 @@ impl Browser {
                 "window" => b.spawn(dir),
                 "bookmark" => b.places.bookmark(&dir),
                 "paste" => b.ops.get().unwrap().run("paste", vec![], dir),
-                "properties" => details::properties(b.parent(), vec![dir]),
+                "properties" => b.properties(vec![dir]),
                 "copy" => b.window.clipboard().set_text(&dir.parse_name()),
                 _ => {}
             }
@@ -1962,25 +2108,18 @@ impl Browser {
                     return;
                 }
                 let mut s = self.settings.borrow_mut();
-                let remove = files.iter().all(|f| s.stars.contains(f.uri().as_str()));
-                for f in files {
-                    if remove {
-                        s.stars.remove(f.uri().as_str());
-                    } else {
-                        s.stars.insert(f.uri().to_string());
-                    }
-                }
+                let stars = self.places.starred(&s.stars);
+                let remove = files.iter().all(|f| stars.contains(f.uri().as_str()));
+                self.places.set_starred(&mut s.stars, &files, !remove);
                 drop(s);
                 self.save();
                 self.notify(if remove {
-                    "Removed from Starred"
+                    "Removed from Favorites"
                 } else {
-                    "Added to Starred"
+                    "Added to Favorites"
                 });
-                for tab in self.pages.borrow().iter() {
-                    if tab.dir().has_uri_scheme("starred") {
-                        self.reload(tab);
-                    }
+                for window in Self::windows() {
+                    window.refresh_stars();
                 }
             }
             "terminal" => {
@@ -2008,10 +2147,28 @@ impl Browser {
                     .collect::<Vec<_>>()
                     .join("\n")
             }),
-            "properties" => details::properties(
-                self.parent(),
-                if files.is_empty() { vec![dir] } else { files },
-            ),
+            "properties" => self.properties(if files.is_empty() { vec![dir] } else { files }),
+            "close-properties" => {
+                self.close_properties();
+            }
+            "preview-pane" => {
+                self.inspector.close_properties();
+                let enabled = !self.settings.borrow().preview_pane;
+                self.settings.borrow_mut().preview_pane = enabled;
+                self.save();
+                for window in Self::windows() {
+                    window.inspector.toggle.set_active(enabled);
+                    if let Some(tab) = window.active() {
+                        window.inspector.update(&tab.view, &tab.dir());
+                    }
+                    window.menus();
+                }
+            }
+            "preview-next" | "preview-previous" => {
+                if let Some(file) = first.and_then(|f| t.view.adjacent(&f, act == "preview-next")) {
+                    t.view.select(&[file]);
+                }
+            }
             "preview" => {
                 if let Some(f) = first {
                     details::preview(self.parent(), f, t.view.clone())
@@ -2117,7 +2274,7 @@ impl Browser {
                 dialog.present(Some(self.parent()));
             }
             "new-selection" => self.notify("Select items in a folder first"),
-            "extract-to" | "compress" if act == "extract-to" || !dir.has_uri_scheme("file") => {
+            "extract-to" | "compress-to" => {
                 let action = if act == "extract-to" {
                     "extract"
                 } else {
@@ -2137,10 +2294,10 @@ impl Browser {
             "help" => self.help(),
             "preferences" => self.preferences(),
             "about" => adw::AboutDialog::builder()
-                .application_name("Harbor")
+                .application_name("Files")
                 .application_icon("io.github.andershfranzen.Harbor")
                 .version(env!("CARGO_PKG_VERSION"))
-                .comments("A file manager written in Rust for the GNOME desktop.")
+                .comments("Browse, organize and preview local and network files on A5OS.")
                 .build()
                 .present(Some(self.parent())),
             "new-folder" | "new-file" | "paste" | "link" | "compress" | "duplicate" | "extract"
@@ -2214,11 +2371,7 @@ impl Browser {
             ),
             ("Show Create Link in More Actions", s.show_link, "links"),
             ("Show detailed dates", s.detailed_dates, "dates"),
-            (
-                "Extract local archives when opened",
-                s.extract_on_open,
-                "extract",
-            ),
+            ("Extract archives when opened", s.extract_on_open, "extract"),
             (
                 "Search file contents by default",
                 s.default_contents,
@@ -2336,6 +2489,33 @@ impl Browser {
             });
             visible.add(&toggle);
         }
+        for c in crate::extensions::columns() {
+            let toggle = adw::SwitchRow::builder()
+                .title(&c.label)
+                .subtitle(&c.description)
+                .use_markup(false)
+                .active(c.enabled(&view.columns))
+                .build();
+            let weak = Rc::downgrade(self);
+            let dir = dir.clone();
+            let id = c.id();
+            let off = format!("!{id}");
+            toggle.connect_active_notify(move |row| {
+                if let Some(b) = weak.upgrade() {
+                    b.change(|s| {
+                        s.change_view(&dir, |v| {
+                            v.columns.retain(|c| c != &id && c != &off);
+                            v.columns.push(if row.is_active() {
+                                id.clone()
+                            } else {
+                                off.clone()
+                            });
+                        })
+                    });
+                }
+            });
+            visible.add(&toggle);
+        }
         let captions = adw::PreferencesGroup::builder()
             .title("Grid view captions")
             .description("More details appear as you zoom in.")
@@ -2408,6 +2588,7 @@ impl Browser {
                     ("Rename", "F2"),
                     ("Select by pattern", "Ctrl S"),
                     ("Preview", "Space"),
+                    ("Preview pane", "F8"),
                     ("Properties", "Alt Enter"),
                     ("Cut / Copy / Paste", "Ctrl X / C / V"),
                     ("Copy location", "Ctrl Shift C"),

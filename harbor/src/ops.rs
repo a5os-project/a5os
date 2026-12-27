@@ -21,6 +21,7 @@ mod archive;
 mod conflict;
 use conflict::Decision;
 mod history;
+mod jobs;
 mod libarchive;
 mod progress;
 
@@ -35,7 +36,15 @@ pub fn opens_as_archive(name: &str) -> bool {
         archive::suffix(name),
         Some(
             ".zip"
+                | ".zipx"
+                | ".gtar"
+                | ".tb2"
+                | ".taz"
+                | ".tlz"
                 | ".7z"
+                | ".7z.001"
+                | ".zip.001"
+                | ".z01"
                 | ".rar"
                 | ".tar"
                 | ".tgz"
@@ -187,10 +196,8 @@ type Done = Box<dyn Fn(Vec<File>, Vec<(File, File)>)>;
 struct State {
     parent: glib::WeakRef<gtk::Window>,
     done: Done,
-    undo: RefCell<Vec<Moves>>,
-    redo: RefCell<Vec<Moves>>,
-    busy: Cell<bool>,
-    button: gtk::MenuButton,
+    session: Rc<jobs::Session>,
+    shelf: progress::Shelf,
 }
 
 enum Notice {
@@ -199,6 +206,7 @@ enum Notice {
 }
 
 struct Job {
+    lease: Option<std::sync::Arc<jobs::Lease>>,
     cancel: Cancellable,
     notices: mpsc::Sender<Notice>,
     tracker: progress::Tracker,
@@ -219,18 +227,13 @@ impl Ops {
         Self(Rc::new(State {
             parent: parent.downgrade(),
             done: Box::new(done),
-            undo: Default::default(),
-            redo: Default::default(),
-            busy: Cell::new(false),
-            button: gtk::MenuButton::builder()
-                .visible(false)
-                .tooltip_text("File operations")
-                .build(),
+            session: jobs::Session::shared(),
+            shelf: progress::Shelf::new(),
         }))
     }
 
     pub fn progress_button(&self) -> gtk::MenuButton {
-        self.0.button.clone()
+        self.0.shelf.button.clone()
     }
 
     pub fn transfer(&self, files: Vec<File>, dest: File, moving: bool) {
@@ -315,12 +318,8 @@ impl Ops {
         let mut input = String::new();
         let mut batch = vec![];
         let mut password = None;
-        let mut history = vec![];
         if matches!(action, "compress" | "extract") {
-            ensure!(
-                dir.has_uri_scheme("file"),
-                "Choose a local folder for archive output."
-            );
+            archive::check_destination(&dir)?;
         }
         match action {
             "rename" if files.len() > 1 => {
@@ -383,39 +382,32 @@ impl Ops {
                     return Ok(());
                 }
             }
-            "undo" | "redo" => {
-                let stack = if action == "undo" {
-                    &self.0.undo
-                } else {
-                    &self.0.redo
-                };
-                history = stack
-                    .borrow()
-                    .last()
-                    .cloned()
-                    .context("There is no reversible operation.")?;
-            }
+            "undo" | "redo" => {}
             _ if files.is_empty() => return Ok(()),
             _ => {}
         }
-        // This scope owns both guards through history publication. Jobs stay
-        // serialized per window and neither guard is stored in a signal.
-        ensure!(
-            !self.0.busy.replace(true),
-            "A file operation is already running. Check progress in the toolbar."
-        );
-        struct Busy<'a>(&'a Cell<bool>);
-        impl Drop for Busy<'_> {
-            fn drop(&mut self) {
-                self.0.set(false);
-            }
-        }
-        let _busy = Busy(&self.0.busy);
+        let session = &self.0.session;
+        let activity = session.start(action, &files, &dir)?;
+        let history = if matches!(action, "undo" | "redo") {
+            let stack = if action == "undo" {
+                &session.undo
+            } else {
+                &session.redo
+            };
+            stack
+                .borrow()
+                .last()
+                .cloned()
+                .context("There is no reversible operation.")?
+        } else {
+            vec![]
+        };
         let _hold = parent.application().map(|app| app.hold());
         let tracker = progress::Tracker::default();
         let (sender, receiver) = mpsc::channel();
         let cancel = Cancellable::new();
         let mut job = Job {
+            lease: Some(activity.lease.clone()),
             notices: sender,
             tracker: tracker.clone(),
             cancel: cancel.clone(),
@@ -438,7 +430,7 @@ impl Ops {
                 job.incomplete_history,
             )
         });
-        let mut display = progress::Display::new(&self.0.button, action, &cancel);
+        let mut display = progress::Display::new(&self.0.shelf, action, &cancel);
         loop {
             match receiver.try_recv() {
                 Ok(Notice::Password(filename, reply)) => {
@@ -476,23 +468,23 @@ impl Ops {
             .collect();
         // Never offer a partial inverse when the backend cannot identify all changed items.
         if incomplete_history {
-            self.0.undo.borrow_mut().clear();
-            self.0.redo.borrow_mut().clear();
+            session.undo.borrow_mut().clear();
+            session.redo.borrow_mut().clear();
             moves.clear();
         }
         if !matches!(action, "undo" | "redo") && result.is_ok() && !skipped {
-            self.0.redo.borrow_mut().clear();
+            session.redo.borrow_mut().clear();
             if moves.is_empty() {
-                self.0.undo.borrow_mut().clear();
+                session.undo.borrow_mut().clear();
             }
         }
         if !moves.is_empty() {
             moves.reverse();
             if action == "undo" || action == "redo" {
                 let (from, to) = if action == "undo" {
-                    (&self.0.undo, &self.0.redo)
+                    (&session.undo, &session.redo)
                 } else {
-                    (&self.0.redo, &self.0.undo)
+                    (&session.redo, &session.undo)
                 };
                 let mut from = from.borrow_mut();
                 if let Some(entry) = from.last_mut() {
@@ -503,8 +495,8 @@ impl Ops {
                 }
                 to.borrow_mut().push(moves);
             } else {
-                self.0.undo.borrow_mut().push(moves);
-                self.0.redo.borrow_mut().clear();
+                session.undo.borrow_mut().push(moves);
+                session.redo.borrow_mut().clear();
             }
         }
         (self.0.done)(created, renamed);
@@ -794,7 +786,8 @@ impl Job {
                     dest = dest
                         .parent()
                         .context("No parent directory")?
-                        .child(new_name)
+                        .child(new_name);
+                    self.reserve_target(&dest)?;
                 }
                 Decision::Keep => dest = self.target(dest, true)?.context("No available name")?,
                 Decision::Proceed => {
@@ -853,6 +846,14 @@ impl Job {
     }
 
     fn target(&mut self, file: File, automatic: bool) -> Result<Option<File>> {
+        let target = self.choose_target(file, automatic)?;
+        if let Some(file) = &target {
+            self.reserve_target(file)?;
+        }
+        Ok(target)
+    }
+
+    fn choose_target(&mut self, file: File, automatic: bool) -> Result<Option<File>> {
         if self.info_if_exists(&file)?.is_none() {
             return Ok(Some(file));
         }
@@ -896,11 +897,14 @@ impl Job {
         input: String,
         history: Moves,
     ) -> Result<()> {
+        self.reserve_paths(action, &files, &dir, &input)?;
         if action == "empty-trash" {
             files = self.children(&File::for_uri("trash:///"))?;
         }
         if action == "extract" {
             for file in &files {
+                self.check()?;
+                self.reserve_input(file)?;
                 let filename = name(file)?;
                 ensure!(
                     can_extract(&filename),
@@ -1153,8 +1157,9 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
     use tempfile::tempdir;
-    fn job() -> Job {
+    pub(super) fn job() -> Job {
         Job {
+            lease: None,
             cancel: Cancellable::new(),
             notices: mpsc::channel().0,
             tracker: progress::Tracker::default(),
@@ -1527,22 +1532,23 @@ mod tests {
     }
 
     #[test]
-    fn archive_output_requires_a_local_destination() {
+    fn archive_output_requires_a_regular_location() {
+        // These are URI checks. Avoid starting live GVfs mounts from parallel tests.
+        let vfs = gio::Vfs::local();
+        for scheme in ["recent", "trash", "starred", "network"] {
+            assert!(
+                archive::check_destination(&vfs.file_for_uri(&format!("{scheme}:///"))).is_err()
+            );
+        }
         let remote = File::for_uri("dav://invalid.example/folder/");
+        assert!(archive::check_destination(&remote).is_ok());
         let target = remote.child("bundle.zip");
         assert!(
             job()
-                .compress(&[], &target, ".zip")
+                .compress(&[remote], &target, ".zip")
                 .unwrap_err()
                 .to_string()
-                .contains("local")
-        );
-        assert!(
-            job()
-                .extract(&target, &remote)
-                .unwrap_err()
-                .to_string()
-                .contains("local")
+                .contains("itself")
         );
     }
 
@@ -1626,6 +1632,12 @@ mod tests {
             fs::read(root.join("bundle/folder/sub/file"))?,
             b"remote data"
         );
+
+        let archive = remote.child("remote.tar.gz");
+        job().compress(&[output.child("local")], &archive, ".tar.gz")?;
+        assert!(root.join("remote.tar.gz").exists());
+        job().extract(&archive, &remote)?;
+        assert_eq!(fs::read(root.join("remote/local"))?, b"local data");
 
         fs::write(root.join("bad.zip"), b"invalid")?;
         let before = fs::read_dir(root)?.count();

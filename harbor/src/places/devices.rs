@@ -1,4 +1,6 @@
+mod controls;
 use super::{Event, Places, alert};
+pub(super) use controls::{Device, Open};
 use gtk::{gio, glib, prelude::*};
 
 pub(super) fn remote(file: &gio::File) -> bool {
@@ -34,17 +36,15 @@ fn address(text: &str) -> anyhow::Result<gio::File> {
     Ok(file)
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Remove {
-    Unmount,
-    Eject,
-    Stop,
-}
-
 impl Places {
     pub(super) fn open_place(&self, file: gio::File, bookmark: bool) {
+        self.open_connection(file, bookmark, false);
+    }
+
+    pub(super) fn open_connection(&self, file: gio::File, bookmark: bool, new_tab: bool) {
+        let open = if new_tab { Event::Tab } else { Event::Open };
         if !remote(&file) {
-            self.emit(Event::Open(file));
+            self.emit(open(file));
             return;
         }
         let Some(parent) = self.0.window.upgrade() else {
@@ -83,7 +83,7 @@ impl Places {
             if bookmark {
                 places.bookmark(&file);
             }
-            places.emit(Event::Open(file));
+            places.emit(open(file));
         });
     }
 
@@ -169,46 +169,7 @@ impl Places {
             .volumes
             .mounts()
             .into_iter()
-            .find(|m| m.default_location().equal(file))
-    }
-
-    pub(super) fn remove_device(&self, dir: &gio::File, action: Remove) {
-        let Some(parent) = self.0.window.upgrade() else {
-            return;
-        };
-        let Some(mount) = self.find_mount(dir) else {
-            return;
-        };
-        glib::spawn_future_local(async move {
-            let op = gtk::MountOperation::new(Some(&parent));
-            let flags = gio::MountUnmountFlags::NONE;
-            let result = match action {
-                Remove::Eject => mount.eject_with_operation_future(flags, Some(&op)).await,
-                Remove::Unmount => mount.unmount_with_operation_future(flags, Some(&op)).await,
-                Remove::Stop => {
-                    let Some(drive) = mount.drive().filter(|d| d.can_stop()) else {
-                        return;
-                    };
-                    let confirm = gtk::AlertDialog::builder()
-                        .message(format!("Safely remove {}?", drive.name()))
-                        .detail("All volumes on the drive will be disconnected.")
-                        .buttons(["Cancel", "Safely Remove"])
-                        .default_button(0)
-                        .cancel_button(0)
-                        .build();
-                    if confirm.choose_future(Some(&parent)).await != Ok(1) {
-                        return;
-                    }
-                    drive.stop_future(flags, Some(&op)).await
-                }
-            };
-            if let Err(e) = result
-                && !e.matches(gio::IOErrorEnum::FailedHandled)
-                && !e.matches(gio::IOErrorEnum::Cancelled)
-            {
-                alert(&parent, e.message());
-            }
-        });
+            .find(|m| !m.is_shadowed() && m.default_location().equal(file))
     }
 }
 

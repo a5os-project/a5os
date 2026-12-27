@@ -1,4 +1,4 @@
-"""Configure A5OS extensions in the Ubuntu session and replace Ubuntu Dock."""
+"""Configure and restore the A5OS session, dock and wallpaper catalog."""
 import json
 import os
 from pathlib import Path
@@ -8,10 +8,16 @@ import sys
 SHARE = Path('/usr/share')
 SHELL = SHARE / 'gnome-shell'
 MODE = SHELL / 'modes/ubuntu.json'
+LOGIN = SHARE / 'wayland-sessions/ubuntu.desktop'
+CATALOGS = tuple(SHARE / 'gnome-background-properties' / name for name in (
+    'ubuntu-wallpapers.xml', 'stonking-wallpapers.xml'))
+SEARCH = ('web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
 OLD = 'ubuntu-dock@ubuntu.com'
-NEW = 'dash-to-dock@micxgx.gmail.com'
+PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
+NEW = 'dock@a5os'
+SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
+                    'panel@a5os', 'controls@a5os', 'calendar@a5os')
 STOCK = SHELL / 'extensions' / OLD
-DOCK = SHELL / 'extensions' / NEW
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'
 PACKAGE = 'a5os-desktop'
@@ -39,11 +45,37 @@ def prune(root):
 def session(source):
     mode = json.loads(source.read_text())
     extensions = mode['enabledExtensions']
-    mode['enabledExtensions'] = [NEW if item == OLD else item for item in extensions]
-    for extension in (NEW, 'screen-capture@a5os'):
+    # Upgrades and staged tests may start from an already transformed mode.
+    mode['enabledExtensions'] = list(dict.fromkeys(
+        NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in SEARCH))
+    for extension in SHELL_COMPONENTS:
         if extension not in mode['enabledExtensions']:
             mode['enabledExtensions'].append(extension)
     return mode
+
+
+def login_entry(source):
+    # GDM remembers the desktop filename. Keep that ID, the actual session
+    # command and DesktopNames so existing accounts and Ubuntu APIs work.
+    entry = source.read_text()
+    if 'Name=Ubuntu' not in entry.splitlines():
+        return entry
+    lines = []
+    for line in entry.splitlines():
+        if line.startswith(('Name[', 'Comment[')):
+            continue
+        if line == 'Name=Ubuntu':
+            line = 'Name=A5OS'
+        elif line == 'Comment=This session logs you into Ubuntu':
+            line = 'Comment=Sign in to A5OS'
+        lines.append(line)
+    return '\n'.join(lines) + '\n'
+
+
+def replace(path, text):
+    temporary = path.with_suffix('.a5os-new')
+    temporary.write_text(text)
+    temporary.replace(path)
 
 
 def configure():
@@ -62,10 +94,14 @@ def configure():
         # Parse before moving the original session definition.
         session(MODE)
         divert(MODE)
-    mode = session(saved(MODE))
-    temporary = MODE.with_suffix('.a5os-new')
-    temporary.write_text(json.dumps(mode, indent=4) + '\n')
-    temporary.replace(MODE)
+    replace(MODE, json.dumps(session(saved(MODE)), indent=4) + '\n')
+    if not saved(LOGIN).exists():
+        divert(LOGIN)
+    replace(LOGIN, login_entry(saved(LOGIN)))
+    # Only the catalog indexes are hidden. Existing wallpaper URIs keep working.
+    for path in CATALOGS:
+        if path.is_file() and not saved(path).exists():
+            divert(path)
     verify()
 
 
@@ -77,24 +113,38 @@ def restore():
         if not line.startswith('diversion of '):
             continue
         path = Path(line.removeprefix('diversion of ').partition(' to ')[0])
-        if path not in (MODE, OVERRIDE) and not path.is_relative_to(STOCK):
+        if path not in (MODE, LOGIN, OVERRIDE, *CATALOGS) and not path.is_relative_to(STOCK):
             continue
         if line != f'diversion of {path} to {saved(path)} by {PACKAGE}':
             continue
-        if path == MODE and saved(path).exists():
+        if path in (MODE, LOGIN) and saved(path).exists():
             path.unlink(missing_ok=True)
         divert(path, remove=True)
     prune(BACKUP)
 
 
+def verify_components(root):
+    for uuid in SHELL_COMPONENTS:
+        directory = root / uuid
+        try:
+            metadata = json.loads((directory / 'metadata.json').read_text())
+            if (metadata['uuid'] == uuid and '51' in metadata['shell-version']
+                    and (directory / 'extension.js').is_file()):
+                continue
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        sys.exit(f'A5OS Shell component {uuid} is missing or incompatible with GNOME 51.')
+
+
 def verify():
-    metadata = json.loads((DOCK / 'metadata.json').read_text())
-    if (metadata['uuid'] != NEW or metadata['version'] != 111 or '51' not in metadata['shell-version']
-            or not (DOCK / 'extension.js').is_file() or (DOCK / 'schemas').exists()):
-        sys.exit('Dash to Dock 111 is missing or incompatible.')
+    verify_components(SHELL / 'extensions')
+    if not os.access('/usr/bin/a5os-dock', os.X_OK):
+        sys.exit('A5OS Dock is missing.')
     if STOCK.exists() or OVERRIDE.exists() or json.loads(MODE.read_text()) != session(saved(MODE)):
         sys.exit('Ubuntu Dock replacement is incomplete.')
-    print('Dash to Dock 111 is the Ubuntu session dock.')
+    if LOGIN.read_text() != login_entry(saved(LOGIN)) or any(path.exists() for path in CATALOGS):
+        sys.exit('A5OS session or wallpaper catalog is incomplete.')
+    print('A5OS Dock is the Ubuntu session dock.')
 
 
 if __name__ == '__main__':

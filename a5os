@@ -20,7 +20,7 @@ Usage: ./a5os build
 
 build   Create the .deb files and SHA256SUMS in dist/.
 plan    Show defaults, check NVIDIA graphics and simulate APT with current indexes.
-apply   Install packages, set Chromium and Flow defaults and remove Firefox.
+apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
         Replace Ubuntu Dock and install recommended NVIDIA drivers on supported GPUs.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
@@ -29,9 +29,9 @@ channel Print an APT source. Add --apply as root to verify and enable it.
 updates Show installed A5OS packages and simulate their available upgrades.
 
 A5OS includes the desktop, development tools and rootless containers by default.
-Only apply and channel --apply change the system. Apply saves a Firefox Snap
-snapshot before removal.
-Run as your desktop user to update your browser associations and Firefox pins.
+Only apply and channel --apply change the system. Apply purges optional packages
+listed by plan. Its temporary Firefox snapshot is deleted after migration.
+Run as your desktop user to update your browser associations and dock pins.
 HELP
 }
 
@@ -47,7 +47,7 @@ declare -A upstream=(
   [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
   [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
 )
-native_packages=(a5os-harbor a5os-lumen a5os-screen-capture)
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps)
 packages=("${native_packages[@]}" a5os-desktop)
 [[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
 
@@ -83,12 +83,20 @@ verify() {
   changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
   [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
   /usr/bin/a5os-screen-capture --version
+  changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
+  [[ -z $changed ]] || die "Application files changed: $changed"
+  for name in editor player preview settings; do
+    [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
+  done
+  /usr/bin/python3 -I /usr/share/a5os/check-apps.py
   changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
   [[ -z $changed ]] || die "Lumen package files changed: $changed"
   /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override ubuntu
   /usr/bin/python3 -I "$src/check-defaults.py" "/$override" ubuntu
   /usr/bin/python3 -I "$src/check-defaults.py" "/$override" GNOME-Greeter
   /usr/bin/python3 -I /usr/share/a5os/nvidia.py verify
+  /usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
+  /usr/bin/python3 -I /usr/share/a5os/terminal.py verify
   /usr/bin/python3 -I /usr/share/a5os/browser.py verify
   [[ -x /usr/bin/flow && -x /usr/bin/a5os-agent ]] || die 'Flow or the agent tools are missing'
   /usr/bin/python3 -I /usr/share/a5os/flow.py verify
@@ -101,8 +109,9 @@ verify() {
   [[ -z $changed ]] || die "Sculta package files changed: $changed"
   /usr/bin/sculta --version
   /usr/bin/python3 -I /usr/share/a5os/dock.py verify
-  changed=$(dpkg --verify a5os-harbor) || die 'Cannot verify Harbor package'
-  [[ -z $changed ]] || die "Harbor package files changed: $changed"
+  /usr/bin/python3 -I /usr/share/a5os/settings.py verify
+  changed=$(dpkg --verify a5os-harbor) || die 'Cannot verify the Files package'
+  [[ -z $changed ]] || die "Files package contents changed: $changed"
   /usr/bin/harbor --version
   /usr/bin/python3 -I /usr/share/a5os/check-harbor.py
   update-alternatives --list default.plymouth | grep -Fx /usr/share/plymouth/themes/a5os/a5os.plymouth
@@ -124,15 +133,10 @@ build_desktop() {
   cp -R "$input/usr" "$tree/"
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
-  chmod 755 "$tree/usr/bin/a5os-agent"
+  chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
+  chmod 755 "$tree/usr/lib/a5os/settings" "$tree/usr/lib/systemd/system-generators/a5os-issue"
   install -m755 "$input/postinst" "$input/prerm" "$tree/DEBIAN/"
   install -m644 "$input/triggers" "$tree/DEBIAN/"
-  local dock="$tree/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com"
-  local bundle="$input/vendor/dash-to-dock-111.zip"
-  echo "570c4f6ffffee71c13c6f97bc3beddf0f0edc3d0cef01dbc79473ffa3b2c92fb  $bundle" | sha256sum --check --quiet
-  /usr/bin/python3 -I -m zipfile -e "$bundle" "$dock"
-  # Use the shared schema so the extension and Welcome see identical defaults.
-  rm -r "$dock/schemas"
   # Keep the two-step plugin's keyboard and encrypted-drive prompt artwork
   # self-contained in the initramfs, including on initramfs-tools systems.
   local theme="$tree/usr/share/plymouth/themes/a5os"
@@ -192,31 +196,46 @@ done
 /usr/bin/python3 -I "$src/packages/a5os-desktop/usr/share/a5os/nvidia.py" "$action" > "$work/drivers"
 mapfile -t drivers < "$work/drivers"
 files+=("${drivers[@]}")
+cleanup="$src/packages/a5os-desktop/usr/share/a5os/cleanup.py"
+# Only exclude absent recommendations from APT. Remove installed packages
+# separately, after the desktop is configured, with an exact dpkg list.
+/usr/bin/python3 -I "$cleanup" apt > "$work/exclusions"
+mapfile -t exclusions < "$work/exclusions"
+files+=("${exclusions[@]}")
+/usr/bin/python3 -I "$cleanup" plan
 if [[ $action == plan ]]; then
   cat "$work/a5os-desktop/$override"
   echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
   echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
-  echo "Replaces Ubuntu Dock with Dash to Dock 111 in the Ubuntu GNOME session."
-  echo "Harbor handles folders and Show in Folder in new Ubuntu profiles."
+  echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
+  echo "Enables the A5OS top bar, Control Center and notification calendar in the desktop session."
+  echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
+  echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
+  echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."
   echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."
   echo "Includes Sculta for headless 3D modeling and rendering."
   echo "Includes compilers, language runtimes, database clients, media tools and rootless Podman."
-  echo "A5OS Welcome runs after GNOME setup for each Ubuntu desktop user."
-  echo "Installs Chromium Snap and sets it as the default. Saves a Firefox Snap snapshot and removes Firefox (deb and Snap) if present."
+  echo "A5OS Welcome replaces GNOME Initial Setup for desktop accounts."
+  echo "Installs Chromium Snap and sets it as the default. Removes Firefox (deb and Snap) and deletes its temporary snapshot after successful migration."
   if [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null) == installed ]]; then
     dpkg --no-act --log=/dev/null --remove firefox
   fi
   echo "Registers the A5OS boot splash (auto priority 120) and requests an initramfs update."
+  /usr/bin/python3 -I "$src/packages/a5os-desktop/usr/share/a5os/boot-label.py" plan
   echo "APT simulation only. No system changes."
   apt-get -s --no-remove install "${files[@]}"
 else
-  echo "Chromium becomes the default. Firefox deb and Snap will be removed. Only the Snap is backed up with snap save."
+  echo "Ghostty becomes the default terminal. The Ptyxis package will be removed."
+  echo "Chromium becomes the default. Firefox deb and Snap will be removed. Back up Firefox data separately. The temporary Snap backup is deleted on success."
   admin=()
   if (( EUID != 0 )); then admin=(sudo); fi
   "${admin[@]}" apt-get --no-remove install "${files[@]}"
   /usr/bin/python3 -I /usr/share/a5os/flow.py apply
   /usr/bin/python3 -I /usr/share/a5os/browser.py apply
+  /usr/bin/python3 -I /usr/share/a5os/terminal.py apply
+  /usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
   verify
+  "${admin[@]}" /usr/bin/python3 -I /usr/share/a5os/boot-label.py apply
   if (( ${#drivers[@]} )); then
     echo 'Reboot to activate NVIDIA graphics. Complete Secure Boot key enrollment if prompted.'
   else

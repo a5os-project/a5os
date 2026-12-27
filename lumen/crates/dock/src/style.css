@@ -1,0 +1,44 @@
+window.dock, window.dock > scrolledwindow, window.dock viewport {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+.rail {
+    background: linear-gradient(150deg, alpha(#29292e, @opacity), alpha(#17171b, @opacity));
+    border: 1px solid alpha(white, .15);
+    padding: 5px;
+    border-radius: 20px;
+}
+.rail .empty { color: alpha(white, .78); }
+button.tile {
+    min-height: 0;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border-radius: 14px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    transition: background-color 120ms ease-out;
+}
+button.tile.focused { background: alpha(white, .12); }
+button.tile:hover { background: alpha(white, .19); }
+button.tile:active { background: alpha(white, .27); }
+button.tile.dragging { opacity: .48; }
+button.tile .indicator { background: alpha(white, .82); border-radius: 6px; }
+button.tile.focused .indicator { background: #ff9167; }
+button.tile.before-y { box-shadow: inset 0 2px #ff9167; }
+button.tile.after-y { box-shadow: inset 0 -2px #ff9167; }
+button.tile.before-x { box-shadow: inset 2px 0 #ff9167; }
+button.tile.after-x { box-shadow: inset -2px 0 #ff9167; }
+.dock-menu button { padding: 7px 12px; }
+.dock-menu .title { font-weight: bold; margin: 5px 12px 8px; }
+.rail:drop(active) { outline: none; }
+.dock-menu > contents, .dock-menu > arrow {
+    background-color: #27272c;
+    color: #fafafa;
+    border-color: alpha(white, .15);
+}
+.dock-menu > contents { border-radius: 15px; }
+.dock-menu button { color: #fafafa; }
+.dock-menu button:hover { background-color: alpha(white, .13); }

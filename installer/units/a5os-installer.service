@@ -1,0 +1,24 @@
+[Unit]
+Description=A5OS installation wizard
+ConditionKernelCommandLine=a5os.install=1
+ConditionKernelCommandLine=boot=casper
+ConditionKernelCommandLine=autoinstall
+Requires=snapd.seeded.service
+Wants=plymouth-quit.service
+After=snapd.seeded.service cloud-final.service plymouth-quit.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=exec
+Environment=TERM=linux LANG=C.UTF-8
+ExecStartPre=/usr/bin/loadkeys us
+ExecStart=/usr/lib/a5os-installer/wizard --install
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+UMask=0077
+LimitCORE=0
+Restart=no

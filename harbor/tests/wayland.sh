@@ -6,7 +6,7 @@ root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 export binary root
 export HOME=$root/home XDG_RUNTIME_DIR=$root/run XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache XDG_STATE_HOME=$root/state
-export GDK_BACKEND=wayland GSK_RENDERER=cairo WAYLAND_DISPLAY=wayland-harbor GTK_A11Y=atspi GSETTINGS_BACKEND=memory XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
+export HARBOR_DISABLE_TAILSCALE=1 GDK_BACKEND=wayland GSK_RENDERER=cairo WAYLAND_DISPLAY=wayland-harbor GTK_A11Y=atspi GSETTINGS_BACKEND=memory XDG_SESSION_TYPE=wayland LIBGL_ALWAYS_SOFTWARE=1
 unset DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS XAUTHORITY GNOME_DESKTOP_SESSION_ID
 mkdir -p "$HOME"/{Documents,downloads} "$root"/{run,config,data,cache,state}
 chmod 700 "$root/run"
@@ -48,7 +48,7 @@ def wait_for(*labels):
         root=Atspi.get_desktop(0)
         for i in range(root.get_child_count()):
             app=root.get_child_at_index(i)
-            if app and 'harbor' in (app.get_name() or '').lower():
+            if app and (app.get_name() or '').lower() in ('files', 'harbor'):
                 try:
                     visible = set(names(app))
                     if set(labels) <= visible:
@@ -58,7 +58,7 @@ def wait_for(*labels):
     print(visible)
     raise SystemExit(f"Harbor did not show {labels}")
 
-wait_for('Documents — Harbor', 'Lighthouse.txt')
+wait_for('Documents — Files', 'Lighthouse.txt')
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 service = 'org.gnome.Mutter.RemoteDesktop'
 def call(dest, path, interface, name, args=None):
@@ -123,7 +123,7 @@ try:
     for char in '../downloads':
         press(char)
     press(enter)
-    wait_for('downloads — Harbor')
+    wait_for('downloads — Files')
     press(ctrl, 'v')
     wait_for('Lighthouse.txt')
     assert (Path.home() / 'downloads' / 'Lighthouse.txt').read_text() == 'Hello\n'

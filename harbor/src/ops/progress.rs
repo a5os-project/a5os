@@ -106,9 +106,79 @@ fn action_name(action: &str) -> &'static str {
     }
 }
 
+/// One popover per browser. Each long-running operation owns only its row.
+#[derive(Clone)]
+pub(super) struct Shelf {
+    pub button: gtk::MenuButton,
+    rows: gtk::Box,
+    count: Rc<Cell<usize>>,
+}
+
+impl Shelf {
+    pub(super) fn new() -> Self {
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&rows)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .max_content_height(420)
+            .build();
+        let popover = gtk::Popover::new();
+        popover.set_child(Some(&scroll));
+        let button = gtk::MenuButton::builder()
+            .visible(false)
+            .tooltip_text("File operations")
+            .popover(&popover)
+            .build();
+        Self {
+            button,
+            rows,
+            count: Rc::default(),
+        }
+    }
+
+    fn set_count(&self, count: usize) {
+        self.count.set(count);
+        if count == 0 {
+            self.button.popdown();
+            self.button.set_visible(false);
+            return;
+        }
+        let (label, tooltip) = if count == 1 {
+            ("1 job".into(), "File operation".into())
+        } else {
+            (format!("{count} jobs"), format!("{count} file operations"))
+        };
+        self.button.set_label(&label);
+        self.button.set_tooltip_text(Some(&tooltip));
+        self.button.set_visible(true);
+    }
+
+    fn show(&self, panel: &gtk::Box, label: &str, detail: &str) {
+        if panel.parent().is_none() {
+            self.rows.append(panel);
+            self.set_count(self.count.get() + 1);
+        }
+        if self.count.get() == 1 {
+            if self.button.label().as_deref() != Some(label) {
+                self.button.set_label(label);
+            }
+            self.button.set_tooltip_text(Some(detail));
+        }
+    }
+
+    fn remove(&self, panel: &gtk::Box) {
+        if panel.parent().as_ref() != Some(self.rows.upcast_ref()) {
+            return;
+        }
+        self.rows.remove(panel);
+        self.set_count(self.count.get() - 1);
+    }
+}
+
 pub(super) struct Display {
-    button: gtk::MenuButton,
-    popover: gtk::Popover,
+    shelf: Shelf,
     panel: gtk::Box,
     heading: gtk::Label,
     filename: gtk::Label,
@@ -122,7 +192,7 @@ pub(super) struct Display {
 }
 
 impl Display {
-    pub(super) fn new(button: &gtk::MenuButton, action: &str, cancel: &Cancellable) -> Self {
+    pub(super) fn new(shelf: &Shelf, action: &str, cancel: &Cancellable) -> Self {
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 10);
         panel.set_size_request(295, -1);
         panel.set_margin_top(14);
@@ -161,12 +231,8 @@ impl Display {
         panel.append(&filename);
         panel.append(&bar);
         panel.append(&detail);
-        let popover = gtk::Popover::new();
-        popover.set_child(Some(&panel));
-        button.set_popover(Some(&popover));
         Self {
-            button: button.clone(),
-            popover,
+            shelf: shelf.clone(),
             panel,
             heading,
             filename,
@@ -184,10 +250,9 @@ impl Display {
     // controls available independently, without re-opening a file browser.
     pub(super) fn parent<'a>(&'a mut self, parent: &'a gtk::Window) -> &'a gtk::Window {
         if self.detached.is_none() && !parent.is_visible() {
-            self.button.popdown();
-            self.popover.set_child(gtk::Widget::NONE);
+            self.shelf.remove(&self.panel);
             let standalone = gtk::Window::builder()
-                .title("Harbor — File Operation")
+                .title("Files — File Operation")
                 .resizable(false)
                 .default_width(360)
                 .child(&self.panel)
@@ -238,24 +303,18 @@ impl Display {
             "…".into()
         };
         if self.detached.is_none() {
-            if self.button.label().as_deref() != Some(label.as_str()) {
-                self.button.set_label(&label);
-            }
-            self.button.set_tooltip_text(Some(&format!(
-                "{heading} {}\n{}",
-                current.name,
-                current.detail()
-            )));
-            self.button.set_visible(true);
+            self.shelf.show(
+                &self.panel,
+                &label,
+                &format!("{heading} {}\n{}", current.name, current.detail()),
+            );
         }
     }
 }
 
 impl Drop for Display {
     fn drop(&mut self) {
-        self.button.popdown();
-        self.button.set_visible(false);
-        self.button.set_popover(gtk::Popover::NONE);
+        self.shelf.remove(&self.panel);
         if let Some(window) = self.detached.take() {
             window.destroy();
         }
@@ -282,5 +341,138 @@ mod tests {
         tracker.begin(&File::for_path("/tmp/two"), 12, true);
         tracker.advance(6);
         assert_eq!(tracker.lock().fraction(), Some(0.5));
+    }
+
+    async fn wait_until(test: impl Fn() -> bool) {
+        let start = std::time::Instant::now();
+        while !test() {
+            assert!(
+                start.elapsed() < Duration::from_secs(8),
+                "Timed out waiting for GTK"
+            );
+            glib::timeout_future(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[test]
+    #[ignore = "requires tests/jobs.sh with a private WebDAV mount and GTK session"]
+    fn parallel_jobs_and_shared_history() -> Result<()> {
+        let uri = std::env::var("HARBOR_JOBS_DAV")?;
+        assert!(uri.starts_with("dav://127.0.0.1:"));
+        adw::init()?;
+        glib::MainContext::default().block_on(async {
+            let temp = tempfile::tempdir()?;
+            let dir = File::for_path(temp.path());
+            let window = gtk::Window::builder()
+                .title("Files")
+                .default_width(620)
+                .default_height(500)
+                .build();
+            let ops = Ops::new(&window, |_, _| {});
+            let header = gtk::HeaderBar::new();
+            header.pack_end(&ops.progress_button());
+            window.set_titlebar(Some(&header));
+            window.present();
+            let remote = File::for_uri(&uri);
+            let mut workers = vec![];
+            for name in ["first.txt", "second.txt"] {
+                let (ops, owner, file, dir) =
+                    (ops.clone(), window.clone(), remote.child(name), dir.clone());
+                workers.push(glib::spawn_future_local(async move {
+                    ops.execute(&owner, "transfer", vec![file], dir).await
+                }));
+            }
+            let shelf = &ops.0.shelf;
+            wait_until(|| shelf.count.get() == 2).await;
+            assert_eq!(shelf.button.label().as_deref(), Some("2 jobs"));
+            shelf.button.popup();
+            let first = shelf.rows.first_child().unwrap();
+            let last = shelf.rows.last_child().unwrap();
+            wait_until(|| first.is_mapped() && last.is_mapped()).await;
+            if let Some(path) = std::env::var_os("HARBOR_JOBS_SCREENSHOT") {
+                glib::timeout_future(Duration::from_millis(300)).await;
+                assert!(
+                    std::process::Command::new("import")
+                        .args(["-window", "root"])
+                        .arg(path)
+                        .status()?
+                        .success()
+                );
+            }
+            let heading = first.first_child().unwrap();
+            let cancelled = heading
+                .next_sibling()
+                .unwrap()
+                .downcast::<gtk::Label>()
+                .unwrap()
+                .text();
+            assert!(matches!(cancelled.as_str(), "first.txt" | "second.txt"));
+            let remaining = if cancelled == "first.txt" {
+                "second.txt"
+            } else {
+                "first.txt"
+            };
+            let stop = heading
+                .last_child()
+                .unwrap()
+                .downcast::<gtk::Button>()
+                .unwrap();
+            stop.emit_clicked();
+            wait_until(|| shelf.count.get() == 1).await;
+            assert!(last.is_mapped() && shelf.button.is_visible());
+            assert!(!stop.is_sensitive());
+            let second = gtk::Window::new();
+            let next = Ops::new(&second, |_, _| {});
+            second.present();
+            let overlap = next
+                .execute(
+                    &second,
+                    "transfer",
+                    vec![remote.child(remaining)],
+                    dir.clone(),
+                )
+                .await;
+            assert!(
+                overlap
+                    .unwrap_err()
+                    .to_string()
+                    .contains("Another file operation")
+            );
+            assert!(
+                next.execute(&second, "undo", vec![], dir.clone())
+                    .await
+                    .is_err()
+            );
+            window.close();
+            wait_until(|| shelf.count.get() == 0).await;
+            assert!(last.is_mapped(), "remaining job should detach");
+            for worker in workers {
+                worker.await.unwrap()?;
+            }
+            assert!(!last.is_mapped());
+            drop(ops);
+            assert!(!temp.path().join(cancelled.as_str()).exists());
+            assert_eq!(
+                fs::read_dir(temp.path())?.count(),
+                1,
+                "no staging files left"
+            );
+            assert_eq!(
+                fs::read(temp.path().join(remaining))?,
+                vec![remaining.as_bytes()[0]; 4 * 1024 * 1024]
+            );
+
+            // The first window no longer exists. Undo and redo its completed
+            // download in another window via the real, isolated Trash backend.
+            next.execute(&second, "undo", vec![], dir.clone()).await?;
+            assert!(!temp.path().join(remaining).exists());
+            next.execute(&second, "redo", vec![], dir.clone()).await?;
+            assert_eq!(
+                fs::metadata(temp.path().join(remaining))?.len(),
+                4 * 1024 * 1024
+            );
+            second.close();
+            Ok(())
+        })
     }
 }

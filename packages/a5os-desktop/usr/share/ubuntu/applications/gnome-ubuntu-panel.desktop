@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Desktop
+Comment=Change dock position, size and visibility
+Exec=a5os-settings dock
+Icon=preferences-desktop-display-symbolic
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Settings;DesktopSettings;X-GNOME-Settings-Panel;X-GNOME-PersonalSettings;X-GNOME-PersonalizationSettings;
+OnlyShowIn=GNOME;
+Keywords=Dock;Desktop;Icons;Tiling;A5OS;

@@ -1,9 +1,14 @@
 mod bookmarks;
 mod devices;
-use devices::Remove;
+use devices::{Device, Open};
 mod stars;
+mod tailscale;
 use gtk::{gdk, gio, glib, prelude::*};
-use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    rc::Rc,
+};
 
 pub enum Event {
     Open(gio::File),
@@ -11,6 +16,7 @@ pub enum Event {
     Window(gio::File),
     Drop(Vec<gio::File>, gio::File, crate::view::DropAction),
     StarMoved(gio::File, gio::File),
+    StarsChanged,
     EmptyTrash,
 }
 
@@ -18,8 +24,9 @@ type Handler = Box<dyn Fn(Event)>;
 #[derive(Clone)]
 enum Target {
     Location(gio::File),
-    Volume(gio::Volume),
-    Server,
+    Device(Device),
+    Peer(tailscale::Peer),
+    Offline,
 }
 
 struct State {
@@ -33,6 +40,9 @@ struct State {
     watchers: RefCell<Vec<glib::SignalHandlerId>>,
     bookmark_watch: Option<gio::FileMonitor>,
     stars: Rc<stars::Tracker>,
+    tailnet: Rc<tailscale::Network>,
+    peer_start: Cell<usize>,
+    show_offline: Cell<bool>,
 }
 
 impl Drop for State {
@@ -79,6 +89,9 @@ impl Places {
             list,
             bookmark_watch,
             stars: stars::Tracker::shared(),
+            tailnet: tailscale::Network::shared(),
+            peer_start: Cell::default(),
+            show_offline: Cell::default(),
             targets: RefCell::default(),
             current: RefCell::default(),
             handler: RefCell::default(),
@@ -87,6 +100,7 @@ impl Places {
         }));
         let state = &places.0;
         state.stars.register(state);
+        state.tailnet.register(state);
         let weak = Rc::downgrade(state);
         state.list.connect_row_activated(move |_, row| {
             let Some(state) = weak.upgrade() else { return };
@@ -99,8 +113,9 @@ impl Places {
             let places = Self(state);
             match target {
                 Some(Target::Location(dir)) => places.open_place(dir, false),
-                Some(Target::Volume(volume)) => places.mount(volume),
-                Some(Target::Server) => places.connect_server(),
+                Some(Target::Device(device)) => places.activate_device(&device, Open::Here),
+                Some(Target::Peer(peer)) => places.open_peer(&peer, false),
+                Some(Target::Offline) => places.toggle_offline(row),
                 None => {}
             }
         });
@@ -116,6 +131,9 @@ impl Places {
             });
         }
         for signal in [
+            "drive-connected",
+            "drive-disconnected",
+            "drive-changed",
             "mount-added",
             "volume-added",
             "volume-removed",
@@ -266,34 +284,77 @@ impl Places {
             .child(&body)
             .selectable(matches!(target, Target::Location(_)))
             .build();
-        if let Target::Location(dir) = &target {
-            row.set_tooltip_text(Some(&dir.parse_name()));
-            self.actions(&row, dir, bookmark);
+        if !matches!(target, Target::Offline) {
+            self.actions(&row, &target, bookmark);
         }
         self.0.list.append(&row);
         self.0.targets.borrow_mut().push(Some(target));
         body
     }
 
-    fn actions(&self, row: &gtk::ListBoxRow, dir: &gio::File, bookmark: bool) {
+    fn actions(&self, row: &gtk::ListBoxRow, target: &Target, bookmark: bool) {
         let weak = Rc::downgrade(&self.0);
-        let click = gtk::GestureClick::new();
-        click.set_button(0);
-        let location = dir.clone();
         let anchor = row.downgrade();
-        click.connect_pressed(move |gesture, _, x, y| {
+        let item = target.clone();
+        let activate = move |button: u32, x, y| {
             let (Some(state), Some(row)) = (weak.upgrade(), anchor.upgrade()) else {
                 return;
             };
             let places = Self(state);
-            match gesture.current_button() {
-                2 => places.emit(Event::Tab(location.clone())),
-                3 => places.menu(&row, &location, x, y, bookmark),
-                _ => return,
+            match (&item, button) {
+                (Target::Location(dir), 2) => places.emit(Event::Tab(dir.clone())),
+                (Target::Location(dir), 3) => places.menu(&row, dir, x, y, bookmark),
+                (Target::Peer(peer), 2) => places.open_peer(peer, true),
+                (Target::Peer(peer), 3) => places.peer_menu(&row, peer, x, y),
+                (Target::Device(device), 2) => places.activate_device(device, Open::Tab),
+                (Target::Device(device), 3) => {
+                    let (pop, body) = Self::popover(&row, x, y);
+                    places.device_menu(&pop, &body, device);
+                    pop.popup();
+                }
+                _ => {}
             }
-            gesture.set_state(gtk::EventSequenceState::Claimed);
+        };
+        let click = gtk::GestureClick::new();
+        click.set_button(0);
+        let pointer = activate.clone();
+        click.connect_pressed(move |gesture, _, x, y| {
+            if matches!(gesture.current_button(), 2 | 3) {
+                pointer(gesture.current_button(), x, y);
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
         });
         row.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            if key == gdk::Key::Menu
+                || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK))
+            {
+                activate(3, 32., 20.);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        row.add_controller(keys);
+        let dir = match target {
+            Target::Device(device) => {
+                device.setup_row(row);
+                return;
+            }
+            Target::Location(dir) => dir,
+            Target::Peer(peer) => {
+                peer.describe(row);
+                return;
+            }
+            Target::Offline => return,
+        };
+        match dir.uri_scheme().as_deref() {
+            Some("network") => {
+                row.set_tooltip_text(Some("Browse network servers and shared folders"))
+            }
+            Some("starred") => row.set_tooltip_text(Some("Favorites")),
+            _ => row.set_tooltip_text(Some(&dir.parse_name())),
+        }
         if bookmark {
             self.reorder_target(row, dir);
         }
@@ -317,7 +378,7 @@ impl Places {
         row.add_controller(drop);
     }
 
-    fn menu(&self, row: &gtk::ListBoxRow, dir: &gio::File, x: f64, y: f64, bookmark: bool) {
+    fn popover(row: &gtk::ListBoxRow, x: f64, y: f64) -> (gtk::Popover, gtk::Box) {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let pop = gtk::Popover::builder()
             .child(&body)
@@ -326,51 +387,71 @@ impl Places {
         pop.add_css_class("menu");
         pop.set_parent(row);
         pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        pop.connect_closed(|menu| menu.unparent());
+        (pop, body)
+    }
+
+    fn menu_button(
+        &self,
+        pop: &gtk::Popover,
+        body: &gtk::Box,
+        name: &str,
+        action: impl Fn(&Self) + 'static,
+    ) {
+        let button = gtk::Button::builder()
+            .child(&gtk::Label::builder().label(name).xalign(0.0).build())
+            .css_classes(["flat"])
+            .build();
+        let weak = Rc::downgrade(&self.0);
+        let menu = pop.downgrade();
+        button.connect_clicked(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.popdown()
+            }
+            if let Some(state) = weak.upgrade() {
+                action(&Self(state))
+            }
+        });
+        body.append(&button);
+    }
+
+    fn menu(&self, row: &gtk::ListBoxRow, dir: &gio::File, x: f64, y: f64, bookmark: bool) {
+        let (pop, body) = Self::popover(row, x, y);
+        self.location_actions(&pop, &body, dir, bookmark);
+        pop.popup();
+    }
+
+    fn location_actions(
+        &self,
+        pop: &gtk::Popover,
+        body: &gtk::Box,
+        dir: &gio::File,
+        bookmark: bool,
+    ) {
         let add = |name: &str, action: fn(&Self, gio::File)| {
-            let button = gtk::Button::builder()
-                .child(&gtk::Label::builder().label(name).xalign(0.0).build())
-                .css_classes(["flat"])
-                .build();
-            let weak = Rc::downgrade(&self.0);
             let file = dir.clone();
-            let menu = pop.downgrade();
-            button.connect_clicked(move |_| {
-                if let Some(menu) = menu.upgrade() {
-                    menu.popdown()
-                }
-                if let Some(state) = weak.upgrade() {
-                    action(&Self(state), file.clone())
-                }
-            });
-            body.append(&button);
+            self.menu_button(pop, body, name, move |s| action(s, file.clone()));
         };
+        if dir.has_uri_scheme("network") {
+            add("Connect to Server…", |s, _| s.connect_server());
+        }
         add("Open in New Tab", |s, f| s.emit(Event::Tab(f)));
         add("Open in New Window", |s, f| s.emit(Event::Window(f)));
         if dir.has_uri_scheme("starred") {
-            add("Import GNOME Stars…", |s, _| stars::import(s));
+            add("Import GNOME Favorites…", |s, _| stars::import(s));
+            if self.following_stars() {
+                add("Stop Following GNOME Favorites…", |s, _| {
+                    s.toggle_follow()
+                });
+            } else {
+                add("Follow GNOME Favorites…", |s, _| s.toggle_follow());
+            }
         }
         if dir.has_uri_scheme("trash") {
             add("Empty Trash…", |s, _| s.emit(Event::EmptyTrash));
         }
         if let Some(mount) = self.find_mount(dir) {
-            if mount.can_unmount() {
-                add(
-                    if dir.is_native() {
-                        "Unmount"
-                    } else {
-                        "Disconnect"
-                    },
-                    |s, f| s.remove_device(&f, Remove::Unmount),
-                );
-            }
-            if mount.can_eject() {
-                add("Eject", |s, f| s.remove_device(&f, Remove::Eject));
-            }
-            if mount.drive().is_some_and(|d| d.can_stop()) {
-                add("Safely Remove Drive…", |s, f| {
-                    s.remove_device(&f, Remove::Stop)
-                });
-            }
+            self.device_menu(pop, body, &Device::mounted(mount));
         }
         if bookmark {
             add("Rename Bookmark…", |s, f| s.rename_bookmark(f));
@@ -380,11 +461,10 @@ impl Places {
         } else if dir.is_native() || devices::remote(dir) {
             add("Add Bookmark", |s, f| s.bookmark(&f));
         }
-        pop.connect_closed(|menu| menu.unparent());
-        pop.popup();
     }
 
     pub fn relocate(&self, old: &gio::File, new: &gio::File) {
+        self.relocate_stars(old, new);
         if let Err(e) = bookmarks::relocate(old, new) {
             if let Some(win) = self.0.window.upgrade() {
                 alert(&win, e.to_string())
@@ -448,6 +528,58 @@ impl Places {
         });
     }
 
+    fn network_row(&self) {
+        let file = gio::File::for_uri("network:///");
+        let body = self.row(
+            "Browse Network",
+            icon("network-workgroup-symbolic"),
+            Target::Location(file.clone()),
+            false,
+        );
+        if let Some(image) = body.first_child().and_downcast::<gtk::Image>() {
+            image.set_pixel_size(20);
+            image.add_css_class("accent");
+        }
+        let labels = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .valign(gtk::Align::Center)
+            .margin_top(5)
+            .margin_bottom(5)
+            .hexpand(true)
+            .build();
+        if let Some(title) = body.last_child() {
+            body.remove(&title);
+            title.add_css_class("heading");
+            labels.append(&title);
+        }
+        labels.append(
+            &gtk::Label::builder()
+                .label("Servers and shares")
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+        body.append(&labels);
+        let actions = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let pop = gtk::Popover::builder()
+            .child(&actions)
+            .has_arrow(false)
+            .css_classes(["menu"])
+            .build();
+        self.location_actions(&pop, &actions, &file, false);
+        let menu = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .popover(&pop)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular"])
+            .tooltip_text("Network Options")
+            .build();
+        menu.update_property(&[gtk::accessible::Property::Label("Network Options")]);
+        body.append(&menu);
+    }
+
     fn rebuild(&self) {
         use glib::UserDirectory::*;
         self.0.targets.borrow_mut().clear();
@@ -466,7 +598,7 @@ impl Places {
             gio::File::for_uri("recent:///"),
         );
         add(
-            "Starred",
+            "Favorites",
             "starred-symbolic",
             gio::File::for_uri("starred:///"),
         );
@@ -550,79 +682,16 @@ impl Places {
                 false,
             );
             storage(&body, &file);
-            if mount.can_eject() || mount.can_unmount() {
-                let button = gtk::Button::builder()
-                    .icon_name("media-eject-symbolic")
-                    .valign(gtk::Align::Center)
-                    .css_classes(["flat", "circular"])
-                    .tooltip_text(if mount.can_eject() {
-                        "Eject"
-                    } else {
-                        "Unmount"
-                    })
-                    .build();
-                let weak = Rc::downgrade(&self.0);
-                button.connect_clicked(move |_| {
-                    let Some(state) = weak.upgrade() else { return };
-                    Self(state).remove_device(
-                        &file,
-                        if mount.can_eject() {
-                            Remove::Eject
-                        } else {
-                            Remove::Unmount
-                        },
-                    );
-                });
-                body.append(&button);
-            }
+            self.device_button(&body, &Device::mounted(mount));
         }
-        for volume in self
-            .0
-            .volumes
-            .volumes()
-            .into_iter()
-            .filter(|v| v.get_mount().is_none() && v.can_mount())
-        {
-            self.row(
-                &volume.name(),
-                volume.symbolic_icon(),
-                Target::Volume(volume.clone()),
-                false,
-            );
-        }
-        add(
-            "Network",
-            "network-workgroup-symbolic",
-            gio::File::for_uri("network:///"),
-        );
-        self.row(
-            "Connect to Server…",
-            icon("network-server-symbolic"),
-            Target::Server,
-            false,
-        );
+        self.add_unmounted_devices();
+        self.network_row();
+        self.0.peer_start.set(self.0.targets.borrow().len());
+        self.refresh_peers();
         let current = self.0.current.borrow().clone();
         if let Some(dir) = current {
             self.set_location(&dir);
         }
-    }
-
-    fn mount(&self, volume: gio::Volume) {
-        let Some(parent) = self.0.window.upgrade() else {
-            return;
-        };
-        let places = self.clone();
-        glib::spawn_future_local(async move {
-            let op = gtk::MountOperation::new(Some(&parent));
-            if let Err(e) = volume
-                .mount_future(gio::MountMountFlags::NONE, Some(&op))
-                .await
-            {
-                alert(&parent, e.message());
-            } else if let Some(mount) = volume.get_mount() {
-                places.emit(Event::Open(mount.default_location()));
-            }
-        });
     }
 }
 

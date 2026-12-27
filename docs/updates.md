@@ -1,6 +1,6 @@
 # A5OS updates
 
-A5OS uses APT for the desktop, Harbor, Lumen, Screen Capture, Flow and Sculta.
+A5OS uses APT for the desktop, Files, Lumen, Screen Capture, Flow and Sculta.
 Ubuntu continues to supply the base system and security updates. Snapd updates
 Chromium. The A5OS transformation leaves Ubuntu's sources in place.
 
@@ -41,7 +41,7 @@ gpg --show-keys --with-fingerprint "$key"
 
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
-`a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`,
+`a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `a5os-apps`,
 `flow-torrent` and `a5os-sculta`.
 The key stays out of the system-wide trusted keyring.
 
@@ -58,14 +58,14 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
-Before upgrading from 0.7 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
+Before upgrading from 0.9 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
 to make the new packages available.
 
 Review the changes in Software Updater, or use APT directly.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
-  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture flow-torrent a5os-sculta
+  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps flow-torrent a5os-sculta
 ```
 
 The `--only-upgrade` option skips named packages that are absent. APT can
@@ -78,19 +78,58 @@ installed build.
 ### Upgrading from an earlier release
 
 **APT subscribers should regenerate the managed source before upgrading.**
-Sources from 0.7 and earlier include the retired `a5os-workstation`
+Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
 package and omit `a5os-sculta`. Use the updated checkout to
 repeat the [subscription steps](#subscribe-an-installed-machine) with your
 existing channel and verified publisher key. After `sudo apt-get update`,
-check `apt-cache policy a5os-sculta` for a candidate from the expected
+check `apt-cache policy a5os-apps a5os-sculta` for candidates from the expected
 archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
+
+Starting with 0.11.0, sign out and back in to load the A5OS top bar,
+Control Center and notification calendar. Use **Settings → Appearance →
+Desktop Controls** to restore any of the original GNOME controls for
+your account. APT resolves the new Settings dependencies for printers,
+color management and local accounts.
+
+Starting with 0.10.0, `a5os-desktop` depends on `a5os-apps`. This adds
+Settings, Preview, Editor and Player. APT resolves libmpv and the rendering
+tools on the target. Existing MIME preferences and pinned apps take
+precedence over the new session defaults.
+
+Starting with 0.9.2, the [cleanup policy](../README.md#package-cleanup)
+ships with `a5os-desktop`. A package-only upgrade leaves locally installed
+software and Snap backups alone. To apply only the package cleanup, run the
+following as your desktop account. Review the first command before proceeding.
+
+```sh
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py plan
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
+/usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
+```
+
+The standard transformation performs these steps automatically. Back up
+Firefox separately before migrating. A successful migration removes its
+temporary snapshot. Backups created earlier remain available.
+
+Starting with 0.9.0, update `a5os-desktop` and `a5os-lumen` together.
+The former supplies the GNOME 51 bridge and removes the packaged Dash to Dock.
+The latter supplies the Rust dock and Lumen. Sign out and back in to load
+the new session. Check `gnome-extensions info dock@a5os` and your favorites.
+The upgrade preserves GNOME favorites and the existing settings schema.
+Disable any independently installed Dash to Dock if it also appears.
 
 Starting with 0.8.0, `a5os-desktop` brings in Sculta and the development
 tools that previously required Workstation. An installed upstream `sculta`
 Debian package already supplies the CLI and stays in place. Otherwise APT
 can install `a5os-sculta` as a new desktop dependency.
+
+The desktop package installs Ghostty from Ubuntu Universe
+and sets the Ubuntu session defaults. A package-only upgrade leaves Ptyxis
+installed. Run `./a5os apply` as your desktop user to replace existing Ptyxis
+dock pins and remove Ptyxis before running `./a5os verify`. Review the full
+transformation with `./a5os plan` first.
 
 For a [source update](../README.md#updates), omit the old profile argument
 from `./a5os plan`, `./a5os apply` and `./a5os verify`.

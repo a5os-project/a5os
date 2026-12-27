@@ -63,8 +63,11 @@ install_app() {
       fetch "$url" "$tmp/$1.sh" && bash "$tmp/$1.sh" && "$1" --version ;;
   esac
 }
-desktop_packages=(file xdg-utils snapd flatpak gnome-software-plugin-flatpak gnome-shell-extension-manager python3-gi curl jq)
+desktop_packages=(file xdg-utils snapd gnome-shell-extension-manager python3-gi curl jq)
 dock_id=dash-to-dock@micxgx.gmail.com
+if [[ -x /usr/bin/a5os-dock && -f /usr/share/gnome-shell/extensions/dock@a5os/metadata.json ]]; then
+  dock_id=dock@a5os
+fi
 jp_id=just-perfection-desktop@just-perfection
 style_id=p2-desktop-style@local
 install_style() {
@@ -143,7 +146,7 @@ groups = [
     ('t3code.desktop', 't3code-nightly.desktop'),
     ('p2-x.desktop',),
     ('org.gnome.Nautilus.desktop',),
-    ('org.gnome.Ptyxis.desktop', 'org.gnome.Terminal.desktop', 'gnome-terminal.desktop', 'org.gnome.Console.desktop'),
+    ('com.mitchellh.ghostty.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Terminal.desktop', 'gnome-terminal.desktop', 'org.gnome.Console.desktop'),
 ]
 pins = []
 for options in groups:
@@ -185,9 +188,9 @@ schemas = os.path.join(GLib.get_user_data_dir(),'gnome-shell','extensions',wante
 source = Gio.SettingsSchemaSource.new_from_directory(schemas,Gio.SettingsSchemaSource.get_default(),False)
 schema = source.lookup('org.gnome.shell.extensions.just-perfection',False)
 jp = Gio.Settings.new_full(schema,None,None)
-for key in ('activities-button','accessibility-menu'):
-    if schema.has_key(key):
-        jp[key] = False
+# Activities also owns GNOME's workspace indicator.
+if schema.has_key('accessibility-menu'):
+    jp['accessibility-menu'] = False
 shell['disabled-extensions'] = list(dict.fromkeys([x for x in shell['disabled-extensions'] if x not in wanted]+[old]))
 shell['enabled-extensions'] = list(dict.fromkeys([x for x in shell['enabled-extensions'] if x != old]+wanted))
 shell['disable-user-extensions'] = False
@@ -300,13 +303,15 @@ desktop_setup() (
   work=$(mktemp -d) || exit 1
   trap 'rm -rf -- "$work"' EXIT
   major=$(gnome-shell --version | awk '{print int($NF)}')
-  for uuid in "$dock_id" "$jp_id"; do
+  local -a downloads=("$jp_id")
+  if [[ $dock_id != dock@a5os ]]; then downloads+=("$dock_id"); fi
+  for uuid in "${downloads[@]}"; do
     fetch "https://extensions.gnome.org/extension-info/?uuid=$uuid&shell_version=$major" "$work/info" || exit 1
     path=$(jq -er --arg id "$uuid" 'select(.uuid==$id) | .download_url | select(startswith("/download-extension/"))' "$work/info") || exit 1
     fetch "https://extensions.gnome.org$path" "$work/$uuid.zip" || exit 1
     verify_bundle "$work/$uuid.zip" "$uuid" "$major" || exit 1
   done
-  for uuid in "$dock_id" "$jp_id"; do
+  for uuid in "${downloads[@]}"; do
     gnome-extensions install --force "$work/$uuid.zip" || exit 1
   done
   install_style "$major" || exit 1
@@ -469,7 +474,6 @@ check() {
   gnome-extensions list --active | grep -Fx "$style_id" || failed=1
   tailscale version || failed=1
   systemctl is-active tailscaled || failed=1
-  flatpak remotes --system --columns=name | grep -Fx flathub || failed=1
   for uuid in "$dock_id" "$jp_id"; do
     gnome-extensions list --active | grep -Fx "$uuid" || failed=1
   done
@@ -502,12 +506,17 @@ devtools_pkgs=(build-essential git git-lfs cmake ninja-build pkg-config gdb clan
 agents_pkgs=(tmux xvfb xauth openbox dbus-daemon python3-venv fonts-liberation libnss3 libatk-bridge2.0-0t64 libasound2t64 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libx11-xcb1 libgtk-3-0t64 libdrm2 libatspi2.0-0t64)
 containers_pkgs=(podman buildah podman-compose uidmap fuse-overlayfs slirp4netns)
 performance_pkgs=(power-profiles-daemon lm-sensors nvme-cli)
-all_pkgs=(wl-clipboard "${drivers_pkgs[@]}" "${devtools_pkgs[@]}" "${agents_pkgs[@]}" "${containers_pkgs[@]}" "${performance_pkgs[@]}" "${desktop_packages[@]}")
+other_pkgs=(wl-clipboard "${drivers_pkgs[@]}" "${agents_pkgs[@]}" "${containers_pkgs[@]}" "${performance_pkgs[@]}" "${desktop_packages[@]}")
 state=$HOME/.local/state/p2-setup
 bin=$HOME/.local/bin
 lib=$HOME/.local/lib/p2
 export PATH="$bin:$HOME/.local/share/mise/shims:$PATH"
 apt_install() {
+  local options=()
+  if [[ ${1:-} == --no-install-recommends ]]; then
+    options+=(--no-install-recommends)
+    shift
+  fi
   if [[ ! -e ${P2_APT_STAMP:-$run/updated} ]]; then
     sudo apt-get -o APT::Update::Error-Mode=any update
     touch "${P2_APT_STAMP:-$run/updated}"
@@ -521,7 +530,7 @@ apt_install() {
     else echo "Unavailable on $VERSION_CODENAME, skipping $pkg"; echo "$pkg" >> "$run/skipped"; fi
   done
   (( ${#resolved[@]} )) || return 1
-  sudo apt-get --no-remove -y install "${resolved[@]}"
+  sudo apt-get --no-remove "${options[@]}" -y install "${resolved[@]}"
 }
 drivers() {
   apt_install "${drivers_pkgs[@]}"
@@ -539,7 +548,8 @@ drivers() {
   fwupdmgr refresh && fwupdmgr get-updates || echo 'Review firmware output. No automatic firmware flashing.'
 }
 devtools() {
-  apt_install "${devtools_pkgs[@]}"
+  # Clang recommends the LLVM development kit, which the compiler does not need.
+  apt_install --no-install-recommends "${devtools_pkgs[@]}"
   git lfs install --skip-repo
   mkdir -p "$bin"
   if ! command -v fd >/dev/null; then ln -s /usr/bin/fdfind "$bin/fd"; fi
@@ -925,8 +935,9 @@ perform_step() {
     drivers|devtools|containers|performance|agents|files|dock|workstation_instructions|doctor) "$step" ;;
     desktop) apt_install python3-gi curl jq gnome-shell-extension-manager; desktop_setup ;;
     flatpak)
-      apt_install flatpak gnome-software-plugin-flatpak
-      sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ;;
+      apt_install flatpak
+      sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      flatpak remotes --system --columns=name | grep -Fx flathub ;;
     browser) apt_install snapd xdg-utils; setup_browser ;;
     x|x-shortcut)
       apt_install snapd curl file python3-gi
@@ -948,7 +959,10 @@ perform_step() {
     preview)
       echo "Ubuntu $VERSION_ID $arch. APT simulation only. External downloads and hardware-specific drivers excluded."
       if command -v ubuntu-drivers >/dev/null; then ubuntu-drivers devices; fi
-      LC_ALL=C apt-get -s --no-remove install "${all_pkgs[@]}" ;;
+      echo "Developer tools (required dependencies only)"
+      LC_ALL=C apt-get -s --no-remove --no-install-recommends install "${devtools_pkgs[@]}"
+      echo "Other default packages (independent simulation)"
+      LC_ALL=C apt-get -s --no-remove install "${other_pkgs[@]}" ;;
     *) echo "Unknown installer step $step" >&2; return 2 ;;
   esac
   if [[ -s $run/skipped ]]; then echo "Missing packages: $(paste -sd ' ' "$run/skipped")"; return 1; fi
@@ -1029,7 +1043,7 @@ sections = {
     "Desktop": [
         (
             "desktop",
-            "GNOME & Dash to Dock",
+            "GNOME and dock settings",
             "Dark theme, faster animations, translucent panel and a smart-hiding dock on the left. Replaces Ubuntu Dock.",
         ),
         (
@@ -1041,12 +1055,12 @@ sections = {
         (
             "browser",
             "Chromium as default",
-            "Install Chromium and use it for web links. Keep Firefox installed.",
+            "Install Chromium and use it for web links. Leave other browsers unchanged.",
         ),
         (
             "flatpak",
-            "Flatpak & Flathub",
-            "Enable Flathub system-wide and add Flatpak support to GNOME Software.",
+            "Flatpak CLI & Flathub",
+            "Install the Flatpak command line tool and enable Flathub system-wide.",
         ),
         (
             "dock",
@@ -1093,7 +1107,7 @@ extras = {
     ),
     "preview": (
         "APT preview",
-        "Simulate the complete Ubuntu package list. Excludes vendor downloads and driver selection.",
+        "Simulate the default Ubuntu package groups. Excludes vendor downloads and driver selection.",
     ),
     "workstation_instructions": (
         "Agent instructions",
@@ -1106,7 +1120,7 @@ extras = {
 }
 titles = {**catalog, **extras}
 order = [k for k in catalog if k not in ("dock", "accounts")] + ["dock", "accounts"]
-defaults = set(order)
+defaults = set(order) - {"flatpak"}
 if os.getenv("P2_EXTRAS") == "0":
     defaults.discard("extras")
 policy = os.getenv("P2_X_POLICY", "1") != "0"
@@ -1236,7 +1250,7 @@ def line_mode(steps, verbose):
                 done.append(k)
             if k == "preview" and not verbose:
                 for l in log.read_text(errors="replace").splitlines():
-                    if "newly installed" in l:
+                    if "newly installed" in l or l.startswith(("Developer tools (", "Other default packages (")):
                         print("  " + clean(l))
     if not verbose:
         print(f"  Logs  {folder}")
@@ -1570,7 +1584,7 @@ def interface(win):
             k, status, log, msg = records[idx]
             info = "  ".join(guidance(done)) or "Press Enter to inspect the output."
             if k == "preview" and log and status == "OK":
-                info = next((line for line in tail(log) if "newly installed" in line), info)
+                info = "Press Enter to inspect both APT simulations. The groups may share dependencies."
             block(
                 h - 8,
                 msg if status != "OK" else info,
@@ -1620,11 +1634,12 @@ def main():
   bash p2-setup.sh --dry-run [components]  Print the plan without changes
   bash p2-setup.sh [--verbose] components  Run directly without review
 
-  install       Full profile
+  install       Default workstation setup
+  flatpak       Optional Flatpak CLI and system-wide Flathub
   desktop       Desktop bundle including Chromium, X and favorites
   apps          App bundle including CLIs, Tailscale and favorites
   instructions  Refresh agent instructions
-  preview       Simulate the full Ubuntu package list
+  preview       Simulate the default Ubuntu package groups
   doctor        Check this workstation
   login         Open the sign-in guide
 
@@ -1654,7 +1669,7 @@ Logs      ~/.local/state/p2-setup/run-*/   (quiet mode only)""")
     bundles = {
         "install": plan(defaults),
         "desktop": plan(
-            defaults & {"desktop", "files", "extras", "x", "browser", "dock", "flatpak"}
+            defaults & {"desktop", "files", "extras", "x", "browser", "dock"}
         ),
         "apps": plan(
             defaults

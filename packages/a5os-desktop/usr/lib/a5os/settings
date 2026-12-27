@@ -1,0 +1,3 @@
+#!/bin/sh
+# GNOME Shell, panel launchers and the Settings bus service use this command.
+exec /usr/bin/a5os-settings "$@"
