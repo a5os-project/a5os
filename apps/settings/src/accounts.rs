@@ -89,6 +89,8 @@ pub fn users(page: &adw::PreferencesPage) {
                     );
                     dialog.add_responses(&[("cancel", "Cancel"), ("change", "Change Role")]);
                     dialog.set_close_response("cancel");
+                    dialog.set_default_response(Some("cancel"));
+                    dialog.set_response_appearance("change", adw::ResponseAppearance::Suggested);
                     let service = service.clone();
                     let user = user.clone();
                     let reload = reload.clone();

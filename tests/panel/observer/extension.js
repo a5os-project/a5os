@@ -5,6 +5,8 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Dialog from 'resource:///org/gnome/shell/ui/dialog.js';
+import {ModalDialog} from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
@@ -74,6 +76,10 @@ export default class TestObserver extends Extension {
         const menu = async button => {
             await click(button);
             await until(() => button.menu.isOpen, `Could not open ${button.accessible_name}`);
+            if (button === a11y) {
+                await delay(240);
+                await capture('menu');
+            }
             key(Clutter.KEY_Escape);
             await until(() => !button.menu.isOpen, 'Escape did not dismiss menu');
             await delay(200);
@@ -184,6 +190,30 @@ export default class TestObserver extends Extension {
             await menu(button);
         print('PANEL native menus, accessibility and third-party indicator verified');
 
+        // Exercise the real Shell modal layout without requesting a permission.
+        const prompt = new ModalDialog();
+        prompt.contentLayout.add_child(new Dialog.MessageDialogContent({
+            title: 'Share your screen?',
+            description: 'Studio will be able to see the selected window.',
+        }));
+        let response;
+        const choose = value => {
+            response = value;
+            prompt.close();
+        };
+        const cancel = prompt.addButton({
+            label: 'Cancel', key: Clutter.KEY_Escape, action: () => choose('cancel'),
+        });
+        prompt.addButton({label: 'Share', action: () => choose('share')});
+        prompt.setInitialKeyFocus(cancel);
+        check(prompt.open(), 'Could not open test dialog');
+        await delay(320);
+        check(cancel.has_key_focus(), 'Initial focus moved away from Cancel');
+        await capture('permission');
+        key(Clutter.KEY_Escape);
+        await until(() => response === 'cancel', 'Could not cancel permission prompt');
+        await delay(250);
+
         window.maximize();
         await until(() => panel.has_style_class_name('a5os-solid') &&
             window.get_frame_rect().y === area.y, 'Maximized window or background failed');
@@ -222,10 +252,14 @@ export default class TestObserver extends Extension {
         contrast.set_boolean('high-contrast', true);
         await until(() => panel.has_style_class_name('a5os-solid'), 'High contrast background');
         await delay(350);
+        const styled = () => ['light', 'dark'].some(variant =>
+            Main.uiGroup.has_style_class_name(`a5os-session-${variant}`));
+        check(!styled(), 'Session palette overrides high contrast');
         await capture('contrast');
         contrast.set_boolean('high-contrast', false);
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Stale high contrast mode');
 
+        await until(styled, 'Session palette not restored after high contrast');
         await configure(['-L', '-M', 'Meta-0', '--scale', '1',
             '-L', '-M', 'Meta-1', '--right-of', 'Meta-0', '--primary', '--scale', '2']);
         await until(() => panel.width === 800 && layoutManager.primaryMonitor.x === 1440,
@@ -268,7 +302,7 @@ export default class TestObserver extends Extension {
 
         extensionManager.disableExtension('panel@a5os');
         await until(() => !strip() && activities.mapped, 'Could not disable');
-        check(activities.get_first_child() === dots && !panel.has_style_class_name('a5os-panel'),
+        check(!styled() && activities.get_first_child() === dots && !panel.has_style_class_name('a5os-panel'),
             'Native Activities or panel style not restored');
         check(dateMenu.menu === calendar && quickSettings.menu === controls &&
             !quickSettings.has_style_class_name('a5os-status') && extra.mapped,

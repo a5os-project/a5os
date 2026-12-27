@@ -244,6 +244,7 @@ pub fn printers(page: &adw::PreferencesPage) {
                             adw::ResponseAppearance::Destructive,
                         );
                         dialog.set_close_response("keep");
+                        dialog.set_default_response(Some("keep"));
                         dialog.connect_response(
                             Some("cancel"),
                             glib::clone!(

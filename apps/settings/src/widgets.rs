@@ -53,9 +53,7 @@ pub fn switch(
 }
 
 pub fn error(parent: &impl IsA<gtk::Widget>, title: &str, detail: &str) {
-    let dialog = adw::AlertDialog::new(Some(title), Some(detail));
-    dialog.add_response("close", "Close");
-    dialog.present(Some(parent));
+    a5os_ui::error_dialog(title, detail).present(Some(parent));
 }
 
 // Only static commands from the panel definitions reach this launcher.

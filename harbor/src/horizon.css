@@ -5,6 +5,8 @@ window {
     --view-fg-color: var(--window-fg-color);
     --sidebar-bg-color: #efeff3;
     --sidebar-fg-color: var(--window-fg-color);
+    --popover-bg-color: white;
+    --dialog-bg-color: white;
     --headerbar-bg-color: var(--window-bg-color);
     --headerbar-fg-color: var(--window-fg-color);
 }
@@ -12,6 +14,7 @@ headerbar windowcontrols button:not(:hover):not(:active) > image {
     background: transparent;
 }
 .inspector-actions button { border-radius: 8px; }
+dialog.alert .response-area button.suggested-action,
 .inspector-actions button.suggested-action {
     --accent-bg-color: #ff9566;
     --accent-fg-color: #241a16;

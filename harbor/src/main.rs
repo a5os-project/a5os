@@ -73,17 +73,26 @@ fn main() -> glib::ExitCode {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
         let style = adw::StyleManager::for_display(&display);
+        // The standalone file manager also runs without an A5OS installation.
+        let chrome = glib::system_data_dirs()
+            .iter()
+            .find_map(|dir| {
+                std::fs::read_to_string(dir.join("themes/A5OS/gtk-4.0/windows.css")).ok()
+            })
+            .unwrap_or_default();
+        let light = [
+            chrome.as_str(),
+            include_str!("style.css"),
+            include_str!("horizon.css"),
+        ]
+        .join("\n");
+        let dark = format!("{light}\n{}", include_str!("dark.css"));
         let refresh = move |style: &adw::StyleManager| {
-            let source = match (style.is_high_contrast(), style.is_dark()) {
+            css.load_from_string(match (style.is_high_contrast(), style.is_dark()) {
                 (true, _) => include_str!("style.css"),
-                (false, true) => concat!(
-                    include_str!("style.css"),
-                    include_str!("horizon.css"),
-                    include_str!("dark.css"),
-                ),
-                (false, false) => concat!(include_str!("style.css"), include_str!("horizon.css")),
-            };
-            css.load_from_string(source);
+                (false, true) => &dark,
+                (false, false) => &light,
+            });
         };
         refresh(&style);
         style.connect_dark_notify(refresh.clone());

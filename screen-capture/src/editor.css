@@ -1,4 +1,5 @@
 window.snap { background: #17171f; color: #f7f7fa; }
+.snap headerbar .title { font-weight: 600; }
 .snap headerbar { background: #17171f; color: #f7f7fa; min-height: 42px; padding: 1px 4px; border: 0; box-shadow: none; }
 .snap headerbar windowcontrols button { min-width: 30px; min-height: 32px; padding: 0; }
 .snap headerbar windowcontrols button > image { background: transparent; box-shadow: none; }
@@ -7,7 +8,7 @@ window.snap { background: #17171f; color: #f7f7fa; }
 .snap button:disabled { opacity: 0.42; }
 .snap button:checked { background: #492f29; box-shadow: inset 0 0 0 1px #ff9566; }
 .snap button:focus-visible { outline: 2px solid #ff9566; outline-offset: 1px; }
-.snap button.suggested-action { background: #ff9566; color: #241a16; font-weight: bold; padding: 0 10px; }
+.snap button.suggested-action { background: #ff9566; color: #241a16; font-weight: 600; padding: 0 10px; }
 .snap button.suggested-action:hover { background: #ffb18b; }
 .snap .toolbar-groups { margin-top: 12px; }
 .snap .toolbar-groups flowboxchild { padding: 0; background: transparent; }
@@ -19,5 +20,5 @@ window.snap { background: #17171f; color: #f7f7fa; }
 .snap entry.caption:focus-within { outline: 2px solid #ff9566; outline-offset: -2px; }
 .snap entry.caption placeholder { color: #bdbdc8; }
 .snap .status { padding: 10px 16px; background: #17171f; color: #bdbdc8; }
-.snap .active-tool { font-weight: bold; color: #f7f7fa; }
+.snap .active-tool { font-weight: 600; color: #f7f7fa; }
 .snap .dimensions { font-feature-settings: "tnum"; }

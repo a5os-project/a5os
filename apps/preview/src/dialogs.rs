@@ -90,6 +90,7 @@ impl Viewer {
         );
         dialog.set_extra_child(Some(&width));
         dialog.set_focus(Some(&width));
+        dialog.set_close_response("cancel");
         dialog.add_responses(&[("cancel", "Cancel"), ("resize", "Resize")]);
         dialog.set_response_appearance("resize", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("resize"));
@@ -146,6 +147,7 @@ impl Viewer {
         );
         dialog.set_extra_child(Some(&page));
         dialog.set_focus(Some(&page));
+        dialog.set_close_response("cancel");
         dialog.add_responses(&[("cancel", "Cancel"), ("go", "Go")]);
         dialog.set_response_appearance("go", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("go"));

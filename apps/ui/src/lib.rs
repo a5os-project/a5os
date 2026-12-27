@@ -36,15 +36,22 @@ pub fn init() {
                 &provider,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION - 1,
             );
+            // libadwaita supplies its own theme. Embed the same chrome that
+            // the desktop theme uses for regular GTK windows and dialogs.
+            macro_rules! horizon {
+                ($($sheet:literal),+) => {
+                    concat!(
+                        include_str!("../../../packages/a5os-desktop/usr/share/themes/A5OS/gtk-4.0/windows.css"),
+                        include_str!("layout.css"),
+                        $(include_str!($sheet)),+
+                    )
+                };
+            }
             let refresh = move |style: &adw::StyleManager| {
                 let css = match (style.is_high_contrast(), style.is_dark()) {
                     (true, _) => include_str!("layout.css"),
-                    (false, true) => concat!(
-                        include_str!("layout.css"),
-                        include_str!("horizon.css"),
-                        include_str!("dark.css"),
-                    ),
-                    (false, false) => concat!(include_str!("layout.css"), include_str!("horizon.css")),
+                    (false, true) => horizon!("horizon.css", "dark.css"),
+                    (false, false) => horizon!("horizon.css"),
                 };
                 provider.load_from_string(css);
             };
@@ -104,6 +111,16 @@ pub fn menu_button(icon: &str, tooltip: &str) -> gtk::MenuButton {
         .build();
     menu.update_property(&[Property::Label(tooltip)]);
     menu
+}
+
+/// A single, dismissible error. Keep messages plain even for filenames or
+/// backend details containing markup characters.
+pub fn error_dialog(heading: &str, detail: &str) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::new(Some(heading), Some(detail));
+    dialog.add_response("close", "Close");
+    dialog.set_default_response(Some("close"));
+    dialog.set_close_response("close");
+    dialog
 }
 
 /// Ask before discarding work. Respond only to the `discard` response.

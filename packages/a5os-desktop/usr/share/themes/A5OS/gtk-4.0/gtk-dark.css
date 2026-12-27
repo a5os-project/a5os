@@ -1,0 +1,5 @@
+/* GTK's built-in theme remains available during live appearance changes. */
+@import url("resource:///org/gtk/libgtk/theme/Default/gtk.css");
+@media not (prefers-contrast: more) {
+    @import url("windows.css");
+}

@@ -2,6 +2,7 @@ mod controls;
 mod mpris;
 mod mpv;
 
+use adw::prelude::AdwDialogExt;
 use controls::Controls;
 use gtk::{Orientation::Vertical, gdk, gio, glib, prelude::*};
 use mpv::{Engine, Update};
@@ -554,11 +555,8 @@ impl Player {
                 Update::Error(message) => self.error(&message),
                 Update::CommandError(message) => {
                     if self.loaded.get() {
-                        gtk::AlertDialog::builder()
-                            .message("Could not complete the action")
-                            .detail(&message)
-                            .build()
-                            .show(Some(&self.window));
+                        a5os_ui::error_dialog("Could not complete the action", &message)
+                            .present(Some(&self.window));
                     } else {
                         self.error(&message);
                     }
@@ -645,6 +643,7 @@ fn show(app: &gtk::Application, files: &[gio::File]) {
                     .application(app)
                     .title("Player")
                     .build();
+                a5os_ui::style_window(&window);
                 window.set_child(Some(&a5os_ui::empty_state(
                     "dialog-error-symbolic",
                     "Player couldn't start",

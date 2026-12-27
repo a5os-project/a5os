@@ -85,3 +85,52 @@
     icon-size: 1.05em;
     -st-icon-style: symbolic;
 }
+
+/* Context menus and native permission prompts live in the session UI group.
+   Leave the controls, actions and focus rings to Shell. */
+.a5os-session-dark .popup-menu-content, .a5os-session-dark .modal-dialog {
+    background-color: #24242e;
+    color: #f7f7fa;
+}
+.a5os-session-light .popup-menu-content, .a5os-session-light .modal-dialog {
+    background-color: white;
+    color: #24242e;
+}
+.a5os-session-dark .popup-menu-content, .a5os-session-light .popup-menu-content {
+    border-radius: 12px;
+    box-shadow: 0 5px 14px 0 rgba(0,0,0,.15);
+}
+.a5os-session-dark .popup-menu-content .popup-menu-item,
+.a5os-session-light .popup-menu-content .popup-menu-item {
+    border-radius: 8px;
+    padding: 8px 12px;
+    spacing: 8px;
+}
+.a5os-session-dark .popup-menu-content .popup-menu-item:hover,
+.a5os-session-dark .popup-menu-content .popup-menu-item:selected {
+    background-color: st-mix(-st-accent-color, #24242e, 16%);
+    color: #f7f7fa;
+}
+.a5os-session-light .popup-menu-content .popup-menu-item:hover,
+.a5os-session-light .popup-menu-content .popup-menu-item:selected {
+    background-color: st-mix(-st-accent-color, white, 14%);
+    color: #24242e;
+}
+.a5os-session-dark .modal-dialog, .a5os-session-light .modal-dialog {
+    border-radius: 16px;
+    box-shadow: 0 10px 24px 0 rgba(0,0,0,.19);
+}
+.a5os-session-dark .message-dialog-content, .a5os-session-light .message-dialog-content {
+    spacing: 8px;
+}
+.a5os-session-dark .message-dialog-content .message-dialog-title,
+.a5os-session-light .message-dialog-content .message-dialog-title {
+    font-size: 1.32em;
+    font-weight: 700;
+}
+.a5os-session-dark .modal-dialog .modal-dialog-button-box .modal-dialog-button,
+.a5os-session-light .modal-dialog .modal-dialog-button-box .modal-dialog-button {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-weight: 600;
+}

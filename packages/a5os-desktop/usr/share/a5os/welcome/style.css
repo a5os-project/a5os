@@ -1,3 +1,7 @@
+@media not (prefers-contrast: more) {
+  @import url("../../themes/A5OS/gtk-4.0/windows.css");
+}
+
 .landscape { background-color: #11152a; }
 .shade {
   background-image: linear-gradient(90deg, rgba(6,10,26,.94), rgba(9,12,30,.63) 33%, rgba(13,16,34,.02) 66%);
@@ -11,9 +15,9 @@
 .greeting { padding: 48px 24px 48px 30px; color: #fff6ef; }
 .greeting-actions, .hello, .tagline { margin-left: 22px; }
 .greeting-actions button { padding-left: 22px; padding-right: 22px; }
-.hello { font-size: 24px; font-weight: 500; }
-.tagline { margin-top: 10px; font-size: 17px; line-height: 1.4; margin-bottom: 30px; color: #f7e9e4; }
-button.primary { border-radius: 8px; background-color: #ff9566; color: #241a16; font-weight: 800; }
+.hello { font-size: 1.55em; font-weight: 500; }
+.tagline { margin-top: 10px; font-size: 1.1em; line-height: 1.4; margin-bottom: 30px; color: #f7e9e4; }
+button.primary { border-radius: 8px; background-color: #ff9566; color: #241a16; font-weight: 600; }
 button.primary:hover { background-color: #ffa77d; }
 button.primary:active { background-color: #ee7147; }
 button.skip { color: #fff6ef; }
@@ -23,11 +27,11 @@ button.skip:hover { background-color: rgba(255,255,255,.12); }
 button.nav { padding: 10px; border-radius: 12px; color: #dfdfeb; font-weight: 600; }
 button.nav:hover { background-color: rgba(255,255,255,.09); }
 button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
-.number { font-size: 13px; font-weight: 800; min-width: 26px; min-height: 26px; border-radius: 50%; background-color: rgba(225,227,255,.12); }
+.number { font-size: .9em; font-weight: 600; min-width: 26px; min-height: 26px; border-radius: 50%; background-color: rgba(225,227,255,.12); }
 .current .number { background: #ff9566; color: #241a16; }
 .page { padding: 38px 32px 24px; }
-.setup-heading { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
-.hint { opacity: .76; font-size: 15px; line-height: 1.35; }
+.setup-heading { font-size: 1.65em; font-weight: 700; letter-spacing: -.3px; }
+.hint { opacity: .76; font-size: 1em; line-height: 1.35; }
 .counter { font-weight: bold; opacity: .7; }
 .wallpaper:disabled { background: none; color: inherit; opacity: .8; }
 .page row .subtitle { opacity: .75; }
@@ -48,8 +52,8 @@ button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
 .compact .greeting-actions button { padding-left: 16px; padding-right: 16px; }
 .compact .counter { margin: 17px 18px 6px; }
 .compact .page { padding: 6px 16px 8px; }
-.compact .setup-heading { font-size: 23px; }
-.compact .hint { font-size: 14px; }
+.compact .setup-heading { font-size: 1.4em; }
+.compact .hint { font-size: .94em; }
 .compact .footer { padding: 8px 16px; }
 .compact .sample { min-height: 100px; }
 .compact .summary { min-height: 184px; }

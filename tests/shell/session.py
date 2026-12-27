@@ -71,6 +71,42 @@ def menus(keys, log, enabled, save=False):
         time.sleep(.3)
 
 
+def editor_dialog(keys, log):
+    # Exercise the actual editor over another window to see both shadow states.
+    note = Path.home() / 'Itinerary.md'
+    original = '# Saturday\n\n- Meet at the landing at nine.\n- Take the ferry across the bay.\n'
+    note.write_text(original)
+    log.seek(0, 2)
+    editor = subprocess.Popen(['a5os-editor', str(note)])
+    wait_for(lambda: 'A5OS-Editor focused' in log.read(), 'Editor did not receive focus')
+    time.sleep(.6)
+    capture(keys, 'windows')
+    keys.send(0xffe3, True)  # Ctrl+End
+    keys.tap(0xff57)
+    keys.send(0xffe3, False)
+    time.sleep(.15)
+    keys.type('return by dusk')
+    time.sleep(.3)
+    keys.tap(0xffc7)  # F10
+    time.sleep(.4)
+    capture(keys, 'actions')
+    keys.tap(keys.ESC)
+    time.sleep(.3)
+    chord(keys, 'w')
+    time.sleep(.5)
+    capture(keys, 'confirm')
+    keys.tap(keys.ESC)
+    time.sleep(.3)
+    assert editor.poll() is None and note.read_text() == original
+    # Cancel must leave the unsaved buffer intact. Enter on the next prompt saves.
+    chord(keys, 'w')
+    time.sleep(.5)
+    keys.tap(keys.ENTER)
+    editor.wait(timeout=6)
+    assert editor.returncode == 0 and 'return by dusk' in note.read_text(), (editor.returncode, note.read_text())
+    print('Editor menu, cancel and default Save verified')
+
+
 def shortcuts(keys, log):
     shift, ctrl, alt, tab = 0xffe1, 0xffe3, 0xffe9, 0xff09
     log.seek(0, 2)
@@ -120,6 +156,7 @@ def shortcuts(keys, log):
     subprocess.run(['gdbus', 'wait', '--session', '--timeout', '6', 'org.a5os.Settings'], check=True)
     time.sleep(1)
     capture(keys, 'shortcuts')
+    editor_dialog(keys, log)
     log.seek(0, 2)
     chord(keys, 0xff52, alt)
     wait_for(lambda: 'A5OS-OVERVIEW open' in log.read(), 'Workspace overview did not open')

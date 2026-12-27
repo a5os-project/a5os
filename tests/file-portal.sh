@@ -23,8 +23,16 @@ ln -s ../ubuntu-portals.conf "$portal/portals/ubuntu-portals.conf"
 sed -i "s|Exec=/usr/libexec/|Exec=$tmp/usr/libexec/|" "$share/dbus-1/services/org.freedesktop.impl.portal.desktop.gnome.service"
 cp /usr/share/xdg-desktop-portal/portals/gtk.portal "$portal/portals/"
 mkdir -m700 "$tmp"/{home,run,config,cache,data,state}
+# Exercise the packaged chooser theme and its real Ubuntu base resources.
+ln -s /usr/share/themes/Yaru "$share/themes/Yaru"
+ln -s "$share/themes" "$tmp/data/themes"
+mkdir -p "$tmp/config/gtk-3.0"
+printf '[Settings]\ngtk-theme-name=A5OS\ngtk-icon-theme-name=A5OS\ngtk-font-name=Inter 11\ngtk-dialogs-use-header=1\n' >"$tmp/config/gtk-3.0/settings.ini"
+test -r "$share/themes/A5OS/gtk-3.0/gtk.gresource"
 printf '[Application]\nname=org.a5os.ChooserTest\n[Instance]\ninstance-id=1234\n' >"$tmp/info"
-if ! env -i HOME="$tmp/home" PATH=/usr/bin:/bin LANG=C.UTF-8 tmp="$tmp" \
+root=$PWD
+cd "$tmp/home"
+if ! env -i root="$root" HOME="$tmp/home" PATH=/usr/bin:/bin LANG=C.UTF-8 tmp="$tmp" \
     XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" \
     XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
     XDG_DATA_DIRS="$share:/usr/share" XDG_DESKTOP_PORTAL_DIR="$portal/portals" \
@@ -34,7 +42,7 @@ if ! env -i HOME="$tmp/home" PATH=/usr/bin:/bin LANG=C.UTF-8 tmp="$tmp" \
 xdg-user-dirs-update
 test ! -e "$HOME/Desktop"
 openbox >/dev/null 2>&1 &
-(cd "$HOME" && exec /usr/libexec/xdg-desktop-portal -v) &
+/usr/libexec/xdg-desktop-portal -v &
 broker=$!
 trap 'kill "$broker" 2>/dev/null || true' EXIT
 gdbus wait --session --timeout 20 org.freedesktop.portal.Desktop
@@ -47,6 +55,10 @@ request() {
     window=$(timeout 8s xdotool search --onlyvisible --sync --name "^$title$" | head -1)
     test -n "$window"
     xdotool windowactivate --sync "$window"
+    if [[ $title == Native ]]; then
+        sleep .3
+        import -window "$window" "$tmp/chooser.png"
+    fi
     if [[ $title == Cancel ]]; then
         xdotool key alt+c
     else
@@ -57,7 +69,7 @@ request() {
     fi
     wait "$client"
 }
-native() { /usr/bin/python3 -I tests/file-portal.py "$@"; }
+native() { /usr/bin/python3 -I "$root/tests/file-portal.py" "$@"; }
 request OpenFile Native "$HOME/input" native
 request SaveFile Save "$HOME/output" native
 test "$(cat "$HOME/output")" = saved
@@ -70,7 +82,7 @@ mkdir -p "$XDG_RUNTIME_DIR/.flatpak/1234"
 sandbox() {
     bwrap --info-fd 3 --ro-bind /usr /usr --symlink usr/lib /lib \
         --symlink usr/lib64 /lib64 --proc /proc --dev /dev --ro-bind "$tmp/info" /.flatpak-info \
-        --ro-bind "$PWD/tests/file-portal.py" /client.py \
+        --ro-bind "$root/tests/file-portal.py" /client.py \
         --bind "$XDG_RUNTIME_DIR/doc/by-app/org.a5os.ChooserTest" "$XDG_RUNTIME_DIR/doc" \
         --ro-bind "$socket" "$socket" -- /usr/bin/python3 -I /client.py "$@" 3>"$XDG_RUNTIME_DIR/.flatpak/1234/bwrapinfo.json"
 }
@@ -82,5 +94,9 @@ then
   tail -70 "$tmp/log" >&2
   exit 1
 fi
+if grep -E 'Theme parsing error|Theme parser error|Error loading theme' "$tmp/log"; then exit 1; fi
+cd "$root"
+mkdir -p dist/portal
+cp "$tmp/chooser.png" dist/portal/
 grep -F 'Using gtk.portal for org.freedesktop.impl.portal.FileChooser (interface specific config)' "$tmp/log"
 grep -E '^(Native|Save|Sandbox|SandboxSave) ' "$tmp/log"

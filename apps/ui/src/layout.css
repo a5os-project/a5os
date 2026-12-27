@@ -30,15 +30,16 @@ window.a5os .boxed-list {
 }
 window.a5os .a5os-header .title,
 window.a5os .a5os-section {
-    font-weight: 700;
+    font-weight: 600;
 }
 window.a5os .a5os-section {
-    font-size: 1.15em;
+    font-size: 1.1em;
     line-height: 1.3;
 }
 window.a5os .a5os-heading {
-    font-size: 1.65em;
-    font-weight: 800;
+    font-size: 1.55em;
+    font-weight: 700;
+    letter-spacing: -.3px;
     line-height: 1.2;
 }
 window.a5os .a5os-muted {
@@ -47,7 +48,8 @@ window.a5os .a5os-muted {
 }
 window.a5os .a5os-caption,
 window.a5os .a5os-status {
-    font-size: .92em;
+    font-size: .9em;
+    line-height: 1.35;
 }
 window.a5os button.a5os-icon-button,
 window.a5os menubutton.a5os-icon-button > button {
@@ -60,7 +62,7 @@ window.a5os button.a5os-primary {
     min-height: 26px;
     padding: var(--a5os-space-xs) var(--a5os-space-lg);
     border-radius: var(--a5os-radius-control);
-    font-weight: 700;
+    font-weight: 600;
 }
 window.a5os button.a5os-primary.image-button {
     min-width: 32px;
@@ -109,7 +111,7 @@ window.a5os .a5os-card {
   background: var(--sidebar-bg-color);
 }
 .a5os .a5os-sidebar .navigation-sidebar > row:selected {
-  font-weight: bold;
+  font-weight: 600;
   background: alpha(var(--accent-bg-color), .12);
   color: var(--window-fg-color);
 }

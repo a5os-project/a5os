@@ -264,7 +264,8 @@ fn subtitles_menu() -> gtk::MenuButton {
     let subs = a5os_ui::menu_button("media-view-subtitles-symbolic", "Subtitles (S)");
     let popover = gtk::Popover::new();
     popover.add_css_class("a5os-popover");
-    let options = gtk::Box::new(Vertical, 3);
+    popover.add_css_class("a5os-actions");
+    let options = gtk::Box::new(Vertical, 0);
     for (text, handler) in [
         (
             "Show or hide subtitles",

@@ -114,7 +114,22 @@ export default class Panel extends Extension {
         global.window_manager.connectObject('size-changed', refresh,
             'minimize', refresh, 'unminimize', refresh, this);
         Main.layoutManager.connectObject('monitors-changed', refresh, this);
-        St.Settings.get().connectObject('notify::high-contrast', refresh, this);
+        const settings = St.Settings.get();
+        const syncTheme = () => {
+            this._clearTheme();
+            if (!settings.high_contrast)
+                Main.uiGroup.add_style_class_name(`a5os-session-${Main.getStyleVariant()}`);
+        };
+        settings.connectObject('notify::high-contrast', () => {
+            refresh();
+            syncTheme();
+        }, 'notify::color-scheme', syncTheme, 'notify::shell-color-scheme', syncTheme, this);
+        syncTheme();
+    }
+
+    _clearTheme() {
+        Main.uiGroup.remove_style_class_name('a5os-session-dark');
+        Main.uiGroup.remove_style_class_name('a5os-session-light');
     }
 
     _rebuild() {
@@ -177,6 +192,7 @@ export default class Panel extends Extension {
         global.window_manager.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
         St.Settings.get().disconnectObject(this);
+        this._clearTheme();
         this._strip.destroy();
         this._backgroundWork = this._solid = null;
         this._preferences = null;

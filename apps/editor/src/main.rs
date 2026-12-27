@@ -482,9 +482,9 @@ impl Editor {
     }
 
     async fn error(&self, heading: &str, message: &str) {
-        let alert = adw::AlertDialog::new(Some(heading), Some(message));
-        alert.add_response("ok", "OK");
-        alert.choose_future(Some(&self.window)).await;
+        a5os_ui::error_dialog(heading, message)
+            .choose_future(Some(&self.window))
+            .await;
     }
 }
 

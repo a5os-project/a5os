@@ -9,8 +9,10 @@ switch and icon size are local to the window. Nothing is saved.
 Add `a5os-ui.workspace = true` to the app's dependencies. Call
 `a5os_ui::init()` on the GTK thread at startup, then
 `a5os_ui::style_window(&window)` for each GTK or libadwaita window.
-The styles are embedded, scoped to `window.a5os` and loaded just below
-GTK's application priority. App styles and user overrides take precedence.
+The page styles are scoped to `window.a5os`. The embedded
+[window styles](../../packages/a5os-desktop/usr/share/themes/A5OS/gtk-4.0/windows.css)
+also cover native menus, shadows and dialogs. Both load just below GTK's
+application priority so app styles and user overrides take precedence.
 See the [example in the API docs](src/lib.rs).
 
 | Helper | Use |
@@ -19,14 +21,15 @@ See the [example in the API docs](src/lib.rs).
 | `button(icon, tooltip)` | An icon-only action. A short verb phrase supplies both the tooltip and accessible name. |
 | `menu_button(icon, tooltip)` | Attach a menu model with `set_menu_model` or custom content with `set_popover`. Give the latter the `a5os-popover` class. |
 | `primary_button(label)` | A single prominent action for the page. For an existing button, pair `a5os-primary` with `suggested-action`. |
+| `error_dialog(heading, detail)` | Present a plain-text error with a single Close action. Enter and Escape both dismiss it. |
 | `confirm_discard(heading, body)` | Present the native libadwaita dialog with its parent. Discard only on the `discard` response. The default action, Escape and close all cancel. |
 | `empty_state(icon, title, detail)` | A decorative icon, accessible heading and wrapping description. An empty detail is hidden. Append a centered action if useful. |
 
 Use `a5os-page` around page content, `a5os-card` for a related group,
 `a5os-toolbar` for controls below the title and `a5os-status` for the
-status strip. Keep the desktop font. Use `a5os-heading` (1.65 em) for
-a page heading, `a5os-section` (1.15 em) for group headings and
-`a5os-caption` (0.92 em) for short secondary labels. Apply `a5os-muted`
+status strip. Keep the desktop font. Use `a5os-heading` (1.55 em, weight 700) for
+a page heading, `a5os-section` (1.1 em, weight 600) for group headings and
+`a5os-caption` (0.9 em) for short secondary labels. Apply `a5os-muted`
 to supporting text. Assign heading roles separately from visual styles.
 
 ## Palette and geometry

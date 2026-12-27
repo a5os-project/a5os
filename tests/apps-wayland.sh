@@ -19,6 +19,8 @@ cp tests/shell/observer.js "$probe/extension.js"
 echo '{"uuid":"shell-test@local","shell-version":["51"],"name":"Menu probe","description":"Private test only"}' > "$probe/metadata.json"
 mkdir -p "$tmp"/{home,run,config,cache,data,state} "$share/dbus-1/services" "$share/gnome-shell/modes"
 chmod 700 "$tmp/run"
+ln -s /usr/share/themes/Yaru "$share/themes/Yaru"
+test -r "$share/themes/A5OS/gtk-3.0/gtk.gresource"
 cp --update=none /usr/share/glib-2.0/schemas/*.{xml,override} "$share/glib-2.0/schemas/"
 # GTK merges same-named themes across all data roots. Isolate this package's
 # theme from obsolete overrides on machines still running a previous release.
@@ -73,6 +75,7 @@ shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 15 org.gnome.Shell
 sleep 1
+test "$(gsettings get org.gnome.desktop.interface gtk-theme)" = "'A5OS'"
 /usr/bin/python3 -I tests/shell/icons.py
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lumen/tests/gnome" /usr/bin/python3 tests/shell/session.py
 gdbus call --session --dest org.gnome.Settings --object-path /org/gnome/Settings --method org.gtk.Actions.Activate launch-panel "[<('ubuntu', @av [])>]" '{}'
@@ -116,9 +119,10 @@ then
   tail -n 40 "$tmp/session.log" "$tmp/shell.log" >&2
   exit 1
 fi
+if grep -E 'Theme parser error|Theme parsing error|Error loading theme' "$tmp/session.log"; then exit 1; fi
 if grep -E '^POWER request|JS ERROR|Extension .*@a5os:|Could not open A5OS power controls' "$tmp/shell.log"; then exit 1; fi
 mkdir -p dist/shell
-cp "$tmp/home/"{desktop,controls,calendar,light,dark,shortcuts,power,overview}.png dist/shell/
+cp "$tmp/home/"{desktop,controls,calendar,light,dark,shortcuts,power,overview,actions,confirm,windows}.png dist/shell/
 grep 'first visible frame' "$tmp/session.log" > dist/shell/frames.txt
 echo 'Super+3, Control Center and calendar shortcuts passed, including disable and recovery.'
 bash tests/shell/displays.sh "$tmp/usr/bin/a5os-settings"

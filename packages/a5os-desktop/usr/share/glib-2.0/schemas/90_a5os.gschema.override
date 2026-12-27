@@ -6,12 +6,13 @@ color-scheme='prefer-dark'
 enable-animations=true
 accent-color='orange'
 icon-theme='A5OS'
+gtk-theme='A5OS'
 font-name='Inter 11'
 document-font-name='Inter 11'
 monospace-font-name='Ubuntu Sans Mono 11'
 
 [org.gnome.desktop.wm.preferences:ubuntu]
-titlebar-font='Inter Bold 11'
+titlebar-font='Inter SemiBold 11'
 titlebar-uses-system-font=false
 num-workspaces=5
 mouse-button-modifier='<Super>'

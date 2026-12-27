@@ -143,6 +143,8 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$tree/"
+  # The GTK 3 file portal uses Ubuntu's installed base theme.
+  ln -s ../../Yaru/gtk-3.0/gtk.gresource "$tree/usr/share/themes/A5OS/gtk-3.0/gtk.gresource"
   /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +

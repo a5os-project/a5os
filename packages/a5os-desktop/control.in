@@ -10,7 +10,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  a5os-apps (>= @VERSION@), flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
  python3-apt, gpg,
  git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
- a5os-session-base (= @VERSION@), ubuntu-session, ubuntu-settings,
+ a5os-session-base (= @VERSION@), ubuntu-session, ubuntu-settings, yaru-theme-gtk,
  gnome-shell-ubuntu-extensions, fonts-inter, fonts-ubuntu,
  plymouth-theme-spinner, plymouth-label,
  ghostty, fonts-jetbrains-mono, starship, xdg-terminal-exec, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1,

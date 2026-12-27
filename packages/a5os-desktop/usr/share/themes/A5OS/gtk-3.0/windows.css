@@ -1,0 +1,40 @@
+/* GTK 3 still draws the desktop portal's Open and Save dialogs. */
+decoration {
+    box-shadow: 0 10px 24px -6px rgba(0,0,0,.19), 0 2px 6px rgba(0,0,0,.10), 0 0 0 1px rgba(0,0,0,.08);
+}
+decoration:backdrop {
+    box-shadow: 0 4px 12px -4px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.07);
+}
+.solid-csd decoration, .tiled decoration, .tiled-left decoration, .tiled-right decoration,
+.tiled-top decoration, .tiled-bottom decoration, .maximized decoration,
+.fullscreen decoration, .popup decoration { box-shadow: none; }
+headerbar .title, headerbar button, messagedialog button { font-weight: 600; }
+headerbar .subtitle, menuitem accelerator { font-size: .9em; }
+menu { padding: 6px; border-radius: 12px; }
+menu menuitem { min-height: 30px; padding: 2px 12px; border-radius: 8px; }
+menu menuitem:hover {
+    background-color: alpha(@theme_selected_bg_color, .14);
+    color: @theme_fg_color;
+}
+menu menuitem accelerator:dir(ltr) { margin-left: 24px; }
+menu menuitem accelerator:dir(rtl) { margin-right: 24px; }
+menu separator { margin: 5px 8px; }
+messagedialog .dialog-action-area { padding: 12px 20px 20px; }
+messagedialog .dialog-action-area button { border-radius: 8px; min-height: 34px; }
+dialog headerbar { min-height: 44px; padding: 4px 8px; }
+dialog headerbar button, filechooser entry { border-radius: 8px; }
+filechooser placessidebar row { min-height: 34px; border-radius: 8px; }
+filechooser placessidebar row:selected, filechooser treeview.view:selected,
+filechooser treeview.view:selected:focus {
+    background: alpha(@theme_selected_bg_color, .16);
+    color: @theme_fg_color;
+}
+dialog headerbar button.suggested-action {
+    color: #241a16;
+    background: #ff9566;
+    border-color: transparent;
+    text-shadow: none;
+}
+dialog headerbar button.suggested-action:hover { background: #ffa77d; }
+dialog headerbar button.suggested-action:active { background: #ee8356; }
+dialog headerbar button.suggested-action:disabled { opacity: .5; }

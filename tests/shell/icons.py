@@ -12,6 +12,12 @@ from gi.repository import Gdk, Graphene, Gsk, Gtk
 root = Path(os.environ['tmp']) / 'usr/share/icons/A5OS-Test'
 theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
 assert theme.get_theme_name() == root.name, theme.get_theme_name()
+# GTK reparses the base theme on each change. The session test rejects
+# failed CSS imports, including those that only surface on a second switch.
+settings = Gtk.Settings.get_default()
+assert settings.get_property('gtk-theme-name') == 'A5OS'
+for scheme in (Gtk.InterfaceColorScheme.LIGHT, Gtk.InterfaceColorScheme.DARK):
+    settings.set_property('gtk-interface-color-scheme', scheme)
 color = Gdk.RGBA()
 color.parse('white')
 bounds = Graphene.Rect().init(0, 0, 16, 16)

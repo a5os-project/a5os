@@ -148,12 +148,11 @@ impl Viewer {
         if app.windows().len() >= MAX_WINDOWS {
             if let Some(window) = app.active_window() {
                 window.present();
-                let dialog = adw::AlertDialog::new(
-                    Some("Six Documents Open"),
-                    Some("Close a Preview window before opening another file."),
-                );
-                dialog.add_response("ok", "OK");
-                dialog.present(Some(&window));
+                a5os_ui::error_dialog(
+                    "Six Documents Open",
+                    "Close a Preview window before opening another file.",
+                )
+                .present(Some(&window));
             }
             return;
         }

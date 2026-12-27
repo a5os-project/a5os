@@ -5,5 +5,5 @@ window.a5os .preview-canvas {
 window.a5os button.preview-value {
     padding-left: var(--a5os-space-sm);
     padding-right: var(--a5os-space-sm);
-    font-weight: 700;
+    font-weight: 600;
 }
