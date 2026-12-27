@@ -66,12 +66,12 @@ change() {
 }
 start "$1"
 capture normal
-click 822 462
+click 876 374
 sleep .35
 grep -qx / "$HOME/open.log"
-click 110 192
+click 104 144
 capture usb
-click 355 435
+click 855 300
 capture mounted
 xdotool windowsize --sync "$window" 360 480
 capture narrow
@@ -79,20 +79,20 @@ xdotool mousemove --window "$window" 160 385 click --repeat 6 5
 capture bottom
 click 29 28
 capture sidebar
-click 99 210
+click 334 240
 sleep .35
 xdotool windowsize --sync "$window" 940 665
 sleep .4
 change busy
 sleep .35
-click 351 480
+click 800 301
 capture busy
 grep -qx Busy "$HOME/service.log"
 change normal
 sleep .35
-click 351 480
+click 800 301
 capture unmounted
-click 872 123
+click 872 110
 capture ejected
 diff -u <(printf 'Mount\nBusy\nUnmount\nEject\n') <(grep -E '^(Mount|Busy|Unmount|Eject)$' "$HOME/service.log")
 before=$(grep -cx Read "$HOME/service.log")

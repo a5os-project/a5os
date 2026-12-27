@@ -16,6 +16,7 @@ struct Window {
     page: gtk::ScrolledWindow,
     overlay: adw::ToastOverlay,
     spinner: gtk::Spinner,
+    title: adw::WindowTitle,
     disks: RefCell<Vec<Drive>>,
     usage: RefCell<Option<glib::JoinHandle<()>>>,
     bus: RefCell<Option<gio::DBusConnection>>,
@@ -151,6 +152,8 @@ impl Window {
         self.cancel_usage();
         self.list.remove_all();
         self.disks.borrow_mut().clear();
+        self.title.set_title("Disks");
+        self.title.set_subtitle("");
         match result {
             Err(error) => {
                 let state =
@@ -227,22 +230,30 @@ fn activate(app: &adw::Application) {
     let list = gtk::ListBox::builder()
         .css_classes(["navigation-sidebar"])
         .build();
-    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let title = gtk::Label::builder()
-        .label("Drives")
-        .css_classes(["a5os-section"])
-        .xalign(0.)
-        .margin_start(20)
-        .margin_top(22)
-        .build();
-    sidebar.append(&title);
-    sidebar.append(
+    // When the compact switcher disappears, keep focus on the same drive.
+    // Letting GTK pick the last focusable sidebar row changes the selected disk.
+    split.connect_collapsed_notify(glib::clone!(
+        #[weak]
+        list,
+        move |split| {
+            if !split.is_collapsed()
+                && let Some(row) = list.selected_row()
+            {
+                row.grab_focus();
+            }
+        }
+    ));
+    let sidebar = adw::ToolbarView::new();
+    sidebar.add_css_class("a5os-sidebar");
+    let sidebar_header = adw::HeaderBar::new();
+    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("Disks", "")));
+    sidebar.add_top_bar(&sidebar_header);
+    sidebar.set_content(Some(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
             .child(&list)
             .build(),
-    );
+    ));
     split.set_sidebar(Some(&sidebar));
     let page = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -253,11 +264,13 @@ fn activate(app: &adw::Application) {
             "",
         ))
         .build();
-    split.set_content(Some(&page));
+    window.set_content(Some(&split));
     let overlay = adw::ToastOverlay::new();
-    overlay.set_child(Some(&split));
+    overlay.set_child(Some(&page));
     let toolbar = adw::ToolbarView::new();
-    let header = a5os_ui::header("Disks");
+    let header = adw::HeaderBar::new();
+    let title = adw::WindowTitle::new("Disks", "");
+    header.set_title_widget(Some(&title));
     let toggle = a5os_ui::button("sidebar-show-symbolic", "Show Drives");
     toggle.set_visible(false);
     toggle.connect_clicked(glib::clone!(
@@ -273,7 +286,7 @@ fn activate(app: &adw::Application) {
     header.pack_end(&spinner);
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&overlay));
-    window.set_content(Some(&toolbar));
+    split.set_content(Some(&toolbar));
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").unwrap());
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     narrow.add_setter(&toggle, "visible", Some(&true.to_value()));
@@ -284,6 +297,7 @@ fn activate(app: &adw::Application) {
         page,
         overlay,
         spinner,
+        title,
         disks: Default::default(),
         usage: Default::default(),
         bus: Default::default(),

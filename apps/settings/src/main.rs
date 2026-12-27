@@ -181,7 +181,7 @@ fn activate(app: &adw::Application, index: usize) {
     window.add_breakpoint(narrow);
 
     let sidebar = adw::ToolbarView::new();
-    sidebar.add_css_class("settings-sidebar");
+    sidebar.add_css_class("a5os-sidebar");
     sidebar.add_top_bar(&adw::HeaderBar::new());
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Search settings")

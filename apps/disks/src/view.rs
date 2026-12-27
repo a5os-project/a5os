@@ -47,114 +47,104 @@ pub fn sidebar_item(d: &Drive) -> gtk::Box {
     } else {
         "drive-harddisk-symbolic"
     };
-    row.append(&gtk::Image::builder().icon_name(icon).pixel_size(22).build());
+    row.append(&gtk::Image::builder().icon_name(icon).pixel_size(18).build());
     let details = gtk::Box::new(Vertical, 2);
     details.append(&label(&d.name, "heading"));
-    details.append(&label(
-        &format!("{}  ·  {}", bytes(d.size), d.kind),
-        "a5os-muted",
-    ));
+    let kind = label(&format!("{}  ·  {}", bytes(d.size), d.kind), "a5os-muted");
+    kind.add_css_class("a5os-caption");
+    details.append(&kind);
     row.append(&details);
     row
 }
 
-const COLORS: [&str; 6] = [
-    "#b94b1c", "#6950b9", "#137c75", "#346db1", "#a84176", "#836317",
-];
+// Each volume supplies a themed dot, rail and map segment. Keep colors in
+// CSS so appearance changes and high contrast work without rebuilding a page.
+fn marker(index: usize) -> gtk::Box {
+    let dot = gtk::Box::new(Horizontal, 0);
+    dot.add_css_class("disk-dot");
+    dot.add_css_class(&format!("part{}", index % 4));
+    dot.set_valign(Align::Center);
+    dot.set_accessible_role(gtk::AccessibleRole::Presentation);
+    dot
+}
 
-// Sizes and offsets share the same scale. Reserve a small marker for each
-// partition so even a tiny boot volume stays visible on a multi-TB drive.
-fn map(d: &Drive) -> gtk::Box {
-    let card = gtk::Box::new(Vertical, 14);
-    card.add_css_class("a5os-card");
-    let row = gtk::Box::new(Horizontal, 10);
-    let total = label(&bytes(d.size), "title-2");
-    total.set_hexpand(true);
-    row.append(&total);
-    let count = d.volumes.len();
-    let noun = if count == 1 { "volume" } else { "volumes" };
-    let table = if d.table.is_empty() {
-        String::new()
-    } else {
-        format!("  ·  {}", d.table)
-    };
-    row.append(&label(&format!("{count} {noun}{table}"), "a5os-muted"));
-    card.append(&row);
+fn segment(
+    width: f64,
+    size: u64,
+    count: usize,
+    index: usize,
+    offset: u64,
+    length: u64,
+) -> (f64, f64) {
+    let min = 6_f64.min(width / (count.max(1) as f64 * 2.));
+    let scale = (width - min * count as f64) / size.max(1) as f64;
+    let x = offset as f64 * scale + index as f64 * min;
+    let len = length as f64 * scale + min;
+    (x, len)
+}
+
+// Preserve gaps in the partition table, even on a drive with no volumes.
+fn map(d: &Drive, markers: &[gtk::Box]) -> gtk::DrawingArea {
     let bar = gtk::DrawingArea::builder()
         .accessible_role(gtk::AccessibleRole::Presentation)
-        .content_height(42)
+        .content_height(16)
         .css_classes(["disk-map"])
+        .overflow(gtk::Overflow::Hidden)
         .build();
     let parts: Vec<_> = d
         .volumes
         .iter()
-        .map(|v| (v.offset, v.size, v.name.clone()))
+        .zip(markers)
+        .map(|(v, dot)| {
+            (
+                v.offset,
+                v.size,
+                dot.clone(),
+                format!("{} · {}", v.name, bytes(v.size)),
+            )
+        })
         .collect();
-    let size = d.size as f64;
-    bar.set_draw_func(move |w, c, width, height| {
-        let width = f64::from(width);
-        let height = f64::from(height);
-        let r = 9.;
-        for (x, y, a) in [
-            (width - r, r, -90_f64),
-            (width - r, height - r, 0.),
-            (r, height - r, 90.),
-            (r, r, 180.),
-        ] {
-            c.arc(x, y, r, a.to_radians(), (a + 90.).to_radians());
-        }
-        c.clip();
-        let min = 14_f64.min(width / (parts.len().max(1) as f64 * 2.));
-        let scale = (width - min * parts.len() as f64) / size;
-        for (index, (offset, length, name)) in parts.iter().enumerate() {
-            let x = *offset as f64 * scale + index as f64 * min;
-            let len = *length as f64 * scale + min;
-            let color = gtk::gdk::RGBA::parse(COLORS[index % COLORS.len()]).unwrap();
-            c.set_source_rgb(
-                color.red() as f64,
-                color.green() as f64,
-                color.blue() as f64,
+    let size = d.size;
+    let parts = Rc::new(parts);
+    let spans = parts.clone();
+    bar.set_draw_func(move |_, c, width, height| {
+        for (index, (offset, length, dot, _)) in spans.iter().enumerate() {
+            let (x, len) = segment(width.into(), size, spans.len(), index, *offset, *length);
+            let color = dot.color();
+            c.set_source_rgba(
+                color.red().into(),
+                color.green().into(),
+                color.blue().into(),
+                color.alpha().into(),
             );
-            c.rectangle(
-                x,
-                0.,
-                if index + 1 == parts.len() {
-                    len
-                } else {
-                    len - 3_f64.min(len * 0.25)
-                },
-                height,
-            );
+            let gap = if index + 1 == spans.len() {
+                0.
+            } else {
+                2_f64.min(len * 0.25)
+            };
+            c.rectangle(x, 0., len - gap, height.into());
             let _ = c.fill();
-            if len > 80. {
-                let layout = w.create_pango_layout(Some(name));
-                layout.set_width(((len - 24.) as i32) * gtk::pango::SCALE);
-                layout.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                let (_, h) = layout.pixel_size();
-                let snapshot = gtk::Snapshot::new();
-                snapshot.append_layout(&layout, &gtk::gdk::RGBA::WHITE);
-                if let Some(node) = snapshot.to_node() {
-                    let _ = c.save();
-                    c.translate(x + 12., (height - h as f64) / 2.);
-                    node.draw(c);
-                    let _ = c.restore();
-                }
-            }
         }
     });
-    card.append(&bar);
-    let used = d
-        .volumes
-        .iter()
-        .fold(0_u64, |sum, v| sum.saturating_add(v.size));
-    let unused = d.size.saturating_sub(used);
-    if unused > 4 * 1024 * 1024 {
-        card.append(&label(
-            &format!("{} outside volumes", bytes(unused)),
-            "a5os-muted",
-        ));
-    }
-    card
+    bar.set_has_tooltip(true);
+    bar.connect_query_tooltip(move |bar, x, _, _, tooltip| {
+        for (index, (offset, length, _, name)) in parts.iter().enumerate() {
+            let (start, len) = segment(
+                bar.width().into(),
+                size,
+                parts.len(),
+                index,
+                *offset,
+                *length,
+            );
+            if (start..start + len).contains(&f64::from(x)) {
+                tooltip.set_text(Some(name));
+                return true;
+            }
+        }
+        false
+    });
+    bar
 }
 
 impl Window {
@@ -171,24 +161,28 @@ impl Window {
         button
     }
 
-    fn volume(self: &Rc<Self>, index: usize, v: &Volume, queries: &mut Vec<Usage>) -> gtk::Box {
-        let row = gtk::Box::new(Horizontal, 12);
-        row.add_css_class("disk-volume");
-        let badge = label(&(index + 1).to_string(), "disk-number");
-        badge.add_css_class(&format!("part{}", index % COLORS.len()));
-        badge.set_xalign(0.5);
-        badge.set_valign(Align::Start);
-        row.append(&badge);
-        let body = gtk::Box::new(Vertical, 2);
-        body.set_hexpand(true);
+    fn volume(
+        self: &Rc<Self>,
+        index: usize,
+        dot: &gtk::Box,
+        v: &Volume,
+        queries: &mut Vec<Usage>,
+    ) -> gtk::Box {
+        let body = gtk::Box::new(Vertical, 3);
+        body.add_css_class("disk-volume");
         let heading = gtk::Box::new(Horizontal, 8);
         let name = label(&v.name, "heading");
         name.set_hexpand(true);
+        heading.append(dot);
         heading.append(&name);
         heading.append(&label(&bytes(v.size), "heading"));
+        if let Some(action) = &v.action {
+            heading.append(&self.button(action));
+        }
         body.append(&heading);
         let meta = gtk::Box::new(Horizontal, 0);
         let info = label(&format!("{}  ·  {}", v.device, v.format), "a5os-muted");
+        info.add_css_class("a5os-caption");
         info.set_selectable(true);
         meta.append(&info);
         if !v.mounts.is_empty() {
@@ -205,6 +199,7 @@ impl Window {
                 .build();
             meta.append(&sep);
         }
+        meta.set_margin_start(18);
         body.append(&meta);
         for (i, mount) in v.mounts.iter().enumerate() {
             let mount_row = gtk::Box::new(Horizontal, 8);
@@ -214,25 +209,13 @@ impl Window {
                 body.append(&mount_row);
             }
             let path = label(&clean(&mount.to_string_lossy()), "a5os-muted");
+            path.add_css_class("a5os-caption");
             path.set_selectable(true);
             path.set_hexpand(true);
             path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
             mount_row.append(&path);
-            let open = gtk::Button::builder()
-                .css_classes(["flat", "disk-open"])
-                .tooltip_text("Open in Files")
-                .build();
-            let content = adw::ButtonContent::builder()
-                .label("Open in Files")
-                .icon_name("folder-open-symbolic")
-                .build();
-            self.split
-                .bind_property("collapsed", &content, "label")
-                .transform_to(|_, narrow: bool| Some(if narrow { "" } else { "Open in Files" }))
-                .sync_create()
-                .build();
-            open.set_child(Some(&content));
-            open.update_property(&[gtk::accessible::Property::Label("Open in Files")]);
+            let open = a5os_ui::button("folder-open-symbolic", "Open in Files");
+            open.set_valign(Align::Center);
             open.connect_clicked(glib::clone!(
                 #[weak(rename_to=this)]
                 self,
@@ -253,30 +236,31 @@ impl Window {
                     });
                 }
             ));
-            mount_row.append(&open);
+            if v.mounts.len() == 1 {
+                heading.append(&open);
+            } else {
+                mount_row.append(&open);
+            }
         }
         if let Some(path) = v.mounts.first() {
             let usage = label("Checking space…", "a5os-muted");
-            body.append(&usage);
+            usage.add_css_class("a5os-caption");
             let meter = gtk::ProgressBar::new();
             meter.set_margin_top(4);
-            meter.add_css_class(&format!("meter{}", index % COLORS.len()));
+            meter.set_margin_start(18);
+            usage.set_margin_start(18);
+            meter.add_css_class("disk-usage");
+            meter.add_css_class(&format!("part{}", index % 4));
             meter.set_visible(false);
             body.append(&meter);
+            body.append(&usage);
             queries.push(Usage {
                 file: gio::File::for_path(path),
                 label: usage,
                 meter,
             });
         }
-        if let Some(action) = &v.action {
-            let button = self.button(action);
-            button.set_margin_top(6);
-            button.set_halign(Align::Start);
-            body.append(&button);
-        }
-        row.append(&body);
-        row
+        body
     }
 
     pub fn cancel_usage(&self) {
@@ -290,40 +274,56 @@ impl Window {
         let mut queries = vec![];
         let page = gtk::Box::new(Vertical, 12);
         page.add_css_class("a5os-page");
+        self.title.set_title(&d.name);
+        self.title.set_subtitle(&d.device);
         let top = gtk::Box::new(Horizontal, 12);
-        let icon = gio::BytesIcon::new(&glib::Bytes::from_static(include_bytes!(
-            "../../data/org.a5os.Disks.svg"
-        )));
-        let hero = gtk::Image::from_gicon(&icon);
-        self.split
-            .bind_property("collapsed", &hero, "pixel-size")
-            .transform_to(|_, narrow: bool| Some(if narrow { 48_i32 } else { 68_i32 }))
-            .sync_create()
-            .build();
-        hero.set_accessible_role(gtk::AccessibleRole::Presentation);
-
-        top.append(&hero);
-        let details = gtk::Box::new(Vertical, 0);
+        let details = gtk::Box::new(Vertical, 3);
         details.set_hexpand(true);
-        details.append(&label(&d.name, "a5os-heading"));
-        details.append(&label(
-            &format!("{}  ·  {}", d.device, d.kind),
-            "a5os-muted",
-        ));
-        if let Some((warning, text)) = &d.health {
-            let status = label(text, if *warning { "warning" } else { "success" });
-            details.append(&status);
-        } else {
-            details.append(&label("Health unavailable", "a5os-muted"));
+        details.append(&label(&bytes(d.size), "a5os-heading"));
+        let mut description = d.kind.clone();
+        if !d.table.is_empty() {
+            description.push_str(&format!("  ·  {}", d.table));
         }
+        details.append(&label(&description, "a5os-muted"));
         top.append(&details);
         if let Some(request) = &d.eject {
             top.append(&self.button(request));
         }
         page.append(&top);
-        page.append(&map(d));
+        let first = usize::from(d.volumes.len() == 1);
+        let markers: Vec<_> = (0..d.volumes.len()).map(|i| marker(first + i)).collect();
+        page.append(&map(d, &markers));
+        let health = gtk::Box::new(Horizontal, 6);
+        if let Some((warning, text)) = &d.health {
+            let icon = gtk::Image::from_icon_name(if *warning {
+                "dialog-warning-symbolic"
+            } else {
+                "object-select-symbolic"
+            });
+            icon.add_css_class(if *warning { "warning" } else { "success" });
+            health.append(&icon);
+            health.append(&label(
+                text,
+                if *warning { "warning" } else { "a5os-muted" },
+            ));
+        } else {
+            health.append(&label("Health unavailable", "a5os-muted"));
+        }
+        let allocated = d
+            .volumes
+            .iter()
+            .fold(0_u64, |sum, v| sum.saturating_add(v.size));
+        let unused = d.size.saturating_sub(allocated);
+        if unused > 4 * 1024 * 1024 {
+            health.append(&label(
+                &format!(" · {} outside volumes", bytes(unused)),
+                "a5os-muted",
+            ));
+        }
+        health.add_css_class("a5os-caption");
+        page.append(&health);
         let title = label("Volumes", "a5os-section");
-        title.set_margin_top(4);
+        title.set_margin_top(12);
         page.append(&title);
         let volumes = gtk::Box::new(Vertical, 0);
         volumes.add_css_class("a5os-card");
@@ -332,7 +332,7 @@ impl Window {
             if index > 0 {
                 volumes.append(&gtk::Separator::new(Horizontal));
             }
-            volumes.append(&self.volume(index, v, &mut queries));
+            volumes.append(&self.volume(first + index, &markers[index], v, &mut queries));
         }
         if d.volumes.is_empty() {
             volumes.append(&a5os_ui::empty_state(

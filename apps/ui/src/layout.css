@@ -96,3 +96,15 @@ window.a5os .a5os-card {
     color: var(--card-fg-color);
     box-shadow: inset 0 0 0 1px var(--a5os-outline);
 }
+
+.a5os .a5os-sidebar {
+  background: color-mix(in srgb, var(--a5os-surface) 60%, var(--window-bg-color));
+}
+.a5os .a5os-sidebar .navigation-sidebar > row:selected {
+  font-weight: bold;
+  background: alpha(var(--a5os-sky), .18);
+  color: var(--window-fg-color);
+}
+.a5os .a5os-sidebar .navigation-sidebar > row:selected image {
+  color: var(--a5os-sky);
+}

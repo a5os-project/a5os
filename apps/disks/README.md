@@ -2,11 +2,12 @@
 
 Open **Disks** (`a5os-disks`, application ID `org.a5os.Disks`) and choose
 a drive. On small windows the top-left button opens the drive list.
-The map follows physical partition order. Small partitions have a minimum
+The map follows physical partition order. Hover over a segment to see its
+name and size. Matching dots identify the volumes below. Small partitions have a minimum
 visible width. The volume rows give the actual sizes and device paths.
 Gaps in the map show space outside volumes, including partition metadata.
 
-- **Open in Files** opens a mount point with the account’s folder handler.
+- The folder button **Open in Files** opens a mount point with the account’s folder handler.
   Used and free space come from the mounted filesystem. Filesystem capacity
   can differ from partition capacity.
 - **Mount** and **Unmount** appear for eligible removable filesystems.
