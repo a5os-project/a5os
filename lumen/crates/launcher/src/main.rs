@@ -1,5 +1,9 @@
+mod actions;
+mod calculate;
 mod catalog;
 mod chrome;
+mod clips;
+mod files;
 mod rows;
 mod ui;
 

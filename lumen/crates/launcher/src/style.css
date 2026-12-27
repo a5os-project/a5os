@@ -56,3 +56,4 @@ window.lumen {
 }
 .lumen .error { padding: 8px 22px 14px; }
 .lumen .empty { font-size: 1.03em; }
+.lumen .shortcuts { font-size: .94em; padding: 2px 22px 13px; opacity: .8; }

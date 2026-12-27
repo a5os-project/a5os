@@ -13,6 +13,7 @@ The panel follows the desktop’s [light appearance](assets/search-light.png) an
 | Super | Show the search bar. Tap again to dismiss. |
 | `@` or `@notes` | List open windows only, optionally filtered by title or app name. |
 | Enter | Switch to a window, restoring it if minimized, or launch an app. |
+| Tab | Switch the selected result between the actions shown below it. Enter performs the active action. |
 | Shift+Enter | Request a new window for the selected app. |
 | Up / Down | Select a result. Page Up and Page Down move six rows. |
 | Escape | Clear the search, then dismiss. |
@@ -30,7 +31,45 @@ Shift+Enter uses the app's new-window desktop action when available. Otherwise i
 
 Lumen targets Ubuntu 26.10, GTK 4.12 or newer and GNOME Shell 51 on Wayland. The extension sends a snapshot of eligible windows across workspaces when you open Lumen with Super. Rust searches it locally as you type. Reopen Lumen to refresh titles and workspace labels. GNOME checks the selected window again before switching. If it has closed, Lumen stays open and reports the error.
 
-The standalone launcher and command line search installed apps only. GIO refreshes the catalog when apps change. Search matches names, initials, keywords, executable names and desktop IDs. Usage affects ties for the current catalog only. Lumen discards the window snapshot on dismissal and saves no titles, queries or usage history to disk.
+## Quick actions
+
+| Type | Press Enter to | Tab, then Enter |
+| --- | --- | --- |
+| `42 * 19`, `(15 + 5) * 10%` | Copy the result | Copy the equation and result |
+| `1920px to rem`, `5 mi to km`, `32°F to C` | Copy the conversion | Copy the equation and result |
+| `/invoice` | Open the file in its default app | Show in Files |
+| `@chromium` | Switch to a matching window on any workspace | Request a new window if the app is installed |
+| `bluetooth`, `wifi`, `sound`, `dock`, `privacy` | Open the corresponding A5OS Settings section | |
+| `update` | Check through Software Updater. Installation remains a separate choice. | Open Update settings |
+| `restart`, `power off`, `log out` | Review a session request | |
+| `>docker ps` | Review a terminal command | |
+| `clip`, `clip meeting` | Save once or copy a selected snippet | Remove the selected snippet |
+
+**Review** starts on Cancel. To proceed, select the second row with Down and press
+Enter. Escape cancels. GNOME asks for power confirmation and handles inhibitors.
+Only a confirmed `>` command goes to Ghostty via `/bin/sh -c`. Review the whole
+line, including shell syntax, before running it. Lumen does not interpret
+desktop entry commands. Avoid secrets in commands, which can appear in process
+arguments.
+
+**Clipboard** saves plain text only when you activate **Save clipboard text once**.
+There is no background collection. Lumen rejects known privacy markers, but
+some applications leave sensitive text unmarked. Save only text you want
+visible in `clip`. Up to 20 items of 4 KiB each stay in memory until you
+remove them, choose **Clear saved text** or quit Lumen. Clearing saved items
+leaves the system clipboard alone.
+
+**Calculations** use floating-point arithmetic with parentheses, powers and
+postfix percentages. CSS conversions assume 16 px per rem. Other supported
+units cover distance, mass, time, volume (US gallons), bytes and temperature.
+**File search** starts after two characters and 100 ms of inactivity. It asks
+Harbor for up to six local results. Editing or dismissing the query cancels
+pending work. Opening uses the displayed URI, independent of Harbor's shared
+search cache. There is no background file index in Lumen.
+
+Standalone mode supports local actions. Desktop integrations require their
+corresponding applications and window switching requires the Shell extension.
+The command line searches installed apps only. GIO refreshes the catalog when apps change. Search matches names, initials, keywords, executable names and desktop IDs. Usage affects ties for the current catalog only. Lumen discards the window snapshot on dismissal and saves no titles, queries or usage history to disk.
 
 ## Build and try
 
@@ -43,7 +82,7 @@ target/release/lumen list
 target/release/lumen
 ```
 
-Use `lumen launch org.gnome.Calculator.desktop` to launch by exact ID. The launcher passes the desktop entry to GIO. It never interprets query text as a command.
+Use `lumen launch org.gnome.Calculator.desktop` to launch by exact ID. The launcher passes the desktop entry to GIO. The CLI never interprets search text as a command.
 
 ## Personal installation
 
@@ -75,7 +114,7 @@ To keep Lumen installed and return bare Super to GNOME, use `gnome-extensions di
 
 Run `./a5os build` from the [A5OS root](../README.md) to build all packages. `a5os-desktop` depends on `a5os-lumen` and configures five fixed workspaces. The Lumen package ships the launcher, the native dock, the D-Bus service and the launcher extension and enables it by default in Ubuntu sessions. Existing users with a saved extension list can run `gnome-extensions enable lumen@local` after signing in.
 
-To build the launcher and dock package, run `scripts/build-deb` from this directory with dpkg-dev and desktop-file-utils installed. It uses the parent A5OS version and writes a native package and checksum list under `lumen/dist/`. File search and a new grid are in the [roadmap](PLAN.md).
+To build the launcher and dock package, run `scripts/build-deb` from this directory with dpkg-dev and desktop-file-utils installed. It uses the parent A5OS version and writes a native package and checksum list under `lumen/dist/`. See the [roadmap](PLAN.md) for grid and mixed search plans.
 
 ## Verification
 
@@ -85,10 +124,19 @@ After building the full distribution, run `agent-job bash tests/lumen-default.sh
 cargo test --workspace --locked --release
 cargo clippy --workspace --all-targets --release --locked -- -D warnings
 cargo fmt --all -- --check
-cargo bench -p lumen-search --bench catalog
+cargo bench --locked -p lumen-search --bench catalog
+bash tests/actions.sh
+GNOME_TEST_SETUP=tests/gnome/setup-selector.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/action_bench.py
 target/release/lumen bench
 GNOME_TEST_SETUP=tests/gnome/setup-selector.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/selector.py
 GNOME_TEST_SETUP=tests/gnome/setup-windows.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/windows.py
 ```
+
+The action tests need Xvfb, Openbox and xdotool. They use a temporary home,
+private clipboard, D-Bus fixtures and executables that only record arguments.
+The calculation benchmark measures 50 warm opens and the last key to the
+first compositor paint with the result panel expanded. It excludes physical
+screen latency. The window test uses a GTK fixture titled “Birch — Chromium”
+on another workspace, with no browser profile.
 
 See the [GNOME tests](tests/gnome/README.md) for the comparison with the built-in overview. The virtual session does not exercise physical displays, lock and unlock, or real input methods. The shell bridge relies on GNOME 51's overlay-key and map signals. Only enable one extension that takes over Super at a time.

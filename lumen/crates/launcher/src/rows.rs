@@ -1,11 +1,12 @@
 //! A row owns the target it displays, even while GIO refreshes the catalog.
-use crate::Catalog;
+use crate::{Catalog, actions::Action};
 use gio_unix::DesktopAppInfo;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use lumen_search::{Match, Window, WindowIndex};
 use std::{cell::Cell, rc::Rc};
 
 pub enum Row {
+    Action(Action),
     App(usize, DesktopAppInfo),
     Window(Window, Option<(usize, DesktopAppInfo)>),
 }
@@ -24,12 +25,13 @@ impl Row {
     pub fn application(&self) -> Option<(usize, &DesktopAppInfo)> {
         match self {
             Self::App(i, app) | Self::Window(_, Some((i, app))) => Some((*i, app)),
-            Self::Window(_, None) => None,
+            Self::Action(_) | Self::Window(_, None) => None,
         }
     }
 
     pub fn same_target(&self, other: &Self) -> bool {
         match (self, other) {
+            (Self::Action(a), Self::Action(b)) => a == b,
             (Self::App(_, a), Self::App(_, b)) => a.id() == b.id(),
             (Self::Window(a, _), Self::Window(b, _)) => a.id == b.id,
             _ => false,
@@ -61,6 +63,41 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
             .build();
         badge.add_css_class("hint");
         row.append(&badge);
+        // GTK single-click mode also selects on hover. A stationary pointer
+        // over new results must never change Enter's target or arm a command.
+        let click = gtk::GestureClick::new();
+        let pressed = Rc::new(glib::WeakRef::new());
+        click.connect_pressed(glib::clone!(
+            #[weak]
+            item,
+            #[strong]
+            pressed,
+            move |_, _, _, _| pressed.set(item.item().as_ref())
+        ));
+        click.connect_stopped(glib::clone!(
+            #[strong]
+            pressed,
+            move |_| pressed.set(None)
+        ));
+        click.connect_released(glib::clone!(
+            #[weak]
+            item,
+            #[strong]
+            dragging,
+            move |_, count, x, y| {
+                if count == 1
+                    && !dragging.get()
+                    && let Some(target) = pressed.upgrade()
+                    && Some(target) == item.item()
+                    && let Some(row) = item.child()
+                    && row.contains(x, y)
+                {
+                    let _ = row
+                        .activate_action("list.activate-item", Some(&item.position().to_variant()));
+                }
+            }
+        ));
+        row.add_controller(click);
         install_drag(&row, item, dragging.clone());
         item.set_child(Some(&row));
     });
@@ -72,7 +109,7 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
         let image = row.first_child().and_downcast::<gtk::Image>().unwrap();
         let name = image.next_sibling().and_downcast::<gtk::Label>().unwrap();
         let badge = row.last_child().and_downcast::<gtk::Label>().unwrap();
-        badge.set_visible(matches!(*target, Row::Window(..)));
+        badge.set_visible(!matches!(*target, Row::App(..)));
         let icon = target.application().and_then(|(_, app)| app.icon());
         if let Some(icon) = icon {
             image.set_from_gicon(&icon);
@@ -81,6 +118,14 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
         }
 
         match &*target {
+            Row::Action(action) => {
+                let (icon, title, hint) = action.presentation();
+                image.set_icon_name(Some(icon));
+                name.set_text(title);
+                name.reset_property(gtk::AccessibleProperty::Description);
+                row.set_tooltip_text(None);
+                badge.set_text(hint);
+            }
             Row::App(_, app) => {
                 let title = app.display_name();
                 name.set_text(&title);

@@ -70,3 +70,26 @@ The test opens two GTK4 windows of the same fixture app on workspaces 1 and 4. S
 Separate marker files distinguish the desktop entry's ordinary launch from its `new-window` action. The test exercises Shift+Enter while Lumen is warm and during a cold start, then closes the selected window after search and verifies that Enter leaves the launcher open without switching to its sibling or starting the app.
 
 For warm switching timings, use the same command with `tests/gnome/window_bench.py`. It alternates between two windows of the test app on the same workspace by title. The script discards four warmups and measures 50 switches. On this GNOME 51 virtual display, Super to the first observed stage paint with Lumen focused took 12.09 ms median and 18.46 ms p95. Enter to the test client's GTK focus notification took 7.15 ms median and 8.83 ms p95, including the test's focus polling interval. The test uses a small fixture catalog. These numbers exclude physical display latency and workspace animations.
+
+## Quick action latency
+
+From the Lumen directory, build the release binary and run
+
+```sh
+agent-job cargo build --release --locked -p lumen
+GNOME_TEST_SETUP=tests/gnome/setup-selector.sh agent-job tests/gnome/session.sh \
+    /usr/bin/python3 tests/gnome/action_bench.py
+```
+
+On an Intel Core i7-14700 running Ubuntu 26.10, GNOME Shell 51.0 and a
+1280×720 virtual Wayland monitor at 60 Hz and 100% scale, the test used
+software rendering and the selector fixture catalog. One fresh process
+took 703.89 ms from Super to the first paint with Lumen focused. The
+extension normally warms the process when the desktop starts.
+
+After four warmups, 50 warm opens took 22.90 ms median and 26.48 ms p95.
+The last key in `42+3` to the first stage paint with the action footer
+expanded took 23.32 ms median and 26.08 ms p95. The observer uses panel
+geometry as a proxy for the result. Physical input and display scanout
+are outside this measurement. The Xvfb interaction test checks actual
+copied values separately.

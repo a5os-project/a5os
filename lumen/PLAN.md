@@ -66,7 +66,7 @@ Replace the empty list with a resizable GTK GridView. Read GNOME favorites initi
 
 Window search shipped in Sprint 2 ahead of the grid. The extension sends a snapshot with the Super request. It rechecks the launcher, focus, lock state and stable window ID before activation. Rust drops the snapshot on dismissal.
 
-For files, prototype Harbor’s installed SearchProvider2 interface. Request result IDs, fetch metadata for visible rows only, and delegate activation to the provider. Debounce input, cancel previous requests and discard obsolete responses. Handle missing providers and unavailable indexes. Start with explicit prefixes. Offer mixed search as an opt-in once ranking and privacy behavior are tested.
+File search uses Harbor’s installed SearchProvider2 interface with the explicit `/` prefix, debouncing, cancellation and metadata for six rows. The launcher checks the selected URI and opens it through GIO or reveals it through FileManager1. This keeps activation independent of Harbor’s last-query cache, which other clients can replace. Offer mixed search as an opt-in once ranking and privacy behavior are tested.
 
 **Done when** closing a selected window, renaming a file, losing D-Bus or receiving replies out of order cannot activate an unintended result. App search stays responsive with stalled providers.
 

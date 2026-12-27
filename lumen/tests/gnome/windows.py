@@ -83,7 +83,7 @@ def check_windows(keys, log, binary, app=None):
         app.register(None)
     maple = make_window(app, 'Maple')
     move_to(keys, log, '4')
-    birch = make_window(app, 'Birch')
+    birch = make_window(app, 'Birch — Chromium')
     move_to(keys, log, '5')
     wait_for(lambda: not birch.is_active(), 'Birch remained focused on workspace 5')
 
@@ -140,7 +140,7 @@ def check_windows(keys, log, binary, app=None):
     time.sleep(.2)
     assert not (Path.home() / 'launched').exists(), '@ matched an unopened application'
     keys.tap(keys.ESC)
-    type_ahead(keys, '@birch')
+    type_ahead(keys, '@chromium')
     keys.tap(keys.ENTER)
     switched(log, '4')
     wait_for(birch.is_active, 'Window-only search did not activate Birch')
