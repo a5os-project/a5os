@@ -1,0 +1,8 @@
+{
+  "uuid": "osd@a5os",
+  "name": "A5OS System Overlays",
+  "description": "Show volume, microphone and brightness levels on the desktop.",
+  "shell-version": ["51"],
+  "settings-schema": "org.a5os.osd",
+  "version": 1
+}

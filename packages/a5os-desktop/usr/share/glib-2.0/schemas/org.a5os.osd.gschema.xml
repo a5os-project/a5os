@@ -1,0 +1,16 @@
+<schemalist>
+  <schema id="org.a5os.osd" path="/org/a5os/osd/">
+    <key name="a5os-brightness-up-precise" type="as">
+      <default>['&lt;Alt&gt;XF86MonBrightnessUp']</default>
+      <summary>Raise display brightness by one percentage point</summary>
+    </key>
+    <key name="a5os-brightness-down-precise" type="as">
+      <default>['&lt;Alt&gt;XF86MonBrightnessDown']</default>
+      <summary>Lower display brightness by one percentage point</summary>
+    </key>
+    <key name="a5os-switch-output" type="as">
+      <default>['&lt;Super&gt;XF86AudioMute']</default>
+      <summary>Switch to the next available audio output</summary>
+    </key>
+  </schema>
+</schemalist>
