@@ -1,0 +1,8 @@
+<schemalist>
+  <schema id="org.a5os.power" path="/org/a5os/power/">
+    <key name="a5os-open-power-menu" type="as">
+      <default>['&lt;Super&gt;Escape']</default>
+      <summary>Open the system power menu</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,47 @@
+.modal-dialog.a5os-power {
+    border-radius: 24px;
+    padding: 22px;
+    spacing: 12px;
+}
+.a5os-power .modal-dialog-content-box {
+    padding-top: 0;
+    max-width: 40em;
+    spacing: 18px;
+}
+.a5os-power .power-title {
+    text-align: center;
+    font-weight: 800;
+    font-size: 1.4em;
+}
+.a5os-power .power-description {
+    text-align: center;
+    padding: 0 12px;
+}
+.a5os-power .button.power-tile {
+    border-radius: 16px;
+    padding: 18px 8px;
+    min-width: 5.5em;
+    font-weight: 600;
+}
+.a5os-power .power-tile-content {
+    spacing: 10px;
+}
+.power-dark .a5os-power {
+    background-color: #191a23;
+    color: #f7f6fc;
+}
+.power-light .a5os-power {
+    background-color: #f5f4fa;
+    color: #282636;
+}
+.power-dark .a5os-power .button.power-tile {
+    background-color: #2a2b38;
+    color: #f7f6fc;
+}
+.power-dark .a5os-power .button.power-tile:hover,
+.power-dark .a5os-power .button.power-tile:focus {
+    background-color: #414353;
+}
+.power-dark .a5os-power .button.power-tile:insensitive {
+    color: #9898a5;
+}
