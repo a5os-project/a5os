@@ -1,0 +1,12 @@
+/* Fit the wordmark in the clock's existing 150px of space above the time. */
+.unlock-dialog .a5os-lock-clock {
+    margin-top: 102px;
+    spacing: 12px;
+}
+
+.unlock-dialog .a5os-lock-wordmark {
+    width: 110px;
+    height: 36px;
+    background-image: url("../../../backgrounds/a5os/wordmark.svg");
+    background-size: contain;
+}
