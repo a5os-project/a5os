@@ -10,12 +10,13 @@ opens in its own window, up to six windows at a time.
 | Action | Shortcut or gesture |
 | --- | --- |
 | Open a file | Ctrl+O |
-| Zoom | Scroll or press + or − |
+| Zoom | Scroll over a detail to zoom there, or press + or − |
 | Pan | Drag a zoomed image |
 | Fit within the window | Ctrl+0 |
 | Actual pixel size | Ctrl+1 or click the percentage |
 | Rotate clockwise | Ctrl+R |
 | Previous or next PDF page | Left or Right, Page Up or Page Down |
+| Go to a PDF page | Ctrl+G or click the page count |
 | Copy an area to the clipboard | Ctrl+C, then drag. Release to copy or press Escape to cancel |
 | Crop or draw a red rectangle | C or M, then drag. Escape cancels the tool |
 | Resize proportionally | Ctrl+E |
@@ -24,13 +25,19 @@ opens in its own window, up to six windows at a time.
 | Export a PNG copy | Ctrl+Shift+S |
 | Close the window | Ctrl+W |
 
-Choose **Copy Area** to paste part of a picture or PDF page into another
-application. The selection uses the displayed document’s pixels at their full
-resolution, regardless of zoom. Copying leaves the page and undo history intact.
+PDF page turns keep the zoom level and start at the top of the new page.
+In narrow windows, use the menu for Open File, Rotate and Fit to Window.
+
+Choose **Copy Area** in the header to paste part of a picture or PDF page
+into another application. The selection uses the displayed document’s pixels
+at their full resolution, regardless of zoom. Copying leaves the page and
+undo history intact.
 
 The menu contains the editing and text tools. Edits apply to the displayed
 image or PDF page in memory. Preview prompts before discarding crops, markup
-or resizing when closing or turning pages. Rotation resets when leaving a page.
+or resizing when closing or turning pages. A failed page turn keeps those
+edits. Rotation resets when leaving a page.
+
 Choose a new filename ending in `.png` when exporting. Preview refuses to
 overwrite any existing file. Export uses the pixel dimensions in the header
 and excludes source metadata. Zoom has no effect on the exported size.

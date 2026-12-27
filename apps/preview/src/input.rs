@@ -46,11 +46,19 @@ impl Viewer {
             gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
         );
         let weak = Rc::downgrade(self);
-        scroll.connect_scroll(move |_, _, dy| {
+        scroll.connect_scroll(move |controller, _, dy| {
             if let Some(viewer) = weak.upgrade() {
-                let _ = viewer
-                    .canvas
-                    .activate_action(if dy < 0. { "win.in" } else { "win.out" }, None);
+                let anchor = controller
+                    .current_event()
+                    .and_then(|event| event.position())
+                    .and_then(|(x, y)| {
+                        viewer.window.upgrade()?.compute_point(
+                            &viewer.canvas,
+                            &gtk::graphene::Point::new(x as f32, y as f32),
+                        )
+                    })
+                    .map(|point| (point.x() as f64, point.y() as f64));
+                viewer.zoom_by(if dy < 0. { 1.25 } else { 0.8 }, anchor);
             }
             glib::Propagation::Stop
         });
@@ -62,13 +70,8 @@ impl Viewer {
         gesture.connect_drag_begin(move |_, _, _| {
             if let Some(viewer) = weak.upgrade() {
                 let state = viewer.state.borrow();
-                if let Some(image) = &state.image {
-                    let layout = viewer.layout(&state);
-                    let x = layout.x
-                        - (viewer.canvas.width() as f64 - image.width as f64 * layout.scale) / 2.;
-                    let y = layout.y
-                        - (viewer.canvas.height() as f64 - image.height as f64 * layout.scale) / 2.;
-                    origin.set((x, y));
+                if state.image.is_some() {
+                    origin.set(viewer.layout(&state).pan());
                 }
             }
         });

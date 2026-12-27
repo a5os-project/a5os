@@ -130,25 +130,81 @@ impl Viewer {
         });
     }
 
-    pub fn confirm_discard(self: &Rc<Self>, next: Option<&str>) {
+    pub fn jump(self: &Rc<Self>) {
         let window = self.window.upgrade().unwrap();
+        let state = self.state.borrow();
+        let count = state.pages.unwrap();
+        let page = gtk::Entry::builder()
+            .text(state.page.to_string())
+            .input_purpose(gtk::InputPurpose::Digits)
+            .activates_default(true)
+            .build();
+        page.update_property(&[gtk::accessible::Property::Label("Page number")]);
         let dialog = adw::AlertDialog::new(
-            Some("Discard Changes?"),
-            Some("Export a PNG copy to keep your edits. The original file is unchanged."),
+            Some("Go to Page"),
+            Some(&format!("Enter a page number from 1 to {count}.")),
         );
-        dialog.add_responses(&[("cancel", "Cancel"), ("discard", "Discard")]);
-        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-        let next = next.map(str::to_owned);
+        dialog.set_extra_child(Some(&page));
+        dialog.set_focus(Some(&page));
+        dialog.add_responses(&[("cancel", "Cancel"), ("go", "Go")]);
+        dialog.set_response_appearance("go", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("go"));
+        let weak = dialog.downgrade();
+        page.connect_changed(move |entry| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.set_response_enabled("go", page_number(&entry.text(), count).is_some());
+            }
+        });
+        page.select_region(0, -1);
+        let viewer = self.clone();
+        glib::spawn_future_local(async move {
+            if dialog.choose_future(Some(&window)).await == "go"
+                && let Some(number) = page_number(&page.text(), count)
+            {
+                viewer.go_to_page(number);
+            }
+        });
+    }
+
+    pub fn confirm_discard(self: &Rc<Self>, next: Option<u32>) {
+        let window = self.window.upgrade().unwrap();
+        let dialog = a5os_ui::confirm_discard(
+            "Discard Changes?",
+            "Export a PNG copy to keep your edits. The original file is unchanged.",
+        );
         let viewer = self.clone();
         glib::spawn_future_local(async move {
             if dialog.choose_future(Some(&window)).await == "discard" {
-                viewer.state.borrow_mut().dirty = false;
-                if let Some(action) = next {
-                    viewer.action(&action);
+                if let Some(page) = next {
+                    // Only a successful load may clear the current page's edits.
+                    viewer.load_page(page);
                 } else {
+                    viewer.state.borrow_mut().dirty = false;
                     window.close();
                 }
             }
         });
+    }
+}
+
+fn page_number(input: &str, count: u32) -> Option<u32> {
+    input
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n| (1..=count).contains(n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jump_accepts_only_existing_pages() {
+        assert_eq!(page_number(" 1 ", 12), Some(1));
+        assert_eq!(page_number("12", 12), Some(12));
+        for input in ["", "0", "13", "-1", "3.5", "4294967296"] {
+            assert_eq!(page_number(input, 12), None);
+        }
     }
 }
