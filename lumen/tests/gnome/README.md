@@ -84,8 +84,7 @@ GNOME_TEST_SETUP=tests/gnome/setup-selector.sh agent-job tests/gnome/session.sh 
 On an Intel Core i7-14700 running Ubuntu 26.10, GNOME Shell 51.0 and a
 1280×720 virtual Wayland monitor at 60 Hz and 100% scale, the test used
 software rendering and the selector fixture catalog. One fresh process
-took 703.89 ms from Super to the first paint with Lumen focused. The
-extension normally warms the process when the desktop starts.
+took 703.89 ms from Super to the first paint with Lumen focused. This measurement predates on-demand activation.
 
 After four warmups, 50 warm opens took 22.90 ms median and 26.48 ms p95.
 The last key in `42+3` to the first stage paint with the action footer
@@ -93,3 +92,15 @@ expanded took 23.32 ms median and 26.08 ms p95. The observer uses panel
 geometry as a proxy for the result. Physical input and display scanout
 are outside this measurement. The Xvfb interaction test checks actual
 copied values separately.
+
+## Idle lifecycle
+
+Run the following after building Lumen in release mode. It uses the real
+two-minute grace period. The test verifies a fresh session has no launcher
+owner, types a query and Enter without waiting for GTK, checks warm reuse
+and expiry, then repeats the cold launch.
+
+```sh
+GNOME_TEST_SETUP=tests/gnome/setup-selector.sh agent-job tests/gnome/session.sh \
+    /usr/bin/python3 tests/gnome/idle.py
+```

@@ -18,13 +18,23 @@ def cpu():
     return busy, busy + idle + wait + steal
 
 
+def crash_reservation():
+    # The kernel withholds this memory before reporting MemTotal.
+    try:
+        return int(Path('/sys/kernel/kexec_crash_size').read_text()) / (1024 * 1024)
+    except OSError:
+        return None
+
+
 def memory():
     fields = {}
     for line in (PROC / 'meminfo').read_text().splitlines():
         key, value, *_ = line.split()
         fields[key] = int(value)
-    return (fields['MemTotal:'] - fields['MemAvailable:']) / 1024, (
-        fields['SwapTotal:'] - fields['SwapFree:']) / 1024
+    total = fields['MemTotal:'] / 1024
+    used = total - fields['MemAvailable:'] / 1024
+    swapped = (fields['SwapTotal:'] - fields['SwapFree:']) / 1024
+    return total, used, swapped
 
 
 def processes():
@@ -66,13 +76,14 @@ def sample(seconds, count):
     ram, swap = [], []
     for i in range(seconds):
         time.sleep(max(0, start + i + 1 - time.monotonic()))
-        used, swapped = memory()
+        mem_total, used, swapped = memory()
         ram.append(used)
         swap.append(swapped)
     end_busy, end_total = cpu()
     elapsed = time.monotonic() - start
     result = {
-        'seconds': round(elapsed, 2), 'cpus': os.cpu_count(),
+        'seconds': round(elapsed, 2), 'cpus': os.cpu_count(), 'kernel': os.uname().release,
+        'mem_total_mib': round(mem_total, 2), 'crash_reserved_mib': crash_reservation(),
         'ram_mib': round(statistics.median(ram), 2),
         'swap_mib': round(statistics.median(swap), 2),
         'cpu_pct': round(100 * (end_busy - busy) / (end_total - total), 3),

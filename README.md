@@ -102,6 +102,11 @@ For the optional desktop apps and duplicate viewers below, A5OS uses APT’s aut
 
 The [cleanup helper](packages/a5os-desktop/usr/share/a5os/cleanup.py) checks the system and invoking account's locale, GNOME input sources and installed Pinyin engine. It does not inspect other users' home directories. On shared machines, check everyone's input needs. A held package or dependency conflict stops cleanup. A5OS never runs a general autoremove.
 
+Fresh A5OS installations leave kernel crash dumps optional. Install `kdump-tools`
+and reboot if you need kernel memory dumps for debugging. Ubuntu reserves
+RAM for the crash kernel at boot. The transformation leaves existing
+installations and their configuration in place. See [idle measurements](docs/performance.md#idle-desktop).
+
 #### NVIDIA graphics
 
 `./a5os plan` checks the running machine for NVIDIA PCI display and 3D controllers and previews the driver choice. A5OS keeps a working NVIDIA driver. If one is needed, `./a5os apply` automatically installs Ubuntu’s recommended non-free NVIDIA desktop driver from **restricted**, preferring signed modules that match the kernel. A package ending in `-open` uses open kernel modules and still includes proprietary user-space components.

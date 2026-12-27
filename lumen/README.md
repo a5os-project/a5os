@@ -4,6 +4,11 @@ Tap **Super**, type an app name or a window title, and press **Enter**. Typing `
 
 ![The search bar immediately after pressing Super](assets/search-bar.png)
 
+Lumen starts on the first request. The Shell search field accepts typing while GTK starts.
+After dismissal, Lumen stays ready for two minutes and then exits if it has no saved
+snippets and does not own the clipboard. The next request starts a new process.
+The usage counts used to break search ties reset when the process exits.
+
 GNOME lists the component as **App and Window Search**. Only the search bar appears at first. Results open below it as you type. Click the × in the field to clear the query and hide the results.
 
 Type `@` to [see all open windows](assets/window-switching.png). Each row shows the title, app and workspace. Use `@3` to browse workspace 3 or `@3 notes` to search within it. Windows visible on every workspace are included. To look for a number in a title, leave a space after the prefix, as in `@ 3`.
