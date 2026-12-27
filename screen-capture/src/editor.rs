@@ -185,11 +185,15 @@ impl Document {
         ((x - ox) / z, (y - oy) / z)
     }
 
-    fn paint(&self, cr: &Paint) -> Result<()> {
+    fn paint_image(&self, cr: &Paint) -> Result<()> {
         self.bounds().path(cr);
         cr.clip();
         cr.set_source_surface(&self.image, 0., 0.)?;
         cr.paint()?;
+        Ok(())
+    }
+
+    fn paint_marks(&self, cr: &Paint) -> Result<()> {
         for mark in self.marks.iter().filter(|m| m.tool != Tool::Crop) {
             mark.draw(cr, 1.)?;
         }
@@ -197,7 +201,7 @@ impl Document {
     }
 
     fn preview(&self, cr: &Paint) -> Result<()> {
-        self.paint(cr)?;
+        self.paint_marks(cr)?;
         if let Some(mark) = &self.draft {
             if mark.tool == Tool::Crop {
                 self.bounds().path(cr);
@@ -212,11 +216,15 @@ impl Document {
     }
 
     fn flatten(&self) -> Result<ImageSurface> {
+        if self.marks.is_empty() {
+            return Ok(self.image.clone());
+        }
         let r = self.bounds();
         let out = ImageSurface::create(Format::ARgb32, r.width as i32, r.height as i32)?;
         let cr = Paint::new(&out)?;
         cr.translate(-r.x, -r.y);
-        self.paint(&cr)?;
+        self.paint_image(&cr)?;
+        self.paint_marks(&cr)?;
         Ok(out)
     }
 
@@ -252,6 +260,65 @@ impl Document {
         if let Some(m) = src.pop() {
             dst.push(m);
         }
+    }
+}
+
+// GTK can replay Cairo drawing commands on every frame. Keep one raster of
+// the immutable source at the canvas resolution, never the editable marks.
+#[derive(PartialEq)]
+struct View {
+    width: i32,
+    height: i32,
+    scale: f64,
+    bounds: Rect,
+}
+
+#[derive(Default)]
+struct Preview {
+    cached: Option<(View, ImageSurface)>,
+}
+
+impl Preview {
+    fn draw(&mut self, doc: &Document, cr: &Paint, w: i32, h: i32, scale: f64) -> Result<()> {
+        let (x, y, z) = doc.transform(w, h);
+        let key = View {
+            width: w,
+            height: h,
+            scale,
+            bounds: doc.bounds(),
+        };
+        if self.cached.as_ref().is_some_and(|(old, _)| *old != key) {
+            self.cached = None;
+        }
+        // Only cache downscaling. Use direct rendering for fractional pixel
+        // grids and for canvases that would need more than 16 MiB.
+        if self.cached.is_none()
+            && z * scale < 1.
+            && scale.fract() == 0.
+            && f64::from(w) * f64::from(h) * scale * scale <= 4. * 1024. * 1024.
+            && let Ok(frame) =
+                ImageSurface::create(Format::ARgb32, w * scale as i32, h * scale as i32)
+        {
+            frame.set_device_scale(scale, scale);
+            let target = Paint::new(&frame)?;
+            target.translate(x, y);
+            target.scale(z, z);
+            doc.paint_image(&target)?;
+            self.cached = Some((key, frame));
+        }
+        if let Some((_, frame)) = &self.cached {
+            cr.set_source_surface(frame, 0., 0.)?;
+            cr.paint()?;
+            cr.translate(x, y);
+            cr.scale(z, z);
+            doc.bounds().path(cr);
+            cr.clip();
+        } else {
+            cr.translate(x, y);
+            cr.scale(z, z);
+            doc.paint_image(cr)?;
+        }
+        doc.preview(cr)
     }
 }
 
@@ -533,12 +600,13 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
     body.append(&status);
 
     let state = doc.clone();
-    canvas.set_draw_func(move |_, cr, w, h| {
-        let doc = state.borrow();
-        let (x, y, z) = doc.transform(w, h);
-        cr.translate(x, y);
-        cr.scale(z, z);
-        if let Err(e) = doc.preview(cr) {
+    let preview = RefCell::new(Preview::default());
+    canvas.set_draw_func(move |canvas, cr, w, h| {
+        let scale = canvas
+            .native()
+            .and_then(|n| n.surface())
+            .map_or(1., |s| s.scale());
+        if let Err(e) = preview.borrow_mut().draw(&state.borrow(), cr, w, h, scale) {
             eprintln!("{e}");
         }
     });
@@ -667,6 +735,77 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_matches_direct_paint_after_crop_undo_and_scale_changes() {
+        let image = ImageSurface::create(Format::Rgb24, 640, 480).unwrap();
+        let cr = Paint::new(&image).unwrap();
+        for x in 0..640 {
+            cr.set_source_rgb((x % 31) as f64 / 31., 0.3, 0.8);
+            cr.rectangle(x as f64, 0., 1., 480.);
+            cr.fill().unwrap();
+        }
+        let mut doc = Document {
+            image,
+            tool: Tool::Crop,
+            color: COLORS[0],
+            marks: vec![],
+            redo: vec![],
+            draft: None,
+        };
+        assert_eq!(
+            doc.flatten().unwrap().to_raw_none(),
+            doc.image.to_raw_none()
+        );
+        let mut preview = Preview::default();
+        let mut check = |doc: &Document, scale: f64| {
+            let (w, h) = (173, 120);
+            let render = |cached: bool, preview: &mut Preview| {
+                let out = ImageSurface::create(
+                    Format::ARgb32,
+                    (w as f64 * scale) as i32,
+                    (h as f64 * scale) as i32,
+                )
+                .unwrap();
+                out.set_device_scale(scale, scale);
+                let cr = Paint::new(&out).unwrap();
+                if cached {
+                    preview.draw(doc, &cr, w, h, scale).unwrap();
+                } else {
+                    let (x, y, z) = doc.transform(w, h);
+                    cr.translate(x, y);
+                    cr.scale(z, z);
+                    doc.paint_image(&cr).unwrap();
+                    doc.preview(&cr).unwrap();
+                }
+                drop(cr);
+                out.take_data().unwrap().to_vec()
+            };
+            let expected = render(false, &mut preview);
+            assert!(render(true, &mut preview) == expected);
+            assert_eq!(preview.cached.is_some(), scale.fract() == 0.);
+            if let Some((_, frame)) = &preview.cached {
+                let first = frame.clone();
+                assert!(render(true, &mut preview) == expected);
+                assert_eq!(
+                    preview.cached.as_ref().unwrap().1.to_raw_none(),
+                    first.to_raw_none()
+                );
+            }
+        };
+        check(&doc, 1.);
+        doc.marks.push(Mark {
+            tool: Tool::Crop,
+            color: COLORS[0],
+            points: vec![(22., 30.), (420., 355.)],
+            label: String::new(),
+        });
+        check(&doc, 1.);
+        doc.history(false);
+        check(&doc, 1.);
+        check(&doc, 2.);
+        check(&doc, 1.5);
+    }
 
     #[test]
     fn drag_samples_are_retained_only_for_freehand_strokes() {

@@ -64,6 +64,11 @@ impl Rect {
         if rect.width < 1. || rect.height < 1. {
             bail!("Empty selection");
         }
+        // The picker and editor only read the source. Share the Cairo surface
+        // when the rounded selection covers the entire frame.
+        if rect.width == f64::from(source.width()) && rect.height == f64::from(source.height()) {
+            return Ok(source.clone());
+        }
         let image = ImageSurface::create(Format::ARgb32, rect.width as i32, rect.height as i32)?;
         let cr = Paint::new(&image)?;
         cr.set_source_surface(source, -rect.x, -rect.y)?;
@@ -224,6 +229,17 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_full_frame_shares_the_capture() {
+        let source = ImageSurface::create(Format::Rgb24, 80, 48).unwrap();
+        let full = Rect::between((-1., 0.), (79.8, 48.)).crop(&source).unwrap();
+        assert_eq!(source.to_raw_none(), full.to_raw_none());
+        let part = Rect::between((1., 0.), (80., 48.)).crop(&source).unwrap();
+        assert_ne!(source.to_raw_none(), part.to_raw_none());
+        assert_eq!((part.width(), part.height()), (79, 48));
+    }
+
     #[test]
     fn reversed_drag_rounds_edges_at_fractional_scale() {
         let rect = Rect::between((24., 13.), (1., 2.)).pixels(1.5, 1.5);
