@@ -5,7 +5,7 @@ mod view;
 
 use adw::prelude::*;
 use document::{Edit, Frame, Image, Rect};
-use gtk::{cairo, gio, glib};
+use gtk::{cairo, gdk, gio, glib};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -37,6 +37,7 @@ fn main() -> glib::ExitCode {
 enum Tool {
     #[default]
     Pan,
+    Copy,
     Crop,
     Mark,
 }
@@ -111,6 +112,7 @@ impl Viewer {
         header.pack_start(&spinner);
         let tools = gio::Menu::new();
         for (label, action) in [
+            ("Copy Area…", "copy"),
             ("Crop Selection", "crop"),
             ("Draw Rectangle", "mark"),
             ("Resize…", "resize"),
@@ -232,6 +234,7 @@ impl Viewer {
             ("undo", &["<Ctrl>z"]),
             ("mark", &["m"]),
             ("crop", &["c"]),
+            ("copy", &["<Ctrl>c"]),
             ("resize", &["<Ctrl>e"]),
             ("ocr", &["<Ctrl>t"]),
             ("cancel", &["Escape"]),
@@ -276,9 +279,14 @@ impl Viewer {
         let _ = cr.paint();
         if let Some(r) = state.selection {
             cr.rectangle(r.x as f64, r.y as f64, r.width as f64, r.height as f64);
-            cr.set_source_rgba(0.9, 0.24, 0.21, 0.15);
+            let (red, green, blue) = if state.tool == Tool::Copy {
+                (0.12, 0.53, 1.)
+            } else {
+                (0.9, 0.24, 0.21)
+            };
+            cr.set_source_rgba(red, green, blue, 0.15);
             let _ = cr.fill_preserve();
-            cr.set_source_rgb(0.9, 0.24, 0.21);
+            cr.set_source_rgb(red, green, blue);
             cr.set_line_width(2. / layout.scale);
             let _ = cr.stroke();
         }
@@ -312,6 +320,7 @@ impl Viewer {
             let suffix = if state.dirty { " · Edited" } else { "" };
             let dimensions = format!("{} × {} px{suffix}", image.width, image.height);
             self.title.set_subtitle(match state.tool {
+                Tool::Copy => "Drag to copy · Esc to cancel",
                 Tool::Crop => "Drag to crop · Esc to cancel",
                 Tool::Mark => "Drag to mark · Esc to cancel",
                 _ => &dimensions,
@@ -334,6 +343,7 @@ impl Viewer {
             action.set_enabled(match name.as_str() {
                 "open" => !state.busy,
                 "close" => true,
+                "in" | "out" | "fit" | "actual" => loaded,
                 "previous" => !state.busy && state.page > 1,
                 "next" => !state.busy && state.page < state.pages.unwrap_or(1),
                 "undo" => !state.busy && state.undo.is_some(),
@@ -419,6 +429,27 @@ impl Viewer {
         );
     }
 
+    fn copy_area(self: &Rc<Self>, area: Rect) {
+        let image = self.state.borrow().image.clone().unwrap();
+        self.work(
+            move || image.region(area),
+            |viewer, selection| {
+                let Some(window) = viewer.window.upgrade() else {
+                    return;
+                };
+                let content = gdk::ContentProvider::for_value(&selection.texture().to_value());
+                if window.clipboard().set_content(Some(&content)).is_err() {
+                    viewer.error("Could not copy the selection.");
+                    return;
+                }
+                viewer.overlay.add_toast(adw::Toast::new(&format!(
+                    "Copied {} × {} pixels",
+                    selection.width, selection.height
+                )));
+            },
+        );
+    }
+
     fn action(self: &Rc<Self>, name: &str) {
         match name {
             "open" | "export" => self.choose_file(name == "export"),
@@ -427,9 +458,10 @@ impl Viewer {
                 self.work(move || image.recognize(), Self::show_text);
             }
             "resize" => self.resize(),
-            "mark" | "crop" | "cancel" => {
+            "copy" | "mark" | "crop" | "cancel" => {
                 let mut state = self.state.borrow_mut();
                 state.tool = match name {
+                    "copy" => Tool::Copy,
                     "crop" => Tool::Crop,
                     "mark" => Tool::Mark,
                     _ => Tool::Pan,

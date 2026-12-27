@@ -1,8 +1,8 @@
 //! Decoders and pixel operations. Only immutable pixel data crosses to the UI.
 use gtk::gdk_pixbuf::{Colorspace, InterpType, Pixbuf, PixbufRotation};
-use gtk::{cairo, glib, prelude::*};
+use gtk::{cairo, gdk, glib, prelude::*};
 use std::fs::File;
-use std::io::{Cursor, Read, Write};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -51,6 +51,53 @@ impl Image {
         )
     }
 
+    // A clipboard provider can outlive the window. Keep only the selected
+    // pixels, with no row padding or references to the surrounding document.
+    pub fn region(&self, r: Rect) -> Result<Self> {
+        if r.x < 0
+            || r.y < 0
+            || r.width <= 0
+            || r.height <= 0
+            || r.x > self.width - r.width
+            || r.y > self.height - r.height
+        {
+            return Err("Select an area inside the image.".into());
+        }
+        let channels = if self.alpha { 4 } else { 3 };
+        let stride = r.width * channels;
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact((stride * r.height) as usize)
+            .map_err(|_| "Cannot allocate the selection.")?;
+        for y in r.y..r.y + r.height {
+            let start = (y * self.stride + r.x * channels) as usize;
+            bytes.extend_from_slice(&self.pixels[start..start + stride as usize]);
+        }
+        Ok(Self {
+            width: r.width,
+            height: r.height,
+            stride,
+            alpha: self.alpha,
+            pixels: glib::Bytes::from_owned(bytes),
+        })
+    }
+
+    pub fn texture(&self) -> gdk::Texture {
+        let format = if self.alpha {
+            gdk::MemoryFormat::R8g8b8a8
+        } else {
+            gdk::MemoryFormat::R8g8b8
+        };
+        gdk::MemoryTexture::new(
+            self.width,
+            self.height,
+            format,
+            &self.pixels,
+            self.stride as usize,
+        )
+        .upcast()
+    }
+
     pub fn edit(&self, edit: Edit) -> Result<Frame> {
         let src = self.pixbuf();
         let dst = match edit {
@@ -64,7 +111,7 @@ impl Image {
                 }
                 src.scale_simple(width, height, InterpType::Bilinear)
             }
-            Edit::Crop(r) => src.new_subpixbuf(r.x, r.y, r.width, r.height).copy(),
+            Edit::Crop(r) => Some(self.region(r)?.pixbuf()),
             Edit::Mark(r) => {
                 let dst = src.copy().ok_or("Cannot allocate the image.")?;
                 let t = (self.width.max(self.height) / 250)
@@ -112,7 +159,11 @@ impl Image {
     pub fn recognize(&self) -> Result<String> {
         let mut command = helper("tesseract");
         command.args(["stdin", "stdout"]).stdin(Stdio::piped());
-        let bytes = self.png()?;
+        // Temporary OCR input favors throughput over compression ratio.
+        let bytes = self
+            .pixbuf()
+            .save_to_bufferv("png", &[("compression", "1")])
+            .map_err(|e| e.to_string())?;
         let mut child = command.spawn().map_err(|e| e.to_string())?;
         let mut input = child.stdin.take().unwrap();
         let writer = std::thread::spawn(move || input.write_all(&bytes));
@@ -243,18 +294,10 @@ pub fn load(path: &Path, page: u32, known_pages: Option<u32>) -> Result<(Frame, 
             Some(count) => count,
             None => page_count(path)?,
         });
-        command = helper("pdftocairo");
+        command = helper("pdftoppm");
         command
-            .args([
-                "-png",
-                "-singlefile",
-                "-scale-to",
-                "2800",
-                "-f",
-                &page.to_string(),
-            ])
-            .arg(path)
-            .arg("-");
+            .args(["-singlefile", "-scale-to", "2800", "-f", &page.to_string()])
+            .arg(path);
     } else {
         pages = None;
         let coder = format(&header).ok_or("Choose a supported image or a PDF.")?;
@@ -281,9 +324,13 @@ pub fn load(path: &Path, page: u32, known_pages: Option<u32>) -> Result<(Frame, 
             "-strip",
             "-colorspace",
             "sRGB",
-            "-define",
-            "png:compression-level=1",
-            "png32:-",
+            "-depth",
+            "8",
+            "-format",
+            "%w %h\n",
+            "-write",
+            "info:-",
+            "rgba:-",
         ]);
     }
     let bytes = run(
@@ -291,14 +338,89 @@ pub fn load(path: &Path, page: u32, known_pages: Option<u32>) -> Result<(Frame, 
         70 * 1024 * 1024,
         "Cannot render this file. It may be damaged or too large.",
     )?;
-    let pixbuf = Pixbuf::from_read(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let pixbuf =
+        decoder_pixels(bytes, pages.is_some()).ok_or("Invalid image data from decoder.")?;
     Ok((frame(pixbuf)?, pages))
+}
+
+// Avoid encoding and then decompressing a full PNG for each preview. Poppler
+// emits binary PPM, ImageMagick emits the same dimension line followed by RGBA.
+fn decoder_pixels(bytes: Vec<u8>, pdf: bool) -> Option<Pixbuf> {
+    let payload = if pdf {
+        bytes.strip_prefix(b"P6\n")?
+    } else {
+        &bytes
+    };
+    let end = payload.iter().take(24).position(|b| *b == b'\n')?;
+    let (w, h) = std::str::from_utf8(&payload[..end]).ok()?.split_once(' ')?;
+    let (w, h) = (w.parse::<i32>().ok()?, h.parse::<i32>().ok()?);
+    if !(1..=MAX_SIDE).contains(&w) || !(1..=MAX_SIDE).contains(&h) {
+        return None;
+    }
+    let pixels = &payload[end + 1..];
+    let pixels = if pdf {
+        pixels.strip_prefix(b"255\n")?
+    } else {
+        pixels
+    };
+    let stride = w * if pdf { 3 } else { 4 };
+    if pixels.len() != (stride * h) as usize {
+        return None;
+    }
+    let offset = bytes.len() - pixels.len();
+    let data = glib::Bytes::from_bytes(&glib::Bytes::from_owned(bytes), offset..);
+    Some(Pixbuf::from_bytes(
+        &data,
+        Colorspace::Rgb,
+        !pdf,
+        8,
+        w,
+        h,
+        stride,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn decoder_requires_valid_dimensions_and_exact_payload() {
+        for data in [
+            "",
+            "0 1\n",
+            "4097 1\n",
+            "1 1\na",
+            "1 1\nextra",
+            "9999999999 1\n",
+        ] {
+            assert!(decoder_pixels(data.as_bytes().to_vec(), false).is_none());
+        }
+        assert!(decoder_pixels(b"P6\n1 1\n256\nABC".to_vec(), true).is_none());
+    }
+
+    #[test]
+    fn selection_is_tightly_packed_and_preserves_every_channel() {
+        for (pdf, header, channels) in [(true, "P6\n3 2\n255\n", 3u8), (false, "3 2\n", 4u8)] {
+            let mut raw = header.as_bytes().to_vec();
+            raw.extend(0..6 * channels);
+            let image = frame(decoder_pixels(raw, pdf).unwrap()).unwrap().image;
+            let r = Rect {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2,
+            };
+            let selection = image.region(r).unwrap();
+            let expected: Vec<_> = (channels..3 * channels)
+                .chain(4 * channels..6 * channels)
+                .collect();
+            assert_eq!(selection.pixels.as_ref(), expected);
+            assert!(image.region(Rect { x: 2, ..r }).is_err());
+            assert!(image.region(Rect { width: 0, ..r }).is_err());
+        }
+    }
 
     fn sample() -> Image {
         let pixbuf = Pixbuf::new(Colorspace::Rgb, true, 8, 80, 40).unwrap();

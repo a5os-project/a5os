@@ -16,12 +16,17 @@ opens in its own window, up to six windows at a time.
 | Actual pixel size | Ctrl+1 or click the percentage |
 | Rotate clockwise | Ctrl+R |
 | Previous or next PDF page | Left or Right, Page Up or Page Down |
+| Copy an area to the clipboard | Ctrl+C, then drag. Release to copy or press Escape to cancel |
 | Crop or draw a red rectangle | C or M, then drag. Escape cancels the tool |
 | Resize proportionally | Ctrl+E |
 | Undo the last edit | Ctrl+Z |
 | Recognize text locally | Ctrl+T |
 | Export a PNG copy | Ctrl+Shift+S |
 | Close the window | Ctrl+W |
+
+Choose **Copy Area** to paste part of a picture or PDF page into another
+application. The selection uses the displayed document’s pixels at their full
+resolution, regardless of zoom. Copying leaves the page and undo history intact.
 
 The menu contains the editing and text tools. Edits apply to the displayed
 image or PDF page in memory. Preview prompts before discarding crops, markup

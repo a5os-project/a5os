@@ -76,7 +76,7 @@ impl Viewer {
         gesture.connect_drag_update(move |gesture, dx, dy| {
             let Some(viewer) = weak.upgrade() else { return };
             let mut state = viewer.state.borrow_mut();
-            if state.busy || state.image.is_none() {
+            if state.image.is_none() || (state.busy && state.tool != Tool::Pan) {
                 return;
             }
             if state.tool == Tool::Pan {
@@ -94,14 +94,14 @@ impl Viewer {
                 return;
             }
             if let Some(r) = state.selection.take() {
-                let edit = match state.tool {
-                    Tool::Crop => Edit::Crop(r),
-                    Tool::Mark => Edit::Mark(r),
-                    Tool::Pan => return,
-                };
-                state.tool = Tool::Pan;
+                let tool = std::mem::take(&mut state.tool);
                 std::mem::drop(state);
-                viewer.edit(edit);
+                match tool {
+                    Tool::Copy => viewer.copy_area(r),
+                    Tool::Crop => viewer.edit(Edit::Crop(r)),
+                    Tool::Mark => viewer.edit(Edit::Mark(r)),
+                    Tool::Pan => {}
+                }
             }
         });
         self.canvas.add_controller(gesture);
