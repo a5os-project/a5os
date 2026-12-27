@@ -40,7 +40,7 @@ Press **Super** to launch an app, switch to your third workspace with **Super+3*
 ## Install A5OS
 
 > [!WARNING]
-> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, changes boot and login defaults, replaces Terminal (Ptyxis) with Ghostty, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
+> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, selects A5OS sign-in with greetd for the next boot, changes boot defaults, replaces Terminal (Ptyxis) with Ghostty, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
 
 Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow and Sculta packages target this architecture.
 
@@ -62,7 +62,7 @@ Open Terminal as your regular desktop user. The build uses the checked-in Cargo 
 ```sh
 sudo apt-get update
 sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-file-utils \
-  cargo rustc pkg-config libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
+  cargo rustc pkg-config libpam0g-dev libglib2.0-bin libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
   python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner snapd gnupg gpgv
 
 git clone https://github.com/andershfranzen/a5os.git
@@ -110,10 +110,15 @@ Close Firefox in every session. Run the following **without prefixing the script
 ./a5os apply
 ```
 
-The installer verifies the result automatically. When it finishes, start a new desktop session to open Welcome.
+If Ubuntu asks for a display manager, keep GDM selected during installation.
+The transformation checks the GNOME lock adapter and selects greetd at the
+end. It leaves GDM installed for recovery. Reboot when ready to try A5OS
+sign-in and Welcome. The new lock screen uses private GNOME Shell interfaces.
+Keep a working recovery console. Test local password accounts first.
+Biometrics, directory accounts and fast user switching are unsupported.
 
 - **New NVIDIA driver installed** · Reboot to load the driver. With Secure Boot enabled, Ubuntu may ask you to set a one-time password for a Machine Owner Key (MOK) during installation. If prompted on reboot, choose **Enroll MOK**, confirm the enrollment with that password and reboot again.
-- **No driver change** · Sign out and back in, or reboot to see the boot splash and login screen.
+- **No driver change** · Reboot to see the new boot splash and sign-in screen.
 
 To check the installation again, including NVIDIA driver status, use the checkout matching the installed package version.
 
@@ -137,7 +142,10 @@ fastfetch
 
 ## First login
 
-With one eligible local account, GDM goes straight to its password prompt. Press **Esc** to return to the chooser. Multiple accounts keep the chooser. Authentication still runs through GDM and PAM.
+With one eligible local account, the password field has focus immediately.
+Press **F2** for another account or **F1** for options. Multiple accounts
+start at a username field. Ubuntu greetd and PAM authenticate the login.
+**Super+L** opens the matching password prompt over your wallpaper.
 
 ![A5OS sign-in with a fictional account](artwork/previews/sign-in.png)
 
@@ -357,7 +365,7 @@ A5OS ships the CLI from [Sculta 0.5.1](https://github.com/wrong-nebula/sculta/re
 
 In **Settings → Appearance → Wallpaper**, choose the original Horizon mountain lake, the rocket launch in Ascent or the lighthouse in Beacon. Each 4K pair follows light and dark mode. You can also choose an image for each style separately.
 
-GDM uses a dusk mountain scene. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Custom application and folder icons fall back to Yaru and Adwaita. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
+Sign-in uses a black background and unlock shows the desktop wallpaper. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Custom application and folder icons fall back to Yaru and Adwaita. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 
@@ -396,7 +404,7 @@ Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser ca
 
 ## Updates
 
-**Upgrading from an earlier release?** For APT channel configurations from before 0.10.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find `a5os-apps` and `a5os-sculta`. The old `a5os-workstation` package can stay installed.
+**Upgrading from an earlier release?** For APT channel configurations from before 0.13.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find `a5os-greeter` and `a5os-session-base`. The old `a5os-workstation` package can stay installed.
 
 **From source**, pull a newer version, rebuild and review the plan before applying the update.
 
@@ -418,6 +426,12 @@ sudo apt-get update
 The preview shows installed and candidate versions and simulates the transaction. Apply reviewed updates through APT or Ubuntu’s Software Updater. Ubuntu 26.10 is an interim release with support scheduled to end **15 July 2027**. Check base-release compatibility before upgrading Ubuntu.
 
 ## Recovery
+
+If sign-in fails, press **Ctrl+Alt+F3**, log in at the console and run
+`sudo dpkg-reconfigure gdm3` if GDM is installed. Select **gdm3** and
+reboot. Restore a working manager before removing any sign-in package.
+See the [recovery guide](display-manager/TESTING.md#recovery) for systems
+without GDM and the expected service selection.
 
 **For a complete rollback**, restore the VM snapshot. To remove the desktop defaults, review APT’s proposed changes before confirming.
 
@@ -469,7 +483,7 @@ make vm BASE=/absolute/path/to/ubuntu-26.10.qcow2
 
 The last command needs an existing powered-off VM disk. It boots a disposable snapshot and exposes the tested packages read-only. Publishing and installation are separate operations.
 
-Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds seven packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow and Sculta target amd64 and each has its own version. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
+Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [transformation script](a5os) builds nine packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow and Sculta target amd64 and each has its own version. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
 
 `plan` and `apply` rebuild the desktop package. They reuse matching native packages after checking their local SHA-256 sums, or build them when missing. Run `./a5os build` after changing a native app.
 
@@ -477,7 +491,11 @@ To reuse downloaded releases, point `A5OS_FLOW_DEB` and `A5OS_SCULTA_DEB` at the
 
 ### Experimental Rust sign-in
 
-The [Rust sign-in prototype](display-manager/README.md) uses GTK4 on Wayland with greetd and PAM. Run `display-manager/scripts/preview` for an isolated keyboard test with fictional accounts. The default installation still uses GDM. A full GNOME login, keyring unlock and recovery need validation in a disposable desktop VM before switching.
+The [Rust sign-in frontend](display-manager/README.md) uses GTK4 on Wayland
+with Cage, greetd and PAM. Run `display-manager/scripts/preview` for an
+isolated keyboard test with fictional accounts. The [session base](display-manager/scripts/build-base)
+provides the Ubuntu desktop dependencies and sign-in configuration.
+
 
 ### Run the checks
 

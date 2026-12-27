@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+: "${GREETD_SOCK:?Run only from greetd}"
+export GDK_BACKEND=wayland GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GIO_USE_VFS=local
+# Cage reads XKB settings at startup. Never source an administrator's shell
+# file, and never write layout changes to the system or a user's profile.
+setting() {
+    sed -n "s/^${1}=\"\\([a-zA-Z0-9_,:()+-]*\\)\".*/\\1/p" /etc/default/keyboard 2>/dev/null | head -n 1
+}
+XKB_DEFAULT_LAYOUT=$(setting XKBLAYOUT)
+XKB_DEFAULT_VARIANT=$(setting XKBVARIANT)
+XKB_DEFAULT_MODEL=$(setting XKBMODEL)
+XKB_DEFAULT_OPTIONS=$(setting XKBOPTIONS)
+export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT%%,*}" XKB_DEFAULT_VARIANT="${XKB_DEFAULT_VARIANT%%,*}"
+export XKB_DEFAULT_OPTIONS XKB_DEFAULT_MODEL
+: "${XKB_DEFAULT_LAYOUT:=us}"
+system_layout=$XKB_DEFAULT_LAYOUT
+system_variant=$XKB_DEFAULT_VARIANT
+umask 077
+state=$(mktemp -d)
+trap 'rm -rf "$state"' EXIT
+export A5OS_LAYOUT_REQUEST="$state/next"
+while :; do
+    /usr/bin/cage -s -m extend -- /usr/bin/a5os-greeter --greet
+    [ -s "$state/next" ] || exit 0
+    layout=$(cat "$state/next")
+    rm -f "$state/next"
+    case "$layout" in
+        system)
+            XKB_DEFAULT_LAYOUT=$system_layout
+            XKB_DEFAULT_VARIANT=$system_variant
+            ;;
+        us|dk|gb|de|fr|es|it|no|se|fi|nl|pl|pt|br|ch|ca|jp)
+            XKB_DEFAULT_LAYOUT=$layout
+            XKB_DEFAULT_VARIANT=
+            ;;
+        *) exit 1 ;;
+    esac
+done

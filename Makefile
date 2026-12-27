@@ -21,8 +21,10 @@ quick:
 build:
 	./a5os build
 	cd dist && sha256sum --check SHA256SUMS
+	bash display-manager/tests/testing.sh
 
 greeter:
+	bash display-manager/tests/check.sh
 	bash tests/greeter/preview.sh normal 1440x900
 	bash tests/greeter/preview.sh narrow 1024x600
 	bash tests/greeter/preview.sh multiple 1280x720 1
@@ -45,6 +47,7 @@ desktop: build greeter
 	bash tests/apps-default.sh
 
 check: quick desktop
+	bash display-manager/tests/selection.sh
 	A5OS_TEST_MANIFEST="$(CURDIR)/dist/SHA256SUMS" bash tests/check.sh
 
 # Archive the exact tested bytes from dist, recording only this release's files.

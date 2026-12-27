@@ -1,0 +1,172 @@
+#!/usr/bin/python3 -I
+"""Start the Ubuntu session with a private GNOME Shell 51 password backend."""
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+SHELL = "/usr/lib/gnome-shell/libshell-51.so"
+ROOT = "/org/gnome/shell"
+LIB = Path("/usr/lib/a5os-greeter")
+NOTICE = "// GNOME Shell, GPL-2.0-or-later. Modified by A5OS on 2026-12-27 for greetd.\n"
+# Reviewed Ubuntu 51.0-2ubuntu3 interfaces. Refuse unknown Shell revisions
+# instead of starting a desktop where the screen might not lock.
+REVIEWED = {
+    "gdm/userVerifier.js": "903079dc368350efd1f26a73f9bf360309808a5bb654ea70d326bb5ec44ef986",
+    "misc/signals.js": "2ab4a50c8793d7c30e4b400c136bc35f2dc3e9611b08bce0a202fd9eda3cef88",
+    "ui/main.js": "f7bea84c795355bac91e897c78a7e3c2c0dea6003c1284f2d8ddba744755b6ae",
+    "ui/screenShield.js": "1c3f699aa77d012d9af1d8cff3f83b7cdd31849d512a9ddea620f1dea229bff8",
+    "misc/loginManager.js": "30c2b7e11d019e3ca908420fc29dbdff946d694b96bf996616c25b23e078496b",
+    "misc/systemActions.js": "373b194d35dee586d0beb82afbd985bcce744a60d4f64d078c7a7f55ff657446",
+    "ui/unlockDialog.js": "274b0d5ea553256b2964ee258413fd952cb1a0339a916293d728d535edf54d58",
+    "gdm/authPrompt.js": "87aa065f6653d07c1b47365d986e51d48c50d4ebf2789ac798df5313532e59b5",
+}
+
+
+def source(path, shell=SHELL):
+    data = subprocess.check_output(
+        ["/usr/bin/gresource", "extract", shell, f"{ROOT}/{path}"])
+    if hashlib.sha256(data).hexdigest() != REVIEWED[path]:
+        raise SystemExit(f"Unsupported GNOME Shell resource {path}")
+    return data.decode()
+
+
+def replace_block(text, start, end, value):
+    if text.count(start) != 1:
+        raise SystemExit("Unexpected GNOME Shell interface")
+    pos = text.index(start)
+    return text[:pos] + value + text[text.index(end, pos):]
+
+
+def overlays(shell=SHELL):
+    modules = {path: source(path, shell) for path in REVIEWED}
+    login = replace_block(modules["misc/loginManager.js"], "function versionCompare(",
+                          "let _loginManager =", """
+export function canLock() { return haveSystemd(); }
+export async function registerSessionWithGDM() {}
+export async function registerDisplayWithGDM() {}
+
+""")
+    # Single-page dialog. Remove the GDM client and the clock's swipe,
+    # scroll and key controllers. The native entry receives the first key.
+    dialog = replace_block(modules["ui/unlockDialog.js"], "        this._gdmClient = new",
+                           "        const clickGesture =", "")
+    dialog = replace_block(dialog, "        this._promptBox.hide();", "        this.allowCancel =",
+                           "        this._stack.add_child(this._promptBox);\n")
+    dialog = replace_block(dialog, "    _onKeyPress() {", "    _selectAuthMechanism(", "")
+    dialog = replace_block(dialog, "        this._clock.selectAuthHint(", "\n", "")
+    dialog = replace_block(dialog, "new AuthPrompt.AuthPrompt(this._gdmClient,",
+                           "AuthPrompt.AuthPromptMode.UNLOCK_ONLY", "new PamPrompt(null, ")
+    dialog = replace_block(dialog, "    _maybeDestroyAuthPrompt() {", "    _onReset(",
+                           """    _showPrompt() {
+        this._ensureAuthPrompt();
+    }
+
+    _fail() {
+        this.emit('failed');
+    }
+
+""")
+    dialog = replace_block(dialog, "    _swipeBegin(", "    _otherUserClicked()", "")
+    dialog = replace_block(dialog, "        this._otherUserButton.visible =",
+                           "\n    }", "        this._otherUserButton.visible = false;")
+    dialog = replace_block(dialog, "        this._isModal = true;", "\n",
+                           """        this._isModal = true;
+        this.connect('key-focus-in', () => this._showPrompt());
+        this._showPrompt();""")
+    # The opaque shield remains in place. Only the wallpaper actor underneath
+    # the prompt is visible through this tint, never windows or a screen capture.
+    dialog = replace_block(dialog, "            effect: new Shell.BlurEffect(", "\n", "")
+    dialog = replace_block(dialog, "        this._backgroundGroup.add_child(widget);",
+                           "\n    }", """        this._backgroundGroup.add_child(widget);
+        this._backgroundGroup.add_child(new St.Widget({
+            x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
+            style: 'background-color: rgba(4, 6, 12, 0.39);',
+        }));""")
+    dialog = "import {PamPrompt} from 'file:///usr/lib/a5os-greeter/unlock.js';\n" + dialog
+    actions = replace_block(modules["misc/systemActions.js"], "        const allowSwitch =",
+                            "\n", "        const allowSwitch = false;")
+    return {
+        "misc/loginManager.js": NOTICE + login,
+        "ui/unlockDialog.js": NOTICE + dialog,
+        "misc/systemActions.js": NOTICE + actions,
+    }
+
+
+def prepare(directory):
+    # Build time only. Never write executable JavaScript into a user profile.
+    for path, data in overlays().items():
+        target = directory / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(data)
+
+
+def check_installed(lib=LIB):
+    expected = overlays()
+    directory = lib / "shell"
+    entries = list(directory.rglob("*"))
+    if directory.is_symlink() or any(p.is_symlink() for p in entries):
+        raise SystemExit("Unexpected link in A5OS Shell overlay")
+    files = {str(p.relative_to(directory)) for p in entries if not p.is_dir()}
+    if files != set(expected):
+        raise SystemExit("Incorrect A5OS Shell overlay files")
+    for path, data in expected.items():
+        target = directory / path
+        if target.read_bytes() != data.encode():
+            raise SystemExit(f"Unexpected A5OS Shell overlay {path}")
+    for name in ("a5os-unlock", "unlock.js", "../pam.d/a5os-unlock", "../pam.d/a5os-greetd"):
+        component = lib / name
+        if component.is_symlink() or not component.is_file():
+            raise SystemExit(f"Missing A5OS component {name}")
+    if not os.access(lib / "a5os-unlock", os.X_OK):
+        raise SystemExit("A5OS unlock client is not executable")
+
+
+def main():
+    if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
+        overlays(*sys.argv[2:])
+        print("Reviewed Shell resources and A5OS overlays verified.")
+        return 0
+    if sys.argv[1:2] == ["--stage"] and len(sys.argv) == 3:
+        prepare(Path(sys.argv[2]))
+        return 0
+    if sys.argv[1:] == ["--health"]:
+        check_installed()
+        return 0
+    if len(sys.argv) != 1:
+        raise SystemExit("Usage: session [--check [libshell] | --health | --stage DIRECTORY]")
+    check_installed()
+    if not Path("/run/systemd/seats").is_dir():
+        raise SystemExit("logind is required")
+    directory = Path(os.environ["XDG_RUNTIME_DIR"]) / "a5os-greeter"
+    env = directory / "shell.env"
+    files = subprocess.check_output([
+        "/usr/bin/systemctl", "--user", "show", "org.gnome.Shell@ubuntu.service",
+        "--property=EnvironmentFiles", "--value"], text=True)
+    if str(env) not in files.split():
+        raise SystemExit("GNOME Shell service configuration missing")
+    # One graphical seat per user. Do not overwrite another session's files.
+    # A crash can leave the overlay behind while the user manager lingers.
+    # Take the lock before cleanup and never follow a stale symlink.
+    guard = os.open(directory.with_suffix(".lock"),
+                    os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if directory.exists():
+        shutil.rmtree(directory)
+    directory.mkdir(mode=0o700)
+    try:
+        env.write_text(f"G_RESOURCE_OVERLAYS={ROOT}={LIB}/shell\n")
+        # greetd consumes the session class before starting our command.
+        # GNOME user units also use it to identify a graphical login.
+        os.environ["XDG_SESSION_CLASS"] = "user"
+        return subprocess.call(["/usr/bin/gnome-session", "--session=ubuntu"], pass_fds=(guard,))
+    finally:
+        shutil.rmtree(directory)
+        os.close(guard)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

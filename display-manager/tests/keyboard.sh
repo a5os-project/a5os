@@ -27,26 +27,80 @@ capture masked-again
 width=${size%x*}
 height=${size#*x}
 for shot in ready masked masked-again; do
-  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-98))+$((height/2+24))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
+  convert "$out/$size-$shot.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot"
 done
 if cmp -s "$HOME/ready" "$HOME/masked"; then echo "Missing password focus" >&2; exit 1; fi
 cmp "$HOME/masked" "$HOME/masked-again"
 xdotool key Return
+capture submitted
+xdotool key Return
+sleep .5
+capture checking
+sleep .5
 capture retry
 xdotool type again
 capture retyping
 xdotool key Return
+sleep 1.3
 capture complete
 xdotool key Return
 capture restarted
-xdotool key F2
+# Xvfb keycodes for F1 through F6 are 67 through 72. Avoid xdotool adding Alt.
+xdotool key 68
 capture username
+xdotool key Escape
+capture returned
+xdotool type sample
+capture refocused
+xdotool key 68
 xdotool type absent
 xdotool key Return
 capture unknown
 xdotool type mira
 xdotool key Return
 capture switched
+xdotool key 67
+capture options
+xdotool key Tab Tab
+capture focused
+xdotool key Escape 72
+capture display
+xdotool key 69
+capture keyboard
+xdotool key 69
+capture restored
+xdotool key 70
+capture speech
+# Enter the synthetic username using only on-screen keys. Exercise delete,
+# the action row and focus restoration as well as both keyboard sizes.
+xdotool key 68 69
+sleep .25
+keys=$((width-24))
+if (( keys > 676 )); then keys=676; fi
+tap() {
+  local row=$1 index=$2 count=$3
+  xdotool mousemove "$(((width-keys)/2+(2*index+1)*keys/(2*count)))" "$((height-27-41*row))" click 1
+}
+tap 4 0 12
+tap 0 2 5
+tap 1 6 11
+tap 3 7 12
+tap 3 3 12
+tap 2 0 12
+tap 0 3 5
+tap 0 4 5
+xdotool mousemove 1 1
+capture typed
+xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space
+capture accessible-options
+xdotool key Escape
+capture contrast
+xdotool key Escape
+wait "$pid"
+launch --recovery
+capture recovery
+xdotool key Return
+capture repaired
 xdotool key Escape
 wait "$pid"
 launch --multiple
@@ -55,8 +109,9 @@ xdotool type leo
 xdotool key Return
 capture second
 xdotool type sample
-xdotool mousemove "$((width/2-126))" "$((height/2+33))" click 1
+xdotool mousemove "$((width/2-138))" "$((height/2+45))" click 1
 xdotool mousemove 1 1
+sleep 1.3
 capture lock-click
 xdotool key Escape
 wait "$pid"
@@ -68,16 +123,42 @@ check() {
   grep -Eiq "$2" <<<"$text" || { echo "Unexpected $1 screen at $size" >&2; exit 1; }
 }
 check ready mira
+# The wordmark stays put throughout authentication. The progress indicator
+# appears only on a slow reply and disappears when the input is ready again.
+for shot in ready submitted checking retry returned; do
+  convert "$out/$size-$shot.png" -crop "240x78+$((width/2-120))+$((height/2-94))" +repage "rgb:$HOME/$shot-brand"
+  cmp "$HOME/ready-brand" "$HOME/$shot-brand"
+  convert "$out/$size-$shot.png" -crop "24x24+$((width/2+126))+$((height/2+33))" +repage "rgb:$HOME/$shot-progress"
+done
+cmp "$HOME/ready-progress" "$HOME/submitted-progress"
+cmp "$HOME/ready-progress" "$HOME/retry-progress"
+if cmp -s "$HOME/ready-progress" "$HOME/checking-progress"; then echo "Missing progress" >&2; exit 1; fi
+convert "$out/$size-refocused.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/refocused"
+cmp "$HOME/masked" "$HOME/refocused"
 check retry 'try again'
 # Starting another attempt clears the previous failure without moving the field.
 for shot in ready retyping; do
-  convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+60))" +repage "gray:$HOME/$shot"
+  convert "$out/$size-$shot.png" -crop "304x32+$((width/2-152))+$((height/2+83))" +repage "gray:$HOME/$shot"
 done
 cmp "$HOME/ready" "$HOME/retyping"
 check complete 'no session was started'
 check restarted mira
 check unknown 'check your local username'
 check switched mira
+check options 'keyboard layout'
+check options 'recovery console'
+check display 'display unchanged'
+check keyboard 'Shift'
+check restored mira
+check speech 'speech off'
+check typed mira
+# High contrast adds a white outline to the options button.
+for shot in ready contrast; do
+  convert "$out/$size-$shot.png" -crop "100x12+$((width-140))+0" +repage -threshold 85% -depth 8 "gray:$HOME/$shot"
+done
+if cmp -s "$HOME/ready" "$HOME/contrast"; then echo "Missing high contrast" >&2; exit 1; fi
+check recovery 'lock check failed'
+check repaired mira
 check multiple 'sample accounts'
 check second leo
 check lock-click 'try again'

@@ -21,7 +21,7 @@ Usage: ./a5os build
 build   Create the .deb files and SHA256SUMS in dist/.
 plan    Show defaults, check NVIDIA graphics and simulate APT with current indexes.
 apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
-        Replace Ubuntu Dock and install recommended NVIDIA drivers on supported GPUs.
+        Replace Ubuntu Dock, configure greetd for next boot and install recommended NVIDIA drivers.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
 repo    Manage signed APT repositories on the release machine.
@@ -47,7 +47,7 @@ declare -A upstream=(
   [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
   [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
 )
-native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps)
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base)
 packages=("${native_packages[@]}" a5os-desktop)
 [[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
 
@@ -79,6 +79,11 @@ verify() {
    done < <(find usr ! -type d -print0))
   [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
   local changed
+  for name in a5os-greeter a5os-session-base; do
+    changed=$(dpkg --verify "$name") || die "Cannot verify $name"
+    [[ -z $changed ]] || die "$name package files changed: $changed"
+  done
+  /usr/lib/a5os-greeter/session --health
   [[ -x /usr/bin/a5os-screen-capture ]] || die "Screen Capture executable missing"
   changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
   [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
@@ -119,7 +124,11 @@ verify() {
   apt-get -s check
 }
 
-if [[ $action == verify ]]; then verify; exit 0; fi
+if [[ $action == verify ]]; then
+  verify
+  /usr/lib/a5os-greeter/select --verify
+  exit 0
+fi
 # APT's _apt user needs to read the local packages. Stage only public package
 # data here, creating the directory atomically and failing on any collision.
 work="/tmp/a5os-$(cat /proc/sys/kernel/random/uuid)"
@@ -156,6 +165,10 @@ for package in "${native_packages[@]}" "${!upstream[@]}"; do
     cp "$src/dist/$native" "$work/"
     (cd "$work" && awk -v file="./$native" '$2 == file' "$src/dist/SHA256SUMS" | sha256sum --check -) ||
       die "Invalid or missing checksum for $native"
+  elif [[ $package == a5os-greeter ]]; then
+    "$src/display-manager/scripts/build-deb" "$work" "$version"
+  elif [[ $package == a5os-session-base ]]; then
+    "$src/display-manager/scripts/build-base" "$work" "$version"
   elif [[ -v upstream[$package] ]]; then
     "$src/packages/${package#a5os-}/build-deb" "$work"
   else
@@ -202,9 +215,15 @@ cleanup="$src/packages/a5os-desktop/usr/share/a5os/cleanup.py"
 /usr/bin/python3 -I "$cleanup" apt > "$work/exclusions"
 mapfile -t exclusions < "$work/exclusions"
 files+=("${exclusions[@]}")
+# GNOME Shell recommends gdm3 even on a greetd target. Suppress only that
+# recommendation, and only when GDM is absent. Never remove a fallback.
+case "$(dpkg-query -W -f='${db:Status-Status}' gdm3 2>/dev/null || true)" in
+  ''|not-installed|config-files) files+=(gdm3-) ;;
+esac
 /usr/bin/python3 -I "$cleanup" plan
 if [[ $action == plan ]]; then
   cat "$work/a5os-desktop/$override"
+  echo "Selects A5OS sign-in with greetd on the next boot. Keeps an installed GDM for recovery."
   echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
   echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
   echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
@@ -237,9 +256,11 @@ else
   /usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
   verify
   "${admin[@]}" /usr/bin/python3 -I /usr/share/a5os/boot-label.py apply
+  "${admin[@]}" /usr/lib/a5os-greeter/select --apply
+  /usr/lib/a5os-greeter/select --verify
   if (( ${#drivers[@]} )); then
     echo 'Reboot to activate NVIDIA graphics. Complete Secure Boot key enrollment if prompted.'
   else
-    echo 'Log out and back in to start A5OS Welcome.'
+    echo 'Reboot to start A5OS sign-in and Welcome.'
   fi
 fi
