@@ -9,7 +9,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 export default class Probe extends Extension {
     enable() {
         // This observer is copied only into the private test session.
-        if (GLib.getenv('WAYLAND_DISPLAY') !== 'a5os-calendar-test')
+        if (!global.backend.is_headless() || GLib.getenv('WAYLAND_DISPLAY') !== 'a5os-calendar-test')
             return;
         this._probe = Gio.DBusExportedObject.wrapJSObject(`
             <node><interface name="org.a5os.CalendarTest">
@@ -17,17 +17,36 @@ export default class Probe extends Extension {
                 <method name="Capture"><arg type="s" direction="in"/></method>
             </interface></node>`, this);
         this._probe.export(Gio.DBus.session, '/org/a5os/CalendarTest');
+        const ready = () => {
+            this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, 'org.a5os.CalendarTest',
+                Gio.BusNameOwnerFlags.NONE, null, null);
+        };
+        if (Main.layoutManager._startingUp)
+            Main.layoutManager.connectObject('startup-complete', ready, this);
+        else
+            ready();
     }
 
     _click(actor) {
         if (!actor?.mapped || !actor.reactive)
             throw new Error('Missing click target');
-        const [x, y] = actor.get_transformed_position();
-        const [width, height] = actor.get_transformed_size();
+        // The expanded chevron is rotated 180 degrees around its center.
+        const {x, y} = actor.get_transformed_extents().get_center();
         const now = GLib.get_monotonic_time();
-        this._pointer.notify_absolute_motion(now, x + width / 2, y + height / 2);
+        this._pointer.notify_absolute_motion(now, x, y);
         this._pointer.notify_button(now, 1, Clutter.ButtonState.PRESSED);
         this._pointer.notify_button(now, 1, Clutter.ButtonState.RELEASED);
+    }
+
+    _key(symbol, modifier = null) {
+        const send = (key, state) =>
+            this._keyboard.notify_keyval(GLib.get_monotonic_time(), key, state);
+        if (modifier)
+            send(modifier, Clutter.KeyState.PRESSED);
+        send(symbol, Clutter.KeyState.PRESSED);
+        send(symbol, Clutter.KeyState.RELEASED);
+        if (modifier)
+            send(modifier, Clutter.KeyState.RELEASED);
     }
 
     Run(step) {
@@ -51,11 +70,23 @@ export default class Probe extends Extension {
                 throw new Error(step + ': ' + reason);
         };
         const message = app => view.messages.find(g => g.source === app).get_first_child().child;
+        const badge = app => message(app)._header.timeLabel.get_parent().get_children()
+            .find(child => child.has_style_class_name('a5os-group-count'));
+        const actions = () => message(this._calendar)._buttonBox;
+        const focus = global.stage.key_focus;
+        const checkLayout = () => {
+            const [x, y] = date.menu.box.get_transformed_position();
+            const [width, height] = date.menu.box.get_transformed_size();
+            check(x >= 0 && y >= Main.panel.height && x + width <= global.stage.width &&
+                y + height <= global.stage.height, 'menu inside display');
+            check(date._displaysSection.height >= date._eventsItem.height, 'agenda fits');
+        };
         switch (step) {
         case 'start':
             this._date = date;
-            this._pointer = global.stage.context.get_backend().get_default_seat().create_virtual_device(
-                Clutter.InputDeviceType.POINTER_DEVICE);
+            const seat = global.stage.context.get_backend().get_default_seat();
+            this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+            this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             Main.overview.hide();
             break;
         case 'seed':
@@ -79,6 +110,9 @@ export default class Probe extends Extension {
             send(this._mail, 'Maya Chen', 'Weekend plans for the coast');
             break;
         case 'light':
+            check(badge(this._mail)?.text === '3' && !badge(this._calendar), 'collapsed counts');
+            check(actions().mapped, 'actions available on first open');
+            checkLayout();
             this._appearance = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
             this._appearance.set_string('color-scheme', 'prefer-light');
             break;
@@ -89,6 +123,7 @@ export default class Probe extends Extension {
             break;
         case 'dark':
             check(!date.menu.box.has_style_class_name('a5os-calendar'), 'native high contrast');
+            checkLayout();
             this._appearance.set_string('color-scheme', 'prefer-dark');
             this._a11y.set_boolean('high-contrast', false);
             break;
@@ -107,20 +142,45 @@ export default class Probe extends Extension {
                 'month and agenda changed');
             this._click(date._date);
             break;
-        case 'group':
+        case 'page':
             check(!date._date.reactive, 'returned to today');
+            this._key(Clutter.KEY_Page_Down);
+            break;
+        case 'previous':
+            check(date._date.reactive, 'paged to next month');
+            this._key(Clutter.KEY_Page_Up);
+            break;
+        case 'previous-again':
+            // A shorter month can clamp the selected day.
+            check(date._calendar._selectedDate.getMonth() === new Date().getMonth(),
+                'paged back to this month');
+            this._key(Clutter.KEY_Page_Up);
+            break;
+        case 'home':
+            check(date._date.reactive, 'paged to previous month');
+            this._key(Clutter.KEY_Home);
+            break;
+        case 'group':
+            check(!date._date.reactive && focus === date._calendar._monthLabel,
+                'Home selected today and kept focus in the calendar');
             this._click(message(this._mail));
             break;
         case 'dismiss':
             check(view.expandedGroup?.source === this._mail, 'group expanded');
+            check(view.expandedGroup._headerBox.get_child_at_index(1).text === '3' &&
+                !badge(this._mail), 'expanded count');
             this._click(message(this._mail)._header.closeButton);
             break;
         case 'collapse':
             check(this._mail.count === 2, 'dismissed one message');
             this._click(view.expandedGroup._unexpandButton);
             break;
+        case 'fold':
+            check(!view.expandedGroup && badge(this._mail)?.text === '2', 'group collapsed');
+            this._click(message(this._calendar)._header.expandButton);
+            break;
         case 'expand':
-            check(!view.expandedGroup, 'group collapsed');
+            check(!actions().mapped, 'actions folded');
             this._click(message(this._calendar)._header.expandButton);
             break;
         case 'action':
@@ -150,26 +210,98 @@ export default class Probe extends Extension {
             check(!tray._banner, 'banner dismissed');
             this._click(date);
             break;
+        case 'keys':
+            check(date.menu.isOpen, 'reopened');
+            this._calendar = source('Reminder', 'org.gnome.Calendar');
+            const reminder = send(this._calendar,
+                'Pick up groceries', 'Bread and apples');
+            reminder.addAction('Later', () => this._later = true);
+            reminder.addAction('Done', () => this._done = true);
+            break;
+        case 'close':
+            this._key(Clutter.KEY_Escape);
+            break;
+        case 'shortcut':
+            check(!date.menu.isOpen, 'Escape closed menu');
+            this._key(Clutter.KEY_m, Clutter.KEY_Super_L);
+            break;
+        case 'focus':
+            check(date.menu.isOpen, 'Super+M opened menu');
+            if (focus !== message(this._calendar))
+                this._key(Clutter.KEY_Down);
+            break;
+        case 'tab':
+            check(focus === message(this._calendar), 'reminder focused, got ' + focus);
+            this._key(Clutter.KEY_Tab);
+            break;
+        case 'right':
+            check(focus === actions().get_first_child(), 'Tab to first action, got ' + focus);
+            this._key(Clutter.KEY_Right);
+            break;
+        case 'back':
+            check(focus === actions().get_last_child(), 'Right to second action, got ' + focus);
+            this._key(Clutter.KEY_Tab, Clutter.KEY_Shift_L);
+            break;
+        case 'advance':
+            check(focus === actions().get_first_child(), 'Shift+Tab to first action');
+            this._key(Clutter.KEY_Tab);
+            break;
+        case 'leave':
+            check(focus === actions().get_last_child(), 'Tab to second action');
+            this._key(Clutter.KEY_Tab);
+            break;
+        case 'return':
+            check(focus && !message(this._calendar).contains(focus), 'Tab leaves actions, got ' + focus);
+            this._key(Clutter.KEY_Tab, Clutter.KEY_Shift_L);
+            break;
+        case 'reenter':
+            check(focus === message(this._calendar), 'Shift+Tab returns to card, got ' + focus);
+            this._key(Clutter.KEY_Right);
+            break;
+        case 'invoke':
+            check(focus === actions().get_first_child(), 'Right to first action');
+            this._key(Clutter.KEY_Return);
+            break;
+        case 'stack':
+            check(this._later && !this._done && date.menu.isOpen, 'keyboard action');
+            if (focus !== message(this._files) && focus !== message(this._mail))
+                this._key(Clutter.KEY_Down);
+            break;
+        case 'open-stack':
+            check(focus === message(this._files) || focus === message(this._mail), 'stack focus, got ' + focus);
+            this._key(Clutter.KEY_Right);
+            break;
+        case 'close-stack':
+            check(view.expandedGroup && date.menu.isOpen, 'Right opened stack');
+            this._key(Clutter.KEY_Left);
+            break;
         case 'clear':
+            check(!view.expandedGroup && date.menu.isOpen, 'Left closed stack');
             this._click(list._clearButton);
             break;
         case 'empty':
             check(view.empty && list._placeholder.mapped && !ext._header.get_last_child().visible, 'empty history');
             date.menu.close();
-            send(source('Mail', 'internet-mail'), 'Private', 'Fixture only');
+            this._mail = source('Mail', 'internet-mail');
+            send(this._mail, 'Private', 'Fixture only');
+            send(this._mail, 'Confidential', 'Fixture only');
             break;
         case 'lock':
             Main.sessionMode.pushMode('unlock-dialog');
             break;
         case 'unlock':
-            check(Main.sessionMode.isLocked && !list.visible && !ext._header, 'no private history on lock');
+            check(Main.sessionMode.isLocked && !list.visible && !ext._header && !badge(this._mail),
+                'no private history on lock');
             Main.sessionMode.popMode('unlock-dialog');
             break;
         case 'disable':
-            check(ext._quiet?.state && ext._header.get_last_child().text === '1', 'history and DND restored');
+            check(ext._quiet?.state && ext._header.get_last_child().text === '2' &&
+                badge(this._mail)?.text === '2', 'history and DND restored');
             Main.extensionManager.disableExtension('calendar@a5os');
             break;
         case 'restore':
+            check(!badge(this._mail) && !date.menu.actor.get_action('a5os-calendar-keys') &&
+                !date.menu.box.has_style_class_name('a5os-calendar-compact'), 'decorations removed');
             check(date === this._date && !ext._header && !date.menu.box.has_style_class_name('a5os-calendar') &&
                 !tray.has_style_class_name('a5os-banners') && list._clearButton.get_parent().get_n_children() === 1,
                 'stock actors restored');
@@ -206,6 +338,10 @@ export default class Probe extends Extension {
     }
 
     disable() {
+        Main.layoutManager.disconnectObject(this);
+        if (this._name)
+            Gio.bus_unown_name(this._name);
+        this._keyboard = null;
         this._probe?.unexport();
         this._pointer = null;
     }

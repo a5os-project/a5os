@@ -177,3 +177,34 @@
 .a5os-calendar .calendar .calendar-day.calendar-today.calendar-day-with-events {
     background-image: url("event.svg") !important;
 }
+
+.a5os-calendar .a5os-group-count {
+    font-size: 0.94em;
+    font-weight: bold;
+    color: #e3dcff;
+    background-color: #514762;
+    border-radius: 12px;
+    padding: 1px 6px;
+}
+.a5os-calendar-light .a5os-group-count { color: #493562; background-color: #e9e1fa; }
+.a5os-calendar .message-group-title { font-weight: bold; }
+.a5os-calendar .message-header .message-header-content .event-time,
+.a5os-banners .message-header .message-header-content .event-time { font-size: 0.94em; }
+.a5os-calendar .message:focus, .a5os-calendar .notification-button:focus,
+.a5os-calendar .a5os-quiet:focus, .a5os-calendar .calendar-month-label:focus {
+    box-shadow: inset 0 0 0 2px #ffb6ac;
+}
+.a5os-calendar-light .message:focus, .a5os-calendar-light .notification-button:focus,
+.a5os-calendar-light .a5os-quiet:focus, .a5os-calendar-light .calendar-month-label:focus {
+    box-shadow: inset 0 0 0 2px #943d42;
+}
+.a5os-calendar .notification-button:focus { background-color: #625974; }
+.a5os-calendar-light .notification-button:focus { background-color: #e9e1fa; }
+
+.a5os-calendar-compact.datemenu-popover { padding: 7px; }
+.a5os-calendar-compact .message-list { width: 23em; }
+.a5os-calendar-compact .a5os-history-header { padding: 4px 6px 9px; }
+.a5os-calendar-compact .datemenu-today-button { padding: 9px 12px; }
+.a5os-calendar-compact .calendar .calendar-day { width: 2.8em; height: 2.35em; }
+.a5os-calendar-compact .message .message-box { padding: 3px 6px; }
+.a5os-calendar-compact .message-list-controls { padding-top: 5px; }

@@ -42,7 +42,7 @@ if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
   XDG_STATE_HOME="$tmp/state" XDG_DATA_HOME="$tmp/data" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
   XDG_DATA_DIRS="$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share" \
   XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile WAYLAND_DISPLAY=a5os-calendar-test \
-  LIBGL_ALWAYS_SOFTWARE=1 monitor="${MONITOR:-1280x800}" timeout 45s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
+  LIBGL_ALWAYS_SOFTWARE=1 monitor="${MONITOR:-1280x800}" timeout 60s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.shell enabled-extensions "['calendar-test@local']"
@@ -55,10 +55,9 @@ gsettings set org.gnome.desktop.background picture-uri-dark "file://$HOME/dusk.j
 gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor "${monitor}@60" --wayland-display="$WAYLAND_DISPLAY" &
 shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
-gdbus wait --session --timeout 15 org.gnome.Shell
-sleep 1
+gdbus wait --session --timeout 15 org.a5os.CalendarTest
 probe() {
-    gdbus call --session --dest org.gnome.Shell --object-path /org/a5os/CalendarTest \
+    gdbus call --session --dest org.a5os.CalendarTest --object-path /org/a5os/CalendarTest \
       --method "org.a5os.CalendarTest.$1" "$2"
 }
 probe Run start
@@ -66,18 +65,20 @@ sleep 0.6
 probe Run seed
 sleep 0.6
 probe Capture center
-for step in light contrast dark next today group dismiss collapse expand action quiet silence critical dismiss-banner \
-  reopen clear empty lock unlock disable restore enable verify normal; do
+for step in light contrast dark next today page previous previous-again home \
+  group dismiss collapse fold expand action quiet silence critical dismiss-banner \
+  reopen keys close shortcut focus tab right back advance leave return reenter invoke \
+  stack open-stack close-stack clear empty lock unlock disable restore enable verify normal; do
     echo "$step"
     probe Run "$step"
     sleep 0.5
     case "$step" in
-        light|contrast|next|group|expand|critical|clear) probe Capture "$step" ;;
+        light|contrast|next|group|expand|critical|right|clear) probe Capture "$step" ;;
     esac
 done
 SH
 then
-  grep -Ei 'JS ERROR|Gjs-|calendar@|calendar-test|Error:|CalendarTest|^[-a-z]+$' "$tmp/session.log" >&2 || true
+  grep -Ei 'JS ERROR|Gjs-|CRITICAL|calendar@|calendar-test|Error:|CalendarTest|^[-a-z]+$' "$tmp/session.log" >&2 || true
   tail -12 "$tmp/session.log" >&2
   exit 1
 fi
@@ -90,4 +91,4 @@ if [[ -n ${1:-} ]]; then
     mkdir -p "$1"
     cp "$tmp"/home/*.png "$1/"
 fi
-echo "Calendar, notification actions, dismissal, DND, critical delivery and restoration verified."
+echo "Calendar, groups, keyboard and pointer actions, DND, critical delivery and restoration verified."
