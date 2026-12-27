@@ -70,6 +70,44 @@ support a memory advantage in this configuration. Repeat on physical
 hardware with the same display and drivers before drawing conclusions
 about CPU, battery life or accelerated rendering.
 
+### Matching wallpaper size to the displays
+
+The A5OS greetd session now uses the smallest bundled image that covers
+every active display at its physical resolution. The desktop build generates
+720p, 1080p and 1440p versions of all six Horizon wallpapers. The original
+4K files and GSettings paths stay in place. Custom images, non-zoom modes
+and GDM sessions keep GNOME's normal behavior. The desktop deb grew by
+9.8 MiB. A change to GNOME's background module disables the optional
+optimization until its source has been reviewed again.
+
+We repeated the idle test on the same KVM host and Ubuntu configuration
+as above with all desktop Snaps installed. Each guest had four vCPUs,
+4 GiB RAM, VirtIO graphics, scale 1, no open apps and no swap use. The
+sampler ran as root on the serial console with a 110 s delay starting
+about five seconds after sign-in. Values are medians over three consecutive
+30 s windows from one boot per configuration. Shell PSS is part of system
+usage. Do not add the two columns.
+
+| Display and session | RAM | Shell PSS | CPU across 4 vCPUs, three 30 s windows |
+| --- | ---: | ---: | --- |
+| 1280 × 720, previous build | 941.5 MiB | 279.0 MiB | 0.042%, 0.067%, 0.017% |
+| 1280 × 720, updated build | 913.6 MiB | 238.3 MiB | 0.050%, 0.050%, 0.033% |
+| 1920 × 1080, stock loader | 983.3 MiB | 293.7 MiB | 0.042%, 0.033%, 0.017% |
+| 1920 × 1080, updated loader | 954.4 MiB | 257.5 MiB | 0.025%, 0.008%, 0.025% |
+
+The 720p pair used builds `0.15.1+ubuntu26.10.5` and `0.15.1+ubuntu26.10.6`.
+The 1080p pair used two copies of the updated guest. One had only the
+optional background module set aside before login to exercise the stock
+loader. Guests shared a host and some runs overlapped. These observations
+include variation between boots. CPU usage is too low to establish a
+speedup. Expect different savings with a physical GPU. A 4K monitor still
+uses the full texture.
+
+After sampling, we locked and unlocked the updated 720p guest, switched
+to 3840 × 2160 at 2× and returned to 1280 × 720 at 1×. Screen captures of
+the unobstructed wallpaper matched the respective 4K and 720p images
+within rounding and JPEG decoding differences.
+
 ### Launcher tradeoff
 
 On the same host, the [quick action test](../lumen/tests/gnome/action_bench.py)
