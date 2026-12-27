@@ -83,6 +83,8 @@ struct Launcher {
     window: gtk::ApplicationWindow,
     entry: gtk::Entry,
     results: gio::ListStore,
+    visible: gtk::SliceListModel,
+    expand: RefCell<Option<glib::SourceId>>,
     selection: gtk::SingleSelection,
     list: gtk::ListView,
     panel: gtk::Overlay,
@@ -142,7 +144,8 @@ impl Launcher {
         body.append(&header);
 
         let results = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let selection = gtk::SingleSelection::new(Some(results.clone()));
+        let visible = gtk::SliceListModel::new(Some(results.clone()), 0, u32::MAX);
+        let selection = gtk::SingleSelection::new(Some(visible.clone()));
         selection.set_autoselect(false);
         selection.set_can_unselect(true);
         let dragging = Rc::new(Cell::new(false));
@@ -204,6 +207,8 @@ impl Launcher {
             window,
             entry,
             results,
+            visible,
+            expand: RefCell::default(),
             selection,
             list,
             panel,
@@ -236,6 +241,18 @@ impl Launcher {
 
     fn wire(self: &Rc<Self>) {
         let this = self;
+        this.list
+            .vadjustment()
+            .unwrap()
+            .connect_value_changed(glib::clone!(
+                #[weak]
+                this,
+                move |adjustment| {
+                    if adjustment.value() > 0.0 && this.expand.borrow().is_some() {
+                        this.expand_results();
+                    }
+                }
+            ));
         this.selection.connect_selected_item_notify(glib::clone!(
             #[weak]
             this,
@@ -318,7 +335,7 @@ impl Launcher {
                             gtk::INVALID_LIST_POSITION => 0,
                             selected => selected.saturating_add_signed(step),
                         };
-                        this.select(pos.min(this.selection.n_items().saturating_sub(1)));
+                        this.select(pos.min(this.results.n_items().saturating_sub(1)));
                     }
                     _ => return glib::Propagation::Proceed,
                 }
@@ -360,7 +377,21 @@ impl Launcher {
         ));
     }
 
+    fn cancel_expansion(&self) {
+        if let Some(id) = self.expand.take() {
+            id.remove();
+        }
+    }
+
+    fn expand_results(&self) {
+        self.cancel_expansion();
+        self.visible.set_size(u32::MAX);
+    }
+
     fn select(&self, pos: u32) {
+        if pos >= self.visible.size() {
+            self.expand_results();
+        }
         if pos < self.selection.n_items() {
             self.selection.set_selected(pos);
             self.list.scroll_to(pos, gtk::ListScrollFlags::NONE, None);
@@ -383,7 +414,7 @@ impl Launcher {
             Row::App(..) => ("Open", Some("New window")),
             Row::Window(_, app) => ("Switch", app.is_some().then_some("New window")),
         };
-        let total = self.selection.n_items();
+        let total = self.results.n_items();
         let mut position = if total > 1 {
             format!("{} of {total}", self.selection.selected() + 1)
         } else {
@@ -432,6 +463,7 @@ impl Launcher {
         if query.is_empty() {
             // A collapsed panel must have no target for Enter or Shift+Enter.
             self.panel.set_visible(false);
+            self.cancel_expansion();
             self.results.remove_all();
             self.entry.set_secondary_icon_name(None);
             return;
@@ -505,14 +537,41 @@ impl Launcher {
         self.show(rows, empty, preserve);
     }
 
-    fn show(&self, rows: Vec<Row>, empty: &str, preserve: Option<&glib::BoxedAnyObject>) {
+    fn show(self: &Rc<Self>, rows: Vec<Row>, empty: &str, preserve: Option<&glib::BoxedAnyObject>) {
         let alternate = self.alternate.get();
         let selected = preserve.and_then(|old| {
             rows.iter()
                 .position(|row| row.same_target(&old.borrow::<Row>()))
         });
         let items: Vec<_> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+        // GTK binds many more rows than fit in the panel. Keep two pages
+        // ready during typing, then expose the full ranking on scroll or
+        // once input settles. Never delay actions or a preserved selection.
+        self.cancel_expansion();
+        let initial = 2 * PAGE as u32;
+        let partial =
+            self.catalog_results.get() && items.len() > initial as usize && preserve.is_none();
+        if partial {
+            self.visible.set_size(initial);
+        }
         self.results.splice(0, self.results.n_items(), &items);
+        if partial {
+            let this = self;
+            let id = glib::timeout_add_local_once(
+                Duration::from_millis(120),
+                glib::clone!(
+                    #[weak]
+                    this,
+                    move || {
+                        this.expand.take();
+                        this.visible.set_size(u32::MAX);
+                    }
+                ),
+            );
+            self.expand.replace(Some(id));
+        } else {
+            self.visible.set_size(u32::MAX);
+        }
         if let Some(index) = selected {
             self.select(index as u32);
         } else if preserve.is_none() {

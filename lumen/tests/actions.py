@@ -29,6 +29,13 @@ with (Path.home().parent / 'argv').open('a') as f:
 """)
     fixture.chmod(0o700)
 
+for i in range(20):
+    (root / f'data/applications/quartz-{i}.desktop').write_text(f"""[Desktop Entry]
+Type=Application
+Name=Quartz {i:02}
+Exec={root}/bin/reader {i}
+""")
+
 (root / 'data/applications/reader.desktop').write_text(f"""[Desktop Entry]
 Type=Application
 Name=Fixture reader
@@ -121,6 +128,12 @@ def copied(value):
 
 
 try:
+    # Cross the two initially bound pages before the idle expansion.
+    launch('zzzz')
+    subprocess.run(['xdotool', 'key', '--delay', '2', 'ctrl+a', 'q',
+                    'Page_Down', 'Page_Down', 'Return'], check=True)
+    expect('reader', '12')
+    print('Immediate Page Down beyond the first two pages passed')
     launch('2+3')
     subprocess.run(['xdotool', 'getactivewindow', 'mousemove', '--window', '%1',
                     '170', '108', 'click', '1'], check=True)
