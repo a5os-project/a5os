@@ -1,0 +1,7 @@
+{
+  "uuid": "panel@a5os",
+  "name": "A5OS Top Bar",
+  "description": "Switch workspaces directly from the GNOME top bar.",
+  "shell-version": ["51"],
+  "version": 1
+}

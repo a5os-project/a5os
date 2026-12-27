@@ -1,0 +1,7 @@
+{
+  "uuid": "panel-test@local",
+  "name": "Panel test observer",
+  "description": "Exercise top bar input and session transitions in a disposable Shell.",
+  "session-modes": ["user", "unlock-dialog"],
+  "shell-version": ["51"]
+}
