@@ -12,13 +12,25 @@ window forward.
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
 | Find, find and replace | Ctrl+F, Ctrl+H |
 | Next, previous match | F3, Shift+F3 |
+| Next, previous in the Find field | Enter, Shift+Enter |
 | Format JSON | Ctrl+Shift+J |
+| Main menu | F10 |
 | Close search, close window | Escape, Ctrl+W |
 
 Find matches literal, case-sensitive text and wraps at either end. In the
-replace panel, Tab moves from the search field to the replacement. Enter
-there replaces the selected match. Replace All is one undoable edit.
-Use the menu to toggle line numbers and wrapping.
+replace panel, Tab moves from the search field to the replacement and
+Shift+Tab moves back. Enter in the replacement field replaces the selected
+match. Replace All runs on a worker and applies one undoable edit if the
+document is unchanged.
+
+Plain text and Markdown open without line numbers. Recognized code files
+open with them. Use the menu to toggle line numbers and wrapping. In narrow
+windows the menu also provides Open and Find.
+
+The status bar shows the save state, cursor position and a word count for
+the selection or whole document. Editor counts whitespace-separated groups
+that contain a letter or number, skipping standalone Markdown punctuation.
+The count is hidden for ranges over 131,072 characters.
 
 ## Format JSON
 
@@ -37,14 +49,15 @@ leaves the current text untouched.
 Editor opens regular UTF-8 files up to 32 MiB. It rejects invalid UTF-8
 and embedded NULs, preserves a UTF-8 byte order mark and retains uniform
 CRLF line endings. Mixed endings are left as read, with LF for new lines.
-The status bar shows the language, encoding and cursor location. Markdown
+Wider windows also show the language and encoding in the status bar. Markdown
 and common code extensions get simple syntax colors. Highlighting stops
 at 8,000 matches and is disabled above 131,072 characters.
 
 Closing a changed document offers Save, Discard and Cancel. A failed or
 cancelled save keeps the window open. The editor checks GIO entity tags
 when saving back to an opened file. If the file changed, disappeared or
-its backend cannot verify the version, use Save As to choose another path.
+its backend cannot verify the version, choose Save As from the error dialog
+to save the draft elsewhere.
 Detection depends on the filesystem's metadata. There is no crash recovery.
 
 ## Development

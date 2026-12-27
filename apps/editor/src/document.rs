@@ -100,18 +100,29 @@ impl Document {
             .load_contents_future()
             .await
             .map_err(|e| e.to_string())?;
-        let (format, text) = Format::decode(&bytes)?;
+        let (format, text) = gio::spawn_blocking(move || Format::decode(&bytes))
+            .await
+            .map_err(|_| "Could not decode the file.")??;
         Ok((Self { file, format, etag }, text))
     }
 
     pub async fn write(
         current: Option<&Self>,
         file: gio::File,
-        text: &str,
+        text: impl Into<glib::GString>,
     ) -> Result<Self, String> {
         let format = current.map(|d| d.format.clone()).unwrap_or_default();
+        let text = text.into();
+        let encoding = gio::spawn_blocking(move || {
+            let bytes = format.encode(&text);
+            (format, bytes)
+        });
         let same = current.filter(|d| d.file.equal(&file));
+        // Check the destination immediately, while the snapshot is encoded.
         let metadata = info(&file).await;
+        let (format, bytes) = encoding
+            .await
+            .map_err(|_| "Could not encode the document.")?;
         // GIO may create a missing file even with an expected etag. Detect removals
         // explicitly, and also pass the tag to the backend for the write itself.
         let expected = if let Some(doc) = same {
@@ -128,9 +139,7 @@ impl Document {
                 Ok(info) if info.file_type() == gio::FileType::Regular => info.etag(),
                 Ok(_) => return Err("Choose a regular file as the destination.".into()),
                 Err(e) if e.matches(gio::IOErrorEnum::NotFound) => {
-                    let etag = create(&file, format.encode(text))
-                        .await
-                        .map_err(|e| e.to_string())?;
+                    let etag = create(&file, bytes).await.map_err(|e| e.to_string())?;
                     return Ok(Self { file, format, etag });
                 }
                 Err(e) => return Err(e.to_string()),
@@ -138,7 +147,7 @@ impl Document {
         };
         let (_, etag) = file
             .replace_contents_future(
-                format.encode(text),
+                bytes,
                 expected.as_deref(),
                 false,
                 gio::FileCreateFlags::NONE,

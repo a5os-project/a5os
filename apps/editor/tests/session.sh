@@ -14,7 +14,7 @@ export GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo
 export GDK_DEBUG=no-portals XDG_CURRENT_DESKTOP=gtk GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix
 
 cd "$HOME"
-timeout 40 xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash -eu -s "$binary" <<'SESSION'
+timeout 55 xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash -eu -s "$binary" <<'SESSION'
 openbox >/dev/null 2>&1 &
 wm=$!
 printf 'alpha alpha\n' > sample.txt
@@ -31,15 +31,33 @@ keys ctrl+shift+j
 keys Return
 keys ctrl+s
 test "$(cat sample.txt)" = 'alpha alpha'
+# Keep input focus and both rows of Find and Replace at a narrow width.
 keys ctrl+h
+xdotool windowsize --sync "$win" 360 540
+sleep .35
+xdotool type missing
+keys Escape ctrl+Home ctrl+h
+xdotool getwindowgeometry --shell "$win" | grep -qx WIDTH=360
 xdotool type alpha
-keys Tab
+keys Tab shift+Tab Return shift+Return Tab
 xdotool type beta
 keys Return Escape ctrl+s
 test "$(cat sample.txt)" = 'beta alpha'
 keys ctrl+z ctrl+s
 test "$(cat sample.txt)" = 'alpha alpha'
 keys ctrl+shift+z ctrl+s
+test "$(cat sample.txt)" = 'beta alpha'
+
+# Replace All is a single undo step, even with multiple matches.
+keys ctrl+h
+keys ctrl+a
+xdotool type a
+keys Tab ctrl+a
+xdotool type X
+keys Tab Tab Return
+keys Escape ctrl+s
+test "$(cat sample.txt)" = 'betX XlphX'
+keys ctrl+z ctrl+s
 test "$(cat sample.txt)" = 'beta alpha'
 
 # Cancel the dirty-close prompt. A later external write must survive Save.
@@ -50,7 +68,11 @@ keys Escape
 printf 'external' > sample.txt
 keys ctrl+s
 test "$(cat sample.txt)" = external
+# The conflict dialog offers Save As. Cancel the chooser and keep editing.
 keys Return
+window 'Save As' >/dev/null
+keys Escape
+xdotool getwindowname "$win" | grep -q '^• sample.txt'
 keys ctrl+shift+s
 window 'Save As' >/dev/null
 keys ctrl+a

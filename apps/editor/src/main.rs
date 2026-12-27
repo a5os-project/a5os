@@ -2,6 +2,7 @@ mod document;
 mod find;
 mod json;
 mod syntax;
+mod words;
 
 use adw::prelude::*;
 use document::Document;
@@ -62,6 +63,10 @@ struct Editor {
     buffer: gtk::TextBuffer,
     position: gtk::Label,
     mode: gtk::Label,
+    state: gtk::Label,
+    count: gtk::Label,
+    count_pending: Cell<Option<glib::SourceId>>,
+    saving: Cell<bool>,
     file: RefCell<Option<gio::File>>,
     document: RefCell<Option<Document>>,
     highlight: RefCell<Highlight>,
@@ -76,6 +81,23 @@ fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
     let b = a5os_ui::button(icon, tooltip);
     b.set_action_name(Some(action));
     b
+}
+
+// Keep the editable widgets outside the breakpoint bin so crossing the
+// breakpoint while typing doesn't move keyboard focus to the header.
+fn compact_bar<W: IsA<gtk::Widget>>(
+    bar: &impl IsA<gtk::Widget>,
+    hide: &[&W],
+) -> adw::BreakpointBin {
+    let bin = adw::BreakpointBin::new();
+    bin.set_child(Some(bar));
+    bin.set_size_request(320, bar.measure(Vertical, -1).0);
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 520sp").unwrap());
+    for widget in hide {
+        narrow.add_setter(widget.as_ref(), "visible", Some(&false.to_value()));
+    }
+    bin.add_breakpoint(narrow);
+    bin
 }
 
 fn gutter(view: &gtk::TextView, scroll: &gtk::ScrolledWindow) -> gtk::DrawingArea {
@@ -181,53 +203,59 @@ impl Editor {
         let header = a5os_ui::header("Editor");
         let title = adw::WindowTitle::new("Untitled", "");
         header.set_title_widget(Some(&title));
-        header.pack_start(&button(
-            "document-new-symbolic",
-            "New Window (Ctrl+N)",
-            "win.new",
-        ));
-        let open = button("document-open-symbolic", "Open (Ctrl+O)", "win.open");
+        let open = gtk::Button::with_label("Open");
+        open.set_action_name(Some("win.open"));
+        open.set_tooltip_text(Some("Open Files (Ctrl+O)"));
         header.pack_start(&open);
+        let find_button = button("edit-find-symbolic", "Find (Ctrl+F)", "win.find");
+        header.pack_start(&find_button);
+
         let menu = gio::Menu::new();
-        for (label, action) in [
-            ("New Window", "win.new"),
-            ("Open…", "win.open"),
-            ("Save As…", "win.save-as"),
-            ("Undo", "win.undo"),
-            ("Redo", "win.redo"),
-            ("Find and Replace", "win.replace"),
-            ("Format JSON", "win.format-json"),
-            ("Wrap Lines", "win.wrap"),
-            ("Line Numbers", "win.numbers"),
-            ("Close Window", "win.close"),
+        for group in [
+            &[
+                ("New Window", "win.new"),
+                ("Open…", "win.open"),
+                ("Save As…", "win.save-as"),
+            ][..],
+            &[
+                ("Undo", "win.undo"),
+                ("Redo", "win.redo"),
+                ("Find", "win.find"),
+                ("Find and Replace", "win.replace"),
+                ("Format JSON", "win.format-json"),
+            ],
+            &[("Wrap Lines", "win.wrap"), ("Line Numbers", "win.numbers")],
+            &[("Close Window", "win.close")],
         ] {
-            menu.append(Some(label), Some(action));
+            let section = gio::Menu::new();
+            for &(label, action) in group {
+                section.append(Some(label), Some(action));
+            }
+            menu.append_section(None, &section);
         }
-        header.pack_end(
-            &gtk::MenuButton::builder()
-                .icon_name("open-menu-symbolic")
-                .primary(true)
-                .tooltip_text("Main Menu")
-                .menu_model(&menu)
-                .build(),
-        );
+        let menu_button = a5os_ui::menu_button("open-menu-symbolic", "Main Menu (F10)");
+        menu_button.set_primary(true);
+        menu_button.set_menu_model(Some(&menu));
+        header.pack_end(&menu_button);
         let save = gtk::Button::with_label("Save");
         save.set_action_name(Some("win.save"));
         save.set_tooltip_text(Some("Save (Ctrl+S)"));
         save.add_css_class("a5os-primary");
         header.pack_end(&save);
-        header.pack_end(&button("edit-find-symbolic", "Find (Ctrl+F)", "win.find"));
-        layout.add_top_bar(&header);
+        layout.add_top_bar(&compact_bar(&header, &[&open, &find_button]));
 
         let body = gtk::Box::new(Vertical, 0);
         let row = gtk::Box::new(Horizontal, 0);
+        let code = file.as_ref().and_then(|f| f.basename()).is_some_and(|p| {
+            matches!(Language::from_name(&p.to_string_lossy()), Language::Code(_))
+        });
         let view = gtk::TextView::builder()
             .monospace(true)
-            .left_margin(16)
+            .left_margin(if code { 16 } else { 24 })
             .right_margin(24)
             .top_margin(20)
             .bottom_margin(24)
-            .pixels_below_lines(4)
+            .pixels_below_lines(if code { 4 } else { 6 })
             .wrap_mode(gtk::WrapMode::WordChar)
             .build();
         let mut tabs = gtk::pango::TabArray::new(1, true);
@@ -246,8 +274,11 @@ impl Editor {
             .vexpand(true)
             .build();
         let numbers = gutter(&view, &scroll);
-        row.append(&numbers);
-        row.append(&gtk::Separator::new(Vertical));
+        let gutter = gtk::Box::new(Horizontal, 0);
+        gutter.append(&numbers);
+        gutter.append(&gtk::Separator::new(Vertical));
+        gutter.set_visible(code);
+        row.append(&gutter);
         row.append(&scroll);
         let find = find::Find::new();
         body.append(&find.panel);
@@ -255,19 +286,23 @@ impl Editor {
         let notices = adw::ToastOverlay::new();
         notices.set_child(Some(&body));
         layout.set_content(Some(&notices));
-        let status = gtk::Box::new(Horizontal, 18);
+        let status = gtk::Box::new(Horizontal, 14);
         status.add_css_class("a5os-status");
-        status.add_css_class("caption");
-        status.set_margin_start(18);
-        status.set_margin_end(18);
-        status.set_margin_top(7);
-        status.set_margin_bottom(7);
-        let mode = gtk::Label::builder().xalign(0.).hexpand(true).build();
+        let state = gtk::Label::new(None);
+        let count = gtk::Label::builder()
+            .hexpand(true)
+            .xalign(0.)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let mode = gtk::Label::new(None);
+        let encoding = gtk::Label::new(Some("UTF-8"));
         let position = gtk::Label::new(None);
-        status.append(&mode);
-        status.append(&gtk::Label::new(Some("UTF-8")));
-        status.append(&position);
-        layout.add_bottom_bar(&status);
+        status.append(&state);
+        for label in [&count, &mode, &encoding, &position] {
+            label.add_css_class("a5os-muted");
+            status.append(label);
+        }
+        layout.add_bottom_bar(&compact_bar(&status, &[&mode, &encoding]));
 
         let highlight = RefCell::new(Highlight::new(&buffer));
         let e = Rc::new(Self {
@@ -280,6 +315,10 @@ impl Editor {
             buffer,
             mode,
             position,
+            state,
+            count,
+            count_pending: Cell::default(),
+            saving: Cell::default(),
             file: RefCell::new(file.clone()),
             document: RefCell::default(),
             highlight,
@@ -343,8 +382,9 @@ impl Editor {
                 style.disconnect(id);
             }
         });
-        e.actions(&numbers);
+        e.actions(&gutter);
         e.setup_find();
+        e.setup_words();
         e.cursor();
         e.configure();
         e.window.present();
@@ -404,9 +444,21 @@ impl Editor {
         } else {
             ""
         };
-        let name = format!("{prefix}{}", self.name());
+        let name = self.name();
         self.title.set_title(&name);
-        self.window.set_title(Some(&format!("{name} — Editor")));
+        self.state.set_label(if self.saving.get() {
+            "Saving…"
+        } else if self.buffer.is_modified() {
+            "Unsaved"
+        } else if self.document.borrow().is_some() {
+            "Saved"
+        } else if self.file.borrow().is_some() {
+            "Opening…"
+        } else {
+            "New"
+        });
+        self.window
+            .set_title(Some(&format!("{prefix}{name} — Editor")));
     }
 
     fn configure(&self) {
@@ -458,8 +510,8 @@ impl Editor {
         }
     }
 
-    fn toggle(&self, name: &str, update: impl Fn(bool) + 'static) {
-        let action = gio::SimpleAction::new_stateful(name, None, &true.to_variant());
+    fn toggle(&self, name: &str, initial: bool, update: impl Fn(bool) + 'static) {
+        let action = gio::SimpleAction::new_stateful(name, None, &initial.to_variant());
         action.connect_activate(move |a, _| {
             let on = !a.state().unwrap().get::<bool>().unwrap();
             a.set_state(&on.to_variant());
@@ -468,9 +520,10 @@ impl Editor {
         self.window.add_action(&action);
     }
 
-    fn actions(self: &Rc<Self>, numbers: &gtk::DrawingArea) {
+    fn actions(self: &Rc<Self>, numbers: &gtk::Box) {
         self.toggle(
             "numbers",
+            numbers.get_visible(),
             glib::clone!(
                 #[weak]
                 numbers,
@@ -480,6 +533,7 @@ impl Editor {
         let view = &self.view;
         self.toggle(
             "wrap",
+            true,
             glib::clone!(
                 #[weak]
                 view,
@@ -615,11 +669,20 @@ impl Editor {
     }
 
     fn replace_document(&self, text: &str) {
+        let (start, end) = self.buffer.bounds();
+        self.replace_range(start, end, text);
+    }
+
+    fn replace_range(&self, mut start: gtk::TextIter, mut end: gtk::TextIter, text: &str) {
         let b = &self.buffer;
-        let (mut start, mut end) = b.bounds();
+        // GTK 4.24 can merge a replacement into a preceding redone edit.
+        // Close that group before starting the new, independently undoable edit.
+        b.begin_user_action();
+        b.end_user_action();
         b.begin_user_action();
         b.delete(&mut start, &mut end);
         b.insert(&mut start, text);
+        b.place_cursor(&start);
         b.end_user_action();
     }
 
@@ -653,53 +716,72 @@ impl Editor {
         self.notices.add_toast(adw::Toast::new(message));
     }
 
+    async fn choose_destination(&self, current: Option<&Document>) -> Option<gio::File> {
+        let chooser = gtk::FileDialog::builder().title("Save As").build();
+        if let Some(doc) = current {
+            chooser.set_initial_file(Some(&doc.file));
+        } else {
+            chooser.set_initial_name(Some("Untitled.txt"));
+        }
+        match chooser.save_future(Some(&self.window)).await {
+            Ok(file) => Some(file),
+            Err(err) => {
+                if !err.matches(gtk::DialogError::Dismissed) {
+                    self.error("Could Not Choose File", &err.to_string()).await;
+                }
+                None
+            }
+        }
+    }
+
     async fn save(&self, as_new: bool) -> bool {
         let current = self.document.borrow().clone();
-        let file = if let Some(doc) = &current
-            && !as_new
-        {
-            doc.file.clone()
-        } else {
-            let chooser = gtk::FileDialog::builder().title("Save As").build();
-            if let Some(doc) = &current {
-                chooser.set_initial_file(Some(&doc.file));
-            } else {
-                chooser.set_initial_name(Some("Untitled.txt"));
-            }
-            match chooser.save_future(Some(&self.window)).await {
-                Ok(file) => file,
-                Err(err) => {
-                    if !err.matches(gtk::DialogError::Dismissed) {
-                        self.error("Could Not Choose File", &err.to_string()).await;
+        let mut destination = current.as_ref().filter(|_| !as_new).map(|d| d.file.clone());
+        loop {
+            let file = match destination.take() {
+                Some(file) => file,
+                None => {
+                    let Some(file) = self.choose_destination(current.as_ref()).await else {
+                        return false;
+                    };
+                    file
+                }
+            };
+            let b = &self.buffer;
+            let revision = self.revision.get();
+            let snapshot = b.text(&b.start_iter(), &b.end_iter(), true);
+            self.saving.set(true);
+            self.update_title();
+            let result = Document::write(current.as_ref(), file, snapshot).await;
+            self.saving.set(false);
+            self.update_title();
+            let doc = match result {
+                Ok(doc) => doc,
+                Err(message) => {
+                    let alert = adw::AlertDialog::new(Some("Could Not Save File"), Some(&message));
+                    alert.add_responses(&[("cancel", "Cancel"), ("save-as", "Save As…")]);
+                    alert.set_close_response("cancel");
+                    alert.set_default_response(Some("save-as"));
+                    alert.set_response_appearance("save-as", adw::ResponseAppearance::Suggested);
+                    if alert.choose_future(Some(&self.window)).await == "save-as" {
+                        continue;
                     }
                     return false;
                 }
+            };
+            let renamed = current
+                .as_ref()
+                .is_none_or(|old| !old.file.equal(&doc.file));
+            self.file.replace(Some(doc.file.clone()));
+            self.document.replace(Some(doc));
+            // Keep later edits dirty if the user typed during asynchronous I/O.
+            let changed = self.revision.get() != revision;
+            b.set_modified(changed);
+            if renamed {
+                self.configure();
+                self.highlight.borrow().apply(b);
             }
-        };
-        let b = &self.buffer;
-        let revision = self.revision.get();
-        let snapshot = b.text(&b.start_iter(), &b.end_iter(), true);
-        let result = Document::write(current.as_ref(), file, &snapshot).await;
-        match result {
-            Ok(doc) => {
-                let renamed = current
-                    .as_ref()
-                    .is_none_or(|old| !old.file.equal(&doc.file));
-                self.file.replace(Some(doc.file.clone()));
-                self.document.replace(Some(doc));
-                // Keep later edits dirty if the user typed during asynchronous I/O.
-                let changed = self.revision.get() != revision;
-                b.set_modified(changed);
-                if renamed {
-                    self.configure();
-                    self.highlight.borrow().apply(b);
-                }
-                !changed
-            }
-            Err(message) => {
-                self.error("Could Not Save File", &message).await;
-                false
-            }
+            return !changed;
         }
     }
 }
