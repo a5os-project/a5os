@@ -51,7 +51,7 @@ echo 'Desktop startup stderr' >&2
     [ "$XDG_SESSION_CLASS" = user ] && [ -s /run/user/1000/a5os-greeter/shell.env ] &&
     [ "$XDG_VTNR" = 7 ] && [ -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] &&
     [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = ubuntu:GNOME ] &&
-    [ -z "$GREETD_SOCK" ] && touch /home/mira/started
+    [ -z "$GDK_DEBUG" ] && [ -z "$GREETD_SOCK" ] && touch /home/mira/started
 sleep 2
 SESSION
 chmod 755 /nested /usr/bin/systemctl /usr/bin/gnome-session

@@ -1,5 +1,33 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Cold Wayland startup in 0.13.6
+
+GTK's Wayland settings lookup started the desktop portal in every fresh
+0.13.5 trial. The 0.13.6 Cage wrapper sets `GDK_DEBUG=no-portals` for the
+greeter. No trial with the new wrapper started the portal. The AT-SPI
+registry started in all trials. Both packages contain the same Rust binary.
+
+| Process launch to first paint | 0.13.5 median | 0.13.6 median | 0.13.5 p95 | 0.13.6 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh Wayland session | 135.20 ms | 56.76 ms | 142.20 ms | 65.37 ms |
+| Second launch on the same display | 50.91 ms | 46.27 ms | 54.52 ms | 52.87 ms |
+| Fresh session with cold library copies | 199.13 ms | 121.13 ms | 213.65 ms | 127.66 ms |
+
+Each comparison alternated the wrappers in 20 pairs on an Intel Core
+i7-14700 with Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1. Each fresh launch
+had its own headless Wayland display at 1×, D-Bus and temporary home.
+As in `tests/startup.sh`, the test requested eviction of the disposable
+executable before the first launch. The last row also used the dynamic
+loader's library path option and requested eviction of private copies of
+all 111 linked libraries. System caches were left alone.
+
+The measurements cover the preview process through GTK's first frame.
+They exclude boot, compositor startup, PAM and physical display timing.
+The earlier Xvfb preview used X11 and did not exercise this Wayland lookup.
+In a separate nested Wayland run the 1024 × 768 prompt images matched
+pixel for pixel. The diskless PAM guest verified the desktop probe received
+no greeter GDK override. A full desktop boot was outside this comparison.
+
 ## Startup and session memory in 0.13.5
 
 Compared release packages on an Intel Core i7-14700 running Ubuntu 26.10,

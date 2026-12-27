@@ -13,6 +13,7 @@ from the project and greeter READMEs, python3-apt and current Ubuntu indexes.
 
 ```sh
 bash tests/check.sh
+bash tests/startup.sh
 bash tests/vm.sh
 bash tests/power.sh
 bash tests/displays.sh
@@ -21,6 +22,12 @@ scripts/check-shell-update
 bash tests/testing.sh
 bash tests/archive.sh
 ```
+
+The startup test needs Cage, gdbus and AT-SPI. It runs the packaged preview
+twice on a headless Wayland display and private D-Bus. The first run uses a
+fresh session and requests eviction of only the extracted greeter executable.
+Both runs check that the accessibility bus is available and the desktop portal
+stays inactive. Timings exclude Cage startup, authentication and GNOME.
 
 The standard nine-package manifest is in `../dist/SHA256SUMS`. Use only the
 files named in that manifest from a trusted build. Never force a downgrade.
