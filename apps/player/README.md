@@ -1,0 +1,51 @@
+# Player
+
+A5OS Player opens local video and audio directly in a single GTK4 window.
+Open a file from Harbor, drag files onto Player or select **Open Media**.
+Multiple files passed together play in order. The subtitles menu loads an
+external file, cycles tracks and toggles visibility. A matching sidecar such
+as `Film.srt` alongside `Film.mp4` loads automatically.
+
+| Action | Shortcut |
+| --- | --- |
+| Open media | Ctrl+O |
+| Pause, resume or replay | Space |
+| Jump back or forward 10 seconds | Left or Right |
+| Toggle mute | M |
+| Toggle subtitles | S |
+| Compact view, keeping the current position | P |
+| Fullscreen | F or double-click the video |
+| Leave fullscreen or compact view | Escape |
+| Quit | Ctrl+Q |
+
+Compact view uses the same decoder and window, hides the playback controls
+and keeps the title bar for moving the video. The compositor controls window
+stacking. Desktop playback controls use the session bus at
+`org.mpris.MediaPlayer2.a5osPlayer`.
+
+## Build and test
+
+From the apps directory, use the workspace lockfile and GTK4/libadwaita
+development headers. The GL bindings require `libegl-dev` and `libgl-dev`.
+Install `libmpv2` at runtime. Player loads its public ABI directly, so no
+mpv process, client configuration or scripts are needed.
+
+```sh
+cargo build --release --locked -p a5os-player
+cargo test --release --locked -p a5os-player
+cargo clippy --locked -p a5os-player --all-targets -- -D warnings
+desktop-file-validate player/data/org.a5os.Player.desktop
+bash player/tests/playback.sh
+```
+
+The smoke test accepts an optional absolute path to the executable. It uses
+FFmpeg, Xvfb, xauth, Openbox, D-Bus, xdotool, ImageMagick and Mesa software
+OpenGL. It generates a silent fixture, measures rendered pixels at several
+window sizes, exercises MPRIS and keyboard shortcuts, and checks recovery
+after an invalid file. Use a separate Wayland session and real hardware to
+validate audio output, hardware decoding, display scaling and media keys.
+
+The render loop is callback-driven. libmpv wakes the GTK main context for
+events and frames, GTK owns the GL context and the application only sends
+asynchronous commands. No timer polls playback position. The FFI declarations
+mirror the client and OpenGL rendering interfaces in Ubuntu's libmpv.so.2.
