@@ -9,7 +9,8 @@ import time
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
-from gi.repository import Gio, GLib, Gtk, Gdk
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Gio, GLib, Gtk, Gdk, GdkPixbuf
 from keys import Keys
 
 assert os.environ['WAYLAND_DISPLAY'] == 'lumen-test' and not os.getenv('DISPLAY')
@@ -66,6 +67,27 @@ def clipboard():
     raise AssertionError('No image in the private Wayland clipboard')
 
 
+def ctrl(letter, shift=False):
+    keys.send(0xffe3, True)
+    if shift:
+        keys.send(0xffe1, True)
+    keys.tap(ord(letter))
+    if shift:
+        keys.send(0xffe1, False)
+    keys.send(0xffe3, False)
+
+
+def black_pixels(png):
+    stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(png))
+    image = GdkPixbuf.Pixbuf.new_from_stream(stream, None)
+    data = image.get_pixels()
+    channels, stride = image.get_n_channels(), image.get_rowstride()
+    black = b'\0\0\0\xff' if image.get_has_alpha() else b'\0\0\0'
+    return sum(data[i:i + channels] == black
+               for row in range(0, len(data), stride)
+               for i in range(row, row + image.get_width() * channels, channels))
+
+
 def click():
     button(True)
     button(False)
@@ -90,13 +112,16 @@ try:
     move(155, 76)
     click()
     pump(1.6)
+    keys.tap(ord('x'))
     move(-220, 184)
     button(True)
     move(130, 75)
     button(False)
+    ctrl('z')
+    ctrl('z', shift=True)
     keys.tap(keys.ENTER)
     annotated = output(2, (320, 180))
-    assert annotated != original
+    assert black_pixels(annotated) > black_pixels(original) + 1000
     pump(.6)
 
     # A real focused client reads back the exported clipboard after Screen Capture exits.
@@ -107,6 +132,16 @@ try:
     pump(1.1)
     data = clipboard()
     assert struct.unpack('>II', data[16:24]) == (320, 180)
+    # Shift must keep the full display private until the user exports it.
+    keys.tap(PRINT)
+    pump(1.1)
+    ctrl('a', shift=True)
+    pump(1.)
+    keys.tap(keys.ESC)
+    pump(.6)
+    assert len(list(folder.glob('*.png'))) == 2
+    assert clipboard() == data
+
     # Tab selects the topmost window even when the pointer is over the desktop.
     keys.tap(PRINT)
     pump(1.1)

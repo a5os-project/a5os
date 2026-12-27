@@ -6,13 +6,33 @@ Press **Print Screen**, choose **Take Screenshot** in Quick Settings or search f
 | --- | --- |
 | Tab or Shift+Tab, then Enter | Cycle through windows and capture the highlighted one |
 | Ctrl+A | Capture the whole display, even with a maximized window |
+| Ctrl+Shift+A | Edit the whole display before exporting |
 | Hold Shift when releasing the mouse or pressing Enter | Edit before saving or copying |
 | S, then drag | Select a scrolling area |
 | Esc or Print Screen again | Cancel the selection |
 
 The size next to the pointer is the exported size in pixels. By default the result goes to the clipboard and a private PNG in the **Screenshots** folder under Pictures. The notification offers **Open** and **Edit**. Editing from the notification saves a new file and leaves the original intact.
 
-**For sensitive material, hold Shift during selection** and use the solid black Redact tool before exporting. This keeps the original off disk and out of the clipboard. You can also draw arrows, lines, boxes and ellipses, write or highlight freehand, number steps, place text and crop the image. Use Ctrl+Z and Ctrl+Shift+Z to undo and redo. Enter saves and copies, Ctrl+C only copies, Ctrl+S only saves and Esc discards the edit.
+**For sensitive material, hold Shift during selection** and use the solid black Redact tool before exporting. This keeps the original off disk and out of the clipboard.
+
+## Annotate a capture
+
+Choose a tool in the toolbar or press its letter. The status bar shows how to use it and the size of the exported image. Hover over a tool or color to see its shortcut.
+
+| In the editor | Action |
+| --- | --- |
+| A, L, R, E | Draw an arrow, line, rectangle or ellipse |
+| P, H | Draw freehand or highlight |
+| N | Click to place numbered steps |
+| T | Type a label, then click the image to place it. Enter leaves the text field |
+| X | Drag to cover an area in solid black |
+| C | Drag to crop. The shaded area will be removed |
+| 1 through 6 | Choose red, yellow, green, blue, white or black |
+| Ctrl+Z, Ctrl+Shift+Z | Undo or redo, including crops |
+| Enter, Ctrl+C, Ctrl+S | Save and copy, copy only or save only from the canvas |
+| Esc | Cancel the current drag, or discard the edit when idle |
+
+## Scrolling capture
 
 For a long page, select just the scrolling content. Leave space above or below for the controls. Scroll down slowly with plenty of overlap, then select **Done** or press Print Screen to review the result. Choose **Cancel** to discard it. Sticky headers, animation, repeated patterns or large jumps can prevent a match. Check the preview before exporting. Capture stops after two minutes and stitching is limited to 32,000 rows or 192 MiB of pixels.
 

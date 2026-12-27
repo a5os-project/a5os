@@ -20,17 +20,17 @@ enum Tool {
     Crop,
 }
 
-const TOOLS: [(Tool, &str); 10] = [
-    (Tool::Arrow, "Arrow"),
-    (Tool::Line, "Line"),
-    (Tool::Pen, "Pen"),
-    (Tool::Highlight, "Highlight"),
-    (Tool::Box, "Rectangle"),
-    (Tool::Oval, "Ellipse"),
-    (Tool::Number, "Number"),
-    (Tool::Text, "Text"),
-    (Tool::Redact, "Redact"),
-    (Tool::Crop, "Crop"),
+const TOOLS: [(Tool, &str, char, &str); 10] = [
+    (Tool::Arrow, "Arrow", 'A', "Drag to point at a detail"),
+    (Tool::Line, "Line", 'L', "Drag to draw a line"),
+    (Tool::Pen, "Pen", 'P', "Draw freehand"),
+    (Tool::Highlight, "Highlight", 'H', "Drag over text"),
+    (Tool::Box, "Rectangle", 'R', "Drag to outline an area"),
+    (Tool::Oval, "Ellipse", 'E', "Drag to circle an area"),
+    (Tool::Number, "Number", 'N', "Click to number steps"),
+    (Tool::Text, "Text", 'T', "Type, then click to place"),
+    (Tool::Redact, "Redact", 'X', "Drag to cover in solid black"),
+    (Tool::Crop, "Crop", 'C', "Drag to keep an area"),
 ];
 
 type Color = (f64, f64, f64);
@@ -190,12 +190,22 @@ impl Document {
         cr.clip();
         cr.set_source_surface(&self.image, 0., 0.)?;
         cr.paint()?;
-        for mark in self
-            .marks
-            .iter()
-            .filter(|m| m.tool != Tool::Crop)
-            .chain(&self.draft)
-        {
+        for mark in self.marks.iter().filter(|m| m.tool != Tool::Crop) {
+            mark.draw(cr, 1.)?;
+        }
+        Ok(())
+    }
+
+    fn preview(&self, cr: &Paint) -> Result<()> {
+        self.paint(cr)?;
+        if let Some(mark) = &self.draft {
+            if mark.tool == Tool::Crop {
+                self.bounds().path(cr);
+                mark.bounds().path(cr);
+                cr.set_fill_rule(cairo::FillRule::EvenOdd);
+                cr.set_source_rgba(0., 0., 0., 0.6);
+                cr.fill()?;
+            }
             mark.draw(cr, 1.)?;
         }
         Ok(())
@@ -215,6 +225,10 @@ impl Document {
             return;
         };
         let r = self.bounds();
+        // Only freehand strokes need a sample for every motion event.
+        if !matches!(mark.tool, Tool::Pen | Tool::Highlight) {
+            mark.points.truncate(1);
+        }
         mark.points.push((
             pos.0.clamp(r.x, r.x + r.width),
             pos.1.clamp(r.y, r.y + r.height),
@@ -247,6 +261,18 @@ fn icon(tool: Tool) -> gtk::DrawingArea {
         .content_height(24)
         .build();
     area.set_draw_func(move |_, cr, _, _| {
+        if tool == Tool::Crop {
+            cr.set_line_width(2.);
+            cr.set_source_rgb(0.96, 0.96, 0.99);
+            cr.move_to(6., 2.);
+            cr.line_to(6., 18.);
+            cr.line_to(22., 18.);
+            cr.move_to(2., 6.);
+            cr.line_to(18., 6.);
+            cr.line_to(18., 22.);
+            let _ = cr.stroke();
+            return;
+        }
         let points = match tool {
             Tool::Number => vec![(12., 12.)],
             Tool::Text => vec![(5., 20.)],
@@ -270,12 +296,109 @@ fn icon(tool: Tool) -> gtk::DrawingArea {
         };
         if tool == Tool::Redact {
             cr.set_source_rgb(0.96, 0.96, 0.99);
-            cr.rectangle(1., 6., 22., 12.);
+            cr.rectangle(1., 5., 22., 14.);
             let _ = cr.fill();
         }
         let _ = mark.draw(cr, 0.67);
     });
     area
+}
+
+fn toolbar(
+    doc: &Rc<RefCell<Document>>,
+    entry: &gtk::Entry,
+    active: &gtk::Label,
+    hint: &gtk::Label,
+) -> (gtk::FlowBox, Vec<(char, gtk::ToggleButton)>) {
+    let toolbar = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(12)
+        .row_spacing(6)
+        .halign(gtk::Align::Center)
+        .build();
+    toolbar.add_css_class("toolbar-groups");
+    let tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    let colors = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    for group in [&tools, &colors] {
+        group.add_css_class("tools");
+        group.set_halign(gtk::Align::Center);
+        let child = gtk::FlowBoxChild::builder()
+            .child(group)
+            .focusable(false)
+            .build();
+        toolbar.append(&child);
+    }
+    let mut shortcuts = Vec::new();
+    let mut group = None;
+    for (tool, name, key, instruction) in TOOLS {
+        let b = gtk::ToggleButton::new();
+        b.set_child(Some(&icon(tool)));
+        b.set_tooltip_text(Some(&format!("{name}  ·  {key}")));
+        b.update_property(&[gtk::accessible::Property::Label(name)]);
+        let (state, input) = (doc.clone(), entry.clone());
+        let (active, hint, colors) = (active.clone(), hint.clone(), colors.clone());
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                state.borrow_mut().tool = tool;
+                active.set_text(&format!("{name}  ·  {key}"));
+                hint.set_text(instruction);
+                colors.set_sensitive(!matches!(tool, Tool::Redact | Tool::Crop));
+                input.set_visible(tool == Tool::Text);
+                if tool == Tool::Text {
+                    input.grab_focus();
+                }
+            }
+        });
+        if group.is_none() {
+            group = Some(b.clone());
+            b.set_active(true);
+        } else {
+            b.set_group(group.as_ref());
+        }
+        tools.append(&b);
+        shortcuts.push((key, b));
+    }
+    let mut group = None;
+    for (key, (color, name)) in ('1'..='6').zip(
+        COLORS
+            .into_iter()
+            .zip(["Red", "Yellow", "Green", "Blue", "White", "Black"]),
+    ) {
+        let b = gtk::ToggleButton::new();
+        let dot = gtk::DrawingArea::builder()
+            .content_width(22)
+            .content_height(22)
+            .build();
+        dot.set_draw_func(move |_, cr, w, h| {
+            cr.set_source_rgb(color.0, color.1, color.2);
+            cr.arc(w as f64 / 2., h as f64 / 2., 9., 0., TAU);
+            let _ = cr.fill_preserve();
+            cr.set_source_rgba(1., 1., 1., 0.35);
+            cr.set_line_width(1.);
+            let _ = cr.stroke();
+        });
+        b.set_child(Some(&dot));
+        b.add_css_class("swatch");
+        b.set_tooltip_text(Some(&format!("{name}  ·  {key}")));
+        b.update_property(&[gtk::accessible::Property::Label(name)]);
+        if group.is_none() {
+            group = Some(b.clone());
+            b.set_active(true);
+        } else {
+            b.set_group(group.as_ref());
+        }
+        let state = doc.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                state.borrow_mut().color = color;
+            }
+        });
+        colors.append(&b);
+        shortcuts.push((key, b));
+    }
+    (toolbar, shortcuts)
 }
 
 pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
@@ -303,6 +426,7 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
     bar.set_show_title_buttons(false);
     let title = gtk::Label::new(Some("Screen Capture"));
     title.add_css_class("title");
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     bar.set_title_widget(Some(&title));
     window.set_titlebar(Some(&bar));
     let canvas = gtk::DrawingArea::builder()
@@ -311,24 +435,57 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
         .focusable(true)
         .build();
     canvas.set_cursor_from_name(Some("crosshair"));
-    for redo in [false, true] {
-        let btn = gtk::Button::from_icon_name(if redo {
-            "edit-redo-symbolic"
+    canvas.connect_resize(move |_, _, _| {
+        // Leave the header actions intact when there is no room for the title.
+        title.set_opacity(if title.layout().is_ellipsized() {
+            0.
         } else {
-            "edit-undo-symbolic"
+            1.
         });
-        btn.set_tooltip_text(Some(if redo {
-            "Redo  ·  Ctrl+Shift+Z"
-        } else {
-            "Undo  ·  Ctrl+Z"
-        }));
+    });
+    let status = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    status.add_css_class("status");
+    let active = gtk::Label::new(None);
+    active.add_css_class("active-tool");
+    let hint = gtk::Label::builder()
+        .xalign(0.)
+        .hexpand(true)
+        .wrap(true)
+        .build();
+    let size = gtk::Label::new(None);
+    size.add_css_class("dimensions");
+    status.append(&active);
+    status.append(&hint);
+    status.append(&size);
+
+    let undo = gtk::Button::from_icon_name("edit-undo-symbolic");
+    let redo = gtk::Button::from_icon_name("edit-redo-symbolic");
+    undo.set_tooltip_text(Some("Undo  ·  Ctrl+Z"));
+    redo.set_tooltip_text(Some("Redo  ·  Ctrl+Shift+Z"));
+    let refresh = Rc::new(glib::clone!(
+        #[weak]
+        undo,
+        #[weak]
+        redo,
+        move |doc: &Document| {
+            undo.set_sensitive(!doc.marks.is_empty());
+            redo.set_sensitive(!doc.redo.is_empty());
+            let r = doc.bounds();
+            size.set_text(&format!("{} × {} px", r.width, r.height));
+        }
+    ));
+    refresh(&doc.borrow());
+    for (btn, forward) in [(&undo, false), (&redo, true)] {
         let state = doc.clone();
         let area = canvas.clone();
+        let refresh = refresh.clone();
         btn.connect_clicked(move |_| {
-            state.borrow_mut().history(redo);
+            let mut d = state.borrow_mut();
+            d.history(forward);
+            refresh(&d);
             area.queue_draw();
         });
-        bar.pack_start(&btn);
+        bar.pack_start(btn);
     }
     let result = Rc::new(Cell::new(None));
     let cancel = gtk::Button::from_icon_name("window-close-symbolic");
@@ -357,85 +514,23 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
         bar.pack_end(&button);
     }
 
-    let tools = gtk::Box::new(gtk::Orientation::Horizontal, 3);
-    tools.add_css_class("tools");
-    tools.set_halign(gtk::Align::Center);
     let entry = gtk::Entry::builder()
         .placeholder_text("Type a label, then click the image")
         .visible(false)
         .build();
     entry.add_css_class("caption");
-    let mut group = None;
-    for (tool, name) in TOOLS {
-        let b = gtk::ToggleButton::new();
-        b.set_child(Some(&icon(tool)));
-        b.set_tooltip_text(Some(name));
-        b.update_property(&[gtk::accessible::Property::Label(name)]);
-        if group.is_none() {
-            group = Some(b.clone());
-            b.set_active(true);
-        } else {
-            b.set_group(group.as_ref());
+    entry.connect_activate(glib::clone!(
+        #[weak]
+        canvas,
+        move |_| {
+            canvas.grab_focus();
         }
-        let (state, input) = (doc.clone(), entry.clone());
-        b.connect_toggled(move |b| {
-            if b.is_active() {
-                state.borrow_mut().tool = tool;
-                input.set_visible(tool == Tool::Text);
-                if tool == Tool::Text {
-                    input.grab_focus();
-                }
-            }
-        });
-        tools.append(&b);
-    }
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&tools)
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .build();
-    body.append(&scroll);
+    ));
+    let (toolbar, shortcuts) = toolbar(&doc, &entry, &active, &hint);
+    body.append(&toolbar);
     body.append(&entry);
     body.append(&canvas);
-    let colors = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    colors.add_css_class("tools");
-    colors.set_halign(gtk::Align::Center);
-    let mut group = None;
-    for (color, name) in COLORS
-        .into_iter()
-        .zip(["Red", "Yellow", "Green", "Blue", "White", "Black"])
-    {
-        let b = gtk::ToggleButton::new();
-        let dot = gtk::DrawingArea::builder()
-            .content_width(22)
-            .content_height(22)
-            .build();
-        dot.set_draw_func(move |_, cr, _, _| {
-            cr.set_source_rgb(color.0, color.1, color.2);
-            cr.arc(11., 11., 9., 0., TAU);
-            let _ = cr.fill_preserve();
-            cr.set_source_rgba(1., 1., 1., 0.35);
-            cr.set_line_width(1.);
-            let _ = cr.stroke();
-        });
-        b.set_child(Some(&dot));
-        b.set_tooltip_text(Some(name));
-        b.update_property(&[gtk::accessible::Property::Label(name)]);
-        if group.is_none() {
-            group = Some(b.clone());
-            b.set_active(true);
-        } else {
-            b.set_group(group.as_ref());
-        }
-        let state = doc.clone();
-        b.connect_toggled(move |b| {
-            if b.is_active() {
-                state.borrow_mut().color = color;
-            }
-        });
-        colors.append(&b);
-    }
-    body.append(&colors);
+    body.append(&status);
 
     let state = doc.clone();
     canvas.set_draw_func(move |_, cr, w, h| {
@@ -443,13 +538,14 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
         let (x, y, z) = doc.transform(w, h);
         cr.translate(x, y);
         cr.scale(z, z);
-        if let Err(e) = doc.paint(cr) {
+        if let Err(e) = doc.preview(cr) {
             eprintln!("{e}");
         }
     });
 
     let drag = gtk::GestureDrag::new();
     let state = doc.clone();
+    let input = entry.clone();
     drag.connect_drag_begin(move |gesture, x, y| {
         let widget = gesture.widget().unwrap();
         let mut d = state.borrow_mut();
@@ -459,11 +555,13 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
         }
         let label = if d.tool == Tool::Number {
             (1 + d.marks.iter().filter(|m| m.tool == Tool::Number).count()).to_string()
+        } else if d.tool == Tool::Text {
+            input.text().to_string()
         } else {
-            entry.text().to_string()
+            String::new()
         };
         if d.tool == Tool::Text && label.is_empty() {
-            entry.grab_focus();
+            input.grab_focus();
             return;
         }
         widget.grab_focus();
@@ -477,6 +575,7 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
     });
     for finish in [false, true] {
         let state = doc.clone();
+        let refresh = refresh.clone();
         let update = move |gesture: &gtk::GestureDrag, dx: f64, dy: f64| {
             let Some((x, y)) = gesture.start_point() else {
                 return;
@@ -485,6 +584,9 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
             let mut d = state.borrow_mut();
             let pos = d.map(&widget, x + dx, y + dy);
             d.update(pos, finish);
+            if finish {
+                refresh(&d);
+            }
             widget.queue_draw();
         };
         if finish {
@@ -498,6 +600,13 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
     let (state, answer, done) = (doc.clone(), result.clone(), main_loop.clone());
     gtk::prelude::GtkWindowExt::set_focus(&window, Some(&canvas));
     keys.connect_key_pressed(move |_, key, _, mods| {
+        if state.borrow().draft.is_some() {
+            if key == gdk::Key::Escape {
+                state.borrow_mut().draft = None;
+                canvas.queue_draw();
+            }
+            return glib::Propagation::Stop;
+        }
         let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
         match key {
             gdk::Key::Escape => done.quit(),
@@ -514,10 +623,32 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
                 done.quit();
             }
             gdk::Key::z | gdk::Key::Z if ctrl => {
-                state
-                    .borrow_mut()
-                    .history(mods.contains(gdk::ModifierType::SHIFT_MASK));
-                canvas.queue_draw();
+                let btn = if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                    &redo
+                } else {
+                    &undo
+                };
+                btn.emit_clicked();
+            }
+            _ if !mods.intersects(
+                gdk::ModifierType::CONTROL_MASK
+                    | gdk::ModifierType::ALT_MASK
+                    | gdk::ModifierType::SUPER_MASK,
+            ) && !entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN) =>
+            {
+                let pressed = key.to_upper().to_unicode();
+                let Some((shortcut, button)) = shortcuts.iter().find(|(c, _)| Some(*c) == pressed)
+                else {
+                    return glib::Propagation::Proceed;
+                };
+                if button.is_sensitive() {
+                    button.set_active(true);
+                    if *shortcut == 'T' {
+                        entry.grab_focus();
+                    } else {
+                        canvas.grab_focus();
+                    }
+                }
             }
             _ => return glib::Propagation::Proceed,
         }
@@ -536,6 +667,33 @@ pub fn run(image: ImageSurface) -> Result<Option<(ImageSurface, Action)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_samples_are_retained_only_for_freehand_strokes() {
+        for (tool, _, _, _) in TOOLS {
+            let mut doc = Document {
+                image: ImageSurface::create(Format::ARgb32, 16, 16).unwrap(),
+                tool,
+                color: COLORS[0],
+                marks: vec![],
+                redo: vec![],
+                draft: Some(Mark {
+                    tool,
+                    color: COLORS[0],
+                    points: vec![(3., 1.)],
+                    label: String::new(),
+                }),
+            };
+            doc.update((7., 8.), false);
+            doc.update((25., 10.), true);
+            let points = &doc.marks[0].points;
+            if matches!(tool, Tool::Pen | Tool::Highlight) {
+                assert_eq!(points, &[(3., 1.), (7., 8.), (16., 10.)]);
+            } else {
+                assert_eq!(points, &[(3., 1.), (16., 10.)]);
+            }
+        }
+    }
 
     #[test]
     fn crop_history_preserves_opaque_redaction_in_export() {

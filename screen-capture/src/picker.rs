@@ -54,7 +54,7 @@ impl Picker {
         self.selection = self
             .target()
             .or_else(|| (self.monitor.mode == "smart").then(|| self.screen()));
-        self.edit |= shift;
+        self.edit = shift;
         self.start = None;
         self.selection.is_some()
     }
@@ -88,7 +88,7 @@ impl Picker {
             cr.set_line_width(2.);
             cr.stroke()?;
             let px = self.pixels(r);
-            format!("{} × {}", px.width, px.height)
+            format!("{} × {} px", px.width, px.height)
         } else {
             cr.set_source_rgba(1., 1., 1., 0.38);
             cr.set_line_width(1.);
@@ -101,6 +101,8 @@ impl Picker {
         };
         let label = if m.mode == "scroll" {
             format!("Scroll · {label}")
+        } else if self.edit || m.action == "edit" {
+            format!("Edit · {label}")
         } else {
             label
         };
@@ -116,6 +118,7 @@ impl Picker {
         } else {
             x - width - 16.
         };
+        let left = left.clamp(4., (m.width - width - 4.).max(4.));
         let top = if y + 50. < m.height { y + 16. } else { y - 46. };
         cr.set_source_rgba(0.07, 0.08, 0.11, 0.96);
         cr.set_line_cap(cairo::LineCap::Round);
@@ -128,39 +131,90 @@ impl Picker {
         cr.show_text(&label)?;
 
         if self.start.is_none() {
-            let hint = match m.mode.as_str() {
-                "scroll" => "Drag a scrolling area    ·    S  Normal capture    ·    Esc  Cancel",
-                "region" => "Drag an area    ·    Shift  Edit first    ·    Esc  Cancel",
-                "windows" => {
-                    "Tab  Switch window    ·    Enter  Capture    ·    Shift  Edit first    ·    Esc  Cancel"
-                }
-                _ => {
-                    "Drag an area or click a window    ·    Shift  Edit first    ·    S  Scroll    ·    Esc  Cancel"
-                }
-            };
-            cr.select_font_face(
-                "Ubuntu Sans",
-                cairo::FontSlant::Normal,
-                cairo::FontWeight::Normal,
-            );
-            cr.set_font_size(14.);
-            let width = cr.text_extents(hint)?.x_advance();
-            let left = (m.width - width) / 2.;
-            if left > 22. {
-                let center = if y > m.height - 98. {
-                    42.
-                } else {
-                    m.height - 42.
-                };
-                cr.set_source_rgba(0.07, 0.08, 0.11, 0.94);
-                cr.set_line_width(38.);
-                cr.move_to(left, center);
-                cr.line_to(left + width, center);
-                cr.stroke()?;
-                cr.set_source_rgb(1., 1., 1.);
-                cr.move_to(left, center + 5.);
-                cr.show_text(hint)?;
+            self.paint_hints(cr)?;
+        }
+        Ok(())
+    }
+
+    fn paint_hints(&self, cr: &Paint) -> Result<()> {
+        let m = &self.monitor;
+        let edit = if m.action == "edit" {
+            ("", "Edit before export")
+        } else {
+            ("Shift", "Edit first")
+        };
+        let cancel = ("Esc", "Cancel");
+        let display = ("Ctrl+A", "Full display");
+        let hints: &[(&str, &str)] = match m.mode.as_str() {
+            "scroll" => &[
+                ("", "Drag a scrolling area"),
+                ("S", "Normal capture"),
+                cancel,
+            ],
+            "region" => &[("", "Drag an area"), edit, cancel],
+            "windows" => &[
+                ("Tab", "Switch window"),
+                ("Enter", "Capture"),
+                display,
+                edit,
+                cancel,
+            ],
+            _ => &[
+                ("", "Drag an area or click a window"),
+                ("Tab", "Windows"),
+                display,
+                edit,
+                ("S", "Scroll"),
+                cancel,
+            ],
+        };
+
+        // Keep each key beside its description, even on a portrait display.
+        cr.select_font_face(
+            "Ubuntu Sans",
+            cairo::FontSlant::Normal,
+            cairo::FontWeight::Normal,
+        );
+        cr.set_font_size(14.);
+        let mut rows = vec![];
+        let (mut start, mut width) = (0, 0.);
+        for (i, (key, text)) in hints.iter().enumerate() {
+            let item = cr.text_extents(key)?.x_advance()
+                + cr.text_extents(text)?.x_advance()
+                + if key.is_empty() { 0. } else { 6. };
+            if i > start && width + 22. + item > m.width - 56. {
+                rows.push((&hints[start..i], width));
+                start = i;
+                width = 0.;
             }
+            width += item + if i == start { 0. } else { 22. };
+        }
+        rows.push((&hints[start..], width));
+        let height = (rows.len() - 1) as f64 * 42.;
+        let mut center = if self.cursor.1 > m.height - height - 98. {
+            38.
+        } else {
+            m.height - height - 38.
+        };
+        for (row, width) in rows {
+            let left = (m.width - width) / 2.;
+            cr.set_source_rgba(0.10, 0.10, 0.15, 0.96);
+            cr.set_line_width(36.);
+            cr.move_to(left, center);
+            cr.line_to(left + width, center);
+            cr.stroke()?;
+            cr.move_to(left, center + 5.);
+            for (key, text) in row {
+                if !key.is_empty() {
+                    cr.set_source_rgb(1., 0.68, 0.51);
+                    cr.show_text(key)?;
+                    cr.rel_move_to(6., 0.);
+                }
+                cr.set_source_rgb(1., 1., 1.);
+                cr.show_text(text)?;
+                cr.rel_move_to(22., 0.);
+            }
+            center += 42.;
         }
         Ok(())
     }
@@ -239,11 +293,21 @@ pub fn run(source: ImageSurface, mut monitor: Monitor) -> Result<Option<(ImageSu
     area.add_controller(drag);
     let keys = gtk::EventControllerKey::new();
     let picker = state.clone();
+    let view = area.clone();
+    keys.connect_key_released(move |_, key, _, _| {
+        let mut p = picker.borrow_mut();
+        if p.selection.is_none() && matches!(key, gdk::Key::Shift_L | gdk::Key::Shift_R) {
+            p.edit = false;
+            view.queue_draw();
+        }
+    });
+    let picker = state.clone();
     let done = main_loop.clone();
-    keys.connect_key_pressed(move |keys, key, _, mods| {
+    keys.connect_key_pressed(move |_, key, _, mods| {
         let mut p = picker.borrow_mut();
         match key {
             gdk::Key::Escape | gdk::Key::Print => done.quit(),
+            gdk::Key::Shift_L | gdk::Key::Shift_R => p.edit = true,
             gdk::Key::s => {
                 p.monitor.mode = if p.monitor.mode == "scroll" {
                     "smart"
@@ -253,7 +317,8 @@ pub fn run(source: ImageSurface, mut monitor: Monitor) -> Result<Option<(ImageSu
                 .into();
                 p.keyboard = None;
             }
-            gdk::Key::a if mods.contains(gdk::ModifierType::CONTROL_MASK) => {
+            gdk::Key::a | gdk::Key::A if mods.contains(gdk::ModifierType::CONTROL_MASK) => {
+                p.edit = mods.contains(gdk::ModifierType::SHIFT_MASK);
                 p.monitor.mode = "smart".into();
                 p.selection = Some(p.screen());
                 done.quit();
@@ -274,7 +339,7 @@ pub fn run(source: ImageSurface, mut monitor: Monitor) -> Result<Option<(ImageSu
             }
             _ => return glib::Propagation::Proceed,
         }
-        keys.widget().unwrap().queue_draw();
+        area.queue_draw();
         glib::Propagation::Stop
     });
     window.add_controller(keys);
