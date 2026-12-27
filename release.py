@@ -1,5 +1,6 @@
 """Release management for A5OS on Ubuntu 26.10. Invoked by ./a5os."""
 import argparse
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
 import fcntl
@@ -44,6 +45,29 @@ def output(*args):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def package_digest(path, *, stage=None, published=None):
+    """Hash and count the exact bytes copied or checked, one block at a time."""
+    sha = hashlib.sha256()
+    size = 0
+    block_size = 256 * 1024
+    with (path.open('rb') as source,
+          stage.open('wb') if stage else nullcontext() as target,
+          published.open('rb') if published else nullcontext() as existing):
+        while True:
+            block = source.read(block_size)
+            # Compare through EOF so a longer published package also fails.
+            if existing:
+                require(existing.read(block_size) == block,
+                        f'{path.name} is immutable. Advance VERSION and rebuild.')
+            if not block:
+                break
+            sha.update(block)
+            size += len(block)
+            if target:
+                target.write(block)
+    return sha.hexdigest(), size
 
 
 def validate_version(value):
@@ -118,13 +142,10 @@ def stage_build(root):
         staged = Path(tmp) / value
         staged.mkdir()
         for filename, name in expected.items():
-            data = (DIST / filename).read_bytes()
-            require(digest(data) == sums[filename], f'Checksum mismatch for {filename}')
-            if pool.exists():
-                require((pool / filename).read_bytes() == data,
-                        f'{filename} is immutable. Advance VERSION and rebuild.')
             deb = staged / filename
-            deb.write_bytes(data)
+            sha, _ = package_digest(DIST / filename, stage=deb,
+                                    published=pool / filename if pool.exists() else None)
+            require(sha == sums[filename], f'Checksum mismatch for {filename}')
             control = apt_pkg.TagSection(output('dpkg-deb', '-f', deb).decode())
             require(control['Package'] == name and control['Architecture'] == PACKAGES[name] and
                     filename == f"{name}_{control['Version']}_{PACKAGES[name]}.deb",
@@ -162,8 +183,8 @@ def check_index(root, value, index):
                 path == f'pool/{value}/{name}_{version}_{arch}.deb' and
                 (name in UPSTREAM or version == value), 'Unexpected package index entry')
         del expected[name]
-        data = (root / path).read_bytes()
-        require(digest(data) == fields['SHA256'] and len(data) == int(fields['Size']),
+        sha, size = package_digest(root / path)
+        require(sha == fields['SHA256'] and size == int(fields['Size']),
                 f'Package integrity check failed for {path}')
     require(not expected, 'Missing package in index')
 

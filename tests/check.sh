@@ -7,6 +7,7 @@ bash -n p2-setup.sh
 /usr/bin/python3 -I tests/icons.py
 /usr/bin/python3 -I tests/browser-snapshots.py packages/a5os-desktop/usr/share/a5os/browser.py
 /usr/bin/python3 -I tests/cleanup.py packages/a5os-desktop/usr/share/a5os/cleanup.py
+/usr/bin/python3 -I tests/release-packages.py
 /usr/bin/python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
 shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,systemd/system-generators/a5os-issue}
 desktop-file-validate packages/a5os-desktop/usr/share/ubuntu/applications/{gnome-ubuntu-panel,display-im7.q16}.desktop
