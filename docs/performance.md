@@ -1,5 +1,92 @@
 # Measuring A5OS performance
 
+## Idle desktop
+
+Use [the idle sampler](../tests/idle.py) from a serial console or a second
+machine with the same access on both runs. Complete first-run setup, reboot,
+sign in and wait for startup jobs to stop. Leave the display awake with no
+application windows. Treat animation, a screen saver, a lock screen or an
+update in progress as separate workloads. Repeat on the same hardware or
+with identical VM resources. The script needs only Python 3 and Linux procfs.
+
+```sh
+python3 -I tests/idle.py --settle 120 --repeat 3 --seconds 30 --top 15
+```
+
+Each JSON line covers one window. RAM is the median of once-per-second
+`MemTotal - MemAvailable` samples, in MiB. Swap use and the kernel crash
+reservation are separate. A missing reservation counter yields `null`.
+CPU is the change in user, nice, system, IRQ and softirq time divided by
+the change in total time across all CPUs. The denominator includes idle,
+I/O wait and steal. Guest time is already counted in user and nice.
+
+Omit `--top` to skip process names. When enabled, it shows end-of-window
+proportional set size (PSS) for readable processes and CPU as a percentage
+of **one** core for processes present at both ends. Shared pages contribute
+a fraction to each process. Process rankings cannot explain every change
+in system memory. The sampler itself takes RAM and CPU.
+
+### December 2026 VM observations
+
+Both guests ran on an Intel Core i7-14700 using KVM, four virtual CPUs,
+4 GiB RAM and a 1280 × 720 VirtIO display at 1× without GPU passthrough.
+A5OS used the Ubuntu 26.10 cloud image, kernel 7.3.0-11-generic, GNOME 51,
+greetd and all ten desktop packages with image exclusions. Omarchy used
+its installed x86 4.6.3 ISO, kernel 7.3.10-6-omarchy, encrypted storage
+and the default Hyprland session. The Ubuntu guest retained cloud services.
+Welcome was marked complete. Omarchy's first-run tips remained visible.
+The tests used a private serial console, no open apps and no swap use.
+
+| Desktop at rest | Median RAM | Crash reservation | CPU across 4 vCPUs, three 30 s windows |
+| --- | ---: | ---: | --- |
+| A5OS before, no Snaps | 1,050 MiB | 512 MiB | 0.050%, 0.083%, 0.033% |
+| A5OS updated, no Snaps | 859 MiB | 0 MiB | 0.017%, 0.058%, 0.025% |
+| A5OS with desktop Snaps | 941 MiB | 0 MiB | 0.033%, 0.067%, 0.042% |
+| Omarchy | 1,217 MiB | 0 MiB | 0.117%, 0.042%, 0.058% |
+| Omarchy repeat | 1,209 MiB | 0 MiB | 0.050%, 0.042%, 0.075% |
+
+The first pair used `0.15.0+ubuntu26.10.7` with and without the Lumen and
+session-base changes. To model a new installation we removed `kdump-tools`
+only in the disposable guest and rebooted. This returned 512 MiB to the
+kernel's usable pool, separate from the 191 MiB decline in RAM use. A5OS
+now suggests the package. Existing Ubuntu installations can still reserve
+this memory. Check `/sys/kernel/kexec_crash_size` for the size in bytes.
+
+Dock PSS went from 103.6 to 14.9 MiB. Lumen previously held 59.0 MiB at
+login and now starts on demand. Xwayland also ran during the first boot
+and was absent in the second. The pair includes differences between boots.
+For the desktop Snap run we installed the integrated test build
+`0.15.2~idle1+ubuntu26.10.1`, Chromium 3622, App Center 1522 and Snap desktop
+integration 403. The local build
+`0.15.1+ubuntu26.10.5` includes later styling changes. Its Lumen package
+payload matched the measured one byte for byte. It passed separate
+package and Wayland checks.
+
+The samples started about two minutes after signing in on A5OS. Omarchy
+had already settled when we dismissed the animated screen saver, waited
+ten seconds and sampled again. The table excludes the screen saver.
+Very low CPU values overlap and vary by a few scheduler ticks. These runs
+support a memory advantage in this configuration. Repeat on physical
+hardware with the same display and drivers before drawing conclusions
+about CPU, battery life or accelerated rendering.
+
+### Launcher tradeoff
+
+On the same host, the [quick action test](../lumen/tests/gnome/action_bench.py)
+used a private GNOME 51 Wayland display at 1280 × 720, 60 Hz, scale 1, with
+software rendering and release binaries. One fresh process took 761 ms from
+Super to a focused GTK frame before the change and 87 ms afterwards. The
+previous session normally started that process at login. Median warm opens
+over 50 trials took 21.9 and 22.6 ms respectively. The Shell entry accepts
+typing during startup. The [idle test](../lumen/tests/gnome/idle.py) verified
+immediate typing and submission both at login and after the two-minute
+timeout. These observations exclude physical input and scanout.
+
+The dock and launcher use GTK 4.24's per-display renderer override for
+Cairo. This private GTK interface is version gated. Other versions keep
+GTK's default, and an explicit `GSK_RENDERER` wins. Applications launched
+by either component keep their own rendering settings.
+
 ## Compare two packaged builds
 
 Run from the repository root on Ubuntu Desktop 26.10. Use the same computer,

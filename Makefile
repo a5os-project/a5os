@@ -9,6 +9,7 @@ help:
 	@echo 'See docs/development.md for the test and promotion workflow.'
 
 quick:
+	/usr/bin/python3 -I tests/idle-check.py
 	/usr/bin/python3 -I tests/terminal.py packages/a5os-desktop/usr/share/a5os/terminal.py
 	bash -n a5os
 	bash tests/dracut-nvidia.sh
