@@ -26,6 +26,14 @@ class SessionTest(unittest.TestCase):
             self.assertIn("const allowSwitch = false;", (directory / "misc/systemActions.js").read_text())
             self.assertNotIn("org.gnome.DisplayManager", (directory / "misc/loginManager.js").read_text())
 
+    def test_wallpaper_sizes(self):
+        imports = "import Gio from 'gi://Gio';\nimport GDesktopEnums from 'gi://GDesktopEnums';\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "wallpaper.js"
+            script.write_text(imports + Path("packaging/wallpaper.js").read_text() +
+                              Path("tests/wallpaper.js").read_text())
+            subprocess.run(["/usr/bin/gjs", "-m", script], check=True, env={"HOME": tmp})
+
     def test_verifier(self):
         module = Path("packaging/unlock.js").read_text()
         verifier = module[module.index("const serviceName"):module.index("export const PamPrompt")]

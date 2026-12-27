@@ -17,6 +17,27 @@ for package in flow-torrent a5os-sculta xdg-desktop-portal-gnome; do
 done
 desktop=$(dpkg-deb -f "$setdir"/a5os-desktop_"${version}"_*.deb Depends)
 [[ $desktop == *"a5os-session-base (= $version)"* && $desktop != *ubuntu-desktop-minimal* ]]
+# Test the files the session actually sees, including the original 4K set.
+dpkg-deb -x "$setdir/a5os-desktop_${version}_all.deb" "$tmp/desktop"
+/usr/bin/python3 -I - "$tmp/desktop/usr/share" <<'PY'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+share = Path(sys.argv[1])
+catalog = ET.parse(share / "gnome-background-properties/a5os.xml")
+for wallpaper in catalog.findall("wallpaper"):
+    for tag in ("filename", "filename-dark"):
+        original = share / Path(wallpaper.findtext(tag)).relative_to("/usr/share")
+        for height in (720, 1080, 1440, 2160):
+            path = original if height == 2160 else original.parent / str(height) / original.name
+            info, width, actual = GdkPixbuf.Pixbuf.get_file_info(str(path))
+            assert info and (width, actual) == (height * 16 // 9, height), path
+PY
 base=$tmp/base
 dpkg-deb -R "$setdir"/a5os-session-base_"${version}"_*.deb "$base"
 (cd "$base" && md5sum --check DEBIAN/md5sums)

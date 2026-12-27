@@ -7,7 +7,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-pub fn run() -> Result<ExitCode> {
+pub fn run(wallpaper: bool) -> Result<ExitCode> {
     if !Path::new("/run/systemd/seats").is_dir() {
         return Err("logind is required".into());
     }
@@ -52,18 +52,25 @@ pub fn run() -> Result<ExitCode> {
         Err(err) => return Err(err.into()),
     }
     DirBuilder::new().mode(0o700).create(&directory)?;
-    let result = launch(&env, &guard);
+    let result = launch(&env, &guard, wallpaper);
     fs::remove_dir_all(directory)?;
     result
 }
 
-fn launch(env: &Path, guard: &fs::File) -> Result<ExitCode> {
+fn launch(env: &Path, guard: &fs::File, wallpaper: bool) -> Result<ExitCode> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(env)?;
-    writeln!(file, "G_RESOURCE_OVERLAYS=/org/gnome/shell={LIB}/shell")?;
+    write!(file, "G_RESOURCE_OVERLAYS=/org/gnome/shell={LIB}/shell")?;
+    if wallpaper {
+        write!(
+            file,
+            ":/org/gnome/shell/ui/background.js={LIB}/background.js"
+        )?;
+    }
+    writeln!(file)?;
     drop(file);
     // GNOME inherits the same lock if the waiting parent is interrupted.
     fcntl_setfd(guard, FdFlags::empty())?;

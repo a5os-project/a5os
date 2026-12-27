@@ -123,6 +123,11 @@ The username identifies the locked session. Sign out to change users.
   reviewed digests used by the build. Each check reads the files afresh.
   A failed check displays a retry action and console instructions.
   Preview it with `--preview --recovery`.
+- A separate optional overlay selects a smaller copy of the bundled Horizon
+  wallpaper when every display can use it at native resolution. The session
+  checks both GNOME's background module and the generated file against their
+  reviewed digests. A mismatch skips this optimization. GNOME loads the
+  original image if a smaller copy is unavailable.
 - The Rust session launcher holds a per-user lock while GNOME runs. It
   protects a small environment file in the runtime directory.
   Only the Ubuntu Shell service reads it. Logout removes it. No session

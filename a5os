@@ -146,6 +146,7 @@ build_desktop() {
   # The GTK 3 file portal uses Ubuntu's installed base theme.
   ln -s ../../Yaru/gtk-3.0/gtk.gresource "$tree/usr/share/themes/A5OS/gtk-3.0/gtk.gresource"
   /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
+  /usr/bin/python3 -I "$input/wallpapers.py" "$tree/usr/share/backgrounds/a5os"
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
   chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"

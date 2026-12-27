@@ -13,5 +13,9 @@
     "misc/loginManager.js": "d62a27f8cf45156b1e04c764daebb02bd40e50819324444c09caf427e27394e0",
     "ui/unlockDialog.js": "740eaf113ff897c31feb27e8f3baa0acfd9d42718ce8111a829a91254ebdfb24",
     "misc/systemActions.js": "620ecf5f15b40831687b42ff0f360c80bd14c8121c16e07b1986b3d86e64a069"
+  },
+  "wallpaper": {
+    "resource": "4c3aed5c8c91d24f6dd2baf34dc2e2d8481ae7f49d9801fc27d73a0293bb2223",
+    "overlay": "991e56f5270a3716960b2878237effd8ebc0eec3e5dff3c7cc2ef81eb596b282"
   }
 }

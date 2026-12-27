@@ -20,6 +20,13 @@ type Digests = BTreeMap<String, String>;
 struct Reviewed {
     resources: Digests,
     overlays: Digests,
+    wallpaper: Wallpaper,
+}
+
+#[derive(Deserialize)]
+struct Wallpaper {
+    resource: String,
+    overlay: String,
 }
 
 fn verify(path: &str, data: &[u8], digest: &str) -> Result<()> {
@@ -30,7 +37,7 @@ fn verify(path: &str, data: &[u8], digest: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_shell(bytes: glib::Bytes, expected: &Digests) -> Result<()> {
+fn check_shell(bytes: glib::Bytes, expected: &Digests) -> Result<gio::Resource> {
     // Read the resource section as data. Never load the library into our process.
     let elf = ElfBytes::<AnyEndian>::minimal_parse(&bytes)?;
     let section = elf
@@ -50,15 +57,30 @@ fn check_shell(bytes: glib::Bytes, expected: &Digests) -> Result<()> {
         )?;
         verify(path, &data, digest)?;
     }
-    Ok(())
+    Ok(resources)
 }
 
-fn check_installed(lib: &Path) -> Result<()> {
+// Never make login depend on the wallpaper optimization. A different Shell
+// revision, missing file or mismatched digest leaves the stock loader in use.
+fn wallpaper_supported(resources: &gio::Resource, lib: &Path, reviewed: &Wallpaper) -> Result<()> {
+    let path = lib.join("background.js");
+    if !path.symlink_metadata()?.is_file() {
+        return Err("Invalid wallpaper overlay".into());
+    }
+    let original = resources.lookup_data(
+        "/org/gnome/shell/ui/background.js",
+        gio::ResourceLookupFlags::NONE,
+    )?;
+    verify("ui/background.js", &original, &reviewed.resource)?;
+    verify("background.js", &fs::read(path)?, &reviewed.overlay)
+}
+
+fn check_installed(lib: &Path) -> Result<bool> {
     let reviewed: Reviewed = serde_json::from_str(include_str!("../../packaging/reviewed.json"))?;
     // SAFETY: this is a fixed, system-owned shared library. Package updates
     // replace its inode rather than modifying the mapped file in place.
     let shell = unsafe { memmap2::Mmap::map(&fs::File::open(SHELL)?)? };
-    check_shell(glib::Bytes::from_owned(shell), &reviewed.resources)?;
+    let resources = check_shell(glib::Bytes::from_owned(shell), &reviewed.resources)?;
 
     // Require exactly the reviewed tree, including directories. Never follow
     // links or ignore unreadable entries in a resource overlay.
@@ -106,7 +128,7 @@ fn check_installed(lib: &Path) -> Result<()> {
             nix::unistd::access(&path, nix::unistd::AccessFlags::X_OK)?;
         }
     }
-    Ok(())
+    Ok(wallpaper_supported(&resources, lib, &reviewed.wallpaper).is_ok())
 }
 
 fn main() -> Result<ExitCode> {
@@ -115,11 +137,11 @@ fn main() -> Result<ExitCode> {
         [] => false,
         _ => return Err("Usage: session [--health]".into()),
     };
-    check_installed(Path::new(LIB))?;
+    let wallpaper = check_installed(Path::new(LIB))?;
     if health {
         Ok(ExitCode::SUCCESS)
     } else {
-        desktop::run()
+        desktop::run(wallpaper)
     }
 }
 

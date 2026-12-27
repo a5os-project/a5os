@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Build and review the private GNOME Shell 51 password backend."""
+"""Build and review the private GNOME Shell 51 session overlays."""
 import hashlib
 import json
 from pathlib import Path
@@ -14,10 +14,10 @@ NOTICE = "// GNOME Shell, GPL-2.0-or-later. Modified by A5OS on 2026-12-27 for g
 REVIEWED = json.loads(Path(__file__).with_name("reviewed.json").read_text())
 
 
-def source(path, shell=SHELL):
+def source(path, shell=SHELL, digest=None):
     data = subprocess.check_output(
         ["/usr/bin/gresource", "--section", "shell_js_resources", "extract", shell, f"{ROOT}/{path}"])
-    if hashlib.sha256(data).hexdigest() != REVIEWED["resources"][path]:
+    if hashlib.sha256(data).hexdigest() != (digest or REVIEWED["resources"][path]):
         raise SystemExit(f"Unsupported GNOME Shell resource {path}")
     return data.decode()
 
@@ -87,6 +87,43 @@ export async function registerDisplayWithGDM() {}
     return result
 
 
+def wallpaper(shell=SHELL):
+    reviewed = REVIEWED["wallpaper"]
+    module = source("ui/background.js", shell, reviewed["resource"])
+    helper = Path(__file__).with_name("wallpaper.js").read_text()
+    module = replace_block(module, "    updateResolution() {", "        if (this._animation)", """    updateResolution() {
+        if (this._horizon && !this._horizon.equal(
+            horizonTexture(this._file, this._style, this._layoutManager.monitors)))
+            this._emitChangedSignal();
+""")
+    # Release the previous size after a mode switch. Actors retain their own
+    # references until Shell finishes the fade.
+    module = replace_block(module, "        this._cancellable.cancel();", "\n", """        this._cancellable.cancel();
+        if (this._horizon) {
+            const cache = getBackgroundTextureCache();
+            cache.purge(this._horizon);
+            cache.purge(this._file);
+        }""")
+    module = replace_block(module, "            const {texture, colorState} = await cache.load(file,",
+                           "            this.set_texture(", """            this._horizon = horizonTexture(file, this._style, this._layoutManager.monitors);
+            let entry;
+            if (this._horizon && !this._horizon.equal(file)) {
+                try {
+                    entry = await cache.load(this._horizon, this._cancellable);
+                } catch {
+                    if (this._cancellable.is_cancelled())
+                        return;
+                    // The desktop package may be older or partially upgraded.
+                }
+            }
+            const {texture, colorState} = entry ?? await cache.load(file, this._cancellable);
+""")
+    result = NOTICE + module + "\n" + helper
+    if hashlib.sha256(result.encode()).hexdigest() != reviewed["overlay"]:
+        raise SystemExit("Generated wallpaper overlay differs from reviewed file")
+    return result
+
+
 def prepare(directory):
     # Build time only. Never write executable JavaScript into a user profile.
     for path, data in overlays().items():
@@ -98,12 +135,16 @@ def prepare(directory):
 def main():
     if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
         overlays(*sys.argv[2:])
+        wallpaper(*sys.argv[2:])
         print("Reviewed Shell resources and A5OS overlays verified.")
         return 0
     if sys.argv[1:2] == ["--stage"] and len(sys.argv) == 3:
         prepare(Path(sys.argv[2]))
         return 0
-    raise SystemExit("Usage: session [--check [libshell] | --stage DIRECTORY]")
+    if sys.argv[1:2] == ["--wallpaper"] and len(sys.argv) == 3:
+        Path(sys.argv[2]).write_text(wallpaper())
+        return 0
+    raise SystemExit("Usage: session [--check [libshell] | --stage DIRECTORY | --wallpaper FILE]")
 
 
 if __name__ == "__main__":
