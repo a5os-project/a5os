@@ -74,3 +74,30 @@ call org.mpris.MediaPlayer2.Quit
 wait "$pid"
 trap - EXIT
 SESSION
+
+# Logout can disconnect the session bus before the compositor closes. Keep
+# the private display alive long enough to exercise the MPRIS name-lost path.
+env -i HOME="$PWD/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$PWD/runtime" GSETTINGS_BACKEND=memory GTK_A11Y=none \
+    LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=gl GDK_BACKEND=x11 \
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" PLAYER="$player" \
+    xvfb-run -a -s '-screen 0 1280x900x24 +extension GLX -nolisten tcp' \
+    timeout 20 bash -eu <<'LOGOUT'
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/player-bus"
+dbus-daemon --session --nofork --address="$DBUS_SESSION_BUS_ADDRESS" &
+bus=$!
+trap 'kill "$bus" 2>/dev/null || true' EXIT
+for i in {1..100}; do test -S "$XDG_RUNTIME_DIR/player-bus" && break; sleep .03; done
+"$PLAYER" 'Test video.mp4' >logout.log 2>&1 &
+pid=$!
+trap 'kill "$pid" "$bus" 2>/dev/null || true; cat logout.log' EXIT
+gdbus wait --session --timeout 8 org.mpris.MediaPlayer2.a5osPlayer
+kill "$bus"
+wait "$bus" || true
+trap 'kill "$pid" 2>/dev/null || true; cat logout.log' EXIT
+sleep .5
+if grep -Eq 'panicked|cannot unwind' logout.log; then exit 1; fi
+if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
+wait "$pid" || [[ $? == 143 ]]
+trap - EXIT
+LOGOUT

@@ -42,7 +42,11 @@ The smoke test accepts an optional absolute path to the executable. It uses
 FFmpeg, Xvfb, xauth, Openbox, D-Bus, xdotool, ImageMagick and Mesa software
 OpenGL. It generates a silent fixture, measures rendered pixels at several
 window sizes, exercises MPRIS and keyboard shortcuts, and checks recovery
-after an invalid file. Use a separate Wayland session and real hardware to
+after an invalid file and disconnection of the private session bus.
+The [packaged Wayland test](../../tests/apps-wayland.sh) checks a captured
+frame on the GNOME desktop. GTK may provide desktop OpenGL or OpenGL ES.
+Run `bash tests/apps-default.sh` from the A5OS root to stage the media
+libraries and run both checks. Use real hardware to
 validate audio output, hardware decoding, display scaling and media keys.
 
 The render loop is callback-driven. libmpv wakes the GTK main context for

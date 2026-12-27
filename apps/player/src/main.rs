@@ -103,7 +103,8 @@ impl Player {
         let layout = gtk::Box::new(Vertical, 0);
         let overlay = gtk::Overlay::builder().vexpand(true).build();
         let video = gtk::GLArea::builder()
-            .allowed_apis(gdk::GLAPI::GL)
+            // GTK can negotiate an EGL/GLES context on Wayland even when desktop GL is unavailable.
+            .allowed_apis(gdk::GLAPI::GL | gdk::GLAPI::GLES)
             .auto_render(false)
             .build();
         video.connect_realize(|area| {

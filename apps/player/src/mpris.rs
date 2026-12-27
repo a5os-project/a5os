@@ -125,10 +125,14 @@ pub fn register(bus: &gio::DBusConnection) -> Result<(), glib::Error> {
             })
             .build()?;
     }
-    gio::bus_own_name_on_connection(
-        bus,
+    // GApplication uses GIO's shared session connection. This API accepts
+    // a missing connection on logout. The on-connection binding in gio
+    // 0.22 requires a non-null connection even in the name-lost callback.
+    gio::bus_own_name(
+        gio::BusType::Session,
         "org.mpris.MediaPlayer2.a5osPlayer",
         gio::BusNameOwnerFlags::NONE,
+        |_, _| {},
         |_, _| {},
         |_, _| {},
     );
