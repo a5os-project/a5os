@@ -1,15 +1,14 @@
+mod controls;
 mod mpris;
 mod mpv;
 
-use gtk::{
-    Orientation::{Horizontal, Vertical},
-    gdk, gio, glib,
-    prelude::*,
-};
+use controls::Controls;
+use gtk::{Orientation::Vertical, gdk, gio, glib, prelude::*};
 use mpv::{Engine, Update};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    time::Duration,
 };
 
 thread_local! {
@@ -24,9 +23,14 @@ fn active(f: impl FnOnce(&Player)) {
 
 fn action(icon: &str, tip: &str, handler: impl Fn(&Player) + 'static) -> gtk::Button {
     let button = a5os_ui::button(icon, tip);
-    button.add_css_class("flat");
     button.connect_clicked(move |_| active(&handler));
     button
+}
+
+fn cancel(timer: &RefCell<Option<glib::SourceId>>) {
+    if let Some(id) = timer.take() {
+        id.remove();
+    }
 }
 
 fn clock(seconds: f64) -> String {
@@ -50,13 +54,12 @@ struct Player {
     video: gtk::GLArea,
     title: gtk::Label,
     status: gtk::Box,
-    controls: gtk::Box,
-    seek: gtk::Scale,
-    elapsed: gtk::Label,
-    total: gtk::Label,
-    play: gtk::Button,
-    mute: gtk::Button,
-    volume: gtk::Scale,
+    controls: Controls,
+    feedback: gtk::Label,
+    hide_feedback: RefCell<Option<glib::SourceId>>,
+    pending_seek: RefCell<Option<glib::SourceId>>,
+    pending_click: RefCell<Option<glib::SourceId>>,
+    muted: Cell<bool>,
     fullscreen: gtk::Button,
     compact: gtk::Button,
     previous_size: Cell<Option<(i32, i32)>>,
@@ -72,7 +75,7 @@ impl Player {
             .application(app)
             .title("Player")
             .default_width(900)
-            .default_height(630)
+            .default_height(650)
             .build();
         a5os_ui::style_window(&window);
         window.set_icon_name(Some("org.a5os.Player"));
@@ -132,10 +135,30 @@ impl Player {
             glib::Propagation::Stop
         });
         let click = gtk::GestureClick::new();
+        // Wait for GTK's double-click interval so fullscreen never pauses playback.
+        click.connect_pressed(|_, _, _, _| {
+            active(|p| {
+                cancel(&p.pending_click);
+                GtkWindowExt::set_focus(&p.window, gtk::Widget::NONE);
+            });
+        });
         click.connect_released(|_, count, _, _| {
-            if count == 2 {
-                active(Self::toggle_fullscreen);
-            }
+            active(|p| match count {
+                1 if p.loaded.get() => {
+                    let delay = p.window.settings().gtk_double_click_time() as u64;
+                    p.pending_click.replace(Some(glib::timeout_add_local_once(
+                        Duration::from_millis(delay),
+                        || {
+                            active(|p| {
+                                p.pending_click.take();
+                                p.toggle();
+                            });
+                        },
+                    )));
+                }
+                2 => p.toggle_fullscreen(),
+                _ => {}
+            });
         });
         video.add_controller(click);
         overlay.set_child(Some(&video));
@@ -153,117 +176,25 @@ impl Player {
         overlay.add_controller(drop);
         layout.append(&overlay);
 
-        let controls = gtk::Box::new(Horizontal, 6);
-        controls.add_css_class("player-controls");
-        controls.set_margin_start(12);
-        controls.set_margin_end(12);
-        controls.set_margin_top(9);
-        controls.set_margin_bottom(9);
-        let play = action(
-            "media-playback-start-symbolic",
-            "Play (Space)",
-            Self::toggle,
-        );
-        play.set_css_classes(&[
-            "circular",
-            "suggested-action",
-            "a5os-primary",
-            "player-toggle",
-        ]);
-        let elapsed = gtk::Label::new(Some("0:00"));
-        let total = gtk::Label::new(Some("0:00"));
-        elapsed.add_css_class("numeric");
-        total.add_css_class("numeric");
-        total.add_css_class("dim-label");
-        let seek = gtk::Scale::with_range(Horizontal, 0., 1., 0.1);
-        seek.set_hexpand(true);
-        seek.update_property(&[gtk::accessible::Property::Label("Playback position")]);
-        seek.connect_change_value(|_, _, value| {
-            active(|p| p.command(&["seek", &value.to_string(), "absolute"]));
-            glib::Propagation::Proceed
-        });
-        let mute = action("audio-volume-high-symbolic", "Mute (M)", |p| {
-            p.command(&["cycle", "mute"])
-        });
-        let volume = gtk::Scale::with_range(Horizontal, 0., 100., 1.);
-        volume.set_width_request(95);
-        volume.update_property(&[gtk::accessible::Property::Label("Volume")]);
-        volume.connect_change_value(|_, _, value| {
-            active(|p| p.command(&["set", "volume", &value.to_string()]));
-            glib::Propagation::Proceed
-        });
-        controls.append(&action(
-            "media-seek-backward-symbolic",
-            "Back 10 seconds (←)",
-            |p| p.jump(-10.),
-        ));
-        controls.append(&play);
-        controls.append(&action(
-            "media-seek-forward-symbolic",
-            "Forward 10 seconds (→)",
-            |p| p.jump(10.),
-        ));
-        controls.append(&elapsed);
-        controls.append(&seek);
-        controls.append(&total);
-        controls.append(&mute);
-        controls.append(&volume);
-        let subs = gtk::MenuButton::builder()
-            .icon_name("media-view-subtitles-symbolic")
-            .tooltip_text("Subtitles")
+        let feedback = gtk::Label::builder()
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::End)
+            .margin_bottom(16)
+            .css_classes(["osd", "numeric", "player-feedback"])
+            .can_target(false)
+            .visible(false)
             .build();
-        subs.add_css_class("flat");
-        let popover = gtk::Popover::new();
-        let options = gtk::Box::new(Vertical, 3);
-        for (text, handler) in [
-            (
-                "Show or hide subtitles",
-                (|p: &Player| p.command(&["cycle", "sub-visibility"])) as fn(&Player),
-            ),
-            ("Next subtitle track", |p| p.command(&["cycle", "sub"])),
-            ("Open subtitles…", |p| p.choose(true)),
-        ] {
-            let item = gtk::Button::with_label(text);
-            item.add_css_class("flat");
-            let weak = popover.downgrade();
-            item.connect_clicked(move |_| {
-                if let Some(menu) = weak.upgrade() {
-                    menu.popdown();
-                }
-                active(handler);
-            });
-            options.append(&item);
-        }
-        popover.set_child(Some(&options));
-        subs.set_popover(Some(&popover));
-        controls.append(&subs);
-        layout.append(&controls);
+        overlay.add_overlay(&feedback);
+        let controls = Controls::new(&overlay);
+        layout.append(&controls.bar);
         window.set_child(Some(&layout));
 
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(|_, key, _, mods| {
-            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
-            match key {
-                gdk::Key::o if ctrl => active(|p| p.choose(false)),
-                gdk::Key::q if ctrl => active(|p| p.window.close()),
-                gdk::Key::p => active(Self::toggle_compact),
-                gdk::Key::f => active(Self::toggle_fullscreen),
-                gdk::Key::Escape => active(|p| {
-                    if p.window.is_fullscreen() {
-                        p.window.unfullscreen();
-                    } else if p.previous_size.get().is_some() {
-                        p.toggle_compact();
-                    }
-                }),
-                gdk::Key::space => active(Self::toggle),
-                gdk::Key::Left => active(|p| p.jump(-10.)),
-                gdk::Key::Right => active(|p| p.jump(10.)),
-                gdk::Key::m => active(|p| p.command(&["cycle", "mute"])),
-                gdk::Key::s => active(|p| p.command(&["cycle", "sub-visibility"])),
-                _ => return glib::Propagation::Proceed,
-            }
-            glib::Propagation::Stop
+            let mut result = glib::Propagation::Proceed;
+            active(|p| result = p.handle_key(key, mods));
+            result
         });
         window.add_controller(keys);
         window.connect_fullscreened_notify(|w| {
@@ -291,12 +222,11 @@ impl Player {
             video,
             status,
             controls,
-            seek,
-            elapsed,
-            total,
-            play,
-            mute,
-            volume,
+            feedback,
+            hide_feedback: RefCell::new(None),
+            pending_seek: RefCell::new(None),
+            pending_click: RefCell::new(None),
+            muted: Cell::new(false),
             fullscreen,
             compact,
             previous_size: Cell::new(None),
@@ -307,6 +237,57 @@ impl Player {
         };
         player.idle();
         player
+    }
+
+    fn handle_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
+        use gdk::Key;
+        use glib::Propagation::{Proceed, Stop};
+
+        let mods = mods & gtk::accelerator_get_default_mod_mask();
+        if key == Key::q && mods == gdk::ModifierType::CONTROL_MASK {
+            self.window.close();
+            return Stop;
+        }
+        // Enter activates focused buttons. Keep Space for playback even when
+        // a dismissed popover has returned focus to its menu button.
+        if let Some(focus) = GtkWindowExt::focus(&self.window) {
+            if focus.ancestor(gtk::Popover::static_type()).is_some() {
+                return Proceed;
+            }
+            if focus.has_visible_focus()
+                && focus.is::<gtk::Scale>()
+                && matches!(
+                    key,
+                    Key::Left | Key::Right | Key::Up | Key::Down | Key::Home
+                )
+            {
+                return Proceed;
+            }
+        }
+        let ctrl = mods == gdk::ModifierType::CONTROL_MASK;
+        match key {
+            Key::o if ctrl => self.choose(false),
+            Key::slash if ctrl && self.controls.bar.is_mapped() => self.controls.shortcuts.popup(),
+            _ if !mods.is_empty() => return Proceed,
+            Key::p => self.toggle_compact(),
+            Key::f => self.toggle_fullscreen(),
+            Key::Escape if self.window.is_fullscreen() => self.window.unfullscreen(),
+            Key::Escape if self.previous_size.get().is_some() => self.toggle_compact(),
+            Key::space => self.toggle(),
+            _ if !self.loaded.get() => return Proceed,
+            Key::Left => self.jump(-10.),
+            Key::Right => self.jump(10.),
+            Key::Up => self.set_volume(self.controls.volume.value() + 5.),
+            Key::Down => self.set_volume(self.controls.volume.value() - 5.),
+            Key::m => self.toggle_mute(),
+            Key::s => self.command(&["cycle", "sub-visibility"]),
+            Key::Home => self.seek_to(0.),
+            _ if let Some(digit) = key.to_unicode().and_then(|c| c.to_digit(10)) => {
+                self.seek_to(self.duration.get() * digit as f64 / 10.)
+            }
+            _ => return Proceed,
+        }
+        Stop
     }
 
     fn show(&self, icon: &str, title: &str, message: &str, open: bool) {
@@ -325,8 +306,24 @@ impl Player {
         self.status.set_visible(true);
     }
 
-    fn idle(&self) {
+    fn reset_playback(&self) {
         self.loaded.set(false);
+        self.clear_pending();
+        self.position.set(0.);
+        self.duration.set(0.);
+        self.controls.set_position(0.);
+        self.controls.set_duration(0.);
+    }
+
+    fn clear_pending(&self) {
+        cancel(&self.pending_click);
+        cancel(&self.pending_seek);
+        cancel(&self.hide_feedback);
+        self.feedback.set_visible(false);
+    }
+
+    fn idle(&self) {
+        self.reset_playback();
         if self.previous_size.get().is_some() {
             self.toggle_compact();
         }
@@ -346,7 +343,7 @@ impl Player {
         if self.previous_size.get().is_some() {
             self.toggle_compact();
         }
-        self.loaded.set(false);
+        self.reset_playback();
         self.title.set_label("Player");
         self.compact.set_sensitive(false);
         self.controls.set_visible(false);
@@ -416,10 +413,7 @@ impl Player {
         if files.is_empty() {
             return;
         }
-        self.loaded.set(false);
-        self.position.set(0.);
-        self.elapsed.set_label("0:00");
-        self.seek.set_value(0.);
+        self.reset_playback();
         self.status.set_visible(false);
         self.controls.set_visible(false);
         for (i, file) in files.iter().enumerate() {
@@ -438,7 +432,7 @@ impl Player {
 
     fn resume(&self) {
         if self.eof.get() {
-            self.command(&["seek", "0", "absolute"]);
+            self.seek(0., "absolute");
         }
         self.command(&["set", "pause", "no"]);
     }
@@ -448,15 +442,85 @@ impl Player {
             self.choose(false);
         } else if self.paused.get() || self.eof.get() {
             self.resume();
+            if !self.controls.bar.is_mapped() {
+                self.flash("Playing");
+            }
         } else {
             self.command(&["set", "pause", "yes"]);
+            if !self.controls.bar.is_mapped() {
+                self.flash("Paused");
+            }
+        }
+    }
+
+    fn flash(&self, text: &str) {
+        cancel(&self.hide_feedback);
+        self.controls.hide_preview();
+        self.feedback.set_label(text);
+        self.feedback.set_visible(true);
+        self.hide_feedback
+            .replace(Some(glib::timeout_add_local_once(
+                Duration::from_millis(950),
+                || {
+                    active(|p| {
+                        p.hide_feedback.take();
+                        p.feedback.set_visible(false);
+                    });
+                },
+            )));
+    }
+
+    fn toggle_mute(&self) {
+        if self.loaded.get() {
+            self.command(&["cycle", "mute"]);
+            self.flash(if self.muted.get() { "Unmuted" } else { "Muted" });
+        }
+    }
+
+    fn set_volume(&self, value: f64) {
+        if self.loaded.get() {
+            let value = value.clamp(0., 100.);
+            if self.muted.get() && value > 0. {
+                self.command(&["set", "mute", "no"]);
+            }
+            self.command(&["set", "volume", &value.to_string()]);
+            self.flash(&format!("Volume  {value:.0}%"));
+        }
+    }
+
+    // Follow the pointer immediately. Coalesce motion events before asking mpv
+    // to decode an exact frame, and keep clock updates from fighting the thumb.
+    fn scrub(&self, value: f64) {
+        cancel(&self.pending_seek);
+        let target = value.clamp(0., self.duration.get());
+        self.controls.scrub_to(target);
+        self.pending_seek.replace(Some(glib::timeout_add_local_once(
+            Duration::from_millis(70),
+            move || {
+                active(|p| {
+                    p.pending_seek.take();
+                    p.seek(target, "absolute+exact");
+                });
+            },
+        )));
+    }
+
+    fn seek(&self, seconds: f64, mode: &str) {
+        cancel(&self.pending_seek);
+        self.command(&["seek", &seconds.to_string(), mode]);
+    }
+
+    fn seek_to(&self, value: f64) {
+        if self.duration.get() > 0. {
+            self.seek(value, "absolute+exact");
+            self.flash(&clock(value));
         }
     }
 
     fn jump(&self, seconds: f64) {
-        if self.loaded.get() {
-            self.command(&["seek", &seconds.to_string(), "relative"]);
-        }
+        self.seek(seconds, "relative+exact");
+        let target = (self.position.get() + seconds).clamp(0., self.duration.get());
+        self.flash(&format!("{seconds:+.0} s   {}", clock(target)));
     }
 
     fn drain(&self) {
@@ -469,6 +533,7 @@ impl Player {
                 Update::Index(value) => self.index.set(value),
                 Update::Count(value) => self.count.set(value),
                 Update::Loaded => {
+                    self.clear_pending();
                     self.loaded.set(true);
                     self.track.set(self.track.get() + 1);
                     self.compact.set_sensitive(true);
@@ -505,23 +570,24 @@ impl Player {
                     self.eof.set(value);
                     self.play_icon();
                 }
-                Update::Muted(value) => self.mute.set_icon_name(if value {
-                    "audio-volume-muted-symbolic"
-                } else {
-                    "audio-volume-high-symbolic"
-                }),
-                Update::Volume(value) => self.volume.set_value(value),
+                Update::Muted(value) => {
+                    self.muted.set(value);
+                    self.controls.update_sound(value);
+                }
+                Update::Volume(value) => {
+                    self.controls.volume.set_value(value);
+                    self.controls.update_sound(self.muted.get());
+                }
                 Update::Time(value) => {
-                    if self.position.replace(value) as u64 != value as u64 {
-                        self.elapsed.set_label(&clock(value));
+                    self.position.set(value);
+                    if self.pending_seek.borrow().is_none() {
+                        self.controls.set_position(value);
                     }
-                    self.seek.set_value(value);
                 }
                 Update::Duration(value) => {
                     self.duration.set(value);
-                    self.total.set_label(&clock(value));
-                    self.seek.set_range(0., value.max(0.1));
-                    self.seek.set_value(self.position.get());
+                    self.controls.set_duration(value);
+                    self.controls.set_position(self.position.get());
                 }
             }
         }
@@ -549,17 +615,17 @@ impl Player {
     }
 
     fn play_icon(&self) {
-        if self.paused.get() || self.eof.get() {
-            self.play
-                .update_property(&[gtk::accessible::Property::Label("Play")]);
-            self.play.set_icon_name("media-playback-start-symbolic");
-            self.play.set_tooltip_text(Some("Play (Space)"));
+        let (icon, label) = if self.eof.get() {
+            ("view-refresh-symbolic", "Replay (Space)")
+        } else if self.paused.get() {
+            ("media-playback-start-symbolic", "Play (Space)")
         } else {
-            self.play
-                .update_property(&[gtk::accessible::Property::Label("Pause")]);
-            self.play.set_icon_name("media-playback-pause-symbolic");
-            self.play.set_tooltip_text(Some("Pause (Space)"));
-        }
+            ("media-playback-pause-symbolic", "Pause (Space)")
+        };
+        let play = &self.controls.play;
+        play.set_icon_name(icon);
+        play.set_tooltip_text(Some(label));
+        play.update_property(&[gtk::accessible::Property::Label(label)]);
     }
 }
 
@@ -607,8 +673,12 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|_| {
         a5os_ui::init();
         let css = gtk::CssProvider::new();
-        css.load_from_string(".player-status { background-color: var(--window-bg-color); } window.a5os button.a5os-primary.player-toggle { min-width: 32px; min-height: 32px; padding: 2px; border-radius: 50%; }");
-        gtk::style_context_add_provider_for_display(&gdk::Display::default().unwrap(),&css,gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        css.load_from_string(include_str!("style.css"));
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().unwrap(),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     });
     app.connect_activate(|app| show(app, &[]));
     app.connect_open(|app, files, _| show(app, files));

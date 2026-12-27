@@ -53,7 +53,7 @@ fn property(p: &Player, key: &str) -> Variant {
             fields.to_variant()
         }
         "Position" => ((p.position.get() * 1e6) as i64).to_variant(),
-        "Volume" => (p.volume.value() / 100.).to_variant(),
+        "Volume" => (p.controls.volume.value() / 100.).to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0_f64.to_variant(),
         "CanPlay" | "CanPause" => ready.to_variant(),
         "CanSeek" => (ready && p.duration.get() > 0.).to_variant(),
@@ -82,13 +82,13 @@ fn call(p: &Player, method: &str, args: Variant) {
             p.idle();
             changed(p);
         }
-        "Seek" => p.jump(args.child_get::<i64>(0) as f64 / 1e6),
+        "Seek" => p.seek(args.child_get::<i64>(0) as f64 / 1e6, "relative+exact"),
         "SetPosition" => {
             let position = args.child_get::<i64>(1) as f64 / 1e6;
             if track(p) == args.child_get::<ObjectPath>(0)
                 && (0.0..=p.duration.get()).contains(&position)
             {
-                p.command(&["seek", &position.to_string(), "absolute"]);
+                p.seek(position, "absolute+exact");
             }
         }
         "Next" if p.index.get() + 1 < p.count.get() => p.command(&["playlist-next"]),

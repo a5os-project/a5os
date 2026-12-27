@@ -58,8 +58,46 @@ xdotool key f
 check_video
 xdotool key Escape
 sleep .3
-xdotool windowsize "$(xdotool getactivewindow)" 480 340
+window=$(xdotool getactivewindow)
+xdotool windowsize "$window" 360 360
 check_video
+xdotool getwindowgeometry --shell "$window" | grep '^WIDTH=360$'
+# Exercise real GTK shortcuts and check libmpv state independently via MPRIS.
+xdotool key 5
+expect Position 'int64 12[0-9]\{6\}'
+xdotool key Left
+expect Position 'int64 2[0-9]\{6\}'
+xdotool key Home
+expect Position 'int64 0'
+xdotool key Down
+expect Volume '0\.9[45]'
+xdotool key Up
+expect Volume '1\.0'
+# Hovering over the narrow timeline must leave playback alone. Clicking
+# its midpoint should seek halfway through the 25-second clip.
+xdotool mousemove --window "$window" 180 282
+sleep .2
+expect Position 'int64 0'
+xdotool click 1
+expect Position 'int64 1[12][0-9]\{6\}'
+xdotool mousemove --window "$window" 180 150 click 1
+expect PlaybackStatus Playing
+xdotool click --repeat 2 --delay 90 1
+check_video
+xdotool getwindowgeometry --shell "$window" | grep '^WIDTH=1280$'
+expect PlaybackStatus Playing
+xdotool key Escape
+sleep .3
+xdotool key ctrl+slash
+sleep .2
+xdotool key Escape
+sleep .2
+call "$interface.Pause"
+expect PlaybackStatus Paused
+xdotool mousemove --window "$window" 180 150 click 1
+expect PlaybackStatus Playing
+xdotool click 1
+expect PlaybackStatus Paused
 xdotool key space
 expect PlaybackStatus Playing
 call "$interface.Stop"
