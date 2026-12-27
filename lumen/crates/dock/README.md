@@ -4,12 +4,17 @@
 
 The dock runs as a native Rust and GTK4 application on the primary display.
 Click an icon to open the app, switch back to its most recent window or minimize
-the focused window. A dot means the app is running. A longer orange mark shows
-focus. Right-click for **New Window**, **Pin to Dock** or **Unpin from Dock**
-and, for running apps, **Quit**.
+the focused window. Middle-click to request a new window. Right-click for
+**New Window**, **Pin to Dock** or **Unpin from Dock** and, for running apps,
+**Quit**.
+
+A dot means the app is running. A longer orange mark shows focus. A divider
+separates favorites from other open apps. Their icons stay in place as you
+switch windows. Hover over an icon to check its name and status.
 
 Drag an installed app from Lumen or drag a dock icon to the insertion line.
-The drop changes GNOME favorites. Escape and off-dock drops cancel it. A small
+Dropping over the running apps adds the pin at the end of your favorites.
+The updated tile briefly lights up. Escape and off-dock drops cancel it. A small
 plus sign marks the drop target when the dock is empty. Long lists shrink the
 icons down to 16 px and then scroll. Lumen, the dock itself, Show Apps,
 mounted volumes and Trash stay out of the list.

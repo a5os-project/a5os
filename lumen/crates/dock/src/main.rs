@@ -3,7 +3,7 @@
 mod model;
 use gio_unix::DesktopAppInfo;
 use gtk::{gdk, gio, glib, prelude::*};
-use model::{FRAME, GAP, PAD, PINS};
+use model::{DIVIDER, FRAME, GAP, PAD, PINS};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
@@ -35,6 +35,9 @@ struct Dock {
     pending: Cell<bool>,
     held: Cell<bool>,
     tiles: RefCell<Vec<Tile>>,
+    pinned: Cell<usize>,
+    feedback: RefCell<Option<String>>,
+    drop_mark: RefCell<Option<(gtk::Button, &'static str)>>,
     monitor: gio::AppInfoMonitor,
 }
 
@@ -80,6 +83,9 @@ impl Dock {
             pending: Cell::new(false),
             held: Cell::new(false),
             tiles: RefCell::new(vec![]),
+            pinned: Cell::new(0),
+            feedback: RefCell::new(None),
+            drop_mark: RefCell::new(None),
             monitor: gio::AppInfoMonitor::get(),
         });
         dock.shell.connect_changed(
@@ -172,7 +178,8 @@ impl Dock {
         );
     }
 
-    fn apply_snapshot(self: &Rc<Self>, state: Snapshot) {
+    fn apply_snapshot(self: &Rc<Self>, mut state: Snapshot) {
+        model::stabilize(&mut state.0, &self.snapshot.borrow().0);
         let old = self.snapshot.replace(state);
         let current = self.snapshot.borrow();
         if self.held.get() || *current == old {
@@ -216,8 +223,21 @@ impl Dock {
             .collect()
     }
 
-    fn save(&self, pins: Vec<String>) -> bool {
-        self.shell.is_writable(PINS) && self.shell.set_strv(PINS, pins).is_ok()
+    fn save(&self, pins: Vec<String>, id: &str) -> bool {
+        if pins == self.pins() {
+            return true;
+        }
+        if !self.shell.is_writable(PINS) {
+            return false;
+        }
+        // GSettings can dispatch changed synchronously, or the next render
+        // may wait for the drag or popover grab to finish.
+        self.feedback.replace(Some(id.to_owned()));
+        if self.shell.set_strv(PINS, pins).is_err() {
+            self.feedback.take();
+            return false;
+        }
+        true
     }
 
     fn app(id: &str) -> Option<DesktopAppInfo> {
@@ -255,10 +275,17 @@ impl Dock {
                 apps.push((id.clone(), app));
             }
         }
+        let pinned = apps.iter().take_while(|(id, _)| pins.contains(id)).count();
+        let split = pinned > 0 && pinned < apps.len();
+        let divider = if split { DIVIDER } else { 0 };
         let length = (*length).max(64);
-        let size = model::icon_size(apps.len(), length, self.settings.int("dash-max-icon-size"));
+        let size = model::icon_size(
+            apps.len(),
+            length - divider,
+            self.settings.int("dash-max-icon-size"),
+        );
         let side = size + PAD * 2;
-        let span = ((side + GAP) * apps.len().max(1) as i32 - GAP + FRAME).min(length);
+        let span = ((side + GAP) * apps.len().max(1) as i32 - GAP + FRAME + divider).min(length);
         let breadth = side + FRAME;
         use gtk::PolicyType::{Automatic, Never};
         if vertical {
@@ -272,7 +299,9 @@ impl Dock {
             .set_min_content_height(if vertical { span } else { breadth });
         self.window.set_default_size(1, 1);
         let mut tiles = self.tiles.borrow_mut();
-        if self.rail.first_child().is_none()
+        let previous = self.pinned.replace(pinned);
+        if previous != pinned
+            || self.rail.first_child().is_none()
             || !tiles
                 .iter()
                 .map(|t| &t.id)
@@ -282,7 +311,12 @@ impl Dock {
                 self.rail.remove(&child);
             }
             tiles.clear();
-            for (id, _) in &apps {
+            for (index, (id, _)) in apps.iter().enumerate() {
+                if split && index == pinned {
+                    let line = gtk::Box::new(direction, 0);
+                    line.add_css_class("divider");
+                    self.rail.append(&line);
+                }
                 let tile = self.tile(id);
                 self.rail.append(&tile.button);
                 tiles.push(tile);
@@ -300,8 +334,19 @@ impl Dock {
             cue.set_size_request(side, side);
             cue.set_pixel_size(size.min(24));
         }
-        for (tile, (id, app)) in tiles.iter().zip(apps) {
-            tile.update(&app, size, &position, running.contains(&id), focused == &id);
+        let feedback = self.feedback.take();
+        for (index, (tile, (id, app))) in tiles.iter().zip(apps).enumerate() {
+            tile.update(
+                &app,
+                size,
+                &position,
+                running.contains(&id),
+                focused == &id,
+                index < pinned,
+            );
+            if feedback.as_ref() == Some(&id) {
+                tile.button.add_css_class("placed");
+            }
         }
     }
 
@@ -348,6 +393,22 @@ impl Dock {
             }
         ));
         button.add_controller(click);
+        let middle = gtk::GestureClick::new();
+        middle.set_button(gdk::BUTTON_MIDDLE);
+        middle.connect_released(glib::clone!(
+            #[weak]
+            dock,
+            #[strong]
+            id,
+            #[weak]
+            button,
+            move |_, _, x, y| {
+                if button.contains(x, y) {
+                    dock.launch(&id, true);
+                }
+            }
+        ));
+        button.add_controller(middle);
         let source = gtk::DragSource::new();
         source.set_actions(gdk::DragAction::COPY);
         source.set_content(Some(&gdk::ContentProvider::for_value(&id.to_value())));
@@ -442,6 +503,7 @@ impl Dock {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let title = gtk::Label::new(Some(&app.display_name()));
         title.add_css_class("title");
+        title.set_xalign(0.);
         title.set_max_width_chars(28);
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         content.append(&title);
@@ -453,11 +515,27 @@ impl Dock {
         } else {
             "Pin to Dock"
         };
-        for label in ["New Window", pin_label, "Quit"] {
+        let pin_icon = if pinned {
+            "list-remove-symbolic"
+        } else {
+            "view-pin-symbolic"
+        };
+        for (label, icon) in [
+            ("New Window", "window-new-symbolic"),
+            (pin_label, pin_icon),
+            ("Quit", "window-close-symbolic"),
+        ] {
             if label == "Quit" && !self.snapshot.borrow().0.contains(&id) {
                 continue;
             }
-            let item = gtk::Button::with_label(label);
+            if label == "Quit" {
+                content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            }
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            row.append(&gtk::Image::from_icon_name(icon));
+            row.append(&gtk::Label::new(Some(label)));
+            let item = gtk::Button::builder().child(&row).build();
+            item.update_property(&[gtk::accessible::Property::Label(label)]);
             item.add_css_class("flat");
             item.set_sensitive(label != pin_label || self.shell.is_writable(PINS));
             item.connect_clicked(glib::clone!(
@@ -479,7 +557,7 @@ impl Dock {
                             } else if !pins.contains(&id) {
                                 pins.push(id.clone());
                             }
-                            dock.save(pins);
+                            dock.save(pins, &id);
                         }
                     }
                 }
@@ -502,8 +580,11 @@ impl Dock {
     fn insertion(&self, x: f64, y: f64) -> usize {
         let vertical = self.rail.orientation() == gtk::Orientation::Vertical;
         let tiles = self.tiles.borrow();
+        // A drop anywhere over running-only apps appends to favorites.
+        // Never offer a position which cannot be saved in favorite-apps.
         tiles
             .iter()
+            .take(self.pinned.get())
             .position(|tile| {
                 let Some(rect) = tile.button.compute_bounds(&self.rail) else {
                     return false;
@@ -514,28 +595,34 @@ impl Dock {
                     x < (rect.x() + rect.width() / 2.) as f64
                 }
             })
-            .unwrap_or(tiles.len())
+            .unwrap_or(self.pinned.get())
     }
 
     fn highlight(&self, slot: Option<usize>) {
         let tiles = self.tiles.borrow();
-        for tile in &*tiles {
-            for class in ["before-y", "after-y", "before-x", "after-x"] {
-                tile.button.remove_css_class(class);
-            }
-        }
-        if let Some(i) = slot
-            && !tiles.is_empty()
-        {
+        let next = slot.and_then(|i| {
             let vertical = self.rail.orientation() == gtk::Orientation::Vertical;
-            let class = match (i < tiles.len(), vertical) {
+            let before = i < self.pinned.get() || i == 0;
+            let class = match (before, vertical) {
                 (true, true) => "before-y",
                 (true, false) => "before-x",
                 (false, true) => "after-y",
                 (false, false) => "after-x",
             };
-            tiles[i.min(tiles.len() - 1)].button.add_css_class(class);
+            let tile = tiles.get(if before { i } else { i - 1 })?;
+            Some((tile.button.clone(), class))
+        });
+        // Pointer motion within one slot needs no style invalidation.
+        if *self.drop_mark.borrow() == next {
+            return;
         }
+        if let Some((button, class)) = self.drop_mark.take() {
+            button.remove_css_class(class);
+        }
+        if let Some((button, class)) = &next {
+            button.add_css_class(class);
+        }
+        self.drop_mark.replace(next);
     }
 
     fn install_drop(self: &Rc<Self>) {
@@ -576,10 +663,10 @@ impl Dock {
                 let slot = dock.insertion(x, y);
                 {
                     let tiles = dock.tiles.borrow();
-                    let before = tiles.get(slot).map(|t| t.id.as_str());
+                    let before = tiles[..dock.pinned.get()].get(slot).map(|t| t.id.as_str());
                     model::pin(&mut pins, &id, before);
                 }
-                dock.save(pins)
+                dock.save(pins, &id)
             }
         ));
         self.rail.add_controller(target);
@@ -594,11 +681,20 @@ impl Tile {
         position: &str,
         running: bool,
         focused: bool,
+        pinned: bool,
     ) {
         let title = app.display_name();
-        self.button.set_tooltip_text(Some(&title));
+        let status = match (pinned, running) {
+            (true, true) => "Pinned, running",
+            (true, false) => "Pinned",
+            _ => "Running",
+        };
         self.button
-            .update_property(&[gtk::accessible::Property::Label(&title)]);
+            .set_tooltip_text(Some(&format!("{title} · {status}")));
+        self.button.update_property(&[
+            gtk::accessible::Property::Label(&title),
+            gtk::accessible::Property::Description(status),
+        ]);
         self.button.set_size_request(size + 2 * PAD, size + 2 * PAD);
         self.image.set_pixel_size(size);
         if let Some(icon) = app.icon() {
@@ -617,12 +713,12 @@ impl Tile {
             self.button.remove_css_class("focused");
         }
         use gtk::Align::{Center, End, Start};
-        let length = if focused { 16 } else { 5 };
+        let length = if focused { 18 } else { 4 };
         let (x, y, w, h) = match position {
-            "RIGHT" => (End, Center, 3, length),
-            "TOP" => (Center, Start, length, 3),
-            "BOTTOM" => (Center, End, length, 3),
-            _ => (Start, Center, 3, length),
+            "RIGHT" => (End, Center, 4, length),
+            "TOP" => (Center, Start, length, 4),
+            "BOTTOM" => (Center, End, length, 4),
+            _ => (Start, Center, 4, length),
         };
         self.marker.set_halign(x);
         self.marker.set_valign(y);

@@ -27,9 +27,22 @@ pub fn pin(pins: &mut Vec<String>, id: &str, before: Option<&str>) {
     pins.insert(at, id.to_owned());
 }
 
+/// Shell orders windows by recent use. Keep the same targets under the
+/// pointer as focus changes, appending only newly opened applications.
+pub fn stabilize(running: &mut [String], previous: &[String]) {
+    if running == previous {
+        return;
+    }
+    let positions: std::collections::HashMap<_, _> =
+        previous.iter().enumerate().map(|(i, id)| (id, i)).collect();
+    running.sort_by_key(|id| positions.get(id).copied().unwrap_or(usize::MAX));
+}
+
 pub const PAD: i32 = 6;
 pub const FRAME: i32 = 12;
 pub const GAP: i32 = 2;
+/// One hairline, 3 px of margin on each side, and one extra box gap.
+pub const DIVIDER: i32 = 7 + GAP;
 
 pub fn icon_size(count: usize, length: i32, setting: i32) -> i32 {
     let room = (length - FRAME + GAP) / count.max(1) as i32;
@@ -67,6 +80,17 @@ mod tests {
         }
         assert!(candidate("chromium_chromium.desktop"));
     }
+    #[test]
+    fn focus_does_not_move_targets() {
+        let previous = ["terminal", "files", "editor"].map(String::from);
+        let mut running = ["editor", "files", "terminal"].map(String::from);
+        stabilize(&mut running, &previous);
+        assert_eq!(running, previous);
+        let mut changed = ["browser", "editor", "player", "terminal"].map(String::from);
+        stabilize(&mut changed, &previous);
+        assert_eq!(changed, ["terminal", "editor", "browser", "player"]);
+    }
+
     #[test]
     fn adapt_to_short_screens() {
         assert_eq!(icon_size(0, 800, 128), 44);

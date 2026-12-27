@@ -92,8 +92,8 @@ def motion(keys, dx, dy):
     time.sleep(.1)
 
 
-def button(keys, pressed):
-    keys._call('NotifyPointerButton', GLib.Variant('(ib)', (272, pressed)))
+def button(keys, pressed, code=272):
+    keys._call('NotifyPointerButton', GLib.Variant('(ib)', (code, pressed)))
     time.sleep(.1)
 
 
@@ -123,10 +123,24 @@ def check_dock(keys, app):
         return w
 
     for side in ['BOTTOM', 'RIGHT', 'TOP', 'LEFT']:
-        position(side)
+        w = position(side)
     print('One non-focusable dock followed all four position settings.')
     shell = Gio.Settings.new('org.gnome.shell')
-    shell.set_strv('favorite-apps', ['io.github.lumen.Paperclip.desktop'])
+    # Drag the first dock tile to the end. The click must not leak through.
+    pins = shell.get_strv('favorite-apps')
+    assert len(pins) == 2, pins
+    motion(keys, -2000, -2000)
+    motion(keys, w['x'] + w['width'] // 2, w['y'] + w['height'] // 4)
+    button(keys, True)
+    motion(keys, 0, 20)
+    motion(keys, 0, w['height'] // 2)
+    capture(keys, 'dock-reorder')
+    button(keys, False)
+    wait_for(lambda: shell.get_strv('favorite-apps') == pins[::-1], 'Dock reorder failed')
+    assert not any((Path.home() / f).exists() for f in ('ordinary', 'launched'))
+    print('Dragging a dock tile reordered the favorites without launching it.')
+    paperclip = 'io.github.lumen.Paperclip.desktop'
+    shell.set_strv('favorite-apps', [paperclip])
     Gio.Settings.sync()
     w = position('LEFT')
     motion(keys, -2000, -2000)
@@ -150,7 +164,56 @@ def check_dock(keys, app):
         button(keys, False)
         wait_for(window.is_active, 'Click did not restore the minimized window')
         assert not proof.exists(), 'Click launched a duplicate'
-        motion(keys, 400, 0)
+        button(keys, True, 274)  # Middle button
+        button(keys, False, 274)
+        new_window = Path.home() / 'new-window'
+        wait_for(new_window.exists, 'Middle click did not invoke the new-window action')
+        new_window.unlink()
+        assert window.is_active() and not proof.exists()
+
+        # The running app stays available below the pinned group. Exercise
+        # the popover in both directions with the real GTK grab in place.
+        shell.set_strv('favorite-apps', ['lumen-proof.desktop'])
+        Gio.Settings.sync()
+        for pinned in (False, True):
+            time.sleep(.4)
+            rail = geometry(keys)[0]
+            motion(keys, -2000, -2000)
+            motion(keys, rail['x'] + rail['width'] // 2,
+                   rail['y'] + rail['height'] - rail['width'] // 2)
+            button(keys, True, 273)
+            button(keys, False, 273)
+            time.sleep(.2)
+            capture(keys, 'dock-unpin' if pinned else 'dock-pin')
+            # Pin/Unpin is the middle action, just below the popover arrow.
+            motion(keys, 110, 12)
+            button(keys, True)
+            button(keys, False)
+            wait_for(lambda: (paperclip in shell.get_strv('favorite-apps')) != pinned,
+                     'Menu did not toggle pin')
+            capture(keys, 'dock-unpinned' if pinned else 'dock-pinned')
+            assert window.is_active() and not proof.exists() and not new_window.exists()
+        print('Middle click invoked New Window. Pin and Unpin kept the running app active.')
+        # Dropping over the leading half of a running tile used to resolve
+        # to "insert before myself" and silently leave the app unpinned.
+        time.sleep(.4)
+        rail = geometry(keys)[0]
+        motion(keys, -2000, -2000)
+        motion(keys, rail['x'] + rail['width'] // 2,
+               rail['y'] + rail['height'] - rail['width'] // 2)
+        button(keys, True)
+        motion(keys, 0, -20)
+        motion(keys, 0, 5)
+        capture(keys, 'dock-pin-running')
+        button(keys, False)
+        wait_for(lambda: shell.get_strv('favorite-apps') == ['lumen-proof.desktop', paperclip],
+                 'Dropping on a running tile did not append to favorites')
+        assert window.is_active() and not proof.exists()
+        print('Dragging a running app pinned it after the last favorite.')
+        shell.set_strv('favorite-apps', [paperclip])
+        # Return to the center line of the newly shortened edge sensor.
+        motion(keys, -2000, -2000)
+        motion(keys, 400, w['y'] + w['height'] // 2)
         for key in ('dock-fixed', 'intellihide', 'autohide'):
             settings.reset(key)
         Gio.Settings.sync()
