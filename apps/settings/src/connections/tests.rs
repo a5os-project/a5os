@@ -114,8 +114,12 @@ fn bluetooth_only_shows_paired_devices_of_the_enabled_adapter() {
             ]),
         );
     }
-    let rows = bluetooth(&objects);
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[1].title, "/mouse");
-    assert_eq!(rows[1].label, "Disconnect");
+    let rows = bluetooth(&objects, None);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].title, "/mouse");
+    assert_eq!(rows[2].label, "Disconnect");
+    let rows = bluetooth(&objects, Some(&path("/blue")));
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[1].label, "Stop");
+    assert!(matches!(rows[3].action, Some(Action::Pair(_))));
 }

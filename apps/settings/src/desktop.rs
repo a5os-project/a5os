@@ -1,6 +1,7 @@
 use crate::widgets::*;
 use adw::prelude::*;
 use gtk::{gio, glib};
+mod bindings;
 mod shell;
 mod wallpaper;
 
@@ -308,6 +309,14 @@ fn shortcuts_label(value: &glib::Variant) -> Option<glib::Value> {
 
 fn shortcut(group: &adw::PreferencesGroup, prefs: &gio::Settings, key: &str, title: &str) {
     let row = info(group, title, "");
+    row.add_suffix(&gtk::Image::from_icon_name("document-edit-symbolic"));
+    let key_name = key.to_string();
+    prefs.bind_writable(key, &row, "activatable", false);
+    row.connect_activated(glib::clone!(
+        #[strong]
+        prefs,
+        move |row| bindings::edit(row, &prefs, &key_name)
+    ));
     prefs
         .bind(key, &row, "subtitle")
         .get_only()
@@ -429,10 +438,10 @@ pub fn shortcuts(page: &adw::PreferencesPage) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn find<T: IsA<gtk::Widget>>(
+    pub(crate) fn find<T: IsA<gtk::Widget>>(
         root: &impl IsA<gtk::Widget>,
         matches: &impl Fn(&T) -> bool,
     ) -> Option<T> {
@@ -489,6 +498,9 @@ mod tests {
         assert!(shell_settings.user_value("enabled-extensions").is_none());
 
         wallpaper::test_editor();
+        if let Ok(log) = std::env::var("A5OS_SETTINGS_LOG") {
+            crate::service_tests::service_controls(&log);
+        }
         let page = adw::PreferencesPage::new();
         let fallback = group(&page, "Missing schema");
         assert!(settings(&fallback, "org.a5os.MissingForTest", &["missing"]).is_none());

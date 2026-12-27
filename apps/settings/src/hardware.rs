@@ -5,9 +5,13 @@ use crate::widgets::*;
 use adw::prelude::*;
 use gtk::glib;
 
+pub fn displays(page: &adw::PreferencesPage) {
+    display::monitors(page);
+    screen(page);
+}
+
 pub fn hardware(page: &adw::PreferencesPage) {
     sound::controls(page);
-    display::monitors(page);
     screen(page);
     power(page);
     pointer(page, false);

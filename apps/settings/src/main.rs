@@ -1,8 +1,13 @@
+mod accounts;
 mod activation;
 mod connections;
 mod desktop;
 mod handlers;
 mod hardware;
+mod peripherals;
+#[cfg(test)]
+mod service_tests;
+mod services;
 mod system;
 mod widgets;
 
@@ -53,14 +58,38 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Connections",
         icon: "preferences-system-network-symbolic",
-        keywords: "network wi-fi wifi wired ethernet bluetooth paired devices",
+        keywords: "network wi-fi wifi wired ethernet bluetooth paired devices pair discover",
         populate: connections::connections,
+    },
+    Section {
+        name: "VPN & Networks",
+        icon: "network-vpn-symbolic",
+        keywords: "saved connections advanced network profiles dns metered routes wireguard ipv4 ipv6",
+        populate: connections::profiles::profiles,
+    },
+    Section {
+        name: "Displays",
+        icon: "video-display-symbolic",
+        keywords: "screen scale monitor resolution placement primary layout",
+        populate: hardware::displays,
     },
     Section {
         name: "Hardware",
         icon: "preferences-system-devices-symbolic",
-        keywords: "displays screen scale monitor sound audio volume microphone keyboard mouse touchpad power battery percentage night light",
+        keywords: "screen text size sound audio volume microphone keyboard mouse touchpad power battery percentage night light",
         populate: hardware::hardware,
+    },
+    Section {
+        name: "Printers",
+        icon: "printer-symbolic",
+        keywords: "cups print queue jobs cancel",
+        populate: peripherals::printers,
+    },
+    Section {
+        name: "Color",
+        icon: "preferences-color-symbolic",
+        keywords: "icc profile calibration colord display printer",
+        populate: peripherals::color,
     },
     Section {
         name: "Default Apps",
@@ -73,6 +102,18 @@ const SECTIONS: &[Section] = &[
         icon: "preferences-system-privacy-symbolic",
         keywords: "permissions notifications banners security lock location history camera microphone",
         populate: system::privacy,
+    },
+    Section {
+        name: "Users",
+        icon: "system-users-symbolic",
+        keywords: "user accounts local role administrator password name",
+        populate: accounts::users,
+    },
+    Section {
+        name: "Language & Region",
+        icon: "preferences-desktop-locale-symbolic",
+        keywords: "language region formats numbers dates locale",
+        populate: accounts::region,
     },
     Section {
         name: "System",

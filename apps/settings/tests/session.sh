@@ -13,4 +13,11 @@ glib-compile-schemas --strict "$GSETTINGS_SCHEMA_DIR"
 export GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=ubuntu:GNOME
 export GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
-xvfb-run -a dbus-run-session -- "$@"
+# Keep manual testing away from the host system bus and print server too.
+export CUPS_SERVER="$private/missing.sock"
+# Expand the bus address after dbus-run-session creates it.
+# shellcheck disable=SC2016
+xvfb-run -a dbus-run-session -- bash -c '
+    export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+    exec "$@"
+' settings-session "$@"
