@@ -1,13 +1,15 @@
 //! Check the installed lock adapter before PAM and again at desktop handoff.
+#[path = "session/desktop.rs"]
+mod desktop;
+
 use elf::{ElfBytes, endian::AnyEndian};
 use gtk::{gio, glib};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::ExitCode;
 
 const SHELL: &str = "/usr/lib/gnome-shell/libshell-51.so";
 const LIB: &str = "/usr/lib/a5os-greeter";
@@ -53,10 +55,10 @@ fn check_shell(bytes: glib::Bytes, expected: &Digests) -> Result<()> {
 
 fn check_installed(lib: &Path) -> Result<()> {
     let reviewed: Reviewed = serde_json::from_str(include_str!("../../packaging/reviewed.json"))?;
-    check_shell(
-        glib::Bytes::from_owned(fs::read(SHELL)?),
-        &reviewed.resources,
-    )?;
+    // SAFETY: this is a fixed, system-owned shared library. Package updates
+    // replace its inode rather than modifying the mapped file in place.
+    let shell = unsafe { memmap2::Mmap::map(&fs::File::open(SHELL)?)? };
+    check_shell(glib::Bytes::from_owned(shell), &reviewed.resources)?;
 
     // Require exactly the reviewed tree, including directories. Never follow
     // links or ignore unreadable entries in a resource overlay.
@@ -91,7 +93,6 @@ fn check_installed(lib: &Path) -> Result<()> {
         return Err("Incomplete A5OS Shell overlay".into());
     }
     for name in [
-        "desktop",
         "a5os-unlock",
         "unlock.js",
         "../pam.d/a5os-unlock",
@@ -101,22 +102,24 @@ fn check_installed(lib: &Path) -> Result<()> {
         if !path.symlink_metadata()?.is_file() {
             return Err(format!("Invalid A5OS component {name}").into());
         }
-        if matches!(name, "desktop" | "a5os-unlock") {
+        if name == "a5os-unlock" {
             nix::unistd::access(&path, nix::unistd::AccessFlags::X_OK)?;
         }
     }
     Ok(())
 }
 
-fn main() -> Result<()> {
-    let lib = Path::new(LIB);
-    match std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
-        [mode] if mode == "--health" => check_installed(lib),
-        [] => {
-            check_installed(lib)?;
-            Err(Command::new(lib.join("desktop")).exec().into())
-        }
-        _ => Err("Usage: session [--health]".into()),
+fn main() -> Result<ExitCode> {
+    let health = match std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
+        [mode] if mode == "--health" => true,
+        [] => false,
+        _ => return Err("Usage: session [--health]".into()),
+    };
+    check_installed(Path::new(LIB))?;
+    if health {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        desktop::run()
     }
 }
 

@@ -1,5 +1,45 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Startup and session memory in 0.13.5
+
+Compared release packages on an Intel Core i7-14700 running Ubuntu 26.10,
+GNOME Shell 51.0-2ubuntu3 and Rust 1.97.1. Each test used a first run and
+25 warm runs. Before the first run the test requested page cache eviction
+for private copies of the relevant binaries and data. Shared dependencies
+remained warm. Memory is proportional set size (PSS) from smaps_rollup.
+
+| Operation | 0.13.4 first | 0.13.5 first | 0.13.4 warm median | 0.13.5 warm median |
+| --- | ---: | ---: | ---: | ---: |
+| Preview launch to first paint | 66.55 ms | 69.66 ms | 59.89 ms | 55.74 ms |
+| Keypress to masked dot | 2.88 ms | 4.90 ms | 4.96 ms | 5.15 ms |
+| Shell compatibility check | 8.14 ms | 7.79 ms | 15.74 ms | 7.68 ms |
+| Wrapper startup to Cage probe | 33.42 ms | 6.77 ms | 32.72 ms | 7.36 ms |
+| Desktop handoff to session probe | 42.58 ms | 12.89 ms | 31.46 ms | 7.49 ms |
+
+The preview ran with Cairo on a private 1280 × 720 Xvfb display at 1×.
+The two builds alternated. Timings cover process launch through GTK's first
+paint and one synthetic keypress through the first visible masked dot.
+Median PSS at the empty prompt fell from 13,905 to 13,258 KiB before
+opening Options or the keyboard. In a three-second idle sample each build
+used 0.05 CPU seconds. The first launch was slightly slower in this trial.
+Keypress timing varied with frame scheduling and showed no clear improvement.
+
+The backend ran in a separate mount namespace. Fixed probes replaced Cage,
+systemctl and gnome-session. Timings end when the probe signals readiness.
+The desktop measurement includes the repeated compatibility check, runtime
+lock and creation of the Shell environment. The memory sample covers only
+the parent waiting for the probe. Its median PSS fell from 6,584 to 921 KiB.
+These tests exclude the time Ubuntu takes to authenticate, start a compositor
+or bring up GNOME on a physical display.
+
+A separate process trace counted 12 program launches for the Cage wrapper
+through cleanup in 0.13.4 and four in 0.13.5. The frontend executable shrank
+from 861,048 to 701,304 bytes. Full link-time optimization trades longer
+release builds for smaller executables. The diskless PAM guest exercised the
+packaged session launcher, quiet console and logout cleanup. Rootless checks
+covered simultaneous login, stale state, missing Shell configuration, nonzero
+exit status and malformed overlays. Full desktop trials below predate this change.
+
 ## Lock compatibility check in 0.13.4
 
 The packaged Rust checker reads the GNOME Shell resource section once per

@@ -57,9 +57,32 @@ rm /usr/lib/a5os-greeter/shell/ui/unreviewed
 # Exercise the packaged checker on the same files a real handoff will use.
 lib=/usr/lib/a5os-greeter
 # Simulate a package change between the preflight and the desktop handoff.
-mv "$lib/desktop" /tmp/desktop
-printf '#!/bin/sh\ntouch /tmp/started\n' >"$lib/desktop"
-chmod 755 "$lib/desktop"
+# The private root provides a fake user manager and GNOME session. Never
+# write through the symlinks to /stock, which is mounted read-only.
+mkdir -p /run/systemd/seats /run/user/1000
+export XDG_RUNTIME_DIR=/run/user/1000
+rm /usr/bin/systemctl /usr/bin/gnome-session
+cat >/usr/bin/systemctl <<'SERVICE'
+#!/bin/sh
+[ "$*" = '--user show org.gnome.Shell@ubuntu.service --property=EnvironmentFiles --value' ] || exit 1
+if [ "${PROBE_HOOK:-}" = missing ]; then exit 0; fi
+echo "$XDG_RUNTIME_DIR/a5os-greeter/shell.env (ignore_errors=yes)"
+exit "${PROBE_STATUS:-0}"
+SERVICE
+cat >/usr/bin/gnome-session <<'GNOME'
+#!/bin/sh
+set -eu
+[ "$#" = 1 ] && [ "$1" = --session=ubuntu ] && [ "$XDG_SESSION_CLASS" = user ] || exit 1
+dir="$XDG_RUNTIME_DIR/a5os-greeter"
+test "$(stat -c %a "$dir")" = 700
+test "$(ls -A "$dir")" = shell.env
+test "$(cat "$dir/shell.env")" = 'G_RESOURCE_OVERLAYS=/org/gnome/shell=/usr/lib/a5os-greeter/shell'
+# The child inherits the lock even if the parent is interrupted.
+test -n "$(find /proc/$$/fd -lname "$dir.lock")"
+touch /tmp/started
+exit "${PROBE_EXIT:-0}"
+GNOME
+chmod 755 /usr/bin/systemctl /usr/bin/gnome-session
 "$lib/session" --health
 test ! -e /tmp/started
 invalid() {
@@ -81,12 +104,41 @@ ln -s /tmp/ui "$lib/shell/ui"
 invalid
 rm "$lib/shell/ui"
 mv /tmp/ui "$lib/shell/ui"
-chmod -x "$lib/desktop"
+chmod -x "$lib/a5os-unlock"
 invalid
-chmod 755 "$lib/desktop"
+chmod 755 "$lib/a5os-unlock"
+dir="$XDG_RUNTIME_DIR/a5os-greeter"
+# A failed lookup or an absent Shell hook must stop before creating state.
+if PROBE_HOOK=missing "$lib/session"; then exit 1; fi
+if PROBE_STATUS=1 "$lib/session"; then exit 1; fi
+test ! -e "$dir.lock"
+test ! -e /tmp/started
+mkdir /tmp/other
+touch /tmp/other/untouched
+ln -s /tmp/other "$dir"
+if "$lib/session"; then exit 1; fi
+test -e /tmp/other/untouched
+test -L "$dir"
+rm "$dir"
+# A simultaneous login must leave the existing session untouched.
+mkdir "$dir"
+touch "$dir/stale"
+if flock "$dir.lock" "$lib/session"; then exit 1; fi
+test -e "$dir/stale"
+test ! -e /tmp/started
+rm "$dir.lock"
+ln -s /tmp/not-a-lock "$dir.lock"
+if "$lib/session"; then exit 1; fi
+test ! -e /tmp/not-a-lock
+test -e "$dir/stale"
+rm "$dir.lock"
 "$lib/session"
 test -e /tmp/started
-mv /tmp/desktop "$lib/desktop"
+test ! -e "$dir"
+result=0
+PROBE_EXIT=42 "$lib/session" || result=$?
+test "$result" = 42
+test ! -e "$dir"
 "$lib/session" --health
 ln -sfT /dev/null "$alias"
 if "$selector" --apply; then exit 1; fi

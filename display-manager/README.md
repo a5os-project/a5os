@@ -54,7 +54,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
 ## Real sign-in
 
 - With one eligible account the frontend begins the PAM conversation
-  immediately. A password prompt receives focus as soon as PAM requests
+  while GTK builds the window. Options and the on-screen keyboard are built
+  on first use. A password prompt receives focus as soon as PAM requests
   it. Type and press Enter or click the lock. The field clears immediately
   and stays in place. A small progress ring appears for slower checks.
   Input resumes only when PAM requests a response. Esc clears the current entry.
@@ -114,9 +115,10 @@ The username identifies the locked session. Sign out to change users.
   before starting the desktop, a Rust helper reads the installed Shell library
   as data and checks the eight modules and three overlays against the same
   reviewed digests used by the build. Each check reads the files afresh.
-  A failed check displays a
-  retry action and console instructions. Preview it with `--preview --recovery`.
-- A per-user lock protects a small environment file in the runtime directory.
+  A failed check displays a retry action and console instructions.
+  Preview it with `--preview --recovery`.
+- The Rust session launcher holds a per-user lock while GNOME runs. It
+  protects a small environment file in the runtime directory.
   Only the Ubuntu Shell service reads it. Logout removes it. No session
   generates executable files in that directory. The Ubuntu Shell library
   and system display-manager unit remain intact.
@@ -182,8 +184,10 @@ the guest's VT7 text buffer while the greeter runs and after the session
 probe emits diagnostics. Look for `A5OS_VT_QUIET` and `A5OS_VM_OK`.
 The separate serial test console can show nested X11 diagnostics.
 
-The session executable is a probe. This test omits the GNOME desktop,
-systemd/logind, the distribution's full PAM stack and DRM.
+The packaged Rust launcher runs both compatibility checks, creates the
+private Shell environment and removes it at logout. A probe stands in for
+GNOME and a fixture supplies the systemd environment file listing. This test
+omits the GNOME desktop, systemd/logind, the full Ubuntu PAM stack and DRM.
 It cannot validate seat ownership, keyring unlock, accessibility services,
 keyboard layouts, multi-monitor behavior, suspend or GNOME lock/unlock.
 

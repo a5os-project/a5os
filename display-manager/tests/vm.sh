@@ -19,7 +19,7 @@ dpkg-deb -x "$deb" "$root"
 cp "$tmp/tools/usr/sbin/greetd" "$root/usr/sbin/"
 cp "$tmp/tools/usr/bin/cage" "$root/usr/bin/"
 libs=/usr/lib/x86_64-linux-gnu
-bins=(/usr/sbin/unix_chkpwd /usr/bin/{Xvfb,xkbcomp,xdotool,busybox,dbus-run-session,dbus-daemon} "$libs"/security/pam_unix.so)
+bins=(/usr/sbin/unix_chkpwd /usr/bin/{Xvfb,xkbcomp,xdotool,busybox,dbus-run-session,dbus-daemon} "$libs"/security/{pam_unix,pam_env}.so)
 cp -L --parents /usr/lib/gnome-shell/libshell-51.so "${bins[@]}" "$root"
 LD_LIBRARY_PATH="$tmp/tools$libs" ldd "${bins[@]}" "$root"/usr/{bin/{cage,a5os-greeter},lib/a5os-greeter/{launch,session},sbin/greetd} |
   awk '/=> \// {print $3} /ld-linux/ {print $1}' | sort -u |

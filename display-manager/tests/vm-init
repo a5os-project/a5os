@@ -27,23 +27,34 @@ printf 'root:!:19000:0:99999:7:::\n_greetd:!:19000:0:99999:7:::\nmira:%s:19000:0
 umask 022
 printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' 'session required pam_unix.so' > /etc/pam.d/a5os-greetd
 cp /etc/pam.d/a5os-greetd /etc/pam.d/greetd-greeter
+# Model logind's per-user runtime directory in this systemd-free guest.
+mkdir -p /run/systemd/seats /run/user/1000 /etc/security
+chown 1000:1000 /run/user/1000
+chmod 700 /run/user/1000
+echo 'XDG_RUNTIME_DIR DEFAULT=/run/user/1000' >/etc/security/pam_env.conf
+echo 'session required pam_env.so readenv=0' >>/etc/pam.d/a5os-greetd
 cat >/nested <<'NESTED'
 #!/bin/sh
 export DISPLAY=:1 XDG_RUNTIME_DIR=/run/greeter FONTCONFIG_FILE=/etc/fonts.conf
 export WLR_BACKENDS=x11 WLR_RENDERER=pixman GTK_A11Y=none
 exec /usr/bin/dbus-run-session -- /usr/lib/a5os-greeter/launch
 NESTED
-cat >/usr/lib/a5os-greeter/desktop <<'SESSION'
+cat >/usr/bin/systemctl <<'SERVICE'
+#!/bin/sh
+echo '/run/user/1000/a5os-greeter/shell.env (ignore_errors=yes)'
+SERVICE
+cat >/usr/bin/gnome-session <<'SESSION'
 #!/bin/sh
 echo 'Desktop startup stdout'
 echo 'Desktop startup stderr' >&2
-[ "$(id -u)" = 1000 ] && [ "$#" = 0 ] &&
+[ "$(id -u)" = 1000 ] && [ "$#" = 1 ] && [ "$1" = --session=ubuntu ] &&
+    [ "$XDG_SESSION_CLASS" = user ] && [ -s /run/user/1000/a5os-greeter/shell.env ] &&
     [ "$XDG_VTNR" = 7 ] && [ -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] &&
     [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = ubuntu:GNOME ] &&
     [ -z "$GREETD_SOCK" ] && touch /home/mira/started
 sleep 2
 SESSION
-chmod 755 /nested /usr/lib/a5os-greeter/desktop
+chmod 755 /nested /usr/bin/systemctl /usr/bin/gnome-session
 export DISPLAY=:1
 Xvfb :1 -nolisten tcp -screen 0 1024x768x24 &
 sleep 1
@@ -79,7 +90,7 @@ if [ -n "$first" ] && [ ! -e /home/mira/started ]; then
     fi
     sleep 4
     next=$(pidof a5os-greeter)
-    if [ -e /home/mira/started ] && [ -n "$next" ] && [ "$first" != "$next" ]; then
+    if [ -e /home/mira/started ] && [ ! -e /run/user/1000/a5os-greeter ] && [ -n "$next" ] && [ "$first" != "$next" ]; then
         echo A5OS_VM_OK
     fi
 fi

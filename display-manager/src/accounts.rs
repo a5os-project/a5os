@@ -32,14 +32,16 @@ impl Accounts {
         let mut greeter_uid = None;
         let mut names = Vec::new();
         for row in passwd.lines() {
-            let fields: Vec<_> = row.split(':').collect();
-            let [name, _, uid, _, _, _, shell] = fields.as_slice() else {
+            let mut fields = row.split(':');
+            let [Some(name), _, Some(uid), _, _, _, Some(shell), None] =
+                std::array::from_fn(|_| fields.next())
+            else {
                 continue;
             };
             let Ok(uid) = uid.parse::<u32>() else {
                 continue;
             };
-            if *name == "_greetd" {
+            if name == "_greetd" {
                 greeter_uid = Some(uid);
             } else if uid != 0
                 && range.contains(&uid)

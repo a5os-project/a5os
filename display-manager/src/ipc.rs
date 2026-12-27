@@ -67,10 +67,12 @@ pub fn exchange(socket: &mut UnixStream, request: Request<'_>) -> io::Result<Res
         } => 128 + text.len() * 6,
         _ => 512,
     };
-    let mut frame = Zeroizing::new(Vec::with_capacity(capacity));
+    let mut frame = Zeroizing::new(Vec::with_capacity(capacity + 4));
+    frame.extend_from_slice(&[0; 4]);
     serde_json::to_writer(&mut *frame, &request)?;
     drop(request);
-    socket.write_all(&(frame.len() as u32).to_ne_bytes())?;
+    let len = u32::try_from(frame.len() - 4).map_err(|_| io::ErrorKind::InvalidInput)?;
+    frame[..4].copy_from_slice(&len.to_ne_bytes());
     socket.write_all(&frame)?;
     drop(frame);
 
