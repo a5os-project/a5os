@@ -6,7 +6,9 @@ binary=$(realpath "${1:-target/debug/harbor}")
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 mkdir -m700 "$root"/{home,run,config,data,cache,state}
-mkdir "$root/home/Documents"
+mkdir -p "$root/home/Documents/Maps"
+echo north > "$root/home/Documents/Maps/Route north.txt"
+echo south > "$root/home/Documents/Maps/Route south.txt"
 echo fixture > "$root/home/Documents/Beacon.txt"
 echo wave > "$root/home/Documents/Waves.txt"
 env -i HARBOR_DISABLE_TAILSCALE=1 HOME="$root/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -96,9 +98,53 @@ key("ctrl+1")
 verify("Grid")
 key("ctrl+2")
 verify("List")
+
+def columns():
+    return {node.get_name() for node in walk(Atspi.get_desktop(0))} & {"Size", "Type"}
+
+assert columns() == {"Size", "Type"}
+
+def query(text):
+    key("ctrl+f")
+    subprocess.run(["xdotool", "type", "--delay", "10", text], check=True)
+
+# Down during debounce must focus a fresh result without launching a file.
+query("route")
+key("Down")
+find("label", "2 results in Documents")
+find("label", "1 of 2")
+time.sleep(.45)
+snap("layout-results")
+assert columns() == {"Size"}
+key("Down")
+find("label", "2 of 2")
+query("north")
+find("label", "1 result in Documents")
+key("Down")
+find("label", "1 of 1")
+click(find("button", "Show in Folder"))
+find("frame", "Maps — Files")
+find("label", "1 of 2")
+
+# The compact header keeps both parent navigation and path editing.
+key("74")  # F8
+subprocess.run(["xdotool", "getactivewindow", "windowsize", "540", "485"], check=True)
+time.sleep(.6)
+snap("layout-compact")
+click(find("button", "Parent Folder (Alt+Up)"))
+find("frame", "Documents — Files")
+query("south")
+find("label", "1 result in Documents")
+key("Down")
+key("ctrl+shift+r")
+find("frame", "Maps — Files")
+find("label", "Route south.txt selected   ·   6 bytes")
+subprocess.run(["xdotool", "getactivewindow", "windowsize", "1100", "720"], check=True)
+time.sleep(.6)
+assert columns() == {"Size", "Type"}
 key("ctrl+w")
 PY
 wait "$pid"
 ! grep -Eq 'panicked|CRITICAL' "$HOME/app.log" || exit 1
-echo 'Fresh list, menu selection, grid and both keyboard shortcuts passed'
+echo 'List, grid, compact navigation and search selection by keyboard and buttons passed'
 TEST

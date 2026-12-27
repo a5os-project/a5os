@@ -32,6 +32,9 @@ impl Tab {
     fn dir(&self) -> gio::File {
         self.history.borrow().current.clone()
     }
+    fn searching(&self) -> bool {
+        !self.query.borrow().is_empty() || self.filters.get() != (0, 0)
+    }
 }
 pub struct Browser {
     window: adw::ApplicationWindow,
@@ -46,10 +49,15 @@ pub struct Browser {
     toast: adw::ToastOverlay,
     bar: gtk::Stack,
     crumbs: gtk::Box,
+    compact_location: gtk::Label,
+    up: gtk::Button,
     entry: gtk::Entry,
     search: gtk::SearchEntry,
+    focus_result: Cell<bool>,
     filters: Filters,
     text_search: gtk::CheckButton,
+    scope: gtk::Label,
+    reveal: gtk::Button,
     trash_bar: gtk::Box,
     status: gtk::Label,
     back: gtk::Button,
@@ -125,7 +133,7 @@ const ACTIONS: &[(&str, &[&str])] = &[
     ("open", &["<Alt>Down"]),
     ("open-tab", &["<Ctrl>Return"]),
     ("open-window", &["<Shift>Return"]),
-    ("containing", &[]),
+    ("containing", &["<Ctrl><Shift>r"]),
     ("select-all", &["<Ctrl>a"]),
     ("invert", &["<Ctrl>i"]),
     ("pattern", &["<Ctrl>s"]),
@@ -207,9 +215,7 @@ impl Browser {
                 .pages
                 .borrow()
                 .iter()
-                .find(|t| {
-                    t.dir().equal(dir) && t.query.borrow().is_empty() && t.filters.get() == (0, 0)
-                })
+                .find(|t| t.dir().equal(dir) && !t.searching())
                 .cloned();
             if let Some(t) = found {
                 return Some((b, t));
@@ -295,12 +301,27 @@ impl Browser {
         scroll
             .hadjustment()
             .connect_changed(|a| a.set_value(a.upper() - a.page_size()));
+        let up = button("go-up-symbolic", "Parent Folder (Alt+Up)", "up");
+        path.append(&up);
         path.append(&scroll);
-        path.append(&button(
+        let edit = button(
             "document-edit-symbolic",
             "Edit Location (Ctrl+L)",
             "location",
-        ));
+        );
+        path.append(&edit);
+        let compact_location = gtk::Label::builder()
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .build();
+        let compact_edit = gtk::Button::builder()
+            .child(&compact_location)
+            .tooltip_text("Edit Location (Ctrl+L)")
+            .action_name("win.location")
+            .hexpand(true)
+            .visible(false)
+            .css_classes(["flat", "current"])
+            .build();
+        path.append(&compact_edit);
         let entry = gtk::Entry::builder()
             .placeholder_text("Path or server address")
             .build();
@@ -337,9 +358,23 @@ impl Browser {
             "Search indexed documents, local text, PDFs and Office documents",
         ));
         filterbar.append(&text_search);
+        let scope = gtk::Label::builder()
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .hexpand(true)
+            .css_classes(["dim-label"])
+            .build();
+        filterbar.append(&scope);
+        let reveal_content = adw::ButtonContent::builder()
+            .icon_name("folder-open-symbolic")
+            .label("Show in Folder")
+            .build();
+        let reveal = gtk::Button::builder()
+            .child(&reveal_content)
+            .tooltip_text("Show in Folder (Ctrl+Shift+R)")
+            .action_name("win.containing")
+            .build();
+        filterbar.append(&reveal);
         let done = button("window-close-symbolic", "Close Search (Esc)", "end-search");
-        done.set_hexpand(true);
-        done.set_halign(gtk::Align::End);
         filterbar.append(&done);
         filterbar.set_visible(false);
         bar.connect_visible_child_name_notify(glib::clone!(
@@ -383,7 +418,10 @@ impl Browser {
         ));
         compact.add_setter(&inspector.split, "collapsed", Some(&true.to_value()));
         compact.add_setter(&forward, "visible", Some(&false.to_value()));
-        compact.add_setter(&scroll, "min-content-width", Some(&50.to_value()));
+        compact.add_setter(&reveal_content, "label", Some(&"".to_value()));
+        compact.add_setter(&scroll, "visible", Some(&false.to_value()));
+        compact.add_setter(&edit, "visible", Some(&false.to_value()));
+        compact.add_setter(&compact_edit, "visible", Some(&true.to_value()));
         let toast = adw::ToastOverlay::new();
         toast.set_child(Some(&inspector.split));
         body.set_content(Some(&toast));
@@ -423,10 +461,15 @@ impl Browser {
             toast,
             bar,
             crumbs,
+            up,
+            compact_location,
             entry,
             search,
+            focus_result: Cell::default(),
             filters,
             text_search,
+            scope,
+            reveal,
             status,
             trash_bar,
             back,
@@ -774,6 +817,11 @@ impl Browser {
             }
         });
         self.filters.connect(self);
+        self.search.connect_changed(glib::clone!(
+            #[weak(rename_to = browser)]
+            self,
+            move |_| browser.focus_result.set(false)
+        ));
         self.search.connect_search_changed(move |e| {
             if let Some(b) = weak.upgrade()
                 && b.showing("search")
@@ -799,11 +847,16 @@ impl Browser {
                 if text != *t.query.borrow() {
                     t.query.replace(text);
                     b.reload(&t);
-                } else if let Some(f) = t.view.focus_first()
-                    && key != gdk::Key::Down
-                {
-                    b.open(f);
+                } else if let Some(f) = t.view.focus_first() {
+                    if key != gdk::Key::Down {
+                        b.open(f);
+                    }
+                    return glib::Propagation::Stop;
                 }
+                // Down can arrive during debounce or while the first batch is
+                // loading. Never defer opening a file on the user's behalf.
+                b.focus_result
+                    .set(key == gdk::Key::Down && t.view.is_loading());
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
@@ -1059,6 +1112,13 @@ impl Browser {
                     t.count.set(n);
                     if Some(&t.page) == b.tabs.selected_page().as_ref() {
                         b.status(&t);
+                        if (n > 0 || !t.view.is_loading())
+                            && b.focus_result.take()
+                            && b.showing("search")
+                            && b.search.focus_child().is_some()
+                        {
+                            t.view.focus_first();
+                        }
                     }
                 }
                 view::Event::Moved(old, new) => b.relocate(&old, &new),
@@ -1284,7 +1344,7 @@ impl Browser {
     fn escape(&self) {
         if let Some(t) = self.active() {
             self.show_location(&t.dir());
-            if !t.query.borrow().is_empty() || t.filters.get() != (0, 0) {
+            if t.searching() {
                 t.filters.set((0, 0));
                 t.view.clear_filter();
                 t.query.borrow_mut().clear();
@@ -1294,12 +1354,16 @@ impl Browser {
         }
     }
     fn sync(self: &Rc<Self>) {
+        self.focus_result.set(false);
         let Some(t) = self.active() else { return };
         let dir = t.dir();
         self.window
             .set_title(Some(&format!("{} — Files", name(&dir))));
         self.menus();
         self.places.set_location(&dir);
+        self.up.set_sensitive(dir.parent().is_some());
+        self.compact_location.set_label(&name(&dir));
+        self.scope.set_tooltip_text(Some(&dir.parse_name()));
         self.locations_changed();
         self.trash_bar.set_visible(dir.has_uri_scheme("trash"));
         self.back.set_sensitive(!t.history.borrow().back.is_empty());
@@ -1309,7 +1373,7 @@ impl Browser {
         self.text_search.set_active(t.contents.get());
         self.filters.sync(&t);
         self.search.set_text(&t.query.borrow());
-        if !t.query.borrow().is_empty() || t.filters.get() != (0, 0) {
+        if t.searching() {
             self.bar.set_visible_child_name("search");
         }
         while let Some(c) = self.crumbs.first_child() {
@@ -1362,6 +1426,15 @@ impl Browser {
         self.inspector.update(&t.view, &t.dir());
         let sel = t.view.selected();
         let n = t.count.get();
+        let searching = t.searching();
+        let folder = self.compact_location.label();
+        self.scope.set_label(&if searching {
+            format!("{n} result{} in {folder}", if n == 1 { "" } else { "s" })
+        } else {
+            format!("In {folder}")
+        });
+        self.reveal
+            .set_sensitive(searching && sel.len() == 1 && sel[0].parent().is_some());
         let text = match sel.len() {
             0 => format!("{n} item{}", if n == 1 { "" } else { "s" }),
             1 => format!("{} selected", name(&sel[0])),
@@ -1643,10 +1716,7 @@ impl Browser {
                         ],
                     );
                 }
-                if !t.query.borrow().is_empty()
-                    || t.filters.get() != (0, 0)
-                    || virtual_dir(&t.dir())
-                {
+                if t.searching() || virtual_dir(&t.dir()) {
                     section(&menu, &[("Show in Folder", "containing")]);
                 }
             }
@@ -2038,7 +2108,12 @@ impl Browser {
             }
             "search" => {
                 if self.showing("search") {
-                    self.escape();
+                    if self.search.focus_child().is_some() {
+                        self.escape();
+                    } else {
+                        self.search.grab_focus();
+                        self.search.select_region(0, -1);
+                    }
                     return;
                 }
                 self.text_search.set_active(t.contents.get());
@@ -2219,8 +2294,10 @@ impl Browser {
                 });
             }
             "containing" => {
-                if let Some(f) = first
+                if files.len() == 1
+                    && let Some(f) = first
                     && let Some(p) = f.parent()
+                    && (virtual_dir(&dir) || !p.equal(&dir) || t.searching())
                 {
                     self.go(p);
                     t.view.select(&[f]);
@@ -2317,7 +2394,7 @@ impl Browser {
         let s = self.settings.borrow().clone();
         for window in Self::windows() {
             for t in window.pages.borrow().iter() {
-                if !t.query.borrow().is_empty() || t.filters.get() != (0, 0) {
+                if t.searching() {
                     window.reload(t)
                 } else {
                     Self::layout_tab(t, &s);
@@ -2573,6 +2650,7 @@ impl Browser {
                     ("Location", "Ctrl L"),
                     ("Search", "Ctrl F"),
                     ("Search Home in a new tab", "Ctrl Shift F"),
+                    ("Show in folder", "Ctrl Shift R"),
                     ("Back / Forward", "Alt ← / →"),
                     ("Parent folder", "Alt ↑"),
                     ("Home", "Alt Home"),

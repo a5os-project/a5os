@@ -18,6 +18,7 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 | Parent, back or forward | Alt+Up, Alt+Left or Alt+Right |
 | Search this folder | Ctrl+F or type in the file view |
 | Search Home in a new tab | Ctrl+Shift+F |
+| Show a selected result in its folder | Ctrl+Shift+R |
 | Grid or list | Ctrl+1 or Ctrl+2 |
 | Show hidden files | Ctrl+H |
 | Select by pattern | Ctrl+S |
@@ -32,6 +33,8 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 | Copy location | Ctrl+Shift+C |
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
 | Keyboard shortcuts | F1 |
+
+Use the up arrow in the path bar to visit the parent folder. In a narrow window, click the current folder name to edit the path. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
 
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
 
@@ -80,7 +83,7 @@ Right-click a storage device for the controls its driver supports, including mou
 ## Everyday workflows
 
 - **Views**. New profiles start in List. Open [View Options](docs/layout.png) in the toolbar to switch between List and Grid, sort or zoom. Existing settings are preserved. Choose **Remember View for This Folder** to keep a local folder’s layout, zoom, list columns and sort order separate. **Use Shared View Settings** clears its override. Configure thumbnails, captions, item counts and expandable lists in Preferences. Folder and layout transitions follow the desktop animation preference.
-- **Search**. Search words in any order. [Filter by general category](docs/search.png) or search the list of registered MIME types. Select a relative period or calendar day using modified, created or accessed dates. Filters work without a filename query. Turn on **File contents** for indexed and local document text.
+- **Search**. Search words in any order. Files highlights matching words in names and shows the result count and folder above the list. Press Down to select the first result, then Ctrl+F to refine the query or **Show in Folder** to reveal the selection. [Filter by general category](docs/search.png) or search the list of registered MIME types. Select a relative period or calendar day using modified, created or accessed dates. Filters work without a filename query. Turn on **File contents** for indexed and local document text.
 - **Transfers**. Within the same filesystem a drag normally moves items. A different filesystem normally gets a copy. Use Ctrl to copy, Shift to move, Ctrl+Shift to link or Alt to choose. Holding over an unselected folder opens it when enabled. Independent transfers can run together. The progress menu shows the current file and item count for each operation and lets you cancel one at a time. Windows share undo history. Wait for active transfers to finish before undoing or restoring items. Closing the browser lets an active operation finish in a separate progress window.
 - **Organization**. Drag items onto **Favorites** or choose **Add to Favorites**. Right-click Favorites for a one-time **Import GNOME Favorites…** or choose **Follow GNOME Favorites…** for ongoing one-way updates. Removing a followed favorite only hides it here. Stopping updates keeps favorites you added in Files. Bookmark edits update the shared GTK list. Drag bookmarks to reorder them.
 - **Rename**. Select multiple files and press F2. Use a pattern such as `Trip ###` or replace text. Number by selection, filename or available dates. The Add menu offers shared tags such as artist and photo capture date. Check the preview before applying.

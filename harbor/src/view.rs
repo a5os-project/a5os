@@ -105,8 +105,7 @@ fn wildcard(pattern: &[char], text: &str) -> bool {
 }
 
 pub const COLUMNS: &[(&str, &str, i32)] = &[
-    // Keep the standard columns visible beside a docked inspector. The
-    // name column expands into the remaining width and all are resizable.
+    // The name column expands into the remaining width and all are resizable.
     ("name", "Name", 158),
     ("size", "Size", 85),
     ("type", "Type", 115),
@@ -157,6 +156,33 @@ impl Options {
     fn preview(&self, bytes: i64) -> bool {
         self.thumbnails && (self.max_mib == 0 || bytes <= i64::from(self.max_mib) * 1_048_576)
     }
+}
+
+// Search compares lowercase strings, but Pango expects byte offsets into
+// the original filename. A lowercase mapping can change the UTF-8 length.
+fn match_attributes(name: &str, query: &str) -> pango::AttrList {
+    let lower = name.to_lowercase();
+    let mut offsets = Vec::with_capacity(lower.len() + 1);
+    for (index, ch) in name.char_indices() {
+        for folded in ch.to_lowercase() {
+            offsets.extend(std::iter::repeat_n(index as u32, folded.len_utf8()));
+        }
+    }
+    offsets.push(name.len() as u32);
+    let attrs = pango::AttrList::new();
+    for term in query.split_whitespace() {
+        for (start, _) in lower.match_indices(term) {
+            let mut weight = pango::AttrInt::new_weight(pango::Weight::Bold);
+            weight.set_start_index(offsets[start]);
+            let mut end = start + term.len();
+            while end < lower.len() && offsets[end] == offsets[end - 1] {
+                end += 1;
+            }
+            weight.set_end_index(offsets[end]);
+            attrs.change(weight);
+        }
+    }
+    attrs
 }
 
 fn format_date(timestamp: i64, detailed: bool) -> String {
@@ -462,7 +488,14 @@ impl Entry {
         row
     }
 
-    fn tile(&self, list: bool, zoom: i32, options: &Options, hidden: bool) -> gtk::Box {
+    fn tile(
+        &self,
+        list: bool,
+        zoom: i32,
+        options: &Options,
+        hidden: bool,
+        query: &str,
+    ) -> gtk::Box {
         let size = if list {
             (zoom * 2 / 5).clamp(20, 64)
         } else {
@@ -502,6 +535,9 @@ impl Entry {
         }
         let name = gtk::Label::new(Some(&self.name));
         name.set_ellipsize(pango::EllipsizeMode::Middle);
+        if !query.is_empty() {
+            name.set_attributes(Some(&match_attributes(&self.name, query)));
+        }
         if list {
             let labels = gtk::Box::new(gtk::Orientation::Vertical, 1);
             labels.set_hexpand(true);
@@ -509,7 +545,16 @@ impl Entry {
             name.set_xalign(0.);
             labels.append(&name);
             if let Some(location) = &self.location {
-                let sub = gtk::Label::new(Some(location));
+                let caption = std::path::Path::new(location)
+                    .strip_prefix(glib::home_dir())
+                    .map(|path| {
+                        std::path::Path::new("Home")
+                            .join(path)
+                            .display()
+                            .to_string()
+                    })
+                    .unwrap_or_else(|_| location.clone());
+                let sub = gtk::Label::new(Some(&caption));
                 sub.set_ellipsize(pango::EllipsizeMode::Start);
                 sub.set_xalign(0.);
                 sub.add_css_class("dim-label");
@@ -609,6 +654,7 @@ struct Inner {
     entrance: adw::TimedAnimation,
     awaiting_contents: Cell<bool>,
     scroll: gtk::ScrolledWindow,
+    query: RefCell<String>,
     status: adw::StatusPage,
     spinner: gtk::Spinner,
     source: gio::ListStore,
@@ -684,6 +730,7 @@ impl View {
             entrance,
             awaiting_contents: Cell::default(),
             scroll,
+            query: RefCell::default(),
             status,
             spinner,
             source,
@@ -711,6 +758,20 @@ impl View {
                 Self(inner).changed();
             }
         });
+        let weak = Rc::downgrade(&this.0);
+        this.0
+            .scroll
+            .hadjustment()
+            .connect_page_size_notify(move |_| {
+                // Column visibility changes queue a resize. Defer that work until
+                // GTK has finished allocating the scrolled window.
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(inner) = weak.upgrade() {
+                        Self(inner).adapt_columns();
+                    }
+                });
+            });
         this.install_input();
         this.set_layout(false, 80, "name", false, true);
         this
@@ -771,6 +832,9 @@ impl View {
     pub fn info(&self, file: &gio::File) -> Option<gio::FileInfo> {
         let row = self.0.selection.item(self.position(file)?)?;
         Some(entry(&row).info.clone())
+    }
+    pub fn is_loading(&self) -> bool {
+        self.0.spinner.is_spinning()
     }
     pub fn focus_first(&self) -> Option<gio::File> {
         let first = self.file_at(0)?;
@@ -922,7 +986,7 @@ impl View {
         self.0.selection.set_selection(&inverse, &all);
     }
     pub fn select(&self, files: &[gio::File]) {
-        if self.0.spinner.is_spinning() {
+        if self.is_loading() {
             self.0.pending.replace(Some(files.to_vec()));
         }
         self.restore(files, true);
@@ -1092,7 +1156,7 @@ impl View {
         let selected = self.selected();
         self.0.filtered.set_filter(Some(&filter));
         self.restore(&selected, false);
-        if !self.0.spinner.is_spinning() && self.0.source.n_items() > 0 {
+        if !self.is_loading() && self.0.source.n_items() > 0 {
             self.0.status.set_visible(false);
             self.finish(None, true);
         } else {
@@ -1120,7 +1184,13 @@ impl View {
                     return;
                 };
                 let row: gtk::Widget = if key == "name" {
-                    let tile = entry(&obj).tile(list, zoom, &options, inner.hidden.get());
+                    let tile = entry(&obj).tile(
+                        list,
+                        zoom,
+                        &options,
+                        inner.hidden.get(),
+                        &inner.query.borrow(),
+                    );
                     if list
                         && let Some(tree) =
                             inner.selection.model().and_downcast::<gtk::TreeListModel>()
@@ -1151,6 +1221,32 @@ impl View {
             item.set_child(None::<&gtk::Widget>);
         });
         factory
+    }
+
+    // Measure the actual file pane, which can shrink independently of the
+    // window when either sidebar is shown. Leave custom columns untouched.
+    fn adapt_columns(&self) {
+        let scroll = &self.0.scroll;
+        let Some(list) = scroll.child().and_downcast::<gtk::ColumnView>() else {
+            return;
+        };
+        if self.0.options.borrow().columns != ["size", "type", "modified"] {
+            return;
+        }
+        let width =
+            adw::LengthUnit::Sp.from_px(scroll.hadjustment().page_size(), Some(&scroll.settings()));
+        if width <= 0. {
+            return;
+        }
+        for column in list.columns().iter::<gtk::ColumnViewColumn>().flatten() {
+            let threshold = match column.id().as_deref() {
+                Some("type") => 640.,
+                Some("modified") => 515.,
+                Some("size") => 370.,
+                _ => continue,
+            };
+            column.set_visible(width > threshold);
+        }
     }
 
     pub fn set_layout(
@@ -1247,6 +1343,7 @@ impl View {
                 gtk::PolicyType::Never
             });
             self.0.scroll.set_child(Some(&widget));
+            self.adapt_columns();
             if refocus {
                 widget.grab_focus();
             }
@@ -1638,6 +1735,7 @@ impl View {
 
     pub fn load_files(&self, files: Vec<gio::File>, query: &str, contents: bool) {
         let query = query.to_lowercase();
+        self.0.query.replace(query.clone());
         self.start(None, false);
         let weak = Rc::downgrade(&self.0);
         let task = glib::spawn_future_local(async move {
@@ -1687,6 +1785,7 @@ impl View {
     ) {
         self.0.hidden.set(hidden);
         let recurse = self.0.options.borrow().recurse(dir.is_native());
+        self.0.query.replace(query.clone());
         self.start(Some(dir.clone()), refresh);
         let search = filtered || !query.is_empty();
         if !search
@@ -1818,6 +1917,24 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::{Options, matches_kind, permissions, wildcard};
+
+    #[test]
+    fn search_highlights_use_original_filename_offsets() {
+        let name = "İzmir <A&B> Øresund Kelvin.txt";
+        let spans = |query| {
+            super::match_attributes(name, query)
+                .attributes()
+                .iter()
+                .map(|attr| &name[attr.start_index() as usize..attr.end_index() as usize])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            spans("kelvin i øre <a&b>"),
+            ["İ", "i", "<A&B>", "Øre", "Kelvin"]
+        );
+        assert_eq!(spans("izmir text"), Vec::<&str>::new());
+        assert_eq!(spans("re øresund"), ["Øresund"]);
+    }
 
     #[test]
     fn short_dates_use_calendar_days() {
