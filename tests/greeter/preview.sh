@@ -36,7 +36,8 @@ gnome-shell --mode=gdm --headless --no-x11 --virtual-monitor "${SIZE}@60" --wayl
 shellpid=$!
 trap 'kill "$shellpid" "$mock" 2>/dev/null || true; wait || true' EXIT
 for i in {1..100}; do
-    if grep -q 'PREVIEW done chooser' "$OUT/shell.log"; then exit 0; fi
+    if grep -q 'PREVIEW failed' "$OUT/shell.log"; then exit 1; fi
+    if grep -q 'PREVIEW done' "$OUT/shell.log"; then exit 0; fi
     if ! kill -0 "$shellpid" 2>/dev/null; then exit 1; fi
     sleep .1
 done
