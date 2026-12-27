@@ -316,6 +316,7 @@ test -x /usr/bin/flow
 /usr/bin/sculta --version
 desktop-file-validate /usr/share/applications/io.flowtorrent.Flow.desktop
 if dpkg-query -L flow-torrent | grep -q 'mimeinfo.cache'; then exit 1; fi
+test -s /usr/share/icons/A5OS/icon-theme.cache
 test -s /usr/share/icons/A5OS/scalable/actions/window-close-symbolic.svg
 test -s /usr/share/icons/A5OS/scalable/mimetypes/application-pdf.svg
 test -s /usr/share/icons/A5OS/scalable/places/folder.svg

@@ -50,6 +50,7 @@ with TemporaryDirectory() as tmp:
     root = Path(tmp) / 'A5OS-Test'
     shutil.copytree(share / 'icons/A5OS', root, symlinks=True)
     subprocess.run(['/usr/bin/python3', '-I', desktop / 'icons/build.py', root], check=True)
+    subprocess.run(['/usr/bin/gtk4-update-icon-cache', '--validate', root], check=True)
     theme = Gtk.IconTheme.new()
     assert 'Inherits=hicolor' in (root / 'index.theme').read_text().splitlines()
     theme.set_search_path([tmp, '/usr/share/icons'])

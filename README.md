@@ -62,7 +62,7 @@ Open Terminal as your regular desktop user. The build uses the checked-in Cargo 
 ```sh
 sudo apt-get update
 sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-file-utils \
-  cargo rustc pkg-config libpam0g-dev libglib2.0-bin libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
+  cargo rustc pkg-config libpam0g-dev libglib2.0-bin gtk-update-icon-cache libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
   python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner snapd gnupg gpgv
 
 git clone https://github.com/andershfranzen/a5os.git

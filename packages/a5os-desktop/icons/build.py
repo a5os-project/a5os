@@ -1,5 +1,6 @@
 """Expand Horizon's original vector paths into a standalone freedesktop theme."""
 from pathlib import Path
+import subprocess
 import sys
 
 
@@ -241,4 +242,9 @@ def build(root):
 
 
 if __name__ == '__main__':
-    build(Path(sys.argv[1]) / 'scalable')
+    theme = Path(sys.argv[1])
+    build(theme / 'scalable')
+    # Index once in the package so GTK clients can mmap the name table.
+    # Leave the SVGs on disk for scale and symbolic recoloring.
+    subprocess.run(['/usr/bin/gtk4-update-icon-cache', '--force', '--index-only',
+                    '--quiet', theme], check=True)
