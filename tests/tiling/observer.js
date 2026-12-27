@@ -27,7 +27,9 @@ export default class TestObserver extends Extension {
             return {x, y, width, height};
         });
         return JSON.stringify({windows, area, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
-            preview: overlay?.accessible_name ?? null});
+            preview: overlay?.accessible_name ?? null,
+            outline: overlay ? [overlay.x, overlay.y, overlay.width, overlay.height] : null,
+            contrast: overlay?.has_style_pseudo_class('high-contrast') ?? false});
     }
 
     async CaptureAsync([label], invocation) {

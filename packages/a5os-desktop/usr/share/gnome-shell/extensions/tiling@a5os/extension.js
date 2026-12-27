@@ -4,7 +4,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {FULL, fit, frame, layout, nearest, rotate, snap, split} from './layout.js';
+import {FULL, detach, fit, frame, layout, nearest, resize, rotate, snap, split} from './layout.js';
 
 const EXCLUDED = new Set(['org.a5os.QuickTerminal', 'org.a5os.Dock', 'io.github.lumen.Launcher']);
 
@@ -27,6 +27,14 @@ function move(w, rect) {
     if (w.is_maximized())
         w.unmaximize();
     w.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+}
+
+function pointer(sprite) {
+    const coords = sprite?.get_coords();
+    const [x, y] = coords ? [coords.x, coords.y] : global.get_pointer();
+    const monitor = Main.layoutManager.monitors.find(m =>
+        x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+    return {x, y, monitor: monitor?.index};
 }
 
 function active() {
@@ -147,9 +155,10 @@ export default class Tiling extends Extension {
             const monitor = w.get_monitor();
             if (tile.pop || w === this._drag?.w || monitor < 0 || w.fullscreen || w.is_maximized())
                 continue;
-            if (!groups.has(monitor))
-                groups.set(monitor, []);
-            groups.get(monitor).push([w, tile.cell]);
+            const key = `${w.get_workspace().index()}:${monitor}`;
+            if (!groups.has(key))
+                groups.set(key, []);
+            groups.get(key).push([w, tile.cell]);
         }
         for (const entries of groups.values())
             this._apply(entries);
@@ -308,20 +317,15 @@ export default class Tiling extends Extension {
         const edge = cell[side];
         const change = (side === axis ? -delta : delta) / (area[size] - this._gap);
         const boundary = Math.max(0, Math.min(1, edge + change));
-        const affected = new Map([[w, cell.with(side, boundary)]]);
-        if (edge > 0 && edge < 1) {
-            for (const peer of this._group(w)) {
-                const c = this._tiles.get(peer)?.cell;
-                if (!c)
-                    continue;
-                for (const i of [axis, axis + 2]) {
-                    if (c[i] === edge)
-                        affected.set(peer, c.with(i, boundary));
-                }
-            }
+        const entries = [[w, cell]];
+        for (const peer of this._group(w)) {
+            const c = this._tiles.get(peer)?.cell;
+            if (c)
+                entries.push([peer, c]);
         }
-        if ([...affected.values()].every(c => frame(c, area, this._gap)[size] >= 100))
-            this._apply([...affected]);
+        const affected = resize(entries, axis, side, boundary);
+        if (affected.every(([, c]) => frame(c, area, this._gap)[size] >= 100))
+            this._apply(affected);
     }
 
     _begin(w, op, sprite) {
@@ -334,52 +338,59 @@ export default class Tiling extends Extension {
         w.connectObject('unmanaged', () => this._cancel(), this._drag);
         if (moving)
             w.connectObject('position-changed', () => this._preview(), this._drag);
-        global.stage.connectObject('captured-event', (_, event) => {
-            if (event.type() === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape)
-                this._cancel();
-            return Clutter.EVENT_PROPAGATE;
-        }, this._drag);
     }
 
-    _preview() {
-        const {w, sprite} = this._drag;
-        const coords = sprite?.get_coords();
-        const [x, y] = coords ? [coords.x, coords.y] : global.get_pointer();
-        const monitor = Main.layoutManager.monitors.find(m =>
-            x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
-        if (!monitor) {
-            this._cancel();
-            return;
-        }
-        const area = w.get_work_area_for_monitor(monitor.index);
+    _target({x, y, monitor}) {
+        if (monitor === undefined)
+            return null;
+        const {w} = this._drag;
+        const area = w.get_work_area_for_monitor(monitor);
         // Avoid inspecting other clients during normal motion in the interior.
         const target = snap(x, y, area, () => [...this._tiles]
-            .filter(([p, t]) => p !== w && !t.pop && p.get_monitor() === monitor.index &&
+            .filter(([p, t]) => p !== w && !t.pop && p.get_monitor() === monitor &&
                 p.located_on_workspace(active()) && !p.minimized && !p.fullscreen && !p.is_maximized())
             .map(([, t]) => t.cell));
         const rect = target && frame(target.cell, area, this._gap);
-        if (!rect || !fits(w, rect)) {
-            this._drag.target = null;
+        return rect && fits(w, rect) ? {...target, monitor, rect} : null;
+    }
+
+    _preview() {
+        const target = this._target(pointer(this._drag.sprite));
+        const previous = this._drag.target;
+        this._drag.target = target;
+        if (!target) {
             this._overlay?.hide();
             return;
         }
-        const previous = this._drag.target;
-        if (previous?.monitor === monitor.index && previous.title === target.title &&
+        const {rect, title} = target;
+        if (previous?.monitor === target.monitor && previous.title === title &&
             target.cell.every((v, i) => v === previous.cell[i]))
             return;
-        this._drag.target = {...target, monitor: monitor.index};
         if (!this._overlay) {
-            this._overlay = new St.Bin({
-                style_class: 'a5os-snap',
-                child: new St.Label({
-                    style_class: 'a5os-snap-label',
-                    x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
-                }),
+            const label = new St.BoxLayout({
+                style_class: 'a5os-snap-label',
+                orientation: Clutter.Orientation.VERTICAL,
+                x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
             });
+            label.add_child(new St.Label({style_class: 'a5os-snap-title'}));
+            label.add_child(new St.Label({style_class: 'a5os-snap-detail'}));
+            this._overlay = new St.Bin({style_class: 'a5os-snap', child: label});
+            const settings = St.Settings.get();
+            const sync = () => {
+                if (settings.high_contrast)
+                    this._overlay.add_style_pseudo_class('high-contrast');
+                else
+                    this._overlay.remove_style_pseudo_class('high-contrast');
+            };
+            settings.connectObject('notify::high-contrast', sync, this._overlay);
+            sync();
             Main.uiGroup.add_child(this._overlay);
         }
-        this._overlay.child.text = `${target.title}   ·   ${rect.width} × ${rect.height}`;
-        this._overlay.accessible_name = this._overlay.child.text;
+        const size = `${rect.width} × ${rect.height}`;
+        const label = this._overlay.child;
+        label.get_first_child().text = title;
+        label.get_last_child().text = `${size}   ·   Esc to cancel`;
+        this._overlay.accessible_name = `${title}   ·   ${size}`;
         this._overlay.set_position(rect.x, rect.y);
         this._overlay.set_size(rect.width, rect.height);
         this._overlay.show();
@@ -388,12 +399,27 @@ export default class Tiling extends Extension {
     _end(w) {
         if (w !== this._drag?.w)
             return;
-        const {target, start, monitor, moving} = this._drag;
-        this._cancel();
+        const {start, monitor, moving, sprite} = this._drag;
         const rect = w.get_frame_rect();
         if (rect.x === start.x && rect.y === start.y &&
-            rect.width === start.width && rect.height === start.height)
+            rect.width === start.width && rect.height === start.height) {
+            this._cancel();
             return;
+        }
+        // Mutter consumes Escape before stage capture. On Wayland a client
+        // may still have the last interactive resize when the grab ends.
+        const event = Clutter.get_current_event();
+        if (event?.type() === Clutter.EventType.TOUCH_CANCEL ||
+            (event?.type() === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape)) {
+            this._cancel();
+            if (this._tiles.has(w) && movable(w))
+                move(w, start);
+            return;
+        }
+        // The last motion can reach a new monitor before Mutter moves the frame.
+        const point = moving && pointer(sprite);
+        const target = moving && this._target(point);
+        this._cancel();
         if (!target && this._tiles.get(w)?.pop)
             return;
         if (!moving) {
@@ -407,8 +433,11 @@ export default class Tiling extends Extension {
             this._place(w, target.cell, target.monitor);
         } else if (this._tiles.has(w)) {
             const {saved} = this._forget(w);
-            move(w, fit({x: rect.x, y: rect.y, width: saved.width, height: saved.height},
-                w.get_work_area_current_monitor()));
+            const destination = point.monitor ?? w.get_monitor();
+            const area = w.get_work_area_for_monitor(destination);
+            if (destination !== w.get_monitor())
+                w.move_to_monitor(destination);
+            move(w, detach(rect, saved, area, point.x, point.y));
         }
     }
 
@@ -416,7 +445,6 @@ export default class Tiling extends Extension {
         if (!this._drag)
             return;
         this._drag.w.disconnectObject(this._drag);
-        global.stage.disconnectObject(this._drag);
         this._drag = null;
         this._overlay?.destroy();
         this._overlay = null;

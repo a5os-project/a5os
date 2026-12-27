@@ -1,4 +1,4 @@
-import {fit, frame, layout, nearest, rotate, snap, split, FULL} from
+import {detach, fit, frame, layout, nearest, resize, rotate, snap, split, FULL} from
     '../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/layout.js';
 
 function equal(actual, expected) {
@@ -45,6 +45,30 @@ equal(snap(-800, 1000, area, () => []).cell, bottom);
 equal(snap(-1601, 48, area, () => []).cell, [0, 0, .5, .5]);
 equal(snap(-1, 1000, area, () => [[0, 0, .65, 1], [.65, 0, 1, .4]]).cell, [.65, .4, 1, 1]);
 equal(snap(-1601, 400, area, () => [[.4, 0, 1, 1]]).cell, [0, 0, .4, 1]);
+// Facing branches and columns must not be covered by a half-width fallback.
+const stacked = [[.38, 0, 1, .6], [.38, .6, 1, 1]];
+equal(snap(-1601, 400, area, () => stacked).cell, [0, 0, .38, 1]);
+equal(snap(-1601, 400, area, () => layout(3, true).reverse()).cell, [0, 0, 1 / 3, 1]);
+equal(snap(-1, 48, area, () => [[0, 0, .65, .4], [0, .4, 1, 1]]).cell, [.65, 0, 1, .4]);
+equal(snap(-1, 1000, area, () => [[0, 0, .7, .6], [0, .6, .35, 1]]).cell, [.35, .5, 1, 1]);
+
+// Aligned dividers in separate rows move independently. A spanning tile
+// connects both rows, even when the resize starts on the smaller side.
+const [tl, bl] = split(left, 1);
+const [tr, br] = split(right, 1);
+equal(resize([[1, tl], [2, tr], [3, bl], [4, br]], 0, 2, .6),
+    [[1, [0, 0, .6, .5]], [2, [.6, 0, 1, .5]]]);
+equal(resize([[1, br], [2, tr], [3, left]], 0, 0, .6),
+    [[1, [.6, .5, 1, 1]], [3, [0, 0, .6, 1]], [2, [.6, 0, 1, .5]]]);
+equal(resize([[1, top], [2, bottom]], 1, 3, .7),
+    [[1, [0, 0, 1, .7]], [2, [0, .7, 1, 1]]]);
+
+const saved = {width: 600, height: 400};
+const wide = {x: -1500, y: 200, width: 1200, height: 800};
+equal(detach(wide, saved, area, -600, 224), {x: -1050, y: 200, ...saved});
+equal(detach(wide, saved, area, -900, 600), {x: -1200, y: 400, ...saved});
+equal(detach(wide, {width: 1800, height: 1000}, area, -900, 600), area);
+
 const origin = frame(left, area, 12);
 const aligned = frame(right, area, 12);
 const diagonal = {...aligned, x: -900, y: 1100};

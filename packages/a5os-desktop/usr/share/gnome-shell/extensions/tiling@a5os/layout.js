@@ -22,6 +22,17 @@ export function fit(rect, area, center = false) {
     return {x, y, width, height};
 }
 
+// Keep the grabbed point under the pointer when the floating size returns.
+// A titlebar grab should stay on the titlebar even after a large height change.
+export function detach(rect, saved, area, x, y) {
+    const width = Math.min(saved.width, area.width);
+    const height = Math.min(saved.height, area.height);
+    const dx = (x - rect.x) * width / rect.width;
+    const dy = y - rect.y;
+    return fit({width, height, x: Math.round(x - dx),
+        y: Math.round(y - (dy <= 48 ? dy : dy * height / rect.height))}, area);
+}
+
 export function split(cell, axis) {
     const mid = (cell[axis] + cell[axis + 2]) / 2;
     return [cell.with(axis + 2, mid), cell.with(axis, mid)];
@@ -75,26 +86,56 @@ export function snap(x, y, area, getCells) {
     if (top && !left && !right)
         return {cell: FULL, title: 'Fill work area'};
 
-    // Meet the facing edge of an existing tile, including resized splits.
+    // Stop at the first facing divider, including subdivided columns.
+    // In a corner only the row and column touching that corner participate.
     const cells = getCells();
     const cell = [...FULL];
     for (const axis of [0, 1]) {
         if (axis === 0 ? !left && !right : !top && !bottom)
             continue;
         const leading = axis === 0 ? left : top;
-        const edgeIndex = leading ? axis : axis + 2;
-        const opposite = leading ? axis + 2 : axis;
+        const facing = leading ? axis : axis + 2;
         const cross = 1 - axis;
-        const boundary = cells.find(c => c[edgeIndex] > 0 && c[edgeIndex] < 1 &&
-            c[opposite] === FULL[opposite] && c[cross] <= cell[cross] &&
-            c[cross + 2] >= cell[cross + 2]);
-        cell[opposite] = boundary?.[edgeIndex] ?? .5;
+        const near = axis === 0 ? top : left;
+        const far = axis === 0 ? bottom : right;
+        let boundary = leading ? 1 : 0;
+        for (const c of cells) {
+            if ((near && c[cross] !== 0) || (far && c[cross + 2] !== 1))
+                continue;
+            const edge = c[facing];
+            if (edge > 0 && edge < 1)
+                boundary = leading ? Math.min(boundary, edge) : Math.max(boundary, edge);
+        }
+        cell[leading ? axis + 2 : axis] = boundary > 0 && boundary < 1 ? boundary : .5;
     }
     const side = left ? 'Left' : 'Right';
     if (!top && !bottom)
         return {cell, title: side};
     const title = top ? 'Top' : 'Bottom';
     return {cell, title: left || right ? title + ' ' + side.toLowerCase() : title};
+}
+
+// Follow shared edges through a subdivided branch. Separate dividers that
+// happen to line up (for example in a 2 × 2 grid) remain independent.
+export function resize(entries, axis, side, boundary) {
+    const [window, origin] = entries[0];
+    const edge = origin[side];
+    const cross = 1 - axis;
+    const affected = new Map([[window, origin.with(side, boundary)]]);
+    if (edge > 0 && edge < 1) {
+        const queue = [[origin, side]];
+        for (const [cell, from] of queue) {
+            const facing = from === axis ? axis + 2 : axis;
+            for (const [w, c] of entries) {
+                if (affected.has(w) || c[facing] !== edge ||
+                    c[cross] >= cell[cross + 2] || c[cross + 2] <= cell[cross])
+                    continue;
+                affected.set(w, c.with(facing, boundary));
+                queue.push([c, facing]);
+            }
+        }
+    }
+    return [...affected];
 }
 
 export function nearest(origin, candidates, direction) {

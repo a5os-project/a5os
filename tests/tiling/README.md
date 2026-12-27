@@ -5,9 +5,11 @@ uses GNOME Shell 51 and Mutter directly. Ordinary windows start floating.
 Drag a titlebar or use Super + left drag to see a labelled outline with the
 destination size in logical pixels. Release at a side for half the work area,
 at a corner for a quarter, at the top to fill the work area, or at the bottom
-for the lower half. Facing tiles can change the split point. Escape cancels.
-Dragging a tile away from the edges restores its floating size. Resizing by
-hand makes the result a floating window.
+for the lower half. The outline follows the nearest facing divider, even
+when several tiles share it. Press Escape before releasing to cancel.
+Dragging a tile into the interior restores its floating size under the
+pointer on that display. Super + right drag resizes by hand and leaves
+the window floating. Escape during a resize keeps the original tile.
 
 | Shortcut | Action |
 | --- | --- |
@@ -25,6 +27,8 @@ hand makes the result a floating window.
 These bindings follow Omarchy's [tiling-v2.conf](https://github.com/basecamp/omarchy/blob/f4378f0de5b44d331ee943746a97872b718a6c18/default/hypr/bindings/tiling-v2.conf)
 and [utilities.conf](https://github.com/basecamp/omarchy/blob/f4378f0de5b44d331ee943746a97872b718a6c18/default/hypr/bindings/utilities.conf).
 Resize uses physical keycodes 20 and 21, the US minus and equals positions.
+It moves the shared divider and all tiles attached to it. In a grid, the
+two rows can have different column widths.
 Columns fit inside Mutter's work area. Hyprland's scrolling viewport is
 unavailable here. Super + L arranges the current windows on demand. Newly
 opened windows stay floating until tiled. A split that would violate a
@@ -63,6 +67,7 @@ a test-only observer and its own schema in a temporary home. It runs a
 private D-Bus session, headless GNOME Shell and two virtual Wayland monitors.
 GTK test windows receive real Mutter keyboard and pointer input through the
 repository's Lumen test helpers. Assertions compare actual frame rectangles,
-focus, pin state and preview text. The harness releases conflicting stock
-shortcuts only inside its temporary profile. Test the generated Ubuntu mode
-and real hardware separately.
+focus, pin state, preview text and outline geometry. They also cover
+high contrast during a drag and cancellation across displays. The harness
+releases conflicting stock shortcuts only inside its temporary profile.
+Test the generated Ubuntu mode and real hardware separately.

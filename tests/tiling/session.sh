@@ -32,6 +32,8 @@ gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.desktop.interface enable-animations false
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$PWD/packages/a5os-desktop/usr/share/backgrounds/a5os/horizon-dusk.jpg"
 gsettings set org.gnome.mutter edge-tiling false
+gsettings set org.gnome.desktop.wm.preferences mouse-button-modifier '<Super>'
+gsettings set org.gnome.desktop.wm.preferences resize-with-right-button true
 for dir in left right up down; do
     gsettings set org.gnome.desktop.wm.keybindings move-to-monitor-$dir '[]'
 done
