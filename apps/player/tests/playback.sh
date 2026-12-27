@@ -54,10 +54,22 @@ check_video
 xdotool getactivewindow getwindowgeometry --shell | grep -E '^WIDTH=4[0-9]{2}$'
 xdotool key Escape
 sleep .3
+# The paused timeline must catch up on return even if no more clock
+# updates arrive. Seeking from below halfway to 80% fills its center.
+timeline_center() {
+    import -window "$(xdotool getactivewindow)" -gravity south -crop 120x30+0+63 "$1"
+}
+timeline_center before.png
 xdotool key f
 check_video
+xdotool key 8
+expect Position 'int64 20[0-9]\{6\}'
+expect PlaybackStatus Paused
 xdotool key Escape
 sleep .3
+timeline_center after.png
+convert before.png after.png -compose difference -composite -format '%[fx:mean]' info: \
+    | awk '{exit !($1 > .01)}'
 window=$(xdotool getactivewindow)
 xdotool windowsize "$window" 360 360
 check_video

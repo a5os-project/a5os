@@ -6,6 +6,7 @@ use std::{
     cell::Cell,
     ffi::{CStr, CString, c_char, c_int, c_void},
     ptr::{null, null_mut},
+    sync::atomic::{AtomicU8, Ordering},
 };
 
 type Ptr = *mut c_void;
@@ -121,11 +122,34 @@ pub enum Update {
 // libmpv may wake us from any thread. Queue only, never touch GTK or call
 // back into the engine here. Both callbacks carry no pointer to Rust state.
 extern "C" fn events_ready(_: Ptr) {
-    glib::idle_add_once(|| crate::active(|player| player.drain()));
+    wake(EVENTS);
 }
 
 extern "C" fn frame_ready(_: Ptr) {
-    glib::idle_add_once(|| crate::active(|player| player.video.queue_render()));
+    wake(FRAME);
+}
+
+const EVENTS: u8 = 1;
+const FRAME: u8 = 2;
+
+// A frame and its clock update often arrive together. Share one idle source
+// for the single active player. Clear the flags before dispatch so a callback
+// racing with drain or queue_render always schedules another pass.
+fn wake(flag: u8) {
+    static PENDING: AtomicU8 = AtomicU8::new(0);
+    if PENDING.fetch_or(flag, Ordering::AcqRel) == 0 {
+        glib::idle_add_once(|| {
+            let pending = PENDING.swap(0, Ordering::Acquire);
+            crate::active(|player| {
+                if pending & EVENTS != 0 {
+                    player.drain();
+                }
+                if pending & FRAME != 0 {
+                    player.video.queue_render();
+                }
+            });
+        });
+    }
 }
 
 use gtk::prelude::GLAreaExt;

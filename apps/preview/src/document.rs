@@ -184,22 +184,23 @@ impl Image {
 
 pub fn frame(pixbuf: Pixbuf) -> Result<Frame> {
     let (width, height) = (pixbuf.width(), pixbuf.height());
-    // Cache the converted surface once. Panning and zooming only repaint the viewport.
-    let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)
+    let image = Image {
+        width,
+        height,
+        pixels: pixbuf.read_pixel_bytes(),
+        alpha: pixbuf.has_alpha(),
+        stride: pixbuf.rowstride(),
+    };
+    // A memory texture converts directly into Cairo's native premultiplied
+    // format. Painting a pixbuf via a Cairo context needs another full surface.
+    let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)
         .map_err(|e| e.to_string())?;
-    {
-        let context = cairo::Context::new(&surface).map_err(|e| e.to_string())?;
-        context.set_source_pixbuf(&pixbuf, 0., 0.);
-        context.paint().map_err(|e| e.to_string())?;
-    }
+    let stride = surface.stride() as usize;
+    image
+        .texture()
+        .download(&mut surface.data().map_err(|e| e.to_string())?, stride);
     Ok(Frame {
-        image: Image {
-            width,
-            height,
-            pixels: pixbuf.read_pixel_bytes(),
-            alpha: pixbuf.has_alpha(),
-            stride: pixbuf.rowstride(),
-        },
+        image,
         surface: surface.take_data().map_err(|e| e.to_string())?,
     })
 }
@@ -384,6 +385,26 @@ fn decoder_pixels(bytes: Vec<u8>, pdf: bool) -> Option<Pixbuf> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn display_surface_matches_pixbuf_paint_for_rgb_and_alpha() {
+        // Odd-width RGB rows have padding. Include transparent, translucent
+        // and opaque pixels to check Cairo's premultiplied channel values.
+        for alpha in [false, true] {
+            let pixbuf = Pixbuf::new(Colorspace::Rgb, alpha, 8, 3, 2).unwrap();
+            for (x, color) in [0xf0102000, 0x3377bb83, 0x1020f0ff].into_iter().enumerate() {
+                pixbuf.new_subpixbuf(x as i32, 0, 1, 2).fill(color);
+            }
+            let expected = cairo::ImageSurface::create(cairo::Format::ARgb32, 3, 2).unwrap();
+            {
+                let context = cairo::Context::new(&expected).unwrap();
+                context.set_source_pixbuf(&pixbuf, 0., 0.);
+                context.paint().unwrap();
+            }
+            let actual = frame(pixbuf).unwrap();
+            assert_eq!(&*actual.surface, &*expected.take_data().unwrap());
+        }
+    }
 
     #[test]
     fn decoder_requires_valid_dimensions_and_exact_payload() {

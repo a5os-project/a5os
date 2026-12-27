@@ -186,6 +186,7 @@ impl Player {
             .build();
         overlay.add_overlay(&feedback);
         let controls = Controls::new(&overlay);
+        controls.bar.connect_map(|_| active(Self::sync_position));
         layout.append(&controls.bar);
         window.set_child(Some(&layout));
 
@@ -523,6 +524,14 @@ impl Player {
         self.flash(&format!("{seconds:+.0} s   {}", clock(target)));
     }
 
+    // Keep MPRIS current even when the timeline is hidden. Catch up on map
+    // so leaving fullscreen or compact view while paused shows the last seek.
+    fn sync_position(&self) {
+        if self.controls.bar.is_mapped() && self.pending_seek.borrow().is_none() {
+            self.controls.set_position(self.position.get());
+        }
+    }
+
     fn drain(&self) {
         let mut changed = false;
         let mut seeked = false;
@@ -580,14 +589,12 @@ impl Player {
                 }
                 Update::Time(value) => {
                     self.position.set(value);
-                    if self.pending_seek.borrow().is_none() {
-                        self.controls.set_position(value);
-                    }
+                    self.sync_position();
                 }
                 Update::Duration(value) => {
                     self.duration.set(value);
                     self.controls.set_duration(value);
-                    self.controls.set_position(self.position.get());
+                    self.sync_position();
                 }
             }
         }
