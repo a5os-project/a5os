@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 for size in 1280x720 360x480; do
   env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$tmp" XDG_RUNTIME_DIR="$tmp" \
     XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache" \
-    XDG_STATE_HOME="$tmp/state" GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none \
+    XDG_STATE_HOME="$tmp/state" GTK_THEME=Empty GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none \
     GSETTINGS_BACKEND=memory GIO_USE_VFS=local GDK_DISABLE=gl A5OS_PRIVATE_PREVIEW=1 \
     timeout 60 xvfb-run -a -s "-screen 0 ${size}x24 -nolisten tcp" \
     dbus-run-session -- bash tests/keyboard.sh "$binary" "$out" "$size"

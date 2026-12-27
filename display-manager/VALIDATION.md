@@ -1,5 +1,112 @@
 # GDM-free desktop validation, 2026-12-27
 
+## Launcher through first frame in 0.13.8
+
+The Cage wrapper now picks a unique request path in the greeter's runtime
+directory. Only applying a keyboard layout creates a file. The original
+private temporary directory remains the fallback if the runtime directory
+or kernel UUID source is unavailable. On the common path a process trace
+with a Cage stand-in showed two launches instead of four. The wrapper skips
+`mktemp` before Cage and `rm` at exit.
+
+| Launcher to first frame | 0.13.7 median | 0.13.8 median | 0.13.7 p95 | 0.13.8 p95 | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh Wayland display and bus | 55.27 ms | 51.49 ms | 64.19 ms | 61.35 ms | 45/60 |
+| New display on the same bus | 49.52 ms | 45.85 ms | 58.53 ms | 56.64 ms | 48/60 |
+| Fresh display and bus with cold library copies | 120.66 ms | 113.58 ms | 145.37 ms | 145.52 ms | 48/60 |
+
+Each comparison alternated release packages on an Intel Core i7-14700,
+Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1 at 1×. A private mount namespace
+replaced the greeter command with a script that ran the packaged preview
+and reported its first paint through a pipe. The timer included the Rust
+launcher, wrapper and headless Cage startup. Each fresh run requested
+cache eviction of the disposable executable. The last row did the same
+for private copies of 111 libraries. The slowest cold launches varied
+enough that the p95 showed no improvement. The results exclude physical
+boot, PAM and GNOME startup.
+
+In 24 paired 1280 × 720 Xvfb runs at 1×, median proportional memory for
+the frontend was 10,212 and 10,216 KiB. A synthetic keypress reached the
+first visible dot in 7.05 and 5.87 ms respectively. The three-second idle
+samples used 0.03 and 0.04 CPU seconds. These small differences are within
+the variation expected from scheduling and sampling. The ready and masked
+screens matched pixel for pixel at both test sizes.
+
+The diskless VM switched layouts, replaced Cage under the same wrapper,
+rejected an incorrect response, accepted the guest's retry and returned
+to sign-in after the desktop probe exited. Both versions logged a connection
+refusal during the cancellation tests. The guest console remained quiet.
+The packaged AT-SPI test and offline package lifecycle checks passed.
+
+## First frame and input in 0.13.7
+
+The Cage wrapper selects GTK's built-in Empty theme. The greeter styles
+the controls it uses, including selection, menus and accessibility toggles.
+During window setup the frontend requests the AT-SPI bus and starts the
+single-account Shell check. GTK still registers the application itself.
+The authentication worker still waits for the compatibility check before
+contacting greetd. The input field stays disabled until a prompt arrives.
+
+| Launch to first paint | First 20 pairs (0.13.6 → 0.13.7) | Second 20 pairs (0.13.6 → 0.13.7) | Median time saved per pair | Median reduction per pair | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh Wayland session | 76.07 → 59.79 ms | 62.34 → 49.02 ms | 14.32 ms | 19.4% | 39/40 |
+| Second launch on the same display | 64.73 → 52.82 ms | 51.24 → 43.30 ms | 10.35 ms | 18.9% | 36/40 |
+| Fresh session with cold library copies | 162.87 → 145.15 ms | 122.89 → 106.53 ms | 18.41 ms | 13.5% | 38/40 |
+
+These are paired release builds on the same Intel Core i7-14700 running
+Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1. The order alternated each pair.
+The first two columns of results show medians for each batch. The savings
+are calculated within each pair, then summarized across all 40 pairs.
+Each fresh run used a new 1× headless Wayland display, private D-Bus and
+home, and requested eviction of a disposable executable. The last row
+also requested eviction of private copies of all 111 linked libraries.
+System caches were untouched. Host load varied, so compare builds within
+each row. These timings end at the preview's first GTK frame and exclude
+boot, Cage startup, PAM and GNOME.
+
+In 20 paired 1280 × 720 Xvfb runs at 1×, median proportional memory at
+the prompt fell from 9,660 to 9,122 KiB. Median time from a synthetic
+keypress to the first masked dot was 14.71 and 13.85 ms respectively.
+Frame scheduling and concurrent builds limit the precision of this input
+comparison. Both processes used 0.05 CPU seconds in a three-second idle
+sample. The 1024 × 768 nested Wayland prompt matched pixel for pixel.
+The Xvfb checks covered both 1280 × 720 and 360 × 480, including large
+text, contrast, the layout indicator, on-screen keyboard and recovery.
+
+The packaged Wayland test verified a distinct AT-SPI registration for each
+launch and no desktop portal activation. The diskless PAM guest exercised
+rejection, retry, the quiet console, a desktop probe and return to sign-in.
+Neither GTK_THEME nor GDK_DEBUG reached that probe. Physical boot, touch
+input, a screen reader and a full GNOME login were not retested here.
+
+## Cold Wayland startup in 0.13.6
+
+GTK's Wayland settings lookup started the desktop portal in every fresh
+0.13.5 trial. The 0.13.6 Cage wrapper sets `GDK_DEBUG=no-portals` for the
+greeter. No trial with the new wrapper started the portal. The AT-SPI
+registry started in all trials. Both packages contain the same Rust binary.
+
+| Process launch to first paint | 0.13.5 median | 0.13.6 median | 0.13.5 p95 | 0.13.6 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh Wayland session | 135.20 ms | 56.76 ms | 142.20 ms | 65.37 ms |
+| Second launch on the same display | 50.91 ms | 46.27 ms | 54.52 ms | 52.87 ms |
+| Fresh session with cold library copies | 199.13 ms | 121.13 ms | 213.65 ms | 127.66 ms |
+
+Each comparison alternated the wrappers in 20 pairs on an Intel Core
+i7-14700 with Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1. Each fresh launch
+had its own headless Wayland display at 1×, D-Bus and temporary home.
+As in `tests/startup.sh`, the test requested eviction of the disposable
+executable before the first launch. The last row also used the dynamic
+loader's library path option and requested eviction of private copies of
+all 111 linked libraries. System caches were left alone.
+
+The measurements cover the preview process through GTK's first frame.
+They exclude boot, compositor startup, PAM and physical display timing.
+The earlier Xvfb preview used X11 and did not exercise this Wayland lookup.
+In a separate nested Wayland run the 1024 × 768 prompt images matched
+pixel for pixel. The diskless PAM guest verified the desktop probe received
+no greeter GDK override. A full desktop boot was outside this comparison.
+
 ## Startup and session memory in 0.13.5
 
 Compared release packages on an Intel Core i7-14700 running Ubuntu 26.10,

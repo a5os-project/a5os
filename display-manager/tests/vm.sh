@@ -39,5 +39,6 @@ timeout 60 qemu-system-x86_64 -accel kvm -cpu host -m 1024 -smp 2 -nodefaults -n
   -display none -device VGA -nic none -serial stdio -kernel "$tmp"/tools/boot/vmlinuz-* \
   -initrd "$tmp/ramfs" -append 'console=ttyS0 quiet panic=-1' | tee "$tmp/log"
 grep -q 'pam_authenticate: AUTH_ERR' "$tmp/log"
+grep -q '^A5OS_LAYOUT_OK' "$tmp/log"
 grep -q '^A5OS_VT_QUIET' "$tmp/log"
 grep -q '^A5OS_VM_OK' "$tmp/log"

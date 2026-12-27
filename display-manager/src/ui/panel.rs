@@ -1,5 +1,15 @@
 use super::*;
 use crate::controls::{self, Power};
+use std::io::{self, Write};
+
+fn request_layout(path: &std::path::Path, layout: &str) -> io::Result<()> {
+    let mut file = std::fs::File::create_new(path)?;
+    if let Err(error) = file.write_all(layout.as_bytes()) {
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
+}
 
 const LAYOUTS: &[(&str, &str)] = &[
     ("us", "English (US)"),
@@ -217,7 +227,7 @@ impl Form {
         let Some(path) = std::env::var_os("A5OS_LAYOUT_REQUEST") else {
             return;
         };
-        if std::fs::write(path, layout).is_err() {
+        if request_layout(path.as_ref(), layout).is_err() {
             self.failure("Could not change layout.");
             return;
         }
@@ -488,4 +498,27 @@ fn install_power(form: &Rc<Form>, pages: &gtk::Stack, list: &gtk::Box) {
             form.run_action(move |preview| Some(action.execute(preview)));
         }
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn layout_request_never_overwrites_an_existing_path() {
+        let dir = nix::unistd::mkdtemp(&std::env::temp_dir().join("layout-test.XXXXXX")).unwrap();
+        let request = dir.join("next");
+        let alias = dir.join("alias");
+        request_layout(&request, "dk").unwrap();
+        symlink(&request, &alias).unwrap();
+        for path in [&request, &alias] {
+            assert_eq!(
+                request_layout(path, "us").unwrap_err().kind(),
+                io::ErrorKind::AlreadyExists
+            );
+        }
+        assert_eq!(fs::read_to_string(&request).unwrap(), "dk");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

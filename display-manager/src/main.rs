@@ -4,9 +4,33 @@ mod controls;
 mod ipc;
 mod ui;
 
-use gtk::{glib, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use rustix::process::{DumpableBehavior, set_dumpable_behavior};
 use std::process::ExitCode;
+
+// GTK synchronously asks for the AT-SPI bus when the first accessible
+// widget is created. Give the service a head start during theme setup.
+// GTK still does its own lookup and handles failures in the usual way.
+fn prepare_accessibility() {
+    if std::env::var_os("GTK_A11Y").is_some() || std::env::var_os("AT_SPI_BUS_ADDRESS").is_some() {
+        return;
+    }
+    drop(gio::spawn_blocking(|| {
+        if let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+            let _ = bus.call_sync(
+                Some("org.a11y.Bus"),
+                "/org/a11y/bus",
+                "org.a11y.Bus",
+                "GetAddress",
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                1000,
+                gio::Cancellable::NONE,
+            );
+        }
+    }));
+}
 
 fn run() -> Result<(), &'static str> {
     let started = std::time::Instant::now();
@@ -34,14 +58,23 @@ fn run() -> Result<(), &'static str> {
     if !preview && display.type_().name() != "GdkWaylandDisplay" {
         return Err("The greeter requires Wayland.");
     }
+    prepare_accessibility();
+    // Check compatibility and request a prompt while GTK prepares the window.
+    // Only the worker's live prompt can enable input.
+    let (events, incoming) = futures_channel::mpsc::unbounded();
+    if let [only] = users.as_slice()
+        && !preview
+    {
+        auth::begin(only.clone(), events.clone());
+    }
     if !preview {
         // Cage 0.3.1 can crash on shutdown in "last" mode with two outputs.
         // Use extend mode and select one head only when multiple are active.
         let monitors = display.monitors();
-        let arrange = |list: &gtk::gio::ListModel| {
+        let arrange = |list: &gio::ListModel| {
             if list.n_items() > 1 {
                 glib::spawn_future_local(async {
-                    let _ = gtk::gio::spawn_blocking(|| {
+                    let _ = gio::spawn_blocking(|| {
                         controls::display(false, controls::DisplayAction::Initial)
                     })
                     .await;
@@ -90,6 +123,8 @@ fn run() -> Result<(), &'static str> {
         preview,
         args.last().is_some_and(|s| s == "--recovery"),
         &loop_,
+        events,
+        incoming,
     );
     window.present();
     loop_.run();
