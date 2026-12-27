@@ -15,7 +15,9 @@ Debian package can change the default display manager.
 
 Run these commands from the repository root as an ordinary user. Use
 `agent-job` for builds and tests where available. Start with the A5OS Rust
-and GTK build dependencies. The preview also uses Xvfb, xauth, Openbox,
+and GTK build dependencies. GTK 4.22 or later renders the embedded A5OS
+boot wordmark directly from the shared SVG. Ubuntu 26.10 supplies GTK 4.24.
+The preview also uses Xvfb, xauth, Openbox,
 x11-utils, xdotool, dbus-daemon, ImageMagick, Ubuntu fonts and tesseract-ocr-eng.
 
 ```sh
@@ -40,7 +42,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
 
 - With one eligible account the frontend begins the PAM conversation
   immediately. A password prompt receives focus as soon as PAM requests
-  it. Type and press Enter. Esc clears the current entry.
+  it. Type and press Enter or click the lock. Esc clears the current entry.
+  The account name and F2 shortcut appear together at the bottom.
 - Multiple accounts open a focused username field. F2 or **Other account**
   cancels the current prompt and opens that field. Use **Ctrl+Alt+F3** for
   a separate console if sign-in fails. Recovery still requires an authorized

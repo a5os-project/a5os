@@ -1,34 +1,38 @@
 window {
-  background: black;
+  background: #000;
   color: #fff5ec;
-  font-family: "Ubuntu Sans", sans-serif;
-  font-size: 16px;
+  font: 16px "Ubuntu Sans Mono", monospace;
 }
-.brand { font-size: 52px; font-weight: 750; letter-spacing: -2px; margin-bottom: 30px; }
-.identity { font-size: 19px; font-weight: 500; margin-bottom: 16px; }
-.prompt { color: #ded8d2; margin-bottom: 12px; }
+.prompt { color: #ded8d2; margin-bottom: 14px; }
 .line {
-  background: #101010;
-  border: 1px solid #494644;
-  border-radius: 12px;
-  padding: 3px;
-  min-height: 42px;
+  background: #090909;
+  border: 2px solid #625e5a;
+  border-radius: 4px;
+  min-height: 48px;
 }
-.line:focus-within { border-color: #db875e; }
-entry, passwordentry, button {
+.line:focus-within { border-color: #f6986c; }
+entry, button {
   background: transparent;
   border: none;
   box-shadow: none;
   outline: none;
   color: #fff5ec;
-  caret-color: #ff8758;
-  padding: 0 12px;
-  border-radius: 8px;
+  caret-color: #ff976b;
+  padding: 0;
+  border-radius: 2px;
 }
+entry { padding-left: 16px; }
+entry.secret { padding: 0 12px 0 0; }
 placeholder { color: #a7a3a0; opacity: 1; }
-button { color: #ff986c; font-weight: 500; }
-button:hover, button:focus-visible { background: #292421; color: #fff5ec; }
+button { min-width: 48px; }
+button:hover, button:focus-visible { background: #282421; color: #fff5ec; }
 button:disabled { color: #bbb; }
-.other { color: #aaa5a2; margin-bottom: 22px; font-size: 14px; padding: 6px 12px; }
-.status { color: #ffb79a; font-size: 14px; margin-top: 12px; min-height: 22px; }
-.preview { color: #aaa5a2; font-size: 13px; margin-top: 14px; }
+.footer { margin-bottom: 20px; font-size: 14px; }
+.footer separator { margin: 10px 0; background: #514d49; }
+.footer button, .preview { color: #a39f9c; }
+.footer button { min-height: 34px; padding: 0 4px; }
+.footer button:hover, .footer button:focus-visible { color: #fff5ec; }
+.status { color: #bcb7b3; font-size: 14px; margin-top: 12px; min-height: 22px; }
+.preview { font-size: 13px; margin-top: 14px; }
+.failed .line { border-color: #fa7373; }
+.failed .status { color: #ff9898; }
