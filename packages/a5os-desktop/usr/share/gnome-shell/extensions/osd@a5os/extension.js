@@ -137,22 +137,29 @@ export default class Overlays extends Extension {
     }
 
     _decorate(window, index, title, label, muted, level) {
-        const box = window._hbox;
         const item = this._windows.get(window) ?? this._createReading(window);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        if (Main.layoutManager.monitors[index].width < 520 * scale)
-            box.add_style_class_name('osd-compact');
-        else
-            box.remove_style_class_name('osd-compact');
+        const compact = Main.layoutManager.monitors[index].width < 520 * scale;
+        // Key repeats usually change just the level. Avoid calling into St
+        // for either class until the monitor geometry or mute state changes.
+        if (item.compact !== compact) {
+            item.compact = compact;
+            if (compact)
+                window._hbox.add_style_class_name('osd-compact');
+            else
+                window._hbox.remove_style_class_name('osd-compact');
+        }
+        if (item.muted !== muted) {
+            item.muted = muted;
+            if (muted)
+                window._hbox.add_style_class_name('osd-muted');
+            else
+                window._hbox.remove_style_class_name('osd-muted');
+        }
         item.label = label;
         item.level = level;
         const device = label?.trim().replace(/\s+/g, ' ') || title;
         const text = muted ? 'Muted' : `${Math.round(level * 100)}%`;
-        item.muted = muted;
-        if (muted)
-            box.add_style_class_name('osd-muted');
-        else
-            box.remove_style_class_name('osd-muted');
         const subject = device === title ? title : `${title}, ${device}`;
         const accessibleName = `${subject}, ${text}`;
         if (item.value.accessible_name !== accessibleName) {

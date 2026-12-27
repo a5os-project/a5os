@@ -34,6 +34,9 @@ export default class Probe extends Extension {
         const mixer = getMixerControl();
         state.audio = mixer.get_sink_inputs().map(stream =>
             [stream.name, Math.round(100 * stream.volume / mixer.get_vol_max_norm()), stream.is_muted]);
+        const scroll = menu.box.get_children().find(a => a.has_style_class_name('cc-scroll'));
+        const apps = scroll?.child.get_children().find(a => a.has_style_class_name('cc-mixer'));
+        state.rows = apps?.get_children().filter(a => a.has_style_class_name('cc-stream')).length;
         function record(actor, name) {
             const [x, y] = actor.get_transformed_position();
             const [w, h] = actor.get_transformed_size();

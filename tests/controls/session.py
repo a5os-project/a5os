@@ -85,13 +85,25 @@ def check():
     keys.tap(keys.ESC)
     until(lambda s: not s['open'])
     time.sleep(.3)
+    # Short-lived streams should never need a slider in a closed menu.
+    apps.extend(stream(f'Temporary {n}', .2) for n in range(4))
+    hidden = until(lambda s: len(s['audio']) == 4)
+    print(f"Closed menu with four streams created {hidden['rows']} mixer rows.")
+    assert hidden['rows'] == 0, hidden
+    for process in apps:
+        process.terminate()
+        process.wait()
+    apps.clear()
+    until(lambda s: not s['audio'])
+    apps.extend([stream('Player', .45), stream('Chromium', .25),
+                 subprocess.Popen(['python3', 'tests/controls/player.py'])])
+    until(lambda s: len(s['audio']) == 2)
     keys.send(keys.SUPER, True)
     keys.tap(ord('s'))
     keys.send(keys.SUPER, False)
     until(lambda s: 'Camera' in s['actors'])
-    apps.extend([stream('Player', .45), stream('Chromium', .25),
-                 subprocess.Popen(['python3', 'tests/controls/player.py'])])
-    until(lambda s: {'Player volume', 'Chromium volume', 'Pause'} <= s['actors'].keys())
+    opened = until(lambda s: {'Player volume', 'Chromium volume', 'Pause'} <= s['actors'].keys())
+    assert opened['rows'] == 2 and 'Evening Light' in opened['labels'], opened
     time.sleep(.3)
     click('Player volume', .4)
     until(lambda s: any(n == 'Player' and 35 < v < 45 for n, v, _ in s['audio']))
@@ -145,10 +157,15 @@ def check():
     capture('power')
     keys.tap(keys.ESC)
     until(lambda s: not s['power'])
+    # Changes to existing controls while closed must be visible on reopening.
+    subprocess.run(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '0.72'], check=True)
+    subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.mpris.MediaPlayer2.ControlsTest',
+                    '--object-path', '/org/mpris/MediaPlayer2',
+                    '--method', 'org.mpris.MediaPlayer2.Player.Next'], check=True)
     subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disabled-extensions', "['power@a5os']"], check=True)
     time.sleep(.5)
     click('Panel')
-    until(lambda s: 'Camera' in s['actors'])
+    until(lambda s: 'Camera' in s['actors'] and {'72%', 'Northern Skies'} <= set(s['labels']))
     time.sleep(.3)
     click('Power Off Menu')
     until(lambda s: 'Camera' not in s['actors'])

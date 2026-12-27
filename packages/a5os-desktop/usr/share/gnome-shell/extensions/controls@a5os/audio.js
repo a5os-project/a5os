@@ -5,6 +5,22 @@ import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 const CENTER = Clutter.ActorAlign.CENTER;
 
+// Shell emits open-state-changed before it lays out the popup or moves focus.
+// Collapse any number of hidden changes into one refresh of the current state.
+export function syncWhenOpen(menu, owner, refresh) {
+    let pending = false;
+    function sync() {
+        pending = !menu.isOpen;
+        if (!pending)
+            refresh();
+    }
+    menu.connectObject('open-state-changed', (_, open) => {
+        if (open && pending)
+            sync();
+    }, owner);
+    return sync;
+}
+
 function iconButton(icon, name, clicked) {
     const button = new St.Button({
         style_class: 'icon-button flat', icon_name: icon,
@@ -14,7 +30,7 @@ function iconButton(icon, name, clicked) {
     return button;
 }
 
-function track(player) {
+function track(player, menu) {
     const row = new St.BoxLayout({style_class: 'cc-player'});
     row.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', style_class: 'cc-note'}));
     const details = new St.BoxLayout({
@@ -33,7 +49,7 @@ function track(player) {
     row.add_child(previous);
     row.add_child(play);
     row.add_child(next);
-    function sync() {
+    const sync = syncWhenOpen(menu, row, () => {
         const playing = player.status === 'Playing';
         title.text = player.trackTitle;
         artist.text = player.trackArtists.join(', ') || player.source.title;
@@ -41,18 +57,18 @@ function track(player) {
         play.accessible_name = playing ? 'Pause' : 'Play';
         previous.reactive = previous.can_focus = player.canGoPrevious;
         next.reactive = next.can_focus = player.canGoNext;
-    }
+    });
     player.connectObject('changed', sync, row);
     sync();
     return row;
 }
 
 // Reuse Shell's MPRIS players. No extra bus watches or artwork downloads.
-export function addPlayers(box, source) {
+export function addPlayers(box, source, menu) {
     box.visible = false;
     const players = new Map();
     function add(player) {
-        const row = track(player);
+        const row = track(player, menu);
         players.set(player, row);
         box.insert_child_at_index(row, 0);
         box.visible = true;
@@ -66,7 +82,7 @@ export function addPlayers(box, source) {
     source.players.forEach(add);
 }
 
-function appVolume(name, normal) {
+function appVolume(name, normal, menu) {
     let streams = [];
     const row = new St.BoxLayout({style_class: 'cc-stream'});
     const app = new St.BoxLayout({style_class: 'cc-app'});
@@ -103,7 +119,7 @@ function appVolume(name, normal) {
                 stream.change_is_muted(volume === 0);
         }
     });
-    function sync() {
+    const sync = syncWhenOpen(menu, row, () => {
         const muted = streams.every(s => s.is_muted);
         const value = Math.max(...streams.map(s => s.is_muted ? 0 : s.volume)) / normal;
         slider.block_signal_handler(changed);
@@ -116,7 +132,7 @@ function appVolume(name, normal) {
         icon.icon_name = muted ? 'audio-volume-muted-symbolic' : `audio-volume-${strength}-symbolic`;
         mute.accessible_name = muted ? `Unmute ${name}` : `Mute ${name}`;
         level.text = muted ? 'Muted' : `${Math.round(value * 100)}%`;
-    }
+    });
 
     // A second tab from the same app must not replace a focused or dragged slider.
     function setStreams(current) {
@@ -136,10 +152,11 @@ function appVolume(name, normal) {
     return {row, setStreams};
 }
 
-export function addMixer(box) {
+export function addMixer(box, menu) {
     const control = getMixerControl();
     const rows = new Map();
-    function sync() {
+    box.visible = false;
+    const sync = syncWhenOpen(menu, box, () => {
         const apps = new Map();
         for (const stream of control.get_sink_inputs()) {
             if (stream.is_event_stream)
@@ -158,14 +175,14 @@ export function addMixer(box) {
         for (const [key, streams] of apps) {
             if (!rows.has(key)) {
                 const name = streams[0].name || streams[0].description || 'Audio';
-                const app = appVolume(name, control.get_vol_max_norm());
+                const app = appVolume(name, control.get_vol_max_norm(), menu);
                 rows.set(key, app);
                 box.add_child(app.row);
             }
             rows.get(key).setStreams(streams);
         }
         box.visible = rows.size > 0;
-    }
+    });
     control.connectObject('stream-added', sync, 'stream-removed', sync, box);
     sync();
 }

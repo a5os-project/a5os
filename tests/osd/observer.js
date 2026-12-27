@@ -121,6 +121,7 @@ async function run() {
             'Missing or duplicate overlay');
         check(window._label.text === label && reading() === text,
             `Expected ${label} ${text}, got ${window._label.text} ${reading()}`);
+        check(styled('osd-muted') === (text === 'Muted'), 'Stale mute state');
         check(box.width < global.stage.width, 'Overlay overflow');
     };
 

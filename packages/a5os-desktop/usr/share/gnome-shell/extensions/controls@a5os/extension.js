@@ -7,7 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import {QuickToggle} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
-import {addMixer, addPlayers} from './audio.js';
+import {addMixer, addPlayers, syncWhenOpen} from './audio.js';
 
 const CENTER = Clutter.ActorAlign.CENTER;
 
@@ -169,9 +169,9 @@ export default class Controls extends Extension {
                     continue;
                 const value = this._own(label('', 'cc-level'));
                 item.child.insert_child_at_index(value, 2);
-                const sync = () => {
+                const sync = syncWhenOpen(menu, value, () => {
                     value.text = `${Math.round(item.slider.value * 100)}%`;
-                };
+                });
                 item.slider.connectObject('notify::value', sync, value);
                 sync();
             }
@@ -209,14 +209,14 @@ export default class Controls extends Extension {
                     style_class: 'cc-players', orientation: Clutter.Orientation.VERTICAL,
                 });
                 content.add_child(players);
-                addPlayers(players, source);
+                addPlayers(players, source, menu);
             }
             const mixer = new St.BoxLayout({
                 style_class: 'cc-mixer', orientation: Clutter.Orientation.VERTICAL,
             });
             content.add_child(mixer);
             mixer.add_child(label('App volume', 'cc-heading'));
-            addMixer(mixer);
+            addMixer(mixer, menu);
         } catch (error) {
             this.disable();
             logError(error, 'A5OS Control Center could not attach');
