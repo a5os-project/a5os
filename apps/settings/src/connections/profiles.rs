@@ -18,6 +18,9 @@ async fn load(body: gtk::Box, refresh: Refresh) -> Result {
         .await?;
     let vpn = section(&body, "VPN");
     let advanced = section(&body, "Network Preferences");
+    // Avoid re-laying out the list after each asynchronous reply. The panel
+    // stays insensitive and shows its loading indicator until the last reply.
+    advanced.set_visible(false);
     advanced.set_description(Some(
         "Changes take effect on the next connection. Credentials stay with NetworkManager.",
     ));
@@ -29,6 +32,7 @@ async fn load(body: gtk::Box, refresh: Refresh) -> Result {
             active.insert(connection, (object, get::<u32>(&properties, "State")));
         }
     }
+    let can_edit = glib::find_program_in_path("nmcli").is_some();
     let mut vpn_count = 0;
     let mut count = 0;
     let mut failed = 0;
@@ -130,76 +134,69 @@ async fn load(body: gtk::Box, refresh: Refresh) -> Result {
             .use_markup(false)
             .build();
         advanced.add(&expander);
-        if connection.get("read-only").and_then(|v| v.get::<bool>()) == Some(true)
-            || glib::find_program_in_path("nmcli").is_none()
-        {
+        if connection.get("read-only").and_then(|v| v.get::<bool>()) == Some(true) || !can_edit {
             expander.set_subtitle("Read-only profile");
             expander.set_enable_expansion(false);
             continue;
         }
-        if !tunnel {
-            toggle(
-                &expander,
-                &refresh,
-                &object,
-                "Connect Automatically",
-                "connection.autoconnect",
-                connection
-                    .get("autoconnect")
-                    .and_then(|v| v.get())
-                    .unwrap_or(true),
-            );
-            let metered = get::<u32>(connection, "metered");
-            let row = adw::ComboRow::builder()
-                .title("Metered Connection")
-                .model(&gtk::StringList::new(&["Automatic", "Yes", "No"]))
-                .selected(metered.min(2))
-                .build();
-            let id = object.clone();
-            let reload = refresh.clone();
-            row.connect_selected_notify(move |row| {
-                let value = ["unknown", "yes", "no"][row.selected() as usize];
-                reload.run(modify(id.clone(), "connection.metered", value));
-            });
-            expander.add_row(&row);
+        // Keep only editable values, not the entire NetworkManager response.
+        let automatic = connection
+            .get("autoconnect")
+            .and_then(|v| v.get())
+            .unwrap_or(true);
+        let metered = get::<u32>(connection, "metered");
+        let routes = ["ipv4", "ipv6"].map(|ip| ip_settings(&settings, ip));
+        if tunnel && routes.iter().all(Option::is_none) {
+            continue;
         }
-        for (ip, key, title) in [
-            (
-                "ipv4",
-                "ipv4.never-default",
-                "Never Use as Default IPv4 Route",
-            ),
-            (
-                "ipv6",
-                "ipv6.never-default",
-                "Never Use as Default IPv6 Route",
-            ),
-        ] {
-            if let Some(props) = settings.get(ip)
-                && !matches!(&*get::<String>(props, "method"), "disabled" | "ignore")
-            {
+        let refresh = refresh.clone();
+        let pending = std::cell::Cell::new(Some(routes));
+        expander.connect_expanded_notify(move |expander| {
+            // Build once so collapsing a profile preserves unapplied DNS edits.
+            if !expander.is_expanded() {
+                return;
+            }
+            let Some(routes) = pending.take() else {
+                return;
+            };
+            if !tunnel {
                 toggle(
-                    &expander,
+                    expander,
                     &refresh,
                     &object,
-                    title,
-                    key,
-                    get(props, "never-default"),
+                    "Connect Automatically",
+                    "connection.autoconnect",
+                    automatic,
                 );
-                // Do not replace legacy or DNS-over-TLS settings with a lossy edit.
-                if (props.contains_key("dns-data") || !props.contains_key("dns"))
-                    && let Some(servers) = props
-                        .get("dns-data")
-                        .map_or(Some(Vec::new()), |v| v.get::<Vec<String>>())
-                    && dns_list(ip, &servers.join(", ")).is_ok()
-                {
+                let row = adw::ComboRow::builder()
+                    .title("Metered Connection")
+                    .model(&gtk::StringList::new(&["Automatic", "Yes", "No"]))
+                    .selected(metered.min(2))
+                    .build();
+                let id = object.clone();
+                let reload = refresh.clone();
+                row.connect_selected_notify(move |row| {
+                    let value = ["unknown", "yes", "no"][row.selected() as usize];
+                    reload.run(modify(id.clone(), "connection.metered", value));
+                });
+                expander.add_row(&row);
+            }
+            for route in routes.into_iter().flatten() {
+                let ip = route.ip;
+                let (key, title) = if ip == "ipv4" {
+                    ("ipv4.never-default", "Never Use as Default IPv4 Route")
+                } else {
+                    ("ipv6.never-default", "Never Use as Default IPv6 Route")
+                };
+                toggle(expander, &refresh, &object, title, key, route.never_default);
+                if let Some(servers) = route.dns {
                     let entry = adw::EntryRow::builder()
                         .title(if ip == "ipv4" {
                             "Additional IPv4 DNS Servers"
                         } else {
                             "Additional IPv6 DNS Servers"
                         })
-                        .text(servers.join(", "))
+                        .text(servers)
                         .show_apply_button(true)
                         .build();
                     let reload = refresh.clone();
@@ -215,8 +212,9 @@ async fn load(body: gtk::Box, refresh: Refresh) -> Result {
                     expander.add_row(&entry);
                 }
             }
-        }
+        });
     }
+    advanced.set_visible(true);
     if vpn_count == 0 {
         info(
             &vpn,
@@ -239,6 +237,30 @@ async fn load(body: gtk::Box, refresh: Refresh) -> Result {
         );
     }
     Ok(())
+}
+
+struct IpSettings {
+    ip: &'static str,
+    never_default: bool,
+    dns: Option<String>,
+}
+
+fn ip_settings(settings: &Interfaces, ip: &'static str) -> Option<IpSettings> {
+    let props = settings.get(ip)?;
+    if matches!(&*get::<String>(props, "method"), "disabled" | "ignore") {
+        return None;
+    }
+    // Do not replace legacy or DNS-over-TLS settings with a lossy edit.
+    let dns = match props.get("dns-data") {
+        Some(value) => value.get::<Vec<String>>().map(|servers| servers.join(", ")),
+        None if props.contains_key("dns") => None,
+        None => Some(String::new()),
+    };
+    Some(IpSettings {
+        ip,
+        never_default: get(props, "never-default"),
+        dns: dns.filter(|servers| dns_list(ip, servers).is_ok()),
+    })
 }
 
 fn toggle(
@@ -286,6 +308,40 @@ fn dns_list(ip: &str, text: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn deferred_routes_preserve_dns_editability() {
+        use super::{Interfaces, ip_settings};
+        use gtk::glib::variant::ToVariant;
+
+        let mut settings = Interfaces::new();
+        let props = settings.entry("ipv6".into()).or_default();
+        props.insert("method".into(), "disabled".to_variant());
+        assert!(ip_settings(&settings, "ipv6").is_none());
+
+        let props = settings.entry("ipv4".into()).or_default();
+        props.insert("method".into(), "auto".to_variant());
+        props.insert("never-default".into(), true.to_variant());
+        let route = ip_settings(&settings, "ipv4").unwrap();
+        assert!(route.never_default);
+        assert_eq!(route.dns.as_deref(), Some(""));
+
+        for (key, value, expected) in [
+            ("dns", vec![1u32].to_variant(), None),
+            ("dns-data", vec!["192.0.2.1#resolver"].to_variant(), None),
+            (
+                "dns-data",
+                vec!["192.0.2.1"].to_variant(),
+                Some("192.0.2.1"),
+            ),
+        ] {
+            settings.get_mut("ipv4").unwrap().insert(key.into(), value);
+            assert_eq!(
+                ip_settings(&settings, "ipv4").unwrap().dns.as_deref(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn dns_inputs_are_family_specific() {
         use super::dns_list;

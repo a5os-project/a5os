@@ -102,14 +102,29 @@ pub fn service_controls(log: &str) {
     check("ActivateConnection /profile");
     click("Disconnect");
     check("DeactivateConnection /active");
+    let expand_profile = |name: &str| {
+        let profile = wait(name, || {
+            find(&window, &|row: &adw::ExpanderRow| {
+                row.is_sensitive() && row.title() == name
+            })
+        });
+        assert!(find(&profile, &|_: &adw::EntryRow| true).is_none());
+        profile.set_expanded(true);
+        profile
+    };
+    expand_profile("Studio Wi-Fi");
     select("Metered Connection", 1);
     check("nmcli connection modify path /wifi connection.metered yes");
-    let dns = wait("IPv4 DNS", || {
-        find(&window, &|entry: &adw::EntryRow| {
-            entry.is_sensitive() && entry.title() == "Additional IPv4 DNS Servers"
-        })
-    });
+    let vpn = expand_profile("Office");
+    let ipv4 = |entry: &adw::EntryRow| entry.title() == "Additional IPv4 DNS Servers";
+    let dns = find(&vpn, &ipv4).unwrap();
+    assert!(dns.is_sensitive());
     dns.set_text("192.0.2.1, 192.0.2.2");
+    vpn.set_expanded(false);
+    vpn.set_expanded(true);
+    assert_eq!(dns.text(), "192.0.2.1, 192.0.2.2");
+    assert_eq!(find(&vpn, &ipv4).as_ref(), Some(&dns));
+    assert!(find(&vpn, &|entry| ipv4(entry) && entry != &dns).is_none());
     dns.emit_by_name::<()>("apply", &[]);
     check("nmcli connection modify path /profile ipv4.dns 192.0.2.1,192.0.2.2");
     open("users");
