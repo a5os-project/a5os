@@ -1,13 +1,18 @@
 # A5OS Workspace Overview
 
 Press **Super+Alt+Up** or click the top-left Activities button. The current
-workspace keeps its accent badge. A white outline shows the selection.
+workspace keeps its **Current** badge. A white outline marks the selected
+workspace. An inner outline and the title below the grid identify a
+selected window. In high contrast, the backdrop turns black and a yellow
+outline marks a valid drop target.
 
 - Click a workspace to switch or a window to focus it. Drag a window to
-  another workspace to move it and keep the overview open.
+  another workspace to move it and keep the overview open. The footer
+  names the destination before you release the button.
 - Use the arrow keys to select a workspace and **Tab** or **Shift+Tab** to
   cycle its windows. **Enter** opens the selection. **Shift+arrow** moves a
-  selected window. Press a workspace number to go there directly.
+  selected window. It stays selected after a move, so you can move it again
+  or press **Enter** to focus it. Press a workspace number to go there directly.
 - **Escape** cancels a drag. Dropping outside the grid or back on the
   original workspace has no effect. **Escape** outside a drag closes the view.
 
@@ -34,8 +39,9 @@ addresses and a headless Wayland compositor. It needs the GNOME desktop
 test dependencies, including GTK 4 PyGObject, GdkPixbuf and gdctl.
 
 The driver checks real GTK window focus, workspace and monitor identity,
-live repaint, mouse and keyboard interaction, cancellation, extension
-disable and restoration, and display changes. It saves captures under
+live repaint, clone reuse, repeated keyboard moves, resizing another window
+during a drag, cancellation, title changes, high contrast, extension disable
+and restoration, and display changes. It saves captures under
 `dist/overview/`. Frame times run from submitting the final key of the
 shortcut to the first nontransparent overview paint. Software-rendered
 virtual outputs do not measure physical input or display latency.

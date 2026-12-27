@@ -53,7 +53,7 @@ export function wallpaper(parent, bounds, radius = 0) {
 
 export function preview(parent, workspace, bounds, active, scale) {
     const {x, y, width, height} = bounds;
-    const captionHeight = 38 * scale;
+    const captionHeight = 42 * scale;
     const h = height - captionHeight;
     const border = 5 * scale;
     wallpaper(parent, {x: x + border, y: y + border, width: width - 2 * border,
@@ -72,41 +72,58 @@ export function preview(parent, workspace, bounds, active, scale) {
     caption.add_child(label('name', name));
     if (active)
         caption.add_child(label('active', 'Current'));
-    const count = label('count', '');
+    frame.add_style_pseudo_class('empty');
+    const count = label('count', 'Empty');
     count.visible = width >= 276 * scale;
     count.x_expand = true;
     count.x_align = Clutter.ActorAlign.END;
     caption.add_child(count);
-    const layer = new Clutter.Actor();
-    parent.add_child(layer);
-    return {workspace, frame, name, count, layer, bounds,
+    return {workspace, frame, name, count, bounds,
         area: {x, y, width, height: h}, windows: []};
 }
 
-export function populate(card, windows, scale) {
-    card.layer.destroy_all_children();
-    card.count.text = windows.length === 0 ? 'Empty' :
-        windows.length === 1 ? '1 window' : windows.length + ' windows';
-    if (!windows.length) {
-        card.windows = [];
+export function windowPreview(parent, window, source) {
+    const frame = new St.Widget({style_class: 'a5os-overview-window'});
+    const clone = new Clutter.Clone({source});
+    parent.add_child(frame);
+    parent.add_child(clone);
+    return {window, frame, clone};
+}
+
+export function populate(card, items, scale) {
+    // A resize on one workspace should leave the other live previews alone.
+    if (card.windows.length === items.length &&
+        items.every((item, i) => item === card.windows[i] &&
+            item.sourceWidth === item.clone.source.width && item.sourceHeight === item.clone.source.height))
+        return;
+    card.windows = items;
+    card.count.text = items.length === 0 ? 'Empty' :
+        items.length === 1 ? '1 window' : items.length + ' windows';
+    if (!items.length) {
+        card.frame.add_style_pseudo_class('empty');
         return;
     }
+    card.frame.remove_style_pseudo_class('empty');
     const {x, y, width, height} = card.area;
-    const columns = Math.ceil(Math.sqrt(windows.length));
-    const gap = Math.min(12 * scale, Math.floor(height / (columns + 2)));
-    const cells = grid(windows.length, columns, width - gap * 2, height - gap * 2, gap);
-    card.windows = windows.map((window, i) => {
-        const source = window.get_compositor_private();
+    const columns = Math.ceil(Math.sqrt(items.length));
+    const gap = Math.min(16 * scale, Math.floor(height / (columns + 2)));
+    const cells = grid(items.length, columns, width - gap * 2, height - gap * 2, gap);
+    items.forEach((item, i) => {
+        const {source} = item.clone;
+        item.sourceWidth = source.width;
+        item.sourceHeight = source.height;
         const cell = cells[i];
         const factor = Math.min(cell.width / source.width, cell.height / source.height, 1);
-        const w = Math.round(source.width * factor);
-        const h = Math.round(source.height * factor);
-        const bounds = {x: x + gap + cell.x + Math.floor((cell.width - w) / 2),
-            y: y + gap + cell.y + Math.floor((cell.height - h) / 2), width: w, height: h};
-        const frame = new St.Widget({...bounds, style_class: 'a5os-overview-window'});
-        card.layer.add_child(frame);
-        const clone = new Clutter.Clone({source, ...bounds});
-        card.layer.add_child(clone);
-        return {window, bounds, frame, clone};
+        const w = Math.max(1, Math.round(source.width * factor));
+        const h = Math.max(1, Math.round(source.height * factor));
+        const left = x + gap + cell.x + Math.floor((cell.width - w) / 2);
+        const top = y + gap + cell.y + Math.floor((cell.height - h) / 2);
+        item.bounds = {x: left, y: top, width: w, height: h};
+        item.clone.set_position(left, top);
+        item.clone.set_size(w, h);
+        // Keep the focus outline outside opaque client surfaces.
+        const inset = Math.min(4 * scale, Math.floor(gap / 2));
+        item.frame.set_position(left - inset, top - inset);
+        item.frame.set_size(w + 2 * inset, h + 2 * inset);
     });
 }

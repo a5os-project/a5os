@@ -7,6 +7,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 export default class TestObserver extends Extension {
     enable() {
+        this._ids = new WeakMap();
+        this._nextId = 0;
         Main.uiGroup.connectObject('child-added', (_, child) => {
             if (child.name !== 'a5os-workspace-overview')
                 return;
@@ -26,6 +28,12 @@ export default class TestObserver extends Extension {
         this._probe.export(Gio.DBus.session, '/org/a5os/OverviewTest');
     }
 
+    _cloneId(actor) {
+        if (!this._ids.has(actor))
+            this._ids.set(actor, ++this._nextId);
+        return this._ids.get(actor);
+    }
+
     Snapshot() {
         const view = Main.extensionManager.lookup('overview@a5os')?.stateObj;
         const windows = global.display.get_tab_list(Meta.TabList.NORMAL, null);
@@ -35,8 +43,13 @@ export default class TestObserver extends Extension {
             open: !!view?._root?.mapped, drag: !!view?._ghost,
             stock: Main.overview.visible, normal: Main.actionMode === Shell.ActionMode.NORMAL,
             pointer: global.get_pointer().slice(0, 2), selected: view?._selected?.workspace.index() + 1,
+            selection: view?._item?.window.get_title(),
+            detail: view?._detail?.text, hint: view?._hint?.text,
+            contrast: view?._root?.has_style_class_name('high-contrast'),
+            drop: view?._cards?.find(c => c.frame.has_style_pseudo_class('drop'))?.workspace.index() + 1,
             cards: view?._cards?.map(c => ({bounds: c.bounds,
-                items: c.windows.map(w => ({title: w.window.get_title(), bounds: w.bounds}))})),
+                items: c.windows.map(w => ({title: w.window.get_title(), bounds: w.bounds,
+                    clone: this._cloneId(w.clone), focus: w.frame.has_style_pseudo_class('focus')}))})),
             windows: windows.map(w => ({title: w.get_title(), workspace: w.get_workspace().index() + 1,
                 monitor: w.get_monitor(), focus: w === global.display.focus_window})),
         });

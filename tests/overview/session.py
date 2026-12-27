@@ -11,7 +11,7 @@ from pinning import button, dock_call, motion
 from windows import Gtk, wait_for
 from gi.repository import Gdk, GdkPixbuf
 
-SHIFT, RIGHT, TAB = 0xffe1, 0xff53, 0xff09
+SHIFT, LEFT, UP, RIGHT, TAB = 0xffe1, 0xff51, 0xff52, 0xff53, 0xff09
 
 
 def snapshot():
@@ -31,7 +31,7 @@ def open_view():
     keys.send(keys.SUPER, True)
     keys.send(0xffe9, True)
     start = GLib.get_monotonic_time()
-    keys.tap(0xff52)
+    keys.tap(UP)
     keys.send(0xffe9, False)
     keys.send(keys.SUPER, False)
     pause()
@@ -90,7 +90,14 @@ def drag(title, destination, during=None):
     try:
         dx, dy = center(state['cards'][destination-1]['bounds']) if destination else (20, 20)
         motion(keys, dx-x, dy-y)
-        assert snapshot()['drag'], snapshot()
+        current = snapshot()
+        source = real(title)['workspace']
+        drop = destination if destination != source else None
+        assert current['drag'] and current['drop'] == drop, current
+        if drop:
+            assert current['detail'] == f'Move to Workspace {destination}', current
+        else:
+            assert current['hint'] == 'Release to cancel', current
         if during:
             during()
             pause(.2)
@@ -131,12 +138,18 @@ def check():
     one.get_child().add_css_class('night')
     pause()
     assert before != sample('after'), 'Repaint did not reach the live clone'
+    original = snapshot()['cards'][0]['items'][0]['clone']
     drag('Field notes', 2, lambda: keys.tap(keys.ESC))
+    assert snapshot()['selection'] == 'Field notes' and snapshot()['drop'] is None
     assert snapshot()['open'] and real('Field notes')['workspace'] == 1
+    drag('Field notes', 1)
+    assert real('Field notes')['workspace'] == 1
     drag('Field notes', None)
     assert real('Field notes')['workspace'] == 1
     drag('Field notes', 2)
     assert real('Field notes')['workspace'] == 2 and snapshot()['active'] == 1, snapshot()
+    moved = snapshot()['cards'][1]['items'][0]
+    assert moved['clone'] == original and moved['focus'], snapshot()
     capture('early')
     print('Overview live repaint, Escape, outside release and drag to workspace 2 passed')
     keys.tap(keys.ESC)
@@ -147,11 +160,12 @@ def check():
     keys.tap(RIGHT)
     keys.tap(TAB)
     keys.send(SHIFT, True)
-    keys.tap(RIGHT)
+    for arrow, destination in [(RIGHT, 3), (UP, 3), (LEFT, 2), (RIGHT, 3)]:
+        keys.tap(arrow)
+        pause(.2)
+        assert real('Field notes')['workspace'] == destination, snapshot()
+        assert snapshot()['selection'] == 'Field notes' and snapshot()['active'] == 1
     keys.send(SHIFT, False)
-    pause()
-    assert real('Field notes')['workspace'] == 3, snapshot()
-    keys.tap(TAB)
     keys.tap(keys.ENTER)
     pause(.6)
     assert snapshot()['active'] == 3 and real('Field notes')['focus'], snapshot()
@@ -164,10 +178,39 @@ def check():
                   '    print(time, location)')
     open_view()
     drag('Horizon — Day', 1)
-    drag('Field notes', 4)
+
+    def resize_during_drag():
+        before = snapshot()['cards'][0]['items'][0]
+        photo.set_default_size(540, 520)
+        wait_for(lambda: snapshot()['cards'][0]['items'][0]['bounds'] != before['bounds'],
+                 'Photo preview did not resize')
+        after = snapshot()
+        assert after['drag'] and after['drop'] == 4, after
+        assert after['cards'][0]['items'][0]['clone'] == before['clone']
+        capture('drag')
+
+    drag('Field notes', 4, resize_during_drag)
+    assert real('Field notes')['workspace'] == 4 and snapshot()['selection'] == 'Field notes'
+    photo.set_default_size(710, 470)
     point(30, 30)
     pause()
     capture('final')
+    title = 'Field notes ' + 'along the coast ' * 20
+    one.set_title(title)
+    pause(.2)
+    assert snapshot()['detail'] == title and 'Enter to open' in snapshot()['hint']
+    capture('title')
+    one.set_title('Field notes')
+    contrast = Gio.Settings.new('org.gnome.desktop.a11y.interface')
+    assert contrast.set_boolean('high-contrast', True)
+    Gio.Settings.sync()
+    wait_for(lambda: snapshot()['contrast'], 'High contrast did not take effect')
+    pause()
+    capture('contrast')
+    contrast.reset('high-contrast')
+    Gio.Settings.sync()
+    wait_for(lambda: not snapshot()['contrast'], 'High contrast did not reset')
+    print('Overview clone reuse, live resize during drag, title change and high contrast passed')
     drag('route.py', 2, code.close)
     assert snapshot()['open'] and not snapshot()['drag']
     assert not snapshot()['cards'][2]['items'], snapshot()
