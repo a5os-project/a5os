@@ -43,7 +43,12 @@ pub(super) fn suffix(filename: &str) -> Option<&'static str> {
         ".txz",
         ".tzst",
         ".tar",
+        ".gtar",
+        ".tb2",
+        ".taz",
+        ".tlz",
         ".zip",
+        ".zipx",
         ".zip.001",
         ".z01",
         ".7z.001",
@@ -493,6 +498,16 @@ impl Job {
         let filename = name(file)?;
         let suffix = suffix(&filename).context("Choose a supported archive.")?;
         let name = rar::set_name(&filename).unwrap_or(&filename[..filename.len() - suffix.len()]);
+        // Shared MIME glob aliases. Strip the real suffix before normalizing
+        // the reader selection so the output directory keeps the full stem.
+        let suffix = match suffix {
+            ".gtar" => ".tar",
+            ".tb2" => ".tar.bz2",
+            ".taz" => ".tar.z",
+            ".tlz" => ".tar.lzma",
+            ".zipx" => ".zip",
+            other => other,
+        };
         let target = dest.child(if validate(name).is_ok() {
             name
         } else {
@@ -508,7 +523,7 @@ impl Job {
         } else if matches!(suffix, ".zip.001" | ".7z.001") {
             multipart::join(self, file, &filename, parent)?
         } else if file.has_uri_scheme("file") {
-            fs::File::open(file.path().context("No local archive path")?)?
+            multipart::open_regular(&file.path().context("No local archive path")?)?
         } else {
             let mut input = tempfile::tempfile_in(parent)?;
             self.download(file, &self.remote_info(file)?, &mut input)?;

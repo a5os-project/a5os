@@ -79,7 +79,7 @@ fn main() -> glib::ExitCode {
     });
     let settings = config.clone();
     app.connect_open(move |app, files, _| {
-        Browser::present(app, settings.clone(), files);
+        Browser::external(app, settings.clone(), files, false);
     });
     let owner = RefCell::new(None);
     app.connect_command_line(move |app, line| {
@@ -132,10 +132,8 @@ fn main() -> glib::ExitCode {
             }
         } else if opts.contains("select") {
             Browser::reveal(app, config.clone(), &files);
-        } else if opts.contains("new-window") {
-            Browser::show(app, config.clone(), &files);
         } else {
-            Browser::present(app, config.clone(), &files);
+            Browser::external(app, config.clone(), &files, opts.contains("new-window"));
         }
         glib::ExitCode::SUCCESS
     });

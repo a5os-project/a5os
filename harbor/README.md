@@ -8,7 +8,7 @@ The launcher, dock, windows and search results use **Files**. The project keeps 
 
 ## Open files and folders
 
-Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for that folder is reused. Multiple locations open as tabs in a new window. A local regular file is selected in its parent folder.
+Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for that folder is reused. Multiple locations open as tabs in a new window. A local regular file is selected in its parent folder. Recognized archives have a dedicated opening dialog.
 
 | Task | Shortcut |
 | --- | --- |
@@ -34,6 +34,23 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 | Keyboard shortcuts | F1 |
 
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
+
+## Open a downloaded archive
+
+Open a ZIP, 7z, RAR or TAR from another app, or run `harbor ~/Downloads/Project.zip`. Files opens the containing folder and offers **Extract Here**, **Extract to…** and **Close**. The preview shows up to five entries when available. It skips remote content and encrypted headers. Opening or dismissing the dialog extracts nothing. Password and conflict prompts appear only after you choose to extract.
+
+Several archives in one folder share a single prompt. Mixed files and folders retain the usual tab behavior. **Show in Folder** and `harbor --select` always reveal the selection without an extraction prompt. The **Extract archives when opened** preference applies to opening items inside Files.
+
+The desktop entry advertises these MIME types alongside `inode/directory`. The standalone installer leaves your current defaults in place.
+
+| Archives | MIME types |
+| --- | --- |
+| ZIP, 7z and RAR | `application/zip`, `application/x-7z-compressed`, `application/vnd.rar` |
+| TAR, gzip and bzip2 TAR | `application/x-tar`, `application/x-compressed-tar`, `application/x-bzip2-compressed-tar` |
+| XZ and Zstandard TAR | `application/x-xz-compressed-tar`, `application/x-zstd-compressed-tar` |
+| Lzip, LZ4, LZMA and Unix compress TAR | `application/x-lzip-compressed-tar`, `application/x-lz4-compressed-tar`, `application/x-lzma-compressed-tar`, `application/x-tarz` |
+
+Files uses the filename suffix to select an archive reader. Packages, comics, Java archives and disk images keep their normal opening behavior. Unsupported compression methods can prevent extraction.
 
 ## Preview a selection
 
@@ -67,7 +84,7 @@ Right-click a storage device for the controls its driver supports, including mou
 - **Transfers**. Within the same filesystem a drag normally moves items. A different filesystem normally gets a copy. Use Ctrl to copy, Shift to move, Ctrl+Shift to link or Alt to choose. Holding over an unselected folder opens it when enabled. Independent transfers can run together. The progress menu shows the current file and item count for each operation and lets you cancel one at a time. Windows share undo history. Wait for active transfers to finish before undoing or restoring items. Closing the browser lets an active operation finish in a separate progress window.
 - **Organization**. Drag items onto **Favorites** or choose **Add to Favorites**. Right-click Favorites for a one-time **Import GNOME Favorites…** or choose **Follow GNOME Favorites…** for ongoing one-way updates. Removing a followed favorite only hides it here. Stopping updates keeps favorites you added in Files. Bookmark edits update the shared GTK list. Drag bookmarks to reorder them.
 - **Rename**. Select multiple files and press F2. Use a pattern such as `Trip ###` or replace text. Number by selection, filename or available dates. The Add menu offers shared tags such as artist and photo capture date. Check the preview before applying.
-- **Archives**. Open a ZIP, TAR, 7z or RAR to extract it next to the original. This can be disabled in Preferences. Use **Open With** to choose an archive viewer. Choose **Extract to…** or **Compress to…** for another folder, including remote destinations. Remote output needs local temporary space and a server that supports renaming without overwriting an existing item. ZIP and 7z support password protection. To extract multipart files, keep all parts together and select the first RAR volume, a `.001` part, or the `.z01` or final `.zip` of a spanned ZIP set.
+- **Archives**. Inside Files, open a ZIP, TAR, 7z or RAR to extract it next to the original. This can be disabled in Preferences. Use **Open With** to choose an archive viewer. Choose **Extract to…** or **Compress to…** for another folder, including remote destinations. Remote output needs local temporary space and a server that supports renaming without overwriting an existing item. ZIP and 7z support password protection. To extract multipart files, keep all parts together and select the first RAR volume, a `.001` part, or the `.z01` or final `.zip` of a spanned ZIP set.
 - **Scripts**. The Scripts menu discovers executables under `$XDG_DATA_HOME/harbor/scripts` and `$XDG_DATA_HOME/nautilus/scripts`. Run only scripts you trust. Files runs them as your user with local selections as arguments. It supplies `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`, `NAUTILUS_SCRIPT_SELECTED_URIS` and `NAUTILUS_SCRIPT_CURRENT_URI`.
 
 ![Files in list view](docs/list.png)
@@ -110,7 +127,7 @@ tests/jobs.sh
 for mode in basic groups filters content archive folder-view remote remote-auth remote-archive hover preview; do
     tests/desktop.sh target/release/harbor "$mode"
 done
-for test in defaults integration drops wayland wayland-drop inspector properties layout tailscale tailscale-sftp extensions extension-ui archive-password gnome-stars; do
+for test in defaults integration drops wayland wayland-drop inspector properties layout tailscale tailscale-sftp extensions extension-ui archive-open archive-password gnome-stars; do
     tests/"$test".sh target/release/harbor
 done
 (cd .. && ./a5os build && bash tests/harbor-default.sh)

@@ -12,6 +12,7 @@ use std::{
     rc::Rc,
 };
 
+mod archive;
 mod search;
 use search::Filters;
 type Config = Rc<RefCell<Settings>>;

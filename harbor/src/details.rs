@@ -1,4 +1,4 @@
-mod archive_preview;
+pub(crate) mod archive_preview;
 mod inspector;
 mod palette;
 use gtk::{gdk, gio, glib, prelude::*};

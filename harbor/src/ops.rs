@@ -36,6 +36,11 @@ pub fn opens_as_archive(name: &str) -> bool {
         archive::suffix(name),
         Some(
             ".zip"
+                | ".zipx"
+                | ".gtar"
+                | ".tb2"
+                | ".taz"
+                | ".tlz"
                 | ".7z"
                 | ".7z.001"
                 | ".zip.001"

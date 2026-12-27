@@ -208,3 +208,27 @@ fn split_byte_streams_require_complete_regular_parts() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn desktop_aliases_keep_the_stem_and_refuse_symlink_inputs() -> Result<()> {
+    for (suffix, format) in [(".gtar", ".tar"), (".tb2", ".tar.bz2"), (".zipx", ".zip")] {
+        let temp = tempdir()?;
+        let root = temp.path();
+        let source = root.join("notes.txt");
+        fs::write(&source, "Contents")?;
+        let path = root.join(format!("project{suffix}"));
+        let archive = File::for_path(&path);
+        let folder = File::for_path(root);
+        assert!(opens_as_archive(&name(&archive)?));
+        job().compress(&[File::for_path(&source)], &archive, format)?;
+        job().extract(&archive, &folder)?;
+        assert_eq!(fs::read(root.join("project/notes.txt"))?, b"Contents");
+
+        // A path may be replaced after the opening dialog is displayed.
+        let link = root.join(format!("alias{suffix}"));
+        symlink(&path, &link)?;
+        assert!(job().extract(&File::for_path(&link), &folder).is_err());
+        assert!(!root.join("alias").exists());
+    }
+    Ok(())
+}

@@ -213,7 +213,7 @@ fn inspect(path: &Path) -> Option<Contents> {
     let file = Limited::new(file);
     let mut result = Contents::default();
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "zip" | "jar" | "cbz" => return zip(file),
+        "zip" | "zipx" | "jar" | "cbz" => return zip(file),
         "7z" | "cb7" => {
             use sevenz_rust2::{ArchiveReader, Password};
             let reader =
@@ -240,7 +240,7 @@ fn inspect(path: &Path) -> Option<Contents> {
             }
             result.partial = archive.is_volume();
         }
-        "tar" => return tar(tar::Archive::new(file).entries_with_seek().ok()?),
+        "tar" | "gtar" => return tar(tar::Archive::new(file).entries_with_seek().ok()?),
         suffix => {
             if matches!(suffix, "gz" | "bz2" | "zst")
                 && !path
@@ -253,7 +253,7 @@ fn inspect(path: &Path) -> Option<Contents> {
             }
             let stream: Box<dyn Read> = match suffix {
                 "gz" | "tgz" => Box::new(flate2::read::MultiGzDecoder::new(file)),
-                "bz2" | "tbz" | "tbz2" => Box::new(bzip2::read::MultiBzDecoder::new(file)),
+                "bz2" | "tb2" | "tbz" | "tbz2" => Box::new(bzip2::read::MultiBzDecoder::new(file)),
                 "zst" | "tzst" => {
                     let mut reader = zstd::Decoder::new(file).ok()?;
                     reader.window_log_max(24).ok()?;
@@ -267,7 +267,7 @@ fn inspect(path: &Path) -> Option<Contents> {
     Some(result)
 }
 
-pub(super) async fn preview(path: PathBuf) -> Option<gtk::Widget> {
+pub(crate) async fn preview(path: PathBuf) -> Option<gtk::Widget> {
     let contents = gio::spawn_blocking(move || inspect(&path)).await.ok()??;
     Some(contents.widget())
 }
