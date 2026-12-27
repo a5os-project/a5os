@@ -43,6 +43,7 @@ struct Form {
     status: gtk::Label,
     column: gtk::Box,
     options: gtk::ScrolledWindow,
+    cancel_power: gtk::Button,
     keyboard: gtk::Box,
     restarting: Cell<bool>,
 }
@@ -58,6 +59,48 @@ fn label(class: &str) -> gtk::Label {
 
 fn svg(bytes: &'static [u8]) -> gtk::Svg {
     gtk::Svg::from_bytes(&glib::Bytes::from_static(bytes))
+}
+
+// Use the reserved message row without replacing a PAM or recovery message.
+fn status_area(password: &gtk::PasswordEntry, status: &gtk::Label) -> gtk::Stack {
+    let area = gtk::Stack::new();
+    area.add_child(status);
+    let Some(keyboard) = password
+        .display()
+        .default_seat()
+        .and_then(|seat| seat.keyboard())
+    else {
+        return area;
+    };
+    let caps = label("status");
+    caps.add_css_class("caps");
+    caps.set_accessible_role(gtk::AccessibleRole::Status);
+    caps.set_text("Caps Lock is on");
+    area.add_child(&caps);
+    let update = glib::clone!(
+        #[weak]
+        keyboard,
+        #[weak]
+        password,
+        #[weak]
+        status,
+        #[weak]
+        caps,
+        #[weak]
+        area,
+        move || {
+            let warn =
+                password.is_sensitive() && status.text().is_empty() && keyboard.is_caps_locked();
+            area.set_visible_child(if warn { &caps } else { &status });
+        }
+    );
+    update();
+    let on_prompt = update.clone();
+    password.connect_sensitive_notify(move |_| on_prompt());
+    let on_message = update.clone();
+    status.connect_label_notify(move |_| on_message());
+    keyboard.connect_caps_lock_state_notify(move |_| update());
+    area
 }
 
 pub fn show(
@@ -121,7 +164,7 @@ pub fn show(
     column.append(&line);
     let status = label("status");
     status.set_accessible_role(gtk::AccessibleRole::Status);
-    column.append(&status);
+    column.append(&status_area(&password, &status));
 
     let footer = gtk::Box::new(Orientation::Horizontal, 12);
     footer.add_css_class("footer");
@@ -165,6 +208,7 @@ pub fn show(
         status,
         column,
         keyboard,
+        cancel_power: gtk::Button::with_label("Cancel"),
         options: gtk::ScrolledWindow::builder()
             .visible(false)
             .margin_top(48)
@@ -221,6 +265,9 @@ pub fn show(
                 gdk::Key::F4 => form.speak_prompt(),
                 gdk::Key::F6 => form.change_output(DisplayAction::Cycle),
                 gdk::Key::F7 => form.change_output(DisplayAction::Scale),
+                gdk::Key::Escape if form.cancel_power.is_mapped() => {
+                    form.cancel_power.emit_clicked()
+                }
                 gdk::Key::Escape if form.options.is_visible() => form.show_options(false),
                 _ if form.options.is_visible() => return glib::Propagation::Proceed,
                 gdk::Key::Escape if form.keyboard.is_visible() => form.toggle_keyboard(),

@@ -17,6 +17,9 @@ launch() {
 }
 launch
 capture ready
+xdotool key Caps_Lock
+capture caps
+xdotool key Caps_Lock
 xdotool type sample
 capture masked
 xdotool key --repeat 6 BackSpace
@@ -36,9 +39,12 @@ capture submitted
 xdotool key Return
 sleep .5
 capture checking
+xdotool key Caps_Lock
 sleep .5
 capture retry
 xdotool type again
+capture caps-retry
+xdotool key Caps_Lock
 capture retyping
 xdotool key Return
 sleep 1.3
@@ -61,8 +67,27 @@ xdotool key Return
 capture switched
 xdotool key 67
 capture options
-xdotool key Tab Tab
+xdotool key space
+capture layouts
+xdotool key Down Return
+capture layout-change
+xdotool key Escape 67
+capture layout-reset
+xdotool key Tab
 capture focused
+# Restart and shutdown are simulated in --preview. Escape cancels the
+# first question and restores focus. Enter must default to Cancel too.
+xdotool key Tab Tab Tab Tab Tab Tab Return
+capture restart
+xdotool key Escape Tab Return
+capture power-off
+xdotool key Return
+capture cancelled
+xdotool key Return
+sleep .25
+xdotool key Tab Return
+capture confirmed
+xdotool key 67
 xdotool key Escape 72
 capture display
 xdotool key 69
@@ -91,8 +116,11 @@ tap 0 3 5
 tap 0 4 5
 xdotool mousemove 1 1
 capture typed
-xdotool key 67 Tab Tab Tab Tab Tab Tab space Tab space
+xdotool key 67 Tab Tab Tab Tab Tab space Tab space
 capture accessible-options
+xdotool key Tab Tab Return
+capture accessible-power
+xdotool key Escape
 xdotool key Escape
 capture contrast
 xdotool key Escape
@@ -123,15 +151,18 @@ check() {
   grep -Eiq "$2" <<<"$text" || { echo "Unexpected $1 screen at $size" >&2; exit 1; }
 }
 check ready mira
+check caps 'caps lock'
+check caps-retry 'caps lock'
 # The wordmark stays put throughout authentication. The progress indicator
 # appears only on a slow reply and disappears when the input is ready again.
-for shot in ready submitted checking retry returned; do
+for shot in ready caps submitted checking retry returned; do
   convert "$out/$size-$shot.png" -crop "240x78+$((width/2-120))+$((height/2-94))" +repage "rgb:$HOME/$shot-brand"
   cmp "$HOME/ready-brand" "$HOME/$shot-brand"
   convert "$out/$size-$shot.png" -crop "24x24+$((width/2+126))+$((height/2+33))" +repage "rgb:$HOME/$shot-progress"
 done
 cmp "$HOME/ready-progress" "$HOME/submitted-progress"
-cmp "$HOME/ready-progress" "$HOME/retry-progress"
+# The native Caps Lock icon occupies this same spot after the error.
+cmp "$HOME/caps-progress" "$HOME/retry-progress"
 if cmp -s "$HOME/ready-progress" "$HOME/checking-progress"; then echo "Missing progress" >&2; exit 1; fi
 convert "$out/$size-refocused.png" -crop "25x18+$((width/2-104))+$((height/2+35))" +repage -threshold 50% -depth 8 "gray:$HOME/refocused"
 cmp "$HOME/masked" "$HOME/refocused"
@@ -147,6 +178,17 @@ check unknown 'check your local username'
 check switched mira
 check options 'keyboard layout'
 check options 'recovery console'
+check layouts Danish
+for shot in options layout-change layout-reset; do
+  convert "$out/$size-$shot.png" -crop "146x26+$((width/2-147))+$((height/2-168))" +repage -threshold 50% -depth 8 "gray:$HOME/$shot-layout"
+done
+if cmp -s "$HOME/options-layout" "$HOME/layout-change-layout"; then echo "Missing layout change" >&2; exit 1; fi
+cmp "$HOME/options-layout" "$HOME/layout-reset-layout"
+check restart 'restart this computer'
+check power-off 'power off this computer'
+check cancelled 'recovery console'
+check confirmed 'no power action'
+check accessible-power 'power off this computer'
 check display 'display unchanged'
 check keyboard 'Shift'
 check restored mira

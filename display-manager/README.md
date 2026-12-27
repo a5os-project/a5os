@@ -58,16 +58,20 @@ the next simulates success and Enter restarts the demo. Esc exits.
   it. Type and press Enter or click the lock. The field clears immediately
   and stays in place. A small progress ring appears for slower checks.
   Input resumes only when PAM requests a response. Esc clears the current entry.
+  A Caps Lock warning uses the space below the field when there is no
+  authentication or recovery message to show.
   The account name and F2 shortcut appear together at the bottom.
 - **F1** opens options and clears partial input. **F3** toggles the US
   on-screen keyboard. **F4** requests spoken English instructions for the
   current step. Only fixed phrases go to Speech Dispatcher. **F6** cycles
   connected displays. **F7** toggles 2× scaling when the display has room
   for the prompt and keyboard. Large text and high contrast work separately.
-  Restart and power off require confirmation and logind authorization.
+  Restart and power off open a separate confirmation with Cancel focused.
+  Esc returns to Options. Both actions still require logind authorization.
 - Cage starts with the first system layout and variant. Applying a layout
   cancels the conversation and restarts the isolated compositor. Choose
-  System default to restore the initial mapping. No system preference changes.
+  System default to restore the initial mapping. Leaving Options discards
+  an unapplied choice. No system preference changes.
 - Multiple accounts open a focused username field. F2 or **Other account**
   cancels the current prompt and opens that field. On single-account systems
   Esc returns from username entry to the password prompt. Use **Ctrl+Alt+F3** for

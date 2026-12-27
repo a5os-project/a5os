@@ -269,16 +269,29 @@ pub(super) fn install(
     list.add_css_class("settings");
     let layouts =
         gtk::DropDown::from_strings(&LAYOUTS.iter().map(|(_, label)| *label).collect::<Vec<_>>());
-    layouts.set_selected(
-        LAYOUTS
-            .iter()
-            .position(|(id, _)| *id == layout)
-            .unwrap_or(LAYOUTS.len() - 1) as u32,
-    );
+    // Named choices use the base layout. A system variant is a distinct
+    // choice even if the two-letter layout code happens to match.
+    let variant = std::env::var("XKB_DEFAULT_VARIANT").unwrap_or_default();
+    let current = LAYOUTS
+        .iter()
+        .position(|(id, _)| *id == layout && variant.is_empty())
+        .unwrap_or(LAYOUTS.len() - 1) as u32;
+    layouts.set_selected(current);
     layouts.update_property(&[gtk::accessible::Property::Label("Physical keyboard layout")]);
     list.append(&layouts);
     let apply = gtk::Button::with_label("Apply keyboard layout");
     apply.add_css_class("apply");
+    apply.set_sensitive(false);
+    layouts.connect_selected_notify(glib::clone!(
+        #[weak]
+        apply,
+        move |picker| apply.set_sensitive(picker.selected() != current)
+    ));
+    form.options.connect_hide(glib::clone!(
+        #[weak]
+        layouts,
+        move |_| layouts.set_selected(current)
+    ));
     apply.connect_clicked(glib::clone!(
         #[weak]
         form,
@@ -342,33 +355,98 @@ pub(super) fn install(
     list.append(&access);
 
     list.append(&gtk::Separator::new(Orientation::Horizontal));
-    let power = gtk::Box::new(Orientation::Horizontal, 8);
-    power.add_css_class("power");
-    power.set_homogeneous(true);
+    let pages = gtk::Stack::new();
+    pages.set_vhomogeneous(false);
+    pages.add_named(&list, Some("options"));
+    install_power(form, &pages, &list);
+    let done = shortcut("Return to sign-in", "Esc");
+    done.connect_clicked(glib::clone!(
+        #[weak]
+        form,
+        move |_| form.show_options(false)
+    ));
+    list.append(&done);
+    let recovery = gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3"));
+    recovery.add_css_class("recovery");
+    list.append(&recovery);
+    form.options.set_child(Some(&pages));
+    form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
+    overlay.add_overlay(&form.options);
+}
+
+fn power_row() -> gtk::Box {
+    let row = gtk::Box::new(Orientation::Horizontal, 8);
+    row.add_css_class("power");
+    row.set_homogeneous(true);
+    row
+}
+
+fn install_power(form: &Rc<Form>, pages: &gtk::Stack, list: &gtk::Box) {
+    let actions = power_row();
+    list.append(&actions);
+    let question = gtk::Label::new(None);
+    question.add_css_class("question");
     let confirm = gtk::Button::new();
+    confirm.add_css_class("confirm");
+    let choices = power_row();
+    choices.append(&form.cancel_power);
+    choices.append(&confirm);
+    let page = gtk::Box::new(Orientation::Vertical, 24);
+    page.add_css_class("settings");
+    page.set_halign(Align::Center);
+    page.set_valign(Align::Center);
+    page.set_margin_bottom(form.options.margin_top());
+    page.set_width_request(336);
+    page.append(&question);
+    page.append(&choices);
+    pages.add_named(&page, Some("confirm"));
     let pending = Rc::new(Cell::new(None));
     for action in [Power::Restart, Power::Off] {
         let button = gtk::Button::with_label(action.label());
         button.connect_clicked(glib::clone!(
+            #[weak]
+            form,
+            #[weak]
+            pages,
+            #[weak]
+            question,
             #[weak]
             confirm,
             #[strong]
             pending,
             move |_| {
                 pending.set(Some(action));
-                confirm.set_label(&format!("Confirm {}", action.label().to_lowercase()));
-                confirm.set_visible(true);
+                question.set_text(&format!("{} this computer?", action.label()));
+                confirm.set_label(action.label());
+                pages.set_visible_child_name("confirm");
+                form.cancel_power.grab_focus();
             }
         ));
-        power.append(&button);
+        actions.append(&button);
     }
-    confirm.add_css_class("confirm");
-    confirm.set_visible(false);
+    form.cancel_power.connect_clicked(glib::clone!(
+        #[weak]
+        pages,
+        move |_| pages.set_visible_child_name("options")
+    ));
+    // Disarm on *every* exit, including F1 or a shortcut to another panel.
+    pages.connect_visible_child_notify(glib::clone!(
+        #[strong]
+        pending,
+        move |pages| {
+            if pages.visible_child_name().as_deref() != Some("confirm") {
+                pending.set(None);
+            }
+        }
+    ));
+    form.options.connect_hide(glib::clone!(
+        #[weak]
+        pages,
+        move |_| pages.set_visible_child_name("options")
+    ));
     confirm.connect_clicked(glib::clone!(
         #[weak]
         form,
-        #[strong]
-        pending,
         move |_| {
             let Some(action) = pending.take() else { return };
             let preview = form.preview;
@@ -382,27 +460,4 @@ pub(super) fn install(
             });
         }
     ));
-    form.options.connect_hide(glib::clone!(
-        #[weak]
-        confirm,
-        move |_| {
-            pending.set(None);
-            confirm.set_visible(false);
-        }
-    ));
-    list.append(&power);
-    list.append(&confirm);
-    let done = shortcut("Return to sign-in", "Esc");
-    done.connect_clicked(glib::clone!(
-        #[weak]
-        form,
-        move |_| form.show_options(false)
-    ));
-    list.append(&done);
-    let recovery = gtk::Label::new(Some("Recovery console · Ctrl+Alt+F3"));
-    recovery.add_css_class("recovery");
-    list.append(&recovery);
-    form.options.set_child(Some(&list));
-    form.options.set_hscrollbar_policy(gtk::PolicyType::Never);
-    overlay.add_overlay(&form.options);
 }
