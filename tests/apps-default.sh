@@ -110,6 +110,6 @@ export LD_LIBRARY_PATH
 LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 bash tests/apps-compact.sh "$tmp/usr/bin"
 bash apps/calculator/tests/ui.sh "$PWD/dist/calculator" "$tmp/usr/bin/a5os-calculator"
-bash apps/disks/tests/ui.sh "$PWD/dist/disks"
+bash apps/disks/tests/ui.sh "$PWD/dist/disks" "$share"
 bash apps/player/tests/playback.sh "$tmp/usr/bin/a5os-player"
 bash tests/apps-wayland.sh

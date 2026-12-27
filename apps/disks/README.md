@@ -55,6 +55,7 @@ an isolated bus, a mock UDisks service, synthetic space values and a
 recording folder handler. It covers normal and narrow layouts, dark and
 high-contrast styles, mount, busy-volume recovery, unmount, eject, device
 notifications, empty and failed snapshots, recovery and keyboard refresh.
-Inspect the captures in `dist/disks/`. No system disk operations are
-needed. Physical devices, real authorization prompts, Wayland and assistive
-technologies require separate validation on a disposable target.
+Run `bash tests/apps-default.sh` after `make build` to repeat these checks
+using the packaged A5OS icon theme and desktop defaults. Inspect the
+captures in `dist/disks/`. No system disk operations are needed. Test
+physical devices and real authorization prompts on a disposable target.

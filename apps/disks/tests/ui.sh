@@ -18,14 +18,28 @@ cat > "$sandbox/bus.conf" <<'BUS'
   </policy>
 </busconfig>
 BUS
-env -i HOME="$sandbox" PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$sandbox" \
+# Use the packaged icons and session defaults even on a stock Ubuntu builder.
+schemas=/usr/share/glib-2.0/schemas
+if [[ -n ${2:-} ]]; then
+    mkdir -p "$sandbox/data/icons" "$sandbox/schemas"
+    ln -s "$2/icons/A5OS" "$sandbox/data/icons/A5OS"
+    cp "$schemas"/*.{xml,override} "$sandbox/schemas/"
+    schemas=$sandbox/schemas
+    cp "$2/glib-2.0/schemas/90_a5os.gschema.override" "$schemas/"
+    glib-compile-schemas --strict "$schemas"
+fi
+env -i GSETTINGS_SCHEMA_DIR="$schemas" HOME="$sandbox" PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$sandbox" \
     XDG_CONFIG_HOME="$sandbox/config" XDG_CACHE_HOME="$sandbox/cache" \
     XDG_DATA_HOME="$sandbox/data" XDG_STATE_HOME="$sandbox/state" \
-    GIO_USE_VFS=local GDK_DISABLE=gl,vulkan GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
+    MESA_SHADER_CACHE_DISABLE=true GIO_USE_VFS=local GDK_DISABLE=gl,vulkan GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
     XDG_CURRENT_DESKTOP=ubuntu:GNOME ADW_DEBUG_COLOR_SCHEME=prefer-light \
     timeout 40 xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' \
     dbus-run-session --config-file="$sandbox/bus.conf" -- bash -eu -s -- "$binary" "$output" <<'SESSION'
 export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+if [[ -L $XDG_DATA_HOME/icons/A5OS ]]; then
+    test -s "$XDG_DATA_HOME/icons/A5OS/scalable/actions/folder-open-symbolic.svg"
+    test "$(gsettings get org.gnome.desktop.interface icon-theme)" = "'A5OS'"
+fi
 mkdir -p "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME"
 cat > "$HOME/record" <<'RECORDER'
 #!/bin/sh
