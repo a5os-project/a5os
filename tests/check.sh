@@ -62,6 +62,22 @@ if [[ -n ${A5OS_TEST_MANIFEST:-} ]]; then cmp "$A5OS_TEST_MANIFEST" dist/SHA256S
 A5OS_TEST_ROOT="$tmp" bash tests/repository.sh
 rm harbor lumen screen-capture apps display-manager
 
+# Glycin cannot start a second sandbox inside the rootless offline container.
+# Both builds above rendered the wallpapers. Stage their checked output in the
+# disposable source copy and verify every installed texture after apply.
+(cd dist && sha256sum --quiet --check SHA256SUMS)
+dpkg-deb --fsys-tarfile dist/a5os-desktop_*_all.deb |
+  tar -xf - ./usr/share/backgrounds/a5os/{720,1080,1440}
+sha256sum usr/share/backgrounds/a5os/{720,1080,1440}/horizon-*.jpg > textures.sha256
+cat > packages/a5os-desktop/wallpapers.py <<'PY'
+from pathlib import Path
+import shutil
+import sys
+
+for size in ("720", "1080", "1440"):
+    shutil.copytree(Path("/test/usr/share/backgrounds/a5os") / size, Path(sys.argv[1]) / size)
+PY
+
 # Fetch the stock greeter runtime ahead of the offline transaction. Its
 # sysusers and debconf scripts must only run inside the disposable root.
 mkdir login-deps recovery
@@ -293,6 +309,7 @@ test -x /usr/bin/ptyxis
 apt-mark auto ptyxis
 rm /tmp/fail-snapshot
 ./a5os apply </dev/null
+(cd / && sha256sum --check /test/textures.sha256)
 test -e /tmp/firefox-removed
 test -e /tmp/firefox-forgotten
 /usr/lib/a5os-greeter/select --verify
