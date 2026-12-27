@@ -1,0 +1,31 @@
+/* Retain native control states, text selection and keyboard focus rings.
+   The orange primary action is opt-in. Other actions use the desktop accent. */
+window.a5os {
+    --a5os-sunset: #a13813;
+    --a5os-sky: #8d78ba;
+    --a5os-tint: #ff8758;
+    --window-bg-color: #faf8f7;
+    --window-fg-color: #292536;
+    --headerbar-bg-color: #f7f4f3;
+    --headerbar-fg-color: var(--window-fg-color);
+}
+window.a5os .a5os-header {
+    background-image: linear-gradient(110deg,
+        color-mix(in srgb, var(--a5os-tint) 7%, transparent),
+        transparent 45%,
+        color-mix(in srgb, var(--a5os-sky) 7%, transparent));
+}
+window.a5os .a5os-empty > image {
+    color: var(--a5os-sunset);
+    background-image: linear-gradient(145deg,
+        color-mix(in srgb, var(--a5os-tint) 21%, transparent),
+        color-mix(in srgb, var(--a5os-sky) 13%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a5os-tint) 15%, transparent);
+}
+window.a5os .a5os-muted {
+    opacity: .76;
+}
+window.a5os button.a5os-primary {
+    --accent-bg-color: var(--a5os-tint);
+    --accent-fg-color: #271b24;
+}
