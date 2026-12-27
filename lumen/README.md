@@ -133,6 +133,7 @@ cargo fmt --all -- --check
 cargo bench --locked -p lumen-search --bench catalog
 bash tests/actions.sh
 GNOME_TEST_SETUP=tests/gnome/setup-selector.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/action_bench.py
+GNOME_TEST_SETUP=tests/gnome/setup-lumen.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/search_bench.py
 target/release/lumen bench
 GNOME_TEST_SETUP=tests/gnome/setup-selector.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/selector.py
 GNOME_TEST_SETUP=tests/gnome/setup-windows.sh tests/gnome/session.sh /usr/bin/python3 tests/gnome/windows.py
@@ -142,7 +143,9 @@ The action tests need Xvfb, Openbox and xdotool. They use a temporary home,
 private clipboard, D-Bus fixtures and executables that only record arguments.
 The calculation benchmark measures 50 warm opens and the last key to the
 first compositor paint with the result panel expanded. It excludes physical
-screen latency. The window test uses a GTK fixture titled “Birch — Chromium”
+screen latency. The search benchmark uses 60 warm samples per query and
+records first panel expansion. It cannot establish when the final result
+order settles after rapid input. The window test uses a GTK fixture titled “Birch — Chromium”
 on another workspace, with no browser profile.
 
 See the [GNOME tests](tests/gnome/README.md) for the comparison with the built-in overview. The virtual session does not exercise physical displays, lock and unlock, or real input methods. The shell bridge relies on GNOME 51's overlay-key and map signals. Only enable one extension that takes over Super at a time.
