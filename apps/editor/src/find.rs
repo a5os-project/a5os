@@ -204,7 +204,7 @@ impl Editor {
         self.find.query.select_region(0, -1);
     }
 
-    fn search(&self, reverse: bool, include_current: bool) {
+    fn search(self: &std::rc::Rc<Self>, reverse: bool, include_current: bool) {
         self.find.cancel_search();
         if !self.find.panel.is_visible() {
             self.show_find(false);
@@ -213,27 +213,65 @@ impl Editor {
         let text = self.find.query.text();
         self.find.message("");
         let b = &self.buffer;
-        let point = b.iter_at_mark(&b.get_insert());
         if text.is_empty() {
             return;
         }
-        let (start, end) = b.selection_bounds().unwrap_or((point, point));
-        let flags = gtk::TextSearchFlags::TEXT_ONLY;
-        let found = if reverse {
-            start
-                .backward_search(&text, flags, None)
-                .or_else(|| b.end_iter().backward_search(&text, flags, None))
+        let cursor = b.cursor_position();
+        let anchor = b.iter_at_mark(&b.selection_bound()).offset();
+        let origin = if reverse || include_current {
+            cursor.min(anchor)
         } else {
-            let from = if include_current { start } else { end };
-            from.forward_search(&text, flags, None)
-                .or_else(|| b.start_iter().forward_search(&text, flags, None))
+            cursor.max(anchor)
         };
-        if let Some((mut a, b)) = found {
-            self.buffer.select_range(&b, &a);
-            self.view.scroll_to_iter(&mut a, 0.1, false, 0., 0.);
-        } else {
-            b.place_cursor(&point);
-            self.find.message("No matches");
+        let width = text.chars().count() as i32;
+        let mut ranges = search_ranges(b.char_count(), origin, width, reverse);
+        let revision = self.revision.get();
+        let mut step = move |e: &Self| {
+            let b = &e.buffer;
+            let started = std::time::Instant::now();
+            for range in &mut ranges {
+                while range.start < range.end {
+                    if let Some(offset) = search_window(b, range, &text, width, reverse) {
+                        let start = b.iter_at_offset(offset);
+                        b.select_range(&b.iter_at_offset(offset + width), &start);
+                        e.view
+                            .scroll_to_mark(&b.selection_bound(), 0.1, false, 0., 0.);
+                        return glib::ControlFlow::Break;
+                    }
+                    if started.elapsed() >= std::time::Duration::from_millis(3) {
+                        return glib::ControlFlow::Continue;
+                    }
+                }
+            }
+            b.place_cursor(&b.iter_at_offset(cursor));
+            e.find.message("No matches");
+            glib::ControlFlow::Break
+        };
+        // Finish nearby matches immediately. Yield to input during long scans,
+        // keeping only offsets across callbacks, never invalidated GTK iterators.
+        if step(self).is_continue() {
+            let e = self;
+            self.find.pending.set(Some(glib::timeout_add_local(
+                std::time::Duration::from_millis(1),
+                glib::clone!(
+                    #[weak]
+                    e,
+                    #[upgrade_or]
+                    glib::ControlFlow::Break,
+                    move || {
+                        let b = &e.buffer;
+                        if e.revision.get() != revision
+                            || b.cursor_position() != cursor
+                            || b.iter_at_mark(&b.selection_bound()).offset() != anchor
+                            || step(&e).is_break()
+                        {
+                            e.find.pending.take();
+                            return glib::ControlFlow::Break;
+                        }
+                        glib::ControlFlow::Continue
+                    }
+                ),
+            )));
         }
     }
 
@@ -284,6 +322,50 @@ impl Editor {
     }
 }
 
+// Split candidate start positions, not the text itself. Include the tail of
+// the last possible match in each read, even across a chunk or wrap boundary.
+fn search_ranges(len: i32, origin: i32, width: i32, reverse: bool) -> [std::ops::Range<i32>; 2] {
+    let count = (len - width + 1).max(0);
+    let pivot = if reverse { origin - width + 1 } else { origin }.clamp(0, count);
+    if reverse {
+        [0..pivot, pivot..count]
+    } else {
+        [pivot..count, 0..pivot]
+    }
+}
+
+fn search_window(
+    b: &gtk::TextBuffer,
+    range: &mut std::ops::Range<i32>,
+    query: &str,
+    width: i32,
+    reverse: bool,
+) -> Option<i32> {
+    // Split at lines: repeatedly indexing into a long UTF-8 line is quadratic.
+    const LINES: i32 = 2048;
+    let (a, z) = if reverse {
+        let end = b.iter_at_offset(range.end + width - 1);
+        let line = b.iter_at_offset(range.end).line();
+        let boundary = b.iter_at_line((line - LINES).max(0)).unwrap();
+        range.end = boundary.offset().max(range.start);
+        (b.iter_at_offset(range.end), end)
+    } else {
+        let start = b.iter_at_offset(range.start);
+        let boundary = b
+            .iter_at_line(start.line() + LINES)
+            .map_or(range.end, |i| i.offset());
+        range.start = boundary.min(range.end);
+        (start, b.iter_at_offset(range.start + width - 1))
+    };
+    let text = b.slice(&a, &z, true);
+    let byte = if reverse {
+        text.rfind(query)
+    } else {
+        text.find(query)
+    }?;
+    Some(a.offset() + text[..byte].chars().count() as i32)
+}
+
 fn replace_all(text: &str, query: &str, to: &str) -> Result<(usize, Option<String>), &'static str> {
     let count = text.matches(query).count();
     if count
@@ -299,6 +381,17 @@ fn replace_all(text: &str, query: &str, to: &str) -> Result<(usize, Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrap_checks_each_possible_start_once_including_overlaps() {
+        // A three-character query has four possible starts in six characters.
+        // In reverse, only the first match can end at or before cursor 3.
+        assert_eq!(search_ranges(6, 3, 3, false), [3..4, 0..3]);
+        assert_eq!(search_ranges(6, 3, 3, true), [0..1, 1..4]);
+        assert_eq!(search_ranges(6, 0, 3, false), [0..4, 0..0]);
+        assert_eq!(search_ranges(6, 6, 3, true), [0..4, 4..4]);
+        assert_eq!(search_ranges(2, 1, 3, true), [0..0, 0..0]);
+    }
 
     #[test]
     fn replace_all_is_literal_and_bounded() {

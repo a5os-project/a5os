@@ -116,6 +116,25 @@ printf '%s\n' '{' '  "n": 1234567890123456789012345,' '  "n": 1.2300e+999' '}' |
 keys ctrl+z ctrl+s
 cmp original data.json
 keys ctrl+w
+
+# Search across multiple batches of UTF-8 lines and wrap in both directions.
+printf 'needle first\n' > events.txt
+printf 'café 東京 completed request %s\n' {1..6000} >> events.txt
+printf '🎉 needle last\n' >> events.txt
+cp events.txt original
+"$1" events.txt
+window 'events.txt' >/dev/null
+sleep .4
+keys ctrl+h
+xdotool type needle
+sleep .4
+keys Return Return shift+Return Tab
+xdotool type found
+keys Return Escape ctrl+s
+sed '$s/needle/found/' original | cmp - events.txt
+keys ctrl+z ctrl+s
+cmp original events.txt
+keys ctrl+w
 xdotool windowactivate --sync "$win"
 keys ctrl+w
 wait "$pid"
