@@ -34,7 +34,7 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Appearance",
         icon: "preferences-desktop-appearance-symbolic",
-        keywords: "light dark style accent color theme wallpaper background horizon animation",
+        keywords: "light dark style accent color theme wallpaper background horizon animation top bar desktop controls control center calendar notifications",
         populate: desktop::appearance,
     },
     Section {

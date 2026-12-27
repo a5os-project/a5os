@@ -39,7 +39,8 @@ Lumen targets Ubuntu 26.10, GTK 4.12 or newer and GNOME Shell 51 on Wayland. The
 | `1920px to rem`, `5 mi to km`, `32°F to C` | Copy the conversion | Copy the equation and result |
 | `/invoice` | Open the file in its default app | Show in Files |
 | `@chromium` | Switch to a matching window on any workspace | Request a new window if the app is installed |
-| `bluetooth`, `wifi`, `sound`, `dock`, `privacy` | Open the corresponding A5OS Settings section | |
+| `bluetooth`, `wifi`, `sound`, `dock`, `privacy`, `vpn`, `printers`, `color`, `users`, `region` | Open the corresponding A5OS Settings section | |
+| `top bar`, `control center` | Open Appearance, which contains Desktop Controls | |
 | `update` | Check through Software Updater. Installation remains a separate choice. | Open Update settings |
 | `restart`, `power off`, `log out` | Review a session request | |
 | `>docker ps` | Review a terminal command | |

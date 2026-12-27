@@ -30,7 +30,7 @@ Architecture: $arch
 Section: utils
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: libmpv2, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, ${deps#shlibs:Depends=}
+Depends: libmpv2, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
  Settings, Preview, Editor and Player built with Rust and GTK 4.
 CONTROL

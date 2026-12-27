@@ -16,7 +16,7 @@ quick:
 	/usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
 	cargo test --workspace --locked --manifest-path apps/Cargo.toml
 	cargo test --locked --manifest-path installer/Cargo.toml
-	cargo test --locked --release --manifest-path lumen/Cargo.toml -p lumen-search -p a5os-dock
+	cargo test --locked --release --manifest-path lumen/Cargo.toml --workspace
 
 build:
 	./a5os build
@@ -29,6 +29,7 @@ greeter:
 
 desktop: build greeter
 	bash tests/lumen-default.sh
+	bash lumen/tests/actions.sh
 	bash tests/harbor-default.sh
 	bash tests/screen-capture-default.sh
 	bash tests/flow-default.sh

@@ -67,8 +67,9 @@ the source artwork independently of the installed icon theme.
 
 Settings, Preview, Player and Editor use their existing desktop IDs.
 The source names `org.a5os.Files.svg`, `org.a5os.Lumen.svg` and
-`org.a5os.ScreenCapture.svg` identify artwork for the separate app
-packages. Preserve each app's installed icon name when staging it.
+`org.a5os.ScreenCapture.svg` are relative links to the artwork in their
+respective app packages. Edit the linked originals and preserve each app's
+installed icon name when staging it.
 
 ## Verification
 

@@ -27,6 +27,7 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | 4. Updates | [`release.py`](release.py) and signed APT channels | Immutable package versions and promotion of the exact tested artifacts |
 | 5. Installation media | [Rust console installer](installer/README.md) | Boot directly into the wizard and validate the installed desktop separately |
 | 6. Applications | [Shared Rust GTK workspace](apps/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
+| 7. Desktop shell | [Top bar, Control Center and notification calendar](docs/development.md#shell-integration) | Keyboard access, individual opt-outs, tray privacy and restoration |
 
 Report local archive builds, public hosting and installable media separately.
 Describe only what is actually deployed and tested.
@@ -248,10 +249,10 @@ Leave internal artwork filenames alone unless all references move together.
 ### Settings and boot identity
 
 - [Settings integration](packages/a5os-desktop/usr/share/a5os/settings.py)
-  adapts the installed GNOME 51 templates through a process-scoped resource
-  overlay. Keep the original application available through its dpkg diversion,
-  regenerate on Settings upgrades and check restoration offline. Exercise
-  About and Desktop on a private display, including dock position, size and
+  redirects Shell requests to the native Rust application. Keep the original
+  application available through its dpkg diversion, remove obsolete resource
+  overlays on upgrade and check restoration offline. Exercise
+  About and Dock on a private display, including dock position, size and
   auto-hide. Keep the shared dock schema and the original diagnostic data.
 - Keep the Wayland session ID and underlying Ubuntu metadata intact. Divert
   only the stock wallpaper catalogs. Test console notices and custom sessions
@@ -265,6 +266,16 @@ Leave internal artwork filenames alone unless all references move together.
 
 ### GNOME, applications and input
 
+- The [session generator](packages/a5os-desktop/usr/share/a5os/dock.py)
+  enables `panel@a5os`, `controls@a5os` and `calendar@a5os`. Shell owns
+  the status buttons, tray delivery, grabs, accessibility and lock policy.
+  Keep the three components independent, including during a session mode
+  change. Disconnect signals, destroy only added actors and restore native
+  behavior on disable. Keep test observers out of packages.
+- [Appearance](apps/settings/src/desktop/shell.rs) uses per-account overrides.
+  Never replace the user's entire extension list or enable these components
+  on the login screen. Check the [combined menu test](tests/shell/session.py)
+  after editing any of them, including the case where only one is disabled.
 - Set defaults through GNOME schemas and Ubuntu session data. Existing
   personal settings normally win. Check a fresh account and a customized
   one. In-memory schema verification checks defaults independently of
@@ -451,6 +462,8 @@ dpkg-deb --contents "$deb"
 | `bash tests/check.sh` | Lint, desktop entry and unit validation, installation plan, Welcome navigation and saved progress under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
 | `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
+| [Shell checks](docs/development.md#shell-integration) | Panel accessibility, media controls, notification actions, keyboard access, individual opt-outs and timed rollback on virtual displays |
+| `bash lumen/tests/actions.sh` | Lumen actions with private clipboard, file provider and argument-recording fixtures for power, updates and command execution |
 | `bash tests/flow-default.sh` | Offline Flow launch and fresh and customized torrent and magnet associations |
 | `bash tests/screen-capture-default.sh` | Capture, annotation and GNOME shortcuts in a private Wayland session |
 | `bash tests/sculta-default.sh` | Offline CLI, GLB export and PNG preview from the package in `dist/` |

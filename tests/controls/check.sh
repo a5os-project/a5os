@@ -7,7 +7,7 @@ share=$tmp/share
 extensions=$share/gnome-shell/extensions
 mkdir -p "$extensions" "$share/gnome-shell/modes" "$tmp"/{home,run,config,cache,data,state}
 chmod 700 "$tmp/run"
-cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/controls@a5os "$extensions/"
+cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/{panel,calendar,controls}@a5os "$extensions/"
 # Record the route, optionally forwarding to a test build of A5OS Settings.
 cat > "$tmp/settings" <<'STUB'
 #!/usr/bin/env bash
@@ -21,7 +21,7 @@ python3 - "$share" <<'PY'
 from pathlib import Path
 import json, sys
 mode = json.loads(Path('/usr/share/gnome-shell/modes/ubuntu.json').read_text())
-mode['enabledExtensions'] = []
+mode['enabledExtensions'] = ['panel@a5os', 'calendar@a5os']
 (Path(sys.argv[1]) / 'gnome-shell/modes/ubuntu.json').write_text(json.dumps(mode))
 PY
 env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -32,6 +32,7 @@ env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     MONITOR="${CONTROLS_MONITOR:-1280x720}" CONTROLS_SETTINGS="${CONTROLS_SETTINGS:-}" \
     timeout 55s dbus-run-session -- bash -eu <<'SESSION'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.shell enabled-extensions "['controls-test@local', 'controls@a5os']"
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark

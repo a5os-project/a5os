@@ -44,9 +44,24 @@ class Identity(unittest.TestCase):
         updated = helper['session'](mode)
         self.assertEqual(updated['enabledExtensions'], [
             'dock@a5os', 'snapd-prompting@canonical.com', 'custom@local',
-            'screen-capture@a5os', 'terminal@a5os'])
+            'screen-capture@a5os', 'terminal@a5os',
+            'panel@a5os', 'controls@a5os', 'calendar@a5os'])
         mode.write_text(json.dumps(updated))
         self.assertEqual(updated, helper['session'](mode))
+
+    def test_components(self):
+        for uuid in helper['SHELL_COMPONENTS']:
+            directory = self.root / uuid
+            directory.mkdir()
+            (directory / 'extension.js').touch()
+            (directory / 'metadata.json').write_text(json.dumps({
+                'uuid': uuid, 'shell-version': ['51']}))
+        helper['verify_components'](self.root)
+        panel = self.root / 'panel@a5os'
+        for data in ('{}', '{', '{"uuid":"panel@a5os","shell-version":["50"]}'):
+            (panel / 'metadata.json').write_text(data)
+            with self.assertRaisesRegex(SystemExit, 'panel@a5os'):
+                helper['verify_components'](self.root)
 
     def test_login(self):
         source = self.root / 'ubuntu.desktop'

@@ -1,16 +1,17 @@
 # A5OS desktop to-do
 
-These are future desktop projects. The [Stage 6 apps](apps/) can ship independently.
+Track the [desktop shell](README.md#a5os-shell) and [native applications](apps/).
 Keep the existing session available while each replacement is tested.
 
 ## Desktop shell
 
-- [ ] **Top bar** — Build an A5OS panel with the workspace indicator on the left, status items and a clock. Check every display and scale.
-- [ ] **Quick settings** — Build a control center for networking, Bluetooth, sound, brightness and power. Open the corresponding Settings page for advanced options.
-- [ ] **Notifications** — Add notification history, actions, dismissal and Do Not Disturb. Respect lock-screen privacy.
+- [x] **Top bar** — Interactive workspace strip, centered clock, adaptive background and status indicators on the primary display.
+- [ ] **Physical display checks** — Exercise docking, fractional scale, high contrast and screen readers with real hardware.
+- [x] **Control Center** — Retain GNOME device controls and add app volume, media transport, privacy switches and Settings links.
+- [x] **Notifications** — Show grouped notifications, actions, dismissal, Do Not Disturb and the local calendar. Leave delivery and lock-screen policy with Shell.
 - [ ] **Workspace overview** — Show a live window picker across five workspaces. Preserve Super for Lumen and Super+1 through Super+5 for switching.
 - [ ] **Window tiling** — Support keyboard and pointer placement, resizing and moving windows between monitors. Retire the existing tiling extension after testing.
-- [ ] **Clipboard** — Add searchable, clearable history. Exclude sensitive selections, support pausing and keep history private to the session.
+- [x] **Clipboard** — Let users explicitly save, find and clear text in Lumen. Skip marked private data and keep snippets in memory. Leave automatic collection off.
 - [ ] **Lock screen** — Integrate authentication with lock, unlock, suspend, keyring and recovery. Resolve the [GNOME 51 screen-lock blocker](display-manager/README.md#desktop-vm-results) before changing the default display manager.
 - [ ] **Desktop icons** — Decide between Harbor-managed icons and a clean desktop. Preserve access to files in the Desktop folder either way.
 - [ ] **Volume and brightness** — Give hardware keys and software controls the same accessible on-screen indicators. Avoid duplicate overlays.
@@ -18,15 +19,22 @@ Keep the existing session available while each replacement is tested.
 
 ## Lumen commands
 
-Follow [Lumen’s interaction model](lumen/PLAN.md). Keep the selected result stable as background searches finish.
+Follow [Lumen’s interaction model](lumen/README.md#quick-actions). Keep the selected result stable as background searches finish.
 
-- [ ] Calculate expressions such as `42 * 19` locally and let users copy the result.
-- [ ] Find files with `/invoice` and open them with their default app. Offer **Show in Files**.
-- [ ] Verify and document `@chromium` across workspaces using the existing window search.
-- [ ] Open the appropriate Settings panel from queries such as `bluetooth`.
-- [ ] Check for updates with `update`. Keep installation a separate action.
-- [ ] Open an explicit confirmation for `restart` and other power actions.
-- [ ] Run commands such as `>docker ps` in the terminal only after deliberate submission. Never execute while typing.
+- [x] Calculate expressions such as `42 * 19` locally and let users copy the result.
+- [x] Find files with `/invoice` and open them with their default app. Offer **Show in Files**.
+- [x] Verify and document `@chromium` across workspaces using the existing window search.
+- [x] Open the appropriate Settings panel from queries such as `bluetooth`.
+- [x] Check for updates with `update`. Keep installation a separate action.
+- [x] Open an explicit confirmation for `restart` and other power actions.
+- [x] Run commands such as `>docker ps` in the terminal only after deliberate submission. Never execute while typing.
+
+## Native Settings
+
+- [x] Add per-account desktop controls, shortcut editing, pairing, extended displays, saved networks, print queues, color profiles, user preferences and regional formats.
+- [ ] Edit mirrored layouts and validate mixed-scale monitor hotplug and rollback on physical displays.
+- [ ] Create VPN profiles, provision printers and calibrate displays.
+- [ ] Create and delete users safely, and install additional language packs.
 
 ## Before enabling each replacement
 

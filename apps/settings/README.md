@@ -9,6 +9,8 @@ back button returns to the list. The application ID is `org.a5os.Settings`.
   Preview the crop or fit and choose Apply. Cancel leaves the wallpaper unchanged.
   Choose local JPEG, PNG or WebP images up to 64 MiB and 64 megapixels.
   Leave the selected file in place so the desktop can load it at login.
+  Under **Desktop Controls**, switch the top bar, Control Center and notification
+  calendar on or off independently for your account.
 - **Dock** sets the edge, 16–44 px icon limit, opacity and hiding behavior.
   **Workspaces** switches between fixed and dynamic layouts and sets which
   displays participate. **Shortcuts** edits workspace, capture and window
@@ -110,3 +112,8 @@ scaling and simulated rollback, pairing, VPN activation and deactivation,
 metering, DNS, account edits, locale changes, ICC profile selection,
 authorization failure, printer defaults and job cancellation. It does not
 test real authorization agents, physical devices or Mutter's countdown.
+
+For the compositor test, build the release executable and run
+`bash tests/shell/displays.sh` from the repository root. It opens Settings on
+two virtual Wayland outputs, swaps their positions through AT-SPI and verifies
+that Mutter restores both positions after the confirmation timeout.

@@ -10,7 +10,7 @@ extensions=$share/gnome-shell/extensions
 mkdir -p "$extensions" "$share/gnome-shell/modes" "$tmp"/{home/Desktop,data,run,config,cache,state}
 chmod 700 "$tmp/run"
 desktop=packages/a5os-desktop/usr/share
-cp -R "$desktop/gnome-shell/extensions/calendar@a5os" "$extensions"
+cp -R "$desktop/gnome-shell/extensions/"{panel,controls,calendar}@a5os "$extensions"
 cp -R "$desktop/icons" "$share"
 # Evolution Data Server reads only this disposable local calendar.
 mkdir -p "$tmp/data/evolution/calendar/system"
@@ -34,7 +34,7 @@ cp "$desktop/backgrounds/a5os/horizon-day.jpg" "$tmp/home/day.jpg"
 python3 -I - "$share/gnome-shell/modes/ubuntu.json" <<'PY'
 import json, sys
 mode = json.load(open('/usr/share/gnome-shell/modes/ubuntu.json'))
-mode['enabledExtensions'] = ["calendar@a5os"]
+mode['enabledExtensions'] = ["panel@a5os", "controls@a5os", "calendar@a5os"]
 json.dump(mode, open(sys.argv[1], 'w'))
 PY
 if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -43,6 +43,8 @@ if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
   XDG_DATA_DIRS="$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share" \
   XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile WAYLAND_DISPLAY=a5os-calendar-test \
   LIBGL_ALWAYS_SOFTWARE=1 monitor="${MONITOR:-1280x800}" timeout 45s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
+export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.shell enabled-extensions "['calendar-test@local']"
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
@@ -79,7 +81,9 @@ then
   tail -12 "$tmp/session.log" >&2
   exit 1
 fi
-if grep -E 'gnome-shell:.*(Gjs-(WARNING|CRITICAL)|GNOME Shell-CRITICAL)|JS ERROR|Extension calendar@a5os:' "$tmp/session.log" >&2; then
+# The private bus intentionally has no login manager.
+if grep -E 'gnome-shell:.*(Gjs-(WARNING|CRITICAL)|GNOME Shell-CRITICAL)|JS ERROR|Extension calendar@a5os:' "$tmp/session.log" |
+    grep -vF 'The name org.freedesktop.login1 was not provided by any .service files' >&2; then
     exit 1
 fi
 if [[ -n ${1:-} ]]; then

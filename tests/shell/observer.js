@@ -1,0 +1,43 @@
+// Test-only observer staged after the packaged extensions on a private bus.
+import GLib from 'gi://GLib';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+export default class ShellObserver extends Extension {
+    enable() {
+        this._menus = ['dateMenu', 'quickSettings'].map(name => {
+            const menu = Main.panel.statusArea[name].menu;
+            const signal = menu.connect('open-state-changed', (_, open) => {
+                const panel = Main.panel.has_style_class_name('a5os-panel');
+                const style = name === 'dateMenu' ? 'a5os-calendar' : 'a5os-controls';
+                const custom = menu.box.has_style_class_name(style);
+                print(`A5OS-MENU ${name} ${open ? 'open' : 'closed'} ${panel} ${custom}`);
+                if (open) {
+                    this._frame = global.stage.connect('after-paint', () => {
+                        if (!menu.box.mapped || !menu.box.get_paint_opacity())
+                            return;
+                        print(`A5OS-FRAME ${name} ${GLib.get_monotonic_time()}`);
+                        this._stopFrame();
+                    });
+                } else {
+                    this._stopFrame();
+                }
+            });
+            return [menu, signal];
+        });
+        print('A5OS-MENU ready');
+    }
+
+    _stopFrame() {
+        if (this._frame)
+            global.stage.disconnect(this._frame);
+        this._frame = 0;
+    }
+
+    disable() {
+        this._stopFrame();
+        for (const [menu, signal] of this._menus)
+            menu.disconnect(signal);
+        this._menus = [];
+    }
+}

@@ -15,8 +15,9 @@ SEARCH = ('web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com
 OLD = 'ubuntu-dock@ubuntu.com'
 PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
 NEW = 'dock@a5os'
+SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
+                    'panel@a5os', 'controls@a5os', 'calendar@a5os')
 STOCK = SHELL / 'extensions' / OLD
-DOCK = SHELL / 'extensions' / NEW
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'
 PACKAGE = 'a5os-desktop'
@@ -47,7 +48,7 @@ def session(source):
     # Upgrades and staged tests may start from an already transformed mode.
     mode['enabledExtensions'] = list(dict.fromkeys(
         NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in SEARCH))
-    for extension in (NEW, 'screen-capture@a5os', 'terminal@a5os'):
+    for extension in SHELL_COMPONENTS:
         if extension not in mode['enabledExtensions']:
             mode['enabledExtensions'].append(extension)
     return mode
@@ -122,12 +123,23 @@ def restore():
     prune(BACKUP)
 
 
+def verify_components(root):
+    for uuid in SHELL_COMPONENTS:
+        directory = root / uuid
+        try:
+            metadata = json.loads((directory / 'metadata.json').read_text())
+            if (metadata['uuid'] == uuid and '51' in metadata['shell-version']
+                    and (directory / 'extension.js').is_file()):
+                continue
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        sys.exit(f'A5OS Shell component {uuid} is missing or incompatible with GNOME 51.')
+
+
 def verify():
-    metadata = json.loads((DOCK / 'metadata.json').read_text())
-    if (metadata['uuid'] != NEW or '51' not in metadata['shell-version']
-            or not (DOCK / 'extension.js').is_file()
-            or not os.access('/usr/bin/a5os-dock', os.X_OK)):
-        sys.exit('A5OS Dock or its GNOME Shell bridge is missing or incompatible.')
+    verify_components(SHELL / 'extensions')
+    if not os.access('/usr/bin/a5os-dock', os.X_OK):
+        sys.exit('A5OS Dock is missing.')
     if STOCK.exists() or OVERRIDE.exists() or json.loads(MODE.read_text()) != session(saved(MODE)):
         sys.exit('Ubuntu Dock replacement is incomplete.')
     if LOGIN.read_text() != login_entry(saved(LOGIN)) or any(path.exists() for path in CATALOGS):

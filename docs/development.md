@@ -15,11 +15,11 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 
 | Command | What it does |
 | --- | --- |
-| `make quick` | Tests the account selector, driver decisions, installer, Rust apps, search engine and dock model |
+| `make quick` | Tests the account selector, driver decisions, installer, Rust apps and the Lumen and dock workspace |
 | `make greeter` | Opens isolated GDM sessions with mock accounts at three sizes. See `dist/greeter/` for the captures |
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
 | `make build` | Builds the seven packages and checks their manifest |
-| `make desktop` | Builds and tests sign-in, Super search, the dock, Files, Screen Capture, Flow and the four desktop applications |
+| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the four desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
 | `make vm BASE=/absolute/path/ubuntu.qcow2` | Boots a disposable UEFI guest with the candidate mounted as a read-only 9p share |
@@ -34,6 +34,67 @@ For [dock](../lumen/crates/dock/README.md) or launcher changes, run
 Wayland captures in `dist/dock/`. Check pinning from Super search, cancellation,
 focus, app launch, minimize and restore, every edge and intelligent hiding.
 The dock and Lumen share a Cargo workspace and a native Debian package.
+
+### Shell integration
+
+The [top bar](../packages/a5os-desktop/usr/share/gnome-shell/extensions/panel@a5os/),
+[Control Center](../packages/a5os-desktop/usr/share/gnome-shell/extensions/controls@a5os/)
+and [notification calendar](../packages/a5os-desktop/usr/share/gnome-shell/extensions/calendar@a5os/)
+run inside GNOME Shell 51. Mutter owns the panel's reserved work area.
+The extensions use the existing GNOME status buttons, so accessibility,
+keyboard shortcuts and notification policy stay with Shell. The Ubuntu
+session mode supplies the defaults. A5OS Settings writes only the selected
+component's entry in the current user's disabled extension list.
+
+Run these checks as a regular user from the repository root. The menu
+fixtures use `jq`, `python3-dbus`, Evolution Data Server, PipeWire with
+WirePlumber and `pipewire-pulse`, and GStreamer's `gst-launch-1.0` with
+the PulseAudio plugin. The display test requires `gdctl` from
+`mutter-common-bin`.
+
+```sh
+python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
+bash tests/panel/check.sh dist/panel
+make build
+CONTROLS_SETTINGS="$PWD/apps/target/release/a5os-settings" bash tests/controls/check.sh
+bash tests/calendar/check.sh dist/calendar
+A5OS_SHELL_BENCH=1 bash tests/apps-wayland.sh
+```
+
+The Control Center check uses a private audio server, silent streams and
+a simulated media player. The calendar check uses a temporary local agenda
+and test notifications. Both load the three Shell components together.
+Use `CONTROLS_MONITOR=800x600` or `MONITOR=800x600` respectively to
+exercise smaller screens. Save any captures you want to keep before rerunning.
+
+The [packaged session test](../tests/apps-wayland.sh) stages the new
+packages and a test-only [observer](../tests/shell/observer.js). It uses
+a private bus for both system and desktop requests, a temporary home and
+a 1440 × 900 virtual Wayland output at 60 Hz. It sends Super+3, Super+S,
+Super+M and Escape through Mutter, checks the active menu styles, disables
+Control Center alone, restores all three original components and then
+reactivates the A5OS components. It also checks native app activation
+and Player rendering. Inspect the screenshots under `dist/shell/`. The
+last step drives the packaged Settings window through AT-SPI on two
+virtual outputs and waits for Mutter to restore the previous layout.
+To repeat just that step against a release build, run
+`bash tests/shell/displays.sh apps/target/release/a5os-settings`.
+
+The optional benchmark adds three warm openings per menu after the initial
+pair. In `dist/shell/frames.txt` each interval starts before sending Super
+and ends at Shell's first after-paint event with the menu mapped and visible.
+The two flags record whether the panel and menu carry A5OS styles.
+These software-rendered timings exclude physical display presentation.
+Run a separate trial for physical devices, screen readers and real lock and
+unlock behavior before deploying a desktop change.
+
+In one local run of `0.11.0+ubuntu26.10.1` on an Intel Core i7-14700 at 1×,
+Control Center first appeared in 63.7 ms and the calendar in 123.1 ms.
+The medians of the next three openings were 38.8 ms and 41.9 ms respectively.
+This measures the first visible frame in an already running GNOME 51 session.
+The test leaves filesystem caches intact and uses a private bus without
+physical devices. Repeat on the target hardware before drawing conclusions
+about responsiveness.
 
 ### Desktop application checks
 

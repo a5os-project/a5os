@@ -157,6 +157,31 @@ A5OS Welcome is the first-run wizard for each desktop account. The transformatio
 
 ## Desktop tour
 
+### A5OS Shell
+
+<p align="center">
+  <a href="artwork/previews/control-center.png"><img src="artwork/previews/control-center.png" width="48%" alt="Control Center with per-app volume, playback and privacy switches"></a>
+  <a href="artwork/previews/calendar.png"><img src="artwork/previews/calendar.png" width="48%" alt="Calendar with a grouped inbox, a reminder and its actions"></a>
+</p>
+
+Click a workspace number at the top left or scroll over the numbers to
+switch workspaces. The active marker follows your desktop accent color.
+If you use more than five workspaces, the strip follows the selection
+and keeps the clock clear. A maximized window gives the bar a solid
+background. Fullscreen hides it.
+
+| Open | Shortcut | What you can do |
+| --- | --- | --- |
+| Control Center | **Super+S** | Adjust individual app volumes, pause playback, check microphone and camera preferences or jump to Settings. |
+| Notifications and Calendar | **Super+M** | Browse grouped notifications, open actions, toggle Do Not Disturb or check a date. |
+| Window picker | **Super+Alt+↑** | See the open windows on your current workspace. |
+
+Use [**Settings → Appearance → Desktop Controls**](artwork/previews/desktop-controls.png) to turn the top bar,
+Control Center and notification calendar on or off independently. Each
+switch affects only your account. The standard GNOME control returns
+when you turn off an A5OS component. After upgrading, sign out and back
+in once to load the updated session.
+
 ### Everyday apps
 
 Press **Super** and type the name of an app. These four Rust applications use [shared GTK controls](apps/ui/README.md). See the [app guide and measured launch times](apps/README.md). Their [package](apps/scripts/build-deb) is part of every A5OS installation starting with build 0.10.0.
@@ -170,7 +195,7 @@ Press **Super** and type the name of an app. These four Rust applications use [s
 
 | App | Try it |
 | --- | --- |
-| [Settings](apps/settings/README.md) | Search with **Ctrl+F**, switch themes, choose a dock edge or configure workspaces. Pick separate light and dark wallpapers, preview a crop and apply it when ready. |
+| [Settings](apps/settings/README.md) | Search 18 sections with **Ctrl+F**. Choose wallpapers, edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
 | [Preview](apps/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](apps/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
@@ -182,7 +207,7 @@ Ubuntu 26.10 requires the `gnome-control-center` package for GNOME Shell. A5OS r
 
 ### Screen Capture
 
-Press <kbd>Print Screen</kbd> or choose **Take Screenshot** in Quick Settings. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
+Press <kbd>Print Screen</kbd> or choose **Take Screenshot** in Control Center. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
 
 <p align="center">
   <img src="artwork/previews/screen-capture.png" width="82%" alt="Screen Capture editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
@@ -212,6 +237,25 @@ The [Screen Capture guide](screen-capture/README.md) covers editor shortcuts, sc
 | <kbd>Super</kbd> + <kbd>1</kbd> through <kbd>5</kbd> | Switch directly to a workspace |
 | <kbd>Super</kbd> + <kbd>Home</kbd> | Return to workspace one |
 | <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>↑</kbd> | Open the window picker |
+
+Try these [quick actions](lumen/README.md#quick-actions) after pressing **Super**.
+
+<p align="center">
+  <img src="artwork/previews/lumen-files.png" width="70%" alt="Lumen showing three example invoices with Show in Files selected">
+</p>
+
+| Type | Press Enter to |
+| --- | --- |
+| `42 * 19` or `5 mi to km` | Copy the answer |
+| `/invoice` | Open a matching file. Press **Tab** first to show it in Files. |
+| `@chromium` | Switch to a matching window across workspaces |
+| `bluetooth`, `printers` or `top bar` | Open the relevant Settings section |
+| `update` | Check for updates. Choose separately whether to install them. |
+| `restart` or `>docker ps` | Review a power request or terminal command. **Cancel** is selected first. |
+| `clip` | Save clipboard text once, search saved snippets or clear them |
+
+Lumen keeps up to 20 snippets in memory until you clear them or quit.
+It only saves text you explicitly choose. Avoid saving secrets.
 
 To pin an app, drag its search result onto the dock. Release it at the insertion marker. Press **Esc** or drop outside the dock to cancel. Lumen stays out of the dock while you search. The top-left indicator shows the five workspaces. Show Apps is hidden and Super+A is unassigned. The dock and GNOME Shell release the first five app shortcuts. Workspace switching works independently of Lumen. On a customized account, check `gnome-extensions info lumen@local`. Use `gnome-extensions enable lumen@local` to opt in or `gnome-extensions disable lumen@local` to restore GNOME’s usual Super action.
 
@@ -284,7 +328,7 @@ A5OS uses **Inter 11** for the interface, documents and login screen, with Inter
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
-With one display, adjust resolution, refresh rate and scaling in **Settings → Hardware**. Confirm changes before the timeout or they revert. Multi-monitor layouts are currently read-only.
+In **Settings → Displays**, adjust resolution, refresh rate and scaling. For extended desktops, choose a primary display and arrange the screens side by side or stacked. Confirm the layout before the countdown ends or the previous layout returns. Mirrored layouts are read-only.
 
 [A5OS Dock](lumen/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
 
@@ -399,7 +443,7 @@ The [Rust sign-in prototype](display-manager/README.md) uses GTK4 on Wayland wit
 
 ### Run the checks
 
-Use a clean Ubuntu 26.10 Desktop environment with the build dependencies above, ShellCheck, rootless Podman, Xvfb, xauth, PyGObject, GTK 4, libadwaita, GNOME Shell 51, AT-SPI and GnuPG. Run as an ordinary user. On machines with `agent-job`, prefix heavy build and test commands with it.
+Use a clean Ubuntu 26.10 Desktop environment with the build dependencies above, ShellCheck, rootless Podman, Xvfb, xauth, PyGObject, GTK 4, libadwaita, GNOME Shell 51, AT-SPI and GnuPG. Include `python3-dbus`, `mutter-common-bin` (for `gdctl`), `accountsservice`, `cups-client` and `colord` for the Settings and desktop tests. Run as an ordinary user. On machines with `agent-job`, prefix heavy build and test commands with it.
 
 ```sh
 ./a5os build
@@ -409,6 +453,7 @@ bash tests/flow-default.sh
 bash tests/sculta-default.sh
 bash tests/harbor-default.sh
 bash tests/lumen-default.sh
+bash lumen/tests/actions.sh
 bash tests/screen-capture-default.sh
 bash tests/apps-default.sh
 ```
@@ -422,6 +467,8 @@ bash tests/apps-default.sh
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline GLB export, mesh inspection and PNG rendering from `dist/` |
 | [Files](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
 | [Desktop apps](tests/apps-default.sh) | Packaged file associations, per-user choices, Settings activation, Editor saves, playback and logout on X11, plus [Wayland frame checks](tests/apps-wayland.sh) |
+| [Shell integration](docs/development.md#shell-integration) | The Wayland test exercises the three desktop controls, individual opt-outs, restoration and timed display rollback on two virtual outputs |
+| [Lumen actions](lumen/tests/actions.sh) | Calculations, clipboard, file search, Settings routes and confirmation with stand-ins for terminal, update and power commands |
 | [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
@@ -449,6 +496,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 4 · Updates | [Signed APT archive tooling](release.py), testing and stable channels, version management |
 | 5 · Bootable ISO | [Rust console installer](installer/README.md) with a dedicated boot target and no live desktop |
 | 6 · Desktop applications | [Shared UI, Settings, Preview, Editor and Player](#everyday-apps), plus archive handling in Files |
+| 7 · Desktop shell | [Top bar, Control Center and notification calendar](#a5os-shell), Lumen actions and desktop customization |
 
 Run `make installer-preview` in a terminal to try the keyboard-driven wizard. The preview uses a simulated disk. Use invented credentials and press Ctrl+C to cancel. The planned real installation erases the entire selected disk and currently uses an unencrypted layout. A full installation has yet to be verified in a VM.
 

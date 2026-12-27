@@ -208,6 +208,7 @@ if [[ $action == plan ]]; then
   echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
   echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
   echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
+  echo "Enables the A5OS top bar, Control Center and notification calendar in the desktop session."
   echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
   echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
   echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."

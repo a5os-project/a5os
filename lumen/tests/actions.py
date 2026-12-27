@@ -147,7 +147,8 @@ try:
         key('Return')
         expect(*expected)
     print('Power and terminal review, cancellation and explicit submission passed')
-    for text, argv in [('bluetooth', ('a5os-settings', 'bluetooth')), ('update', ('update-manager',))]:
+    for text, argv in [('bluetooth', ('a5os-settings', 'bluetooth')), ('vpn', ('a5os-settings', 'vpn')),
+                       ('printers', ('a5os-settings', 'printers')), ('update', ('update-manager',))]:
         launch(text)
         assert not record.exists(), record.read_text()
         key('Return')

@@ -59,6 +59,13 @@ export default class Probe extends Extension {
             Main.overview.hide();
             break;
         case 'seed':
+            // The headless Shell reports the absence of logind on our private bus.
+            for (const app of tray.getSources()) {
+                for (const item of [...app.notifications]) {
+                    if (item.title === 'Screen Lock disabled')
+                        item.destroy();
+                }
+            }
             this._click(date);
             this._files = source('Files', 'org.gnome.Nautilus');
             send(this._files, 'Transfer complete', '18 photos copied to Pictures');

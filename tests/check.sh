@@ -20,7 +20,7 @@ shellcheck -s bash packages/a5os-desktop/usr/share/a5os/terminal/bashrc
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-terminal.service"
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 shellcheck packages/a5os-desktop/usr/share/a5os/desktop-file-operations.sh
-shellcheck -x a5os apps/scripts/build-deb tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
@@ -65,7 +65,7 @@ tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf -
 # Stage missing utilities in a private dpkg root before disabling networking.
 mkdir -p deps/var/lib deps/usr/bin
 # Stage the new app runtimes and only their missing required dependencies.
-LC_ALL=C apt-get -s --no-install-recommends install libmpv2 gnome-online-accounts-gtk > app-plan
+LC_ALL=C apt-get -s --no-install-recommends install libmpv2 gnome-online-accounts-gtk cups-client accountsservice colord > app-plan
 mapfile -t missing < <(awk '/^Inst / && $3 !~ /^\[/ {print $2}' app-plan)
 for package in libyyjson0 fastfetch wl-clipboard fonts-inter libgtk4-layer-shell0 ghostty starship fonts-jetbrains-mono; do
   if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) != installed ]]; then
@@ -249,6 +249,12 @@ test -x /usr/bin/flow
 /usr/bin/sculta --version
 desktop-file-validate /usr/share/applications/io.flowtorrent.Flow.desktop
 if dpkg-query -L flow-torrent | grep -q 'mimeinfo.cache'; then exit 1; fi
+# The original app IDs must still resolve to their own packaged artwork.
+for icon in org.a5os.{Settings,Editor,Preview,Player} io.github.andershfranzen.Harbor io.github.lumen.Launcher a5os-screen-capture; do
+  test -s "/usr/share/icons/hicolor/scalable/apps/$icon.svg"
+  grep -Fxq "Icon=$icon" "/usr/share/applications/$icon.desktop"
+  test ! -L "/usr/share/icons/A5OS/scalable/apps/$icon.svg"
+done
 test ! -e "$stock"
 test -s "$replacement/extension.js"
 test -s /usr/share/gnome-shell/extensions/greeter@a5os/gdm.css
@@ -259,6 +265,10 @@ test ! -e /usr/share/plymouth/themes/a5os/throbber-0001.png
 test -x /usr/bin/a5os-dock
 test ! -e /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
 grep -Fq 'dock@a5os' "$mode_file"
+for component in panel controls calendar; do
+  grep -Fq "${component}@a5os" "$mode_file"
+  test -s "/usr/share/gnome-shell/extensions/${component}@a5os/extension.js"
+done
 if grep -Eq 'dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
@@ -266,7 +276,6 @@ if grep -Eq 'dash-to-dock@|ubuntu-dock@' "$mode_file"; then exit 1; fi
 for app in Settings Preview Editor Player; do
   test -x "/usr/bin/a5os-${app,,}"
   desktop-file-validate "/usr/share/applications/org.a5os.$app.desktop"
-  test -s "/usr/share/icons/hicolor/scalable/apps/org.a5os.$app.svg"
 done
 test -x /usr/bin/a5os-screen-capture
 test -s /usr/share/gnome-shell/extensions/screen-capture@a5os/extension.js
@@ -349,6 +358,9 @@ test ! -e /usr/bin/a5os-ghostty
 test ! -e /usr/share/ubuntu/xdg-terminal-exec/ubuntu-xdg-terminals.list
 test ! -e /usr/lib/environment.d/50-a5os-fonts.conf
 test ! -e "$replacement"
+for component in panel controls calendar; do
+  test ! -e "/usr/share/gnome-shell/extensions/${component}@a5os"
+done
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(readlink -f "$link") == "$original" ]]
 [[ ! -L /etc/xdg/fastfetch/config.jsonc ]]

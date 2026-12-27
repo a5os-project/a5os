@@ -87,6 +87,12 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
+Starting with 0.11.0, sign out and back in to load the A5OS top bar,
+Control Center and notification calendar. Use **Settings → Appearance →
+Desktop Controls** to restore any of the original GNOME controls for
+your account. APT resolves the new Settings dependencies for printers,
+color management and local accounts.
+
 Starting with 0.10.0, `a5os-desktop` depends on `a5os-apps`. This adds
 Settings, Preview, Editor and Player. APT resolves libmpv and the rendering
 tools on the target. Existing MIME preferences and pinned apps take
