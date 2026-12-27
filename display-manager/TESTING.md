@@ -23,11 +23,12 @@ bash tests/testing.sh
 bash tests/archive.sh
 ```
 
-The startup test needs Cage, gdbus and AT-SPI. It runs the packaged preview
+The startup test needs Cage, python3-gi and AT-SPI. It runs the packaged preview
 twice on a headless Wayland display and private D-Bus. The first run uses a
 fresh session and requests eviction of only the extracted greeter executable.
-Both runs check that the accessibility bus is available and the desktop portal
-stays inactive. Timings exclude Cage startup, authentication and GNOME.
+Both runs check that GTK registered the preview with AT-SPI and the
+desktop portal stays inactive. Timings exclude Cage startup, authentication
+and GNOME.
 
 The standard nine-package manifest is in `../dist/SHA256SUMS`. Use only the
 files named in that manifest from a trusted build. Never force a downgrade.

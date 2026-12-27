@@ -5,8 +5,11 @@ The Rust/GTK4 frontend owns the screen and keyboard interaction. Ubuntu's
 greetd runs PAM and starts sessions. Cage provides the greeter's Wayland
 display and exits before GNOME starts. Only the greeter uses GTK's
 `no-portals` setting. It can draw the password prompt without waiting for
-desktop portal services. The accessibility bus remains available and the
-signed-in desktop keeps its normal portal settings.
+desktop portal services. The greeter uses its own stylesheet over GTK’s
+Empty theme. GTK still provides the input widgets and accessibility tree.
+The greeter requests the accessibility bus and begins the single-account
+compatibility check while building the window. Input waits for a live PAM
+prompt. The signed-in desktop keeps its normal theme and portal settings.
 
 The launcher keeps the sign-in console black between Cage and GNOME. It
 routes their output to the journal under `a5os-greeter` and `a5os-session`

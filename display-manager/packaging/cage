@@ -5,6 +5,8 @@ export GDK_BACKEND=wayland GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GIO_USE_V
 # GTK's Wayland settings lookup can start a full desktop portal stack.
 # The greeter owns its settings. Keep this local to the Cage process tree.
 export GDK_DEBUG=no-portals
+# The bundled stylesheet covers the greeter controls. Skip parsing the desktop theme.
+export GTK_THEME=Empty
 # Cage reads XKB settings at startup. Never source an administrator's shell
 # file, and never write layout changes to the system or a user's profile.
 # Read the first valid assignment for each setting in a single pass.

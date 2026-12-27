@@ -1,5 +1,46 @@
 # GDM-free desktop validation, 2026-12-27
 
+## First frame and input in 0.13.7
+
+The Cage wrapper selects GTK's built-in Empty theme. The greeter styles
+the controls it uses, including selection, menus and accessibility toggles.
+During window setup the frontend requests the AT-SPI bus and starts the
+single-account Shell check. GTK still registers the application itself.
+The authentication worker still waits for the compatibility check before
+contacting greetd. The input field stays disabled until a prompt arrives.
+
+| Launch to first paint | First 20 pairs (0.13.6 → 0.13.7) | Second 20 pairs (0.13.6 → 0.13.7) | Median time saved per pair | Median reduction per pair | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh Wayland session | 76.07 → 59.79 ms | 62.34 → 49.02 ms | 14.32 ms | 19.4% | 39/40 |
+| Second launch on the same display | 64.73 → 52.82 ms | 51.24 → 43.30 ms | 10.35 ms | 18.9% | 36/40 |
+| Fresh session with cold library copies | 162.87 → 145.15 ms | 122.89 → 106.53 ms | 18.41 ms | 13.5% | 38/40 |
+
+These are paired release builds on the same Intel Core i7-14700 running
+Ubuntu 26.10, GTK 4.24.1 and Cage 0.3.1. The order alternated each pair.
+The first two columns of results show medians for each batch. The savings
+are calculated within each pair, then summarized across all 40 pairs.
+Each fresh run used a new 1× headless Wayland display, private D-Bus and
+home, and requested eviction of a disposable executable. The last row
+also requested eviction of private copies of all 111 linked libraries.
+System caches were untouched. Host load varied, so compare builds within
+each row. These timings end at the preview's first GTK frame and exclude
+boot, Cage startup, PAM and GNOME.
+
+In 20 paired 1280 × 720 Xvfb runs at 1×, median proportional memory at
+the prompt fell from 9,660 to 9,122 KiB. Median time from a synthetic
+keypress to the first masked dot was 14.71 and 13.85 ms respectively.
+Frame scheduling and concurrent builds limit the precision of this input
+comparison. Both processes used 0.05 CPU seconds in a three-second idle
+sample. The 1024 × 768 nested Wayland prompt matched pixel for pixel.
+The Xvfb checks covered both 1280 × 720 and 360 × 480, including large
+text, contrast, the layout indicator, on-screen keyboard and recovery.
+
+The packaged Wayland test verified a distinct AT-SPI registration for each
+launch and no desktop portal activation. The diskless PAM guest exercised
+rejection, retry, the quiet console, a desktop probe and return to sign-in.
+Neither GTK_THEME nor GDK_DEBUG reached that probe. Physical boot, touch
+input, a screen reader and a full GNOME login were not retested here.
+
 ## Cold Wayland startup in 0.13.6
 
 GTK's Wayland settings lookup started the desktop portal in every fresh

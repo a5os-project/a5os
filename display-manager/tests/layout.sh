@@ -10,6 +10,7 @@ cat >record <<'RECORD'
 #!/bin/sh
 set -eu
 test "$GDK_DEBUG" = no-portals
+test "$GTK_THEME" = Empty
 printf '%s|%s|%s|%s\n' "$XKB_DEFAULT_LAYOUT" "$XKB_DEFAULT_VARIANT" "$XKB_DEFAULT_MODEL" "$XKB_DEFAULT_OPTIONS"
 RECORD
 chmod +x record

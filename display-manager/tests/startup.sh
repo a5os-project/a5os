@@ -17,12 +17,50 @@ import os
 import subprocess
 import time
 
+from gi.repository import Gio
+
+
+def call(bus, name, path, method):
+    interface, member = method.rsplit('.', 1)
+    return bus.call_sync(name, path, interface, member, None, None,
+                         Gio.DBusCallFlags.NO_AUTO_START, 1000, None).unpack()[0]
+
+
+def check_services(previous):
+    session = Gio.bus_get_sync(Gio.BusType.SESSION)
+    names = call(session, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
+                 'org.freedesktop.DBus.ListNames')
+    assert 'org.freedesktop.portal.Desktop' not in names, 'Unexpected portal startup'
+    # A running bus alone cannot prove GTK registered the preview. Check the
+    # private registry without starting either service from the test.
+    address = call(session, 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus.GetAddress')
+    flags = Gio.DBusConnectionFlags
+    bus = Gio.DBusConnection.new_for_address_sync(
+        address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+    root = '/org/a11y/atspi/accessible/root'
+    # Registration is asynchronous and can finish after the first frame.
+    registry = 'org.a11y.atspi.Registry'
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        names = call(bus, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
+                     'org.freedesktop.DBus.ListNames')
+        if registry in names:
+            apps = call(bus, registry, root, 'org.a11y.atspi.Accessible.GetChildren')
+            for owner, path in apps:
+                if path == root and owner != previous:
+                    bus.close_sync(None)
+                    return owner
+        time.sleep(0.01)
+    raise AssertionError('Preview missing from AT-SPI registry')
+
+
 binary = './usr/bin/a5os-greeter'
 # Evict only the disposable copy. The system's library cache stays warm.
 with open(binary, 'rb') as f:
     os.fsync(f.fileno())
     os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
+previous = None
 for label in ('Cold', 'Warm'):
     start = time.monotonic_ns()
     with subprocess.Popen([binary, '--preview'], stdin=subprocess.DEVNULL,
@@ -31,11 +69,7 @@ for label in ('Cold', 'Warm'):
             frame = child.stdout.readline()
             elapsed = (time.monotonic_ns() - start) / 1e6
             assert frame.startswith(b'Preview first paint:'), frame
-            names = subprocess.check_output([
-                'gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
-                '--object-path', '/org/freedesktop/DBus', '--method', 'org.freedesktop.DBus.ListNames'])
-            assert b'org.freedesktop.portal.Desktop' not in names, 'Unexpected portal startup'
-            assert b'org.a11y.Bus' in names, 'Missing accessibility bus'
+            previous = check_services(previous)
             print(f'{label} launch to first paint {elapsed:.2f} ms', flush=True)
         finally:
             child.terminate()
