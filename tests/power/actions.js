@@ -1,5 +1,6 @@
 // Imported only by the staged copy. No session or power action leaves the fixture.
 import GObject from 'gi://GObject';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
 const properties = ['lock-screen', 'suspend', 'logout', 'restart', 'power-off']
@@ -17,6 +18,8 @@ const RecordingActions = GObject.registerClass({
     }
 
     activateAction(id) {
+        if (Main.modalCount !== 0)
+            throw new Error('Power dialog still holds a modal grab');
         print(`POWER request ${id}`);
     }
 });

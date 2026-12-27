@@ -2,9 +2,15 @@
 
 On GNOME Shell 51, **Super+Escape** opens the same power menu as Control
 Center. Use the arrow keys or Tab and Shift+Tab to move, Enter or Space to
-choose, or click a button. Escape dismisses the entire dialog at either step.
+choose, or click a button. Home and End focus the first and last available
+actions in the menu. Escape dismisses the entire dialog at either step.
 Cancel has initial focus each time. Lock acts immediately. Suspend, Log Out,
 Restart and Shut Down each require a second choice with no countdown.
+
+The menu switches from a row to a list when the actions would exceed the
+display width at the current text size. The confirmation repeats the selected
+icon and names the action. If it becomes unavailable, focus returns to Cancel
+and the message explains the change.
 
 The extension reads GNOME Shell's `SystemActions` availability on opening and
 tracks changes while the menu is visible. An unavailable action cannot be
@@ -36,15 +42,17 @@ theme installed.
 ```sh
 agent-job bash tests/power/session.sh
 A5OS_POWER_SIZE=800x600 agent-job bash tests/power/session.sh
+A5OS_POWER_SIZE=480x360 agent-job bash tests/power/session.sh
 ```
 
 The harness stages the source in a temporary home, compiles its schema,
 sets the rescue shortcut in a temporary keyfile and runs headless Mutter
 with separate private system and session buses. Only the staged copy imports
-the recording actions. A test observer checks focus, button geometry, the
-Control Center entry point and the stock menu after disable. Mutter receives
-keyboard and pointer input through its private RemoteDesktop interface.
-Screenshots are saved under `dist/power/` on each successful run.
+the recording actions, which check that the modal grab has been released
+before recording a request. A test observer checks focus, dialog and button
+bounds, the Control Center entry point and the stock menu after disable.
+Mutter receives keyboard and pointer input through its private RemoteDesktop
+interface. Screenshots are saved under `dist/power/` on each successful run.
 
 The tests cover cancellation, confirmation, changing availability, disabling
 and restoring the extension, and clearing the shortcut. They exercise the

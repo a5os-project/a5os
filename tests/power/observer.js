@@ -49,15 +49,20 @@ export default class Observer extends Extension {
         if (!dialog)
             return '{}';
         const buttons = {};
-        const [, row] = dialog.contentLayout.get_children();
+        const [header, row] = dialog.contentLayout.get_children();
         for (const actor of [...row.get_children(), ...dialog.buttonLayout.get_children()]) {
             if (!actor.mapped)
                 continue;
             const [x, y] = actor.get_transformed_position();
-            buttons[actor.label || actor.accessible_name] = [x + actor.width / 2, y + actor.height / 2];
+            buttons[actor.label || actor.accessible_name] = [x, y, actor.width, actor.height];
         }
+        const frame = dialog.contentLayout.get_parent();
+        const [x, y] = frame.get_transformed_position();
+        const [width, height] = frame.get_transformed_size();
         const focus = global.stage.key_focus;
         return JSON.stringify({title: dialog.label_actor.text, buttons,
+            description: header.get_last_child().text,
+            bounds: [x, y, width, height], screen: [global.stage.width, global.stage.height],
             focus: focus?.label || focus?.accessible_name});
     }
 

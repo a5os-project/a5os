@@ -14,7 +14,8 @@ assert '/run/dbus/' not in os.environ['DBUS_SYSTEM_BUS_ADDRESS']
 assert os.environ['GSETTINGS_BACKEND'] == 'keyfile'
 keys = Keys()
 LEFT, UP, RIGHT, DOWN = range(0xff51, 0xff55)
-TAB, SPACE = 0xff09, 0x20
+TAB, SPACE, SHIFT = 0xff09, 0x20, 0xffe1
+HOME, END = 0xff50, 0xff57
 
 
 def call(method, args=None):
@@ -47,12 +48,22 @@ def tap(sym):
 def check(title='Power', focus='Cancel'):
     current = state()
     assert (current.get('title'), current.get('focus')) == (title, focus), current
+    x, y, width, height = current['bounds']
+    screen_width, screen_height = current['screen']
+    assert 0 < x < x + width < screen_width and 0 < y < y + height < screen_height, current
+    actions = {'Lock', 'Suspend', 'Log Out', 'Restart', 'Shut Down'}
+    expected_buttons = actions if title == 'Power' else {title[:-1]}
+    assert set(current['buttons']) == expected_buttons | {'Cancel'}, current
+    for left, top, w, h in current['buttons'].values():
+        assert w >= 80 and h >= 32, current
+        assert x <= left <= x + width - w and y <= top <= y + height - h, current
+    return current
 
 
 def click(name):
-    x, y = state()['buttons'][name]
+    x, y, width, height = state()['buttons'][name]
     motion(keys, -2000, -2000)
-    motion(keys, x, y)
+    motion(keys, x + width / 2, y + height / 2)
     button(keys, True)
     button(keys, False)
 
@@ -90,9 +101,17 @@ try:
     shortcut()
     tap(TAB)
     check(focus='Lock')
+    keys.send(SHIFT, True)
+    tap(TAB)
+    keys.send(SHIFT, False)
+    check()
+    tap(END)
+    check(focus='Shut Down')
+    tap(HOME)
+    check(focus='Lock')
     tap(keys.ESC)
     closed()
-    print('Power menu and confirmation default to Cancel. Tab, Enter and Escape passed.')
+    print('Power menu and confirmation default to Cancel. Tab, Shift+Tab, Home, End, Enter and Escape passed.')
 
     assert call('Open')[0]
     time.sleep(.25)
@@ -134,7 +153,7 @@ try:
     check('Suspend?', 'Suspend')
     call('SetSuspend', GLib.Variant('(b)', (False,)))
     tap(RIGHT)
-    check('Suspend?')
+    assert 'no longer available' in check('Suspend?')['description']
     click('Suspend')
     check('Suspend?')
     tap(keys.ESC)
@@ -146,6 +165,9 @@ try:
     call('SetSuspend', GLib.Variant('(b)', (True,)))
     tap(LEFT)
     check(focus='Suspend')
+    call('SetSuspend', GLib.Variant('(b)', (False,)))
+    check()
+    call('SetSuspend', GLib.Variant('(b)', (True,)))
     tap(keys.ESC)
     closed()
     print('Power handles permission changes during confirmation and skips unavailable actions.')
@@ -193,6 +215,9 @@ try:
     shortcut()
     check()
     capture('power-light')
+    click('Suspend')
+    check('Suspend?')
+    capture('power-light-confirm')
     tap(keys.ESC)
     closed()
     a11y = Gio.Settings.new('org.gnome.desktop.a11y.interface')

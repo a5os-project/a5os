@@ -5,8 +5,11 @@
 }
 .a5os-power .modal-dialog-content-box {
     padding-top: 0;
-    max-width: 40em;
+    max-width: 42em;
     spacing: 18px;
+}
+.a5os-power .power-header {
+    spacing: 6px;
 }
 .a5os-power .power-title {
     text-align: center;
@@ -15,17 +18,42 @@
 }
 .a5os-power .power-description {
     text-align: center;
-    padding: 0 12px;
+    padding: 0 8px;
 }
 .a5os-power .button.power-tile {
     border-radius: 16px;
-    padding: 18px 8px;
-    min-width: 5.5em;
+    padding: 18px 10px;
+    min-width: 5.9em;
     font-weight: 600;
 }
 .a5os-power .power-tile-content {
     spacing: 10px;
 }
+.a5os-power .power-icon {
+    icon-size: 30px;
+}
+.a5os-power .power-header .power-icon {
+    icon-size: 36px;
+    padding: 4px 0 6px;
+}
+
+.power-compact .modal-dialog.a5os-power {
+    padding: 14px;
+    spacing: 6px;
+}
+.power-compact .a5os-power .modal-dialog-content-box {
+    max-width: 19em;
+    spacing: 12px;
+}
+.power-compact .a5os-power .button.power-tile {
+    border-radius: 10px;
+    padding: 6px 16px;
+}
+.power-compact .a5os-power .power-tile-content .power-icon {
+    icon-size: 20px;
+}
+
+/* Leave the Shell palette and focus indicators intact in high contrast. */
 .power-dark .a5os-power {
     background-color: #191a23;
     color: #f7f6fc;
@@ -34,14 +62,43 @@
     background-color: #f5f4fa;
     color: #282636;
 }
+.power-dark .power-description {
+    color: #cbc9db;
+}
+.power-light .power-description {
+    color: #575468;
+}
 .power-dark .a5os-power .button.power-tile {
     background-color: #2a2b38;
     color: #f7f6fc;
+}
+.power-light .a5os-power .button.power-tile {
+    background-color: #e6e5ee;
+    color: #282636;
 }
 .power-dark .a5os-power .button.power-tile:hover,
 .power-dark .a5os-power .button.power-tile:focus {
     background-color: #414353;
 }
-.power-dark .a5os-power .button.power-tile:insensitive {
+.power-light .a5os-power .button.power-tile:hover,
+.power-light .a5os-power .button.power-tile:focus {
+    background-color: #d6d4e4;
+}
+.power-dark .power-lock-screen { color: #a4d5ff; }
+.power-dark .power-suspend { color: #cbbaff; }
+.power-dark .power-logout { color: #99dfcf; }
+.power-dark .power-restart { color: #ffd296; }
+.power-dark .power-power-off { color: #ffab9d; }
+.power-light .power-lock-screen { color: #235d94; }
+.power-light .power-suspend { color: #64459c; }
+.power-light .power-logout { color: #14675b; }
+.power-light .power-restart { color: #875000; }
+.power-light .power-power-off { color: #aa3235; }
+.power-dark .a5os-power .button.power-tile:insensitive,
+.power-dark .power-tile:insensitive .power-icon {
     color: #9898a5;
+}
+.power-light .a5os-power .button.power-tile:insensitive,
+.power-light .power-tile:insensitive .power-icon {
+    color: #737182;
 }
