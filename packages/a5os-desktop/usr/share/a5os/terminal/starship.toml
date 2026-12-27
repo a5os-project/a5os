@@ -12,16 +12,17 @@ truncation_length = 4
 read_only = ' ro'
 
 [git_branch]
-format = '[$branch](bold magenta) '
+truncation_length = 24
+format = 'on [$branch](bold purple) '
 
 [git_status]
-format = '([$all_status$ahead_behind](red) )'
-staged = '+$count '
-modified = '~$count '
-deleted = '-$count '
-untracked = '?$count '
-renamed = '»$count '
-conflicted = '!$count '
+format = '([$all_status$ahead_behind](yellow) )'
+staged = '$count staged '
+modified = '$count modified '
+deleted = '$count deleted '
+untracked = '$count untracked '
+renamed = '$count renamed '
+conflicted = '$count conflicted '
 
 [python]
 format = '[(\($virtualenv\) )](green)'
