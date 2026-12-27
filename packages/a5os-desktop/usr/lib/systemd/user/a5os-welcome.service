@@ -1,0 +1,11 @@
+[Unit]
+Description=A5OS Welcome
+PartOf=gnome-session.target
+After=gnome-session.target gnome-initial-setup-first-login.service gnome-initial-setup-upgrade-login.service
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/welcome/welcome.py --autostart

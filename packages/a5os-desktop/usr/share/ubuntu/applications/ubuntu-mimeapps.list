@@ -1,0 +1,8 @@
+[Default Applications]
+inode/directory=io.github.andershfranzen.Harbor.desktop;
+x-scheme-handler/http=chromium_chromium.desktop;
+x-scheme-handler/https=chromium_chromium.desktop;
+text/html=chromium_chromium.desktop;
+application/xhtml+xml=chromium_chromium.desktop;
+application/x-bittorrent=io.flowtorrent.Flow.desktop;
+x-scheme-handler/magnet=io.flowtorrent.Flow.desktop;

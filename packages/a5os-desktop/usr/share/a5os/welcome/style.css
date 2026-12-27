@@ -1,0 +1,37 @@
+.shade {
+  background-image: linear-gradient(90deg, rgba(6,10,26,.94), rgba(9,12,30,.63) 33%, rgba(13,16,34,.02) 66%);
+}
+.compact .shade {
+  background-image: linear-gradient(90deg, rgba(6,10,26,.90), rgba(9,12,30,.59) 65%, rgba(13,16,34,.24));
+}
+.controls { margin: 12px; }
+.dismiss { background-color: rgba(15,17,29,.68); color: white; }
+.dismiss:hover { background-color: rgba(85,85,110,.88); }
+.greeting { padding: 48px 24px 48px 30px; color: #fff6ef; }
+.greeting-actions, .hello, .tagline { margin-left: 22px; }
+.greeting-actions button { padding-left: 22px; padding-right: 22px; }
+.hello { font-size: 24px; font-weight: 500; }
+.wordmark { margin-bottom: 10px; }
+.tagline { font-size: 17px; line-height: 1.4; margin-bottom: 30px; color: #f7e9e4; }
+button.primary { background-color: #ff8758; color: #231527; font-weight: 800; }
+button.primary:hover { background-color: #ffa77d; }
+button.primary:active { background-color: #ee7147; }
+button.skip { color: #fff6ef; }
+button.skip:hover { background-color: rgba(255,255,255,.12); }
+.rail-shade { background-image: linear-gradient(#0b1021 0%, rgba(12,15,34,.92) 39%, rgba(12,15,34,.68) 67%, rgba(12,15,34,.08)); }
+.rail { padding: 32px 16px; }
+button.nav { padding: 10px; border-radius: 12px; color: #dfdfeb; font-weight: 600; }
+button.nav:hover { background-color: rgba(255,255,255,.09); }
+button.nav.current { color: #fff6ef; background-color: rgba(255,255,255,.13); }
+.number { font-size: 13px; font-weight: 800; min-width: 26px; min-height: 26px; border-radius: 50%; background-color: rgba(225,227,255,.12); }
+.current .number { background: #ff8758; color: #231527; }
+.page { padding: 42px 32px 24px; }
+.setup-heading { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
+.hint { opacity: .76; font-size: 15px; line-height: 1.35; }
+.counter { margin: 18px 32px 0; font-weight: bold; opacity: .7; }
+.footer { padding: 16px 26px; }
+.preview { border-radius: 16px; padding: 3px; border: 2px solid transparent; }
+.preview:checked { border-color: #ff8758; }
+.option-label { padding: 7px; font-weight: bold; }
+.summary { border-radius: 16px; }
+.sample { border-radius: 11px; }

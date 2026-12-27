@@ -1,0 +1,18 @@
+Package: a5os-workstation
+Version: @VERSION@
+X-A5OS-Release: Horizon
+Architecture: all
+Section: metapackages
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: a5os-desktop (>= @VERSION@),
+ build-essential, git, git-lfs, cmake, ninja-build, pkg-config, gdb, clang, clangd,
+ python3-venv, python3-pip, pipx, uv, nodejs, npm, golang-go, rustc, cargo,
+ ripgrep, jq, shellcheck, tmux, fzf, zoxide, bat, eza, fd-find, tree,
+ gh, lazygit, git-delta, sqlite3, postgresql-client, redis-tools, httpie,
+ yq, hyperfine, btop, iotop, nvtop, ffmpeg, imagemagick, poppler-utils,
+ tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
+ podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
+Description: A5OS development workstation
+ Adds compilers, language runtimes, terminal tools and rootless container
+ tooling to the A5OS desktop using Ubuntu packages.

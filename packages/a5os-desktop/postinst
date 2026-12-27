@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] || [ "$1" = triggered ] || [ "$1" = abort-remove ]; then
+    /usr/bin/python3 -I /usr/share/a5os/dock.py configure
+    # GLib may have compiled the Ubuntu override before this package configured.
+    dpkg-trigger --no-await /usr/share/glib-2.0/schemas
+fi
+if [ "$1" = configure ]; then
+    themes=/usr/share/plymouth/themes
+    update-alternatives --install "$themes/default.plymouth" default.plymouth \
+        "$themes/a5os/a5os.plymouth" 120
+    dpkg-trigger --no-await update-initramfs
+
+    config=/etc/xdg/fastfetch/config.jsonc
+    if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        mkdir -p /etc/xdg/fastfetch
+        ln -s /usr/share/fastfetch/presets/a5os.jsonc "$config"
+    fi
+fi

@@ -1,0 +1,15 @@
+/dist/
+**/target/
+**/__pycache__/
+*.py[cod]
+*.deb
+*.iso
+*.qcow2
+*.img
+*.key
+*.gpg
+*.asc
+*.pem
+.env
+.env.*
+!.env.example

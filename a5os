@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Build the A5OS packages or transform an installed Ubuntu Desktop.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+version=$(<"$src/VERSION")
+action=${1:-help}
+profile=${2:-desktop}
+
+die() { echo "a5os: $*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+Usage: ./a5os build
+       ./a5os plan   [desktop|workstation]
+       ./a5os apply  [desktop|workstation]
+       ./a5os verify [desktop|workstation]
+       ./a5os version [NEW_VERSION]
+       ./a5os repo    {publish|promote|refresh|status} --help
+       ./a5os channel {stable|testing} URI --key FILE --fingerprint FPR [--apply]
+       ./a5os updates
+
+build   Create the .deb files and SHA256SUMS in dist/.
+plan    Show the desktop defaults and simulate APT using current indexes.
+apply   Install packages, set Chromium and Flow defaults and remove Firefox.
+        Replace Ubuntu Dock with Dash to Dock in the Ubuntu session.
+verify  Check package versions, installed files and Ubuntu session defaults.
+version Show the current build version or advance VERSION before building.
+repo    Manage signed APT repositories on the release machine.
+channel Print an APT source. Add --apply as root to verify and enable it.
+updates Show installed A5OS packages and simulate their available upgrades.
+
+The default profile is desktop. Workstation adds development and container tools.
+Only apply and channel --apply change the system. Apply saves a Firefox Snap
+snapshot before removal.
+Run as your desktop user to update your browser associations and Firefox pins.
+HELP
+}
+
+case "$action" in
+  help|-h|--help) usage; exit 0 ;;
+  repo|channel|version|updates) exec /usr/bin/python3 -I "$src/release.py" "$@" ;;
+  build) (( $# == 1 )) || die "build takes no arguments" ;;
+  plan|apply|verify) (( $# <= 2 )) || die "Too many arguments" ;;
+  *) usage >&2; exit 2 ;;
+esac
+arch=$(dpkg --print-architecture)
+[[ $arch == amd64 ]] || die 'A5OS currently requires amd64 for the upstream Flow build'
+flow_version=$(<"$src/packages/flow-torrent/VERSION")
+flow_deb="flow-torrent_${flow_version}_${arch}.deb"
+native_packages=(a5os-harbor a5os-lumen)
+packages=("${native_packages[@]}" a5os-desktop)
+case "$profile" in
+  desktop) ;;
+  workstation) packages+=(a5os-workstation) ;;
+  *) die "Unknown profile: $profile" ;;
+esac
+[[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
+
+if [[ $action != build ]]; then
+  . /etc/os-release
+  [[ $ID == ubuntu && $VERSION_ID == 26.10 && $VERSION_CODENAME == stonking ]] ||
+    die 'Requires Ubuntu 26.10 (Stonking Stingray)'
+  [[ $(dpkg-query -W -f='${db:Status-Status}' ubuntu-session 2>/dev/null) == installed ]] ||
+    die 'Requires Ubuntu Desktop with ubuntu-session installed'
+fi
+
+override=usr/share/glib-2.0/schemas/90_a5os.gschema.override
+verify() {
+  local name installed path
+  for name in "${packages[@]}"; do
+    installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$name" 2>/dev/null) ||
+      die "$name is missing"
+    [[ $installed == "installed $version" ]] || die "$name expected $version, found $installed"
+    echo "$name $installed"
+  done
+  (cd "$src/packages/a5os-desktop"
+   while IFS= read -r -d '' path; do
+     cmp "$path" "/$path" || exit 1
+   done < <(find usr ! -type d -print0))
+  [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
+  local changed
+  changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
+  [[ -z $changed ]] || die "Lumen package files changed: $changed"
+  /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override ubuntu
+  /usr/bin/python3 -I "$src/check-defaults.py" "/$override" ubuntu
+  /usr/bin/python3 -I "$src/check-defaults.py" "/$override" GNOME-Greeter
+  [[ $(dpkg-deb -f /usr/share/a5os/welcome/a5os-workstation.deb Version) == "$version" ]] ||
+    die "Bundled workstation profile differs from $version"
+  /usr/bin/python3 -I /usr/share/a5os/browser.py verify
+  [[ -x /usr/bin/flow && -x /usr/bin/a5os-agent ]] || die 'Flow or the agent tools are missing'
+  /usr/bin/python3 -I /usr/share/a5os/flow.py verify
+  changed=$(dpkg --verify flow-torrent) || die 'Cannot verify Flow package'
+  [[ -z $changed ]] || die "Flow package files changed: $changed"
+  /usr/bin/python3 -I /usr/share/a5os/dock.py verify
+  changed=$(dpkg --verify a5os-harbor) || die 'Cannot verify Harbor package'
+  [[ -z $changed ]] || die "Harbor package files changed: $changed"
+  /usr/bin/harbor --version
+  /usr/bin/python3 -I /usr/share/a5os/check-harbor.py
+  update-alternatives --list default.plymouth | grep -Fx /usr/share/plymouth/themes/a5os/a5os.plymouth
+  echo "Selected splash: $(readlink -f /usr/share/plymouth/themes/default.plymouth)"
+  apt-get -s check
+}
+
+if [[ $action == verify ]]; then verify; exit 0; fi
+# APT's _apt user needs to read the local packages. Stage only public package
+# data here, creating the directory atomically and failing on any collision.
+work="/tmp/a5os-$(cat /proc/sys/kernel/random/uuid)"
+mkdir -m 755 "$work"
+trap 'rm -rf -- "$work"' EXIT
+build_package() {
+  local tree="$work/$1" input="$src/packages/$1"
+  mkdir -p "$tree/DEBIAN"
+  sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/$flow_version/g" "$input/control.in" > "$tree/DEBIAN/control"
+  if [[ -d $input/usr ]]; then cp -R "$input/usr" "$tree/"; fi
+  find "$tree" -type d -exec chmod 755 {} +
+  find "$tree" -type f -exec chmod 644 {} +
+  if [[ $1 == a5os-desktop ]]; then
+    chmod 755 "$tree/usr/bin/a5os-agent"
+    install -m755 "$input/postinst" "$input/prerm" "$tree/DEBIAN/"
+    install -m644 "$input/triggers" "$tree/DEBIAN/"
+    local dock="$tree/usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com"
+    local bundle="$input/vendor/dash-to-dock-111.zip"
+    echo "570c4f6ffffee71c13c6f97bc3beddf0f0edc3d0cef01dbc79473ffa3b2c92fb  $bundle" | sha256sum --check --quiet
+    /usr/bin/python3 -I -m zipfile -e "$bundle" "$dock"
+    # Use the shared schema so the extension and Welcome see identical defaults.
+    rm -r "$dock/schemas"
+    # Welcome can also offer Workstation without an A5OS subscription.
+    install -m644 "$work/a5os-workstation_${version}_all.deb" \
+      "$tree/usr/share/a5os/welcome/a5os-workstation.deb"
+    # Keep the two-step plugin's keyboard and encrypted-drive prompt artwork
+    # self-contained in the initramfs, including on initramfs-tools systems.
+    local theme="$tree/usr/share/plymouth/themes/a5os"
+    install -m644 /usr/share/plymouth/themes/spinner/{bullet,capslock,entry,keyboard,keymap-render,lock}.png "$theme/"
+    install -m644 /usr/share/doc/plymouth-theme-spinner/copyright "$theme/COPYING"
+  fi
+  # Normalize package timestamps so identical inputs yield identical archives.
+  SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$tree" "$work/" >/dev/null
+}
+
+# Build releases from source. Deployment media may supply the native packages
+# and their checksums so the target needs no Rust toolchain.
+declare -A native_debs
+for package in "${native_packages[@]}" flow-torrent; do
+  native="${package}_${version}_${arch}.deb"
+  if [[ $package == flow-torrent ]]; then native=$flow_deb; fi
+  native_debs[$package]=$native
+  if [[ $action != build && -f $src/dist/$native ]]; then
+    cp "$src/dist/$native" "$work/"
+    (cd "$work" && awk -v file="./$native" '$2 == file' "$src/dist/SHA256SUMS" | sha256sum --check -) ||
+      die "Invalid or missing checksum for $native"
+  elif [[ $package == flow-torrent ]]; then
+    "$src/packages/flow-torrent/build-deb" "$work"
+  else
+    "$src/${package#a5os-}/scripts/build-deb" "$work" "$version"
+  fi
+done
+build_package a5os-workstation
+build_package a5os-desktop
+if [[ $action == build ]]; then
+  (cd "$work" && sha256sum ./*.deb > SHA256SUMS)
+  mkdir -p "$src/dist"
+  mv "$work/"*.deb "$work/SHA256SUMS" "$src/dist/"
+  echo "Built in $src/dist"
+  cat "$src/dist/SHA256SUMS"
+  exit 0
+fi
+
+echo "A5OS $version / Ubuntu $VERSION_ID / $profile"
+files=()
+for package in "${packages[@]}"; do
+  files+=("$work/${native_debs[$package]:-${package}_${version}_all.deb}")
+  installed=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null || true)
+  if [[ -n $installed ]] && dpkg --compare-versions "$installed" gt "$version"; then
+    die "Refusing to downgrade $package from $installed"
+  fi
+done
+installed_flow=$(dpkg-query -W -f='${db:Status-Status} ${Version}' flow-torrent 2>/dev/null || true)
+if [[ $installed_flow != installed\ * ]] || dpkg --compare-versions "${installed_flow#installed }" lt "$flow_version"; then
+  files+=("$work/$flow_deb")
+fi
+if [[ $action == plan ]]; then
+  cat "$work/a5os-desktop/$override"
+  echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
+  echo "Replaces Ubuntu Dock with Dash to Dock 111 in the Ubuntu GNOME session."
+  echo "Harbor handles folders and Show in Folder in new Ubuntu profiles."
+  echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."
+  echo "A5OS Welcome runs after GNOME setup for each Ubuntu desktop user."
+  echo "Installs Chromium Snap and sets it as the default. Saves a Firefox Snap snapshot and removes Firefox (deb and Snap) if present."
+  if [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null) == installed ]]; then
+    dpkg --no-act --log=/dev/null --remove firefox
+  fi
+  echo "Registers the A5OS boot splash (auto priority 120) and requests an initramfs update."
+  echo "APT simulation only. No account, driver or third-party installer steps."
+  apt-get -s --no-remove install "${files[@]}"
+else
+  echo "Chromium becomes the default. Firefox deb and Snap will be removed. Only the Snap is backed up with snap save."
+  admin=()
+  if (( EUID != 0 )); then admin=(sudo); fi
+  "${admin[@]}" apt-get --no-remove install "${files[@]}"
+  /usr/bin/python3 -I /usr/share/a5os/flow.py apply
+  /usr/bin/python3 -I /usr/share/a5os/browser.py apply
+  verify
+  echo 'Log out and back in to start A5OS Welcome.'
+fi

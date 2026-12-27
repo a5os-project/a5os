@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Package the native executable alongside A5OS's architecture-independent defaults.
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+out=${1:-"$PWD/../dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+id=io.github.andershfranzen.Harbor
+mkdir -p "$out"
+out=$(realpath "$out")
+cargo build --locked --release
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg=$tmp/a5os-harbor
+share=$pkg/usr/share
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$share/dbus-1/services"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/harbor" "$pkg/usr/bin/harbor"
+install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
+install -Dm644 "data/$id.search-provider.ini" -t "$share/gnome-shell/search-providers/"
+install -Dm644 "data/$id.desktop" -t "$share/applications/"
+sed -i 's|^Exec=harbor|Exec=/usr/bin/harbor|' "$share/applications/$id.desktop"
+desktop-file-validate "$share/applications/$id.desktop"
+cat > "$share/dbus-1/services/$id.service" <<SERVICE
+[D-BUS Service]
+Name=$id
+Exec=/usr/bin/harbor --gapplication-service
+SERVICE
+echo 'Source: a5os-harbor' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/harbor")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-harbor
+Version: $version
+Architecture: $arch
+Section: utils
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: ${deps#shlibs:Depends=}, libgnome-desktop-4-2t64, gvfs, gvfs-backends, desktop-file-utils
+Recommends: tinysparql, localsearch, poppler-utils, ffmpeg, gvfs-fuse, xdg-utils
+Description: Harbor file manager for A5OS
+ Browse local and remote files, manage archives, preview documents,
+ and find items through GNOME Shell.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

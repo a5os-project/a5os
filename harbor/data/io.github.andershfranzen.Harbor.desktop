@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Harbor
+GenericName=File Manager
+Comment=Browse, organize and preview files
+Exec=harbor %U
+Icon=io.github.andershfranzen.Harbor
+Terminal=false
+StartupNotify=true
+Categories=System;FileTools;FileManager;GTK;
+MimeType=inode/directory;
+Keywords=Files;Folders;Explorer;Search;
+Actions=NewWindow;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=harbor --new-window

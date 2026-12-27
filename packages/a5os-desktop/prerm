@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    /usr/bin/python3 -I /usr/share/a5os/dock.py restore
+    update-alternatives --remove default.plymouth /usr/share/plymouth/themes/a5os/a5os.plymouth
+    dpkg-trigger --no-await update-initramfs
+
+    config=/etc/xdg/fastfetch/config.jsonc
+    if [ "$(readlink "$config" || true)" = /usr/share/fastfetch/presets/a5os.jsonc ]; then
+        rm "$config"
+        rmdir --ignore-fail-on-non-empty /etc/xdg/fastfetch
+    fi
+fi

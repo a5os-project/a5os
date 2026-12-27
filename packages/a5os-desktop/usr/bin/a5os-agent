@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# A5OS agent workspaces. This command never needs administrator privileges.
+set -euo pipefail
+umask 077
+action=${0##*/}
+if [[ $action == a5os-agent ]]; then
+    action=${1:-help}
+    if (( $# )); then shift; fi
+else
+    action=${action#agent-}
+fi
+self=$(realpath "$0")
+base=$HOME/Agents
+slice=a5osagents.slice
+
+die() { echo "a5os-agent: $*" >&2; exit 1; }
+workspace() {
+    name=${1:-}
+    [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$ ]] || die 'Choose a name of 1–40 letters, digits, hyphens or underscores, starting with a letter or digit.'
+    unit=a5os-agent-$name.service
+    mux=(tmux -L "a5os-$name")
+}
+headless() {
+    unset DISPLAY WAYLAND_DISPLAY XAUTHORITY SESSION_MANAGER
+    export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+    # Raise only this process's soft limit, never past the account hard limit.
+    local limit
+    limit=$(ulimit -Sn)
+    if [[ $limit != unlimited ]] && (( limit < 65536 )); then
+        limit=$(ulimit -Hn)
+        if [[ $limit == unlimited ]] || (( limit > 65536 )); then limit=65536; fi
+        ulimit -Sn "$limit"
+    fi
+}
+case "$action" in
+    start|desktop)
+        workspace "$@"
+        [[ $# == 1 || ( $# == 2 && $2 == --detach ) ]] || die "Usage: agent-$action NAME [--detach]"
+        cwd=$PWD
+        if [[ $cwd == "$HOME" || $cwd == / ]]; then
+            cwd="$base/workspaces/$name"
+            mkdir -p "$cwd"
+        fi
+        # A duplicate unit fails atomically. Never attach to someone else's job.
+        props=()
+        if [[ $action == desktop ]]; then props=(-p MemoryMax=6G -p MemorySwapMax=1G); fi
+        systemd-run --user --collect --unit="$unit" --service-type=exec --slice="$slice" \
+            -p Nice=5 "${props[@]}" --working-directory="$cwd" --expand-environment=no -E PATH \
+            -- "$self" server "$name" "$action"
+        for ((i=0; i<100; i++)); do
+            if "${mux[@]}" has-session -t work 2>/dev/null; then
+                if [[ ${2:-} == --detach ]]; then echo "Started $name"; exit; fi
+                exec "$self" attach "$name"
+            fi
+            sleep .1
+        done
+        die "Workspace unavailable. Inspect journalctl --user -u $unit" ;;
+    server)
+        workspace "$@"
+        headless
+        unset DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK TMUX XDG_CURRENT_DESKTOP
+        export AGENT_WORKSPACE="$name" XDG_CONFIG_HOME="$base/workspaces/$name/config"
+        export XDG_CACHE_HOME="$base/workspaces/$name/cache" XDG_DATA_HOME="$base/workspaces/$name/data"
+        export XDG_STATE_HOME="$base/workspaces/$name/state"
+        mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
+        if [[ ${2:-} == desktop ]]; then
+            export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
+            exec xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' \
+                dbus-run-session -- "$self" serve "$name" desktop
+        fi
+        exec dbus-run-session -- "$self" serve "$name" terminal ;;
+    serve)
+        workspace "$@"
+        [[ ${AGENT_WORKSPACE:-} == "$name" ]] || die 'Use agent-start or agent-desktop.'
+        if [[ ${2:-} == desktop ]]; then openbox --sm-disable & fi
+        # A separate socket and -E on attach keep the private screen and bus.
+        "${mux[@]}" -f /dev/null new-session -d -s work -c "$PWD" /bin/bash --noprofile --norc -i
+        while "${mux[@]}" has-session -t work 2>/dev/null; do sleep 1; done ;;
+    attach)
+        workspace "$@"
+        unset TMUX
+        exec "${mux[@]}" attach-session -E -t work ;;
+    stop)
+        workspace "$@"
+        exec systemctl --user stop "$unit" ;;
+    list|status)
+        systemctl --user list-units --plain --no-pager 'a5os-agent-*.service'
+        if [[ $action == status ]]; then
+            systemctl --user show "$slice" -p MemoryCurrent -p EffectiveMemoryHigh -p CPUUsageNSec -p TasksCurrent
+            df -h "$HOME"
+        fi ;;
+    worktree)
+        workspace "$@"
+        root=$(git rev-parse --show-toplevel)
+        dest="$HOME/Projects/worktrees/${root##*/}-$name"
+        [[ ! -e $dest && ! -L $dest ]] || die "Already exists: $dest"
+        mkdir -p "$HOME/Projects/worktrees"
+        git worktree add --quiet -b "agent/$name" "$dest" HEAD
+        printf '%s\n' "$dest" ;;
+    job)
+        (( $# )) || die 'Usage: agent-job COMMAND [ARGS...]'
+        if [[ -z ${AGENT_WORKSPACE:-} ]]; then headless; fi
+        if grep -Fq '/a5osagents.slice/' /proc/self/cgroup; then exec "$@"; fi
+        if [[ ! -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]; then
+            echo 'No systemd user manager. Using nice only.' >&2
+            exec nice -n 5 -- "$@"
+        fi
+        exec systemd-run --user --scope --quiet --slice="$slice" --expand-environment=no -- nice -n 5 -- "$@" ;;
+    run)
+        (( $# )) || die 'Usage: agent-run COMMAND [ARGS...]'
+        exec systemd-inhibit --what=sleep --mode=block --why="Running A5OS agent task" -- "$@" ;;
+    browser)
+        [[ $# == 1 && $1 =~ ^https?://[^[:space:]]+$ ]] || die 'Usage: agent-browser http://localhost:PORT/'
+        [[ -x /snap/bin/chromium ]] || die 'Chromium Snap is required. Complete the A5OS browser setup.'
+        headless
+        profiles="$HOME/snap/chromium/common/p2-agents"
+        mkdir -p "$profiles" "$base/screenshots"
+        profile=$(mktemp -d "$profiles/a5os.XXXXXXXX")
+        trap 'rm -rf -- "$profile"' EXIT
+        timeout -k 5 60 /snap/bin/chromium --headless --no-first-run --no-default-browser-check \
+            --disable-background-networking --disable-sync --user-data-dir="$profile" \
+            --window-size=1600,900 --screenshot="$profile/frame.png" "$1"
+        [[ -s $profile/frame.png ]] || die 'Chromium did not capture a screenshot.'
+        shot=$(mktemp "$base/screenshots/page.XXXXXXXX.png")
+        cp "$profile/frame.png" "$shot"
+        printf '%s\n' "$shot" ;;
+    clean)
+        echo 'Read-only disk report'
+        df -h "$HOME" /tmp
+        for path in "$HOME/.cache" "$base" "$HOME/Projects/worktrees"; do
+            if [[ -d $path ]]; then du -sh "$path"; fi
+        done
+        if git rev-parse --git-dir >/dev/null 2>&1; then git worktree prune --dry-run --verbose; fi ;;
+    doctor)
+        missing=0
+        for tool in git rg fdfind tmux Xvfb xvfb-run xauth xdotool openbox dbus-run-session systemd-run /snap/bin/chromium; do
+            command -v "$tool" || { echo "Missing $tool"; missing=1; }
+        done
+        for key in fs/inotify/max_user_instances fs/inotify/max_user_watches vm/max_map_count; do
+            echo "$key $(cat "/proc/sys/$key")"
+        done
+        echo "Soft file limit $(ulimit -Sn)"
+        echo "Available CPUs $(nproc)"
+        free -h
+        for key in cpu memory io; do
+            if [[ -r /proc/pressure/$key ]]; then echo "$key $(head -1 "/proc/pressure/$key")"; fi
+        done
+        "$self" clean
+        exit "$missing" ;;
+    help|-h|--help)
+        echo 'agent-start|desktop NAME [--detach], agent-attach|stop|worktree NAME'
+        echo 'agent-job|run COMMAND [ARGS...], agent-browser URL, agent-list|status|doctor|clean'
+        echo 'See /usr/share/doc/a5os-desktop/agents.md for examples.' ;;
+    *) die 'Run a5os-agent --help for usage.' ;;
+esac

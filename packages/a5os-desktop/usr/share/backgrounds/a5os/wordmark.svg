@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="56" viewBox="0 0 172 56">
+  <title>A5OS</title>
+  <g transform="translate(-44 0)" fill="#fff5ec">
+    <path transform="translate(-8 0)" fill-rule="evenodd" d="M68 46 83 10H92L107 46H98L95 38H80L77 46ZM82.5 31H92.5L87.5 18Z"/>
+    <path transform="translate(-8 0)" fill="#ff8758" d="M112 10H137V17H119L118 23C131 20 139 24 139 34 139 49 118 51 108 42L113 36C118 41 131 42 131 34 131 28 122 27 116 31L110 28Z"/>
+    <path transform="translate(-15 0)" fill-rule="evenodd" d="M169 9A18 19 0 1 0 169 47 18 19 0 1 0 169 9ZM169 13.5A13 14.5 0 1 0 169 42.5 13 14.5 0 1 0 169 13.5Z"/>
+    <path transform="translate(-15 0)" d="M214 14 211 17.5C206 12 195 12 195 18.5 195 26 215 22 215 36 215 48 199 51 189 42L192 38.5C199 45 210 44 210 36.5 210 28 190 32 190 19 190 8 205 6 214 14Z"/>
+  </g>
+</svg>

@@ -1,0 +1,7 @@
+{
+  "uuid": "lumen@local",
+  "name": "Lumen",
+  "description": "Press Super to launch apps and switch windows across workspaces. Super combinations and the GNOME application grid stay available.",
+  "shell-version": ["51"],
+  "version": 2
+}

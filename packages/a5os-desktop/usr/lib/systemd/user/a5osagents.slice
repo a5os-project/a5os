@@ -1,0 +1,7 @@
+[Unit]
+Description=A5OS agent jobs and workspaces
+
+[Slice]
+CPUWeight=25
+IOWeight=25
+MemoryHigh=60%

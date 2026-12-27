@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Build the native launcher alongside A5OS's architecture-independent packages.
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+cargo build --locked --release -p lumen
+out=${1:-"$PWD/dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+id=io.github.lumen.Launcher
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pkg="$tmp/a5os-lumen"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/lumen" "$pkg/usr/bin/lumen"
+install -Dm644 extension/{metadata.json,extension.js} -t "$pkg/usr/share/gnome-shell/extensions/lumen@local/"
+install -Dm644 "assets/$id.svg" -t "$pkg/usr/share/icons/hicolor/scalable/apps/"
+mkdir -p "$pkg/usr/share/"{applications,dbus-1/services,glib-2.0/schemas}
+cat > "$pkg/usr/share/applications/$id.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Lumen
+Comment=Find applications and switch windows with Super
+Exec=/usr/bin/lumen
+Icon=$id
+Categories=Utility;
+DBusActivatable=true
+DESKTOP
+desktop-file-validate "$pkg/usr/share/applications/$id.desktop"
+cat > "$pkg/usr/share/dbus-1/services/$id.service" <<SERVICE
+[D-BUS Service]
+Name=$id
+Exec=/usr/bin/lumen --gapplication-service
+SERVICE
+cat > "$pkg/usr/share/glib-2.0/schemas/91_a5os_lumen.gschema.override" <<'DEFAULTS'
+[org.gnome.shell:ubuntu]
+enabled-extensions=['lumen@local']
+DEFAULTS
+echo 'Source: a5os-lumen' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/lumen")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-lumen
+Version: $version
+Architecture: $arch
+Section: x11
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Description: Native application launcher and window switcher for A5OS
+ A GTK4 launcher with GNOME Shell integration for the Super key.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"
+# The distro builder writes one combined manifest after all packages are staged.
+if (( $# == 0 )); then
+  (cd "$out" && sha256sum "a5os-lumen_${version}_${arch}.deb" > SHA256SUMS)
+fi

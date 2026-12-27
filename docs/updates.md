@@ -1,0 +1,183 @@
+# A5OS updates
+
+A5OS uses APT for the desktop, workstation profile, Harbor, Lumen and Flow.
+Ubuntu continues to supply the base system and security updates. Snapd updates
+Chromium. The A5OS transformation leaves Ubuntu's sources in place.
+
+**Status** · The project builds and verifies a local signed archive. This
+checkout includes no production signing key, default subscription or public
+APT endpoint. The GitHub source repository and an APT archive have different
+formats. Use [the source installation](../README.md#install-a5os) until a
+trusted publisher provides an archive URL and key.
+
+## Choose a channel
+
+| Channel | APT suite | Intended use |
+| --- | --- | --- |
+| Stable | `stonking-stable` | Install a build that has passed testing and explicit promotion |
+| Testing | `stonking-testing` | Check the next candidate in disposable environments |
+
+Both suites target Ubuntu Desktop 26.10 on amd64. The same package bytes move
+from testing to stable. A new testing build can be published while stable
+stays on an earlier version. **Horizon** is the release name. Package version
+ordering decides which updates APT offers.
+
+## Subscribe an installed machine
+
+Use an already transformed A5OS machine. Obtain the publisher's public key
+file and confirm its **full primary fingerprint through a separate trusted
+channel**. A key and fingerprint downloaded together from an unverified server
+cannot establish trust. The commands below use illustrative values. Replace
+the URL, fingerprint and path before running them.
+
+```sh
+archive=https://packages.example.org/a5os
+fingerprint=REPLACE_WITH_VERIFIED_PRIMARY_FINGERPRINT
+key="$HOME/Downloads/a5os-archive-keyring.gpg"
+
+gpg --show-keys --with-fingerprint "$key"
+./a5os channel stable "$archive" --key "$key" --fingerprint "$fingerprint"
+```
+
+Check the proposed URL and suite. The generated deb822 source embeds the
+public certificate in `Signed-By`. APT's `Include` field restricts candidates to
+`a5os-desktop`, `a5os-workstation`, `a5os-harbor`, `a5os-lumen` and
+`flow-torrent`. The key stays out of the system-wide trusted keyring.
+
+```sh
+sudo ./a5os channel stable "$archive" --key "$key" --fingerprint "$fingerprint" --apply
+sudo apt-get update
+./a5os updates
+```
+
+The opt-in command validates the public key and asks APT to fetch and verify
+the proposed source before atomically installing
+`/etc/apt/sources.list.d/a5os.sources`. It refuses to overwrite an unmanaged
+file. Previewing a source works without root. Subscription does not install
+or remove software. The update preview shows policy and simulates upgrades
+for installed packages against the cached indexes.
+
+Review the changes in Software Updater, or use APT directly.
+
+```sh
+sudo apt-get --no-remove --only-upgrade install \
+  a5os-desktop a5os-harbor a5os-lumen flow-torrent a5os-workstation
+```
+
+The `--only-upgrade` option leaves an uninstalled Workstation profile out.
+Inspect the transaction before confirming. Reboot after kernel or boot
+changes. Sign out and back in after changes to GNOME Shell or its extensions.
+Run `./a5os verify desktop` or `./a5os verify workstation` from the source
+revision matching the installed build.
+
+### Switch channels or unsubscribe
+
+Repeat the preview and subscription commands with the desired channel. Only
+one managed source is active. Switching from testing to an older stable
+channel leaves newer packages installed until stable catches up.
+
+To unsubscribe, inspect the file for the A5OS management marker, remove
+only that source and refresh APT. Applications and user settings remain.
+
+```sh
+head /etc/apt/sources.list.d/a5os.sources
+sudo rm /etc/apt/sources.list.d/a5os.sources
+sudo apt-get update
+```
+
+## Publish a build
+
+Use a dedicated release environment with the [build dependencies](../README.md#install-a5os),
+`python3-apt`, `dpkg-dev`, `gnupg` and `gpgv`. The publisher needs a signing-capable
+OpenPGP key in its configured GnuPG home. Use a protected release key and keep
+private keys, revocation certificates and passphrases outside both the checkout
+and the published directory. GnuPG handles signing prompts through its agent.
+The local test fixture creates and destroys an unrelated short-lived key.
+
+1. Start with a clean, reviewed revision. Record the commit, target architecture,
+   Ubuntu sources, dependency versions, toolchain and any vendor updates.
+   Review the maintainer fields, licenses and release rights before distribution.
+2. Run `./a5os version` to see the revision. For a changed release, set a
+   strictly newer Debian version, for example
+   `./a5os version 0.7.0+ubuntu26.10.1`. Commit the version change with
+   the source. Keep Flow's upstream revision in
+   [its own version file](../packages/flow-torrent/VERSION). Update the
+   [pinned asset and SHA-256](../packages/flow-torrent/build-deb) together
+   when upgrading Flow. Advance the packaging revision when repacking changes.
+3. Build, compare checksums, and run the [test suite](../README.md#run-the-checks).
+   Retain the complete `dist/SHA256SUMS` manifest and the exact packages it lists.
+4. Choose the full primary fingerprint and a durable **local archive directory**.
+   Reuse that directory for later builds so version history and by-hash files
+   survive. The default directory is `dist/apt`.
+
+```sh
+./a5os build
+(cd dist && sha256sum --check SHA256SUMS)
+gpg --list-secret-keys --with-fingerprint
+signer=REPLACE_WITH_PRIMARY_FINGERPRINT
+root="$HOME/a5os-archive"
+./a5os repo publish --root "$root" --signer "$signer"
+./a5os repo status --root "$root" --signer "$signer"
+```
+
+Publishing always targets testing. The builder checks the expected package
+names, architecture, versions and SHA-256 values before signing. It rejects
+a different payload under an existing build revision. The archive contains
+the public certificate, a versioned pool and signed indexes. It retains
+old package files and SHA-256 by-hash indexes for clients with cached metadata.
+
+To try the archive without a web host, copy the whole directory to a
+disposable target, for example under `/srv/a5os-archive`. The `_apt` account
+needs read access to public files and traversal through their parent
+directories. Use `file:///srv/a5os-archive` as the archive URI. Keep private
+signing material on the release machine. Test both profiles, the upgrade
+from the current stable release and fresh and customized GNOME accounts.
+
+### Promote and distribute
+
+Promote only the exact version reviewed in testing. Substitute the recorded
+version below. A changed testing candidate makes this command fail.
+
+```sh
+tested=0.6.2+ubuntu26.10.1
+./a5os repo promote "$tested" --root "$root" --signer "$signer"
+./a5os repo status --root "$root" --signer "$signer"
+```
+
+Promotion verifies the testing signature, indexes and package hashes. It
+creates new stable metadata over the same package files. No build occurs.
+Neither command uploads anything. Serve the contents of the archive root
+over HTTPS. Upload the pool and by-hash files first, followed by conventional
+indexes and detached signatures, with each suite's `InRelease` last. Prefer
+an atomic switch of a complete archive. Keep historical files available.
+Distribute the verified fingerprint separately from the hosting service.
+
+### Expiry and recovery
+
+Signed metadata expires after **14 days**. Check status and refresh each
+populated channel well before expiry, for example weekly. Publish the
+renewed metadata to your host. A refresh keeps versions and payloads intact.
+
+```sh
+./a5os repo refresh testing --root "$root" --signer "$signer"
+./a5os repo refresh stable --root "$root" --signer "$signer"
+./a5os repo status --root "$root" --signer "$signer"
+```
+
+- **Bad signature or changed key** · Stop distribution and verify the
+  fingerprint and publisher independently. For a key change, use a separate
+  archive directory and explicitly enroll the authenticated replacement.
+- **Interrupted publication** · If the old signed `InRelease` and its by-hash
+  files are intact, refresh that suite to rebuild the conventional paths.
+  Restore an intact backup if the signed entry point or payloads are damaged.
+- **Defective release** · Publish a corrected build with a higher version.
+  For immediate machine rollback use the VM snapshot. Never replace published
+  bytes or bypass authentication and expiry checks.
+- **Missing candidate** · Inspect `apt-cache policy a5os-desktop`, check the
+  clock, suite, architecture and key, and run `sudo apt-get update` again.
+  Keep Ubuntu main and universe enabled for dependencies.
+
+The [repository tests](../tests/repository.sh) run through
+[the integration suite](../tests/check.sh). They use disposable trust and
+local file URIs to exercise signing, rejection of tampering, renewal, channel
+switching and a real installation upgrade with the network disabled.

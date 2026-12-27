@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=A5OS Welcome
+Comment=Personalize your desktop, check hardware, install software and connect accounts
+Exec=/usr/bin/python3 -I /usr/share/a5os/welcome/welcome.py
+Icon=preferences-desktop
+Terminal=false
+StartupNotify=true
+Categories=Settings;DesktopSettings;
+Keywords=Setup;Appearance;Drivers;Workstation;Accounts;

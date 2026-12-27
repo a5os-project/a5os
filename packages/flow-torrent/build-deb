@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Keep upstream's package name and licenses. Let desktop-file-utils own its cache.
+set -euo pipefail
+umask 022
+out=$(realpath "$1")
+version=$(<"$(dirname "$(realpath "$0")")/VERSION")
+upstream=flow-torrent_0.1.2-1_amd64.deb
+sha=189de5ae1abf3712a5afe2e0733727fa85af24b1c130f111446a2f91e520fffb
+url="https://github.com/andershfranzen/flow-torrent/releases/download/v0.1.2/$upstream"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+if [[ -n ${A5OS_FLOW_DEB:-} ]]; then
+  cp "$A5OS_FLOW_DEB" "$upstream"
+else
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$upstream"
+fi
+echo "$sha  $upstream" | sha256sum --check
+dpkg-deb --raw-extract "$upstream" root
+rm root/usr/share/applications/mimeinfo.cache
+desktop-file-validate root/usr/share/applications/io.flowtorrent.Flow.desktop
+sed -i "s/^Version: .*/Version: $version/" root/DEBIAN/control
+(cd root && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build root "$out/"

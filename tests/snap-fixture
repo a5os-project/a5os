@@ -1,0 +1,29 @@
+#!/bin/sh
+# The offline test container has no snapd. Record the order of browser operations.
+set -eu
+case "$*" in
+    list)
+        echo 'Name Version Rev Tracking Publisher Notes'
+        if [ -e /snap/bin/chromium ]; then echo 'chromium 1 1 stable test -'; fi
+        if [ ! -e /tmp/firefox-removed ]; then echo 'firefox 1 1 stable test -'; fi ;;
+    'install chromium')
+        mkdir -p /snap/bin /var/lib/snapd/desktop/applications
+        ln -s /usr/bin/true /snap/bin/chromium
+        cat >/var/lib/snapd/desktop/applications/chromium_chromium.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Chromium
+Exec=/snap/bin/chromium %U
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
+DESKTOP
+        ;;
+    'save firefox')
+        test -x /snap/bin/chromium
+        touch /tmp/snapshot-attempted
+        test ! -e /tmp/fail-snapshot
+        touch /tmp/firefox-saved ;;
+    'remove firefox')
+        test -e /tmp/firefox-saved
+        touch /tmp/firefox-removed ;;
+    *) exit 1 ;;
+esac

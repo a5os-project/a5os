@@ -1,0 +1,131 @@
+mod desktop;
+mod details;
+mod extras;
+mod index;
+mod ops;
+mod ownership;
+mod places;
+mod rename;
+mod state;
+mod view;
+mod window;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+use std::{cell::RefCell, ops::ControlFlow, rc::Rc};
+use window::Browser;
+
+fn main() -> glib::ExitCode {
+    glib::set_application_name("Harbor");
+    let app = adw::Application::builder()
+        .application_id("io.github.andershfranzen.Harbor")
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
+    for (name, key, description) in [
+        ("version", b'V', "Print the installed version"),
+        ("new-window", b'w', "Open locations in a new window"),
+        (
+            "select",
+            b's',
+            "Show items selected in their parent folders",
+        ),
+        (
+            "no-default-window",
+            0,
+            "Start the file manager service without opening a folder",
+        ),
+        ("quit", b'q', "Close all Harbor windows"),
+        (
+            "file-manager",
+            0,
+            "Offer org.freedesktop.FileManager1 if the name is free",
+        ),
+    ] {
+        app.add_main_option(
+            name,
+            key.into(),
+            glib::OptionFlags::NONE,
+            glib::OptionArg::None,
+            description,
+            None,
+        );
+    }
+    app.connect_handle_local_options(|_, options| {
+        if options.contains("version") {
+            println!("Harbor {}", env!("CARGO_PKG_VERSION"));
+            return ControlFlow::Break(glib::ExitCode::SUCCESS);
+        }
+        ControlFlow::Continue(())
+    });
+    let config = Rc::new(RefCell::new(state::Settings::load()));
+    // Export objects before GApplication acquires its bus name. An activation
+    // request can otherwise reach the connection during GTK startup.
+    let _bus = desktop::register(&app, config.clone())
+        .map_err(|e| eprintln!("Desktop integration unavailable: {e}"));
+    app.connect_startup(move |_| {
+        let css = gtk::CssProvider::new();
+        css.load_from_string(include_str!("style.css"));
+        gtk::style_context_add_provider_for_display(
+            &gtk::gdk::Display::default().unwrap(),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    });
+    let settings = config.clone();
+    app.connect_activate(move |app| {
+        Browser::present(app, settings.clone(), &[state::home()]);
+    });
+    let settings = config.clone();
+    app.connect_open(move |app, files, _| {
+        Browser::present(app, settings.clone(), files);
+    });
+    let owner = RefCell::new(None);
+    app.connect_command_line(move |app, line| {
+        let opts = line.options_dict();
+        if opts.contains("quit") {
+            for w in app.windows() {
+                w.close();
+            }
+            app.set_inactivity_timeout(0);
+            drop(app.hold());
+            return glib::ExitCode::SUCCESS;
+        }
+        if opts.contains("no-default-window") && app.windows().is_empty() {
+            app.set_inactivity_timeout(15000);
+            drop(app.hold());
+        }
+        if opts.contains("file-manager")
+            && owner.borrow().is_none()
+            && let Some(bus) = app.dbus_connection()
+        {
+            owner.replace(Some(gio::bus_own_name_on_connection(
+                &bus,
+                "org.freedesktop.FileManager1",
+                gio::BusNameOwnerFlags::DO_NOT_QUEUE,
+                |_, _| {},
+                |_, _| eprintln!("Another file manager owns the desktop interface."),
+            )));
+        }
+        let files: Vec<_> = line
+            .arguments()
+            .iter()
+            .skip(1)
+            .map(|p| line.create_file_for_arg(p))
+            .collect();
+        if files.is_empty() {
+            if opts.contains("new-window") {
+                Browser::show(app, config.clone(), &[state::home()]);
+            } else if !opts.contains("no-default-window") {
+                app.activate()
+            }
+        } else if opts.contains("select") {
+            Browser::reveal(app, config.clone(), &files);
+        } else if opts.contains("new-window") {
+            Browser::show(app, config.clone(), &files);
+        } else {
+            Browser::present(app, config.clone(), &files);
+        }
+        glib::ExitCode::SUCCESS
+    });
+    app.run()
+}
