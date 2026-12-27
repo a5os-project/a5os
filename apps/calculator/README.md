@@ -5,7 +5,7 @@ Launch `a5os-calculator` or open **Calculator** from the desktop. Type
 a discount to that result. The answer is **212.5**.
 
 The window follows the system appearance through [A5OS UI](../ui/README.md).
-The [launcher](../data/org.a5os.Calculator.desktop) and
+The [launcher](data/org.a5os.Calculator.desktop) and
 [icon](../data/org.a5os.Calculator.svg) use `org.a5os.Calculator`. Launching
 again brings the existing window forward. Closing the window exits the app.
 
@@ -57,7 +57,7 @@ ImageMagick and the system Python with PyGObject and GTK 4.
 ```sh
 cargo test --manifest-path apps/Cargo.toml --locked -j2 -p a5os-calculator
 cargo clippy --manifest-path apps/Cargo.toml --locked -j2 -p a5os-calculator --all-targets -- -D warnings
-desktop-file-validate apps/data/org.a5os.Calculator.desktop
+desktop-file-validate apps/calculator/data/org.a5os.Calculator.desktop
 bash apps/calculator/tests/ui.sh
 ```
 
