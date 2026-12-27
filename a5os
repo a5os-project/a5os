@@ -22,7 +22,7 @@ build   Create the .deb files and SHA256SUMS in dist/.
 plan    Review changes, check NVIDIA graphics and simulate APT with current indexes.
         Add --defaults to print the full desktop settings override.
 apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
-        Replace Ubuntu Dock and install recommended NVIDIA drivers on supported GPUs.
+        Replace Ubuntu Dock, configure greetd for next boot and install recommended NVIDIA drivers.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
 repo    Manage signed APT repositories on the release machine.
@@ -46,10 +46,11 @@ esac
 arch=$(dpkg --print-architecture)
 [[ $arch == amd64 ]] || die 'A5OS currently requires amd64 for Flow and Sculta'
 declare -A upstream=(
+  [xdg-desktop-portal-gnome]=$(<"$src/packages/xdg-desktop-portal-gnome/VERSION")
   [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
   [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
 )
-native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps)
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base)
 packages=("${native_packages[@]}" a5os-desktop)
 [[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
 
@@ -81,6 +82,11 @@ verify() {
    done < <(find usr ! -type d -print0))
   [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
   local changed
+  for name in a5os-greeter a5os-session-base xdg-desktop-portal-gnome; do
+    changed=$(dpkg --verify "$name") || die "Cannot verify $name"
+    [[ -z $changed ]] || die "$name package files changed: $changed"
+  done
+  /usr/lib/a5os-greeter/session --health
   [[ -x /usr/bin/a5os-screen-capture ]] || die "Screen Capture executable missing"
   changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
   [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
@@ -121,7 +127,11 @@ verify() {
   apt-get -s check
 }
 
-if [[ $action == verify ]]; then verify; exit 0; fi
+if [[ $action == verify ]]; then
+  verify
+  /usr/lib/a5os-greeter/select --verify
+  exit 0
+fi
 # APT's _apt user needs to read the local packages. Stage only public package
 # data here, creating the directory atomically and failing on any collision.
 work="/tmp/a5os-$(cat /proc/sys/kernel/random/uuid)"
@@ -158,6 +168,10 @@ for package in "${native_packages[@]}" "${!upstream[@]}"; do
     cp "$src/dist/$native" "$work/"
     (cd "$work" && awk -v file="./$native" '$2 == file' "$src/dist/SHA256SUMS" | sha256sum --check -) ||
       die "Invalid or missing checksum for $native"
+  elif [[ $package == a5os-greeter ]]; then
+    "$src/display-manager/scripts/build-deb" "$work" "$version"
+  elif [[ $package == a5os-session-base ]]; then
+    "$src/display-manager/scripts/build-base" "$work" "$version"
   elif [[ -v upstream[$package] ]]; then
     "$src/packages/${package#a5os-}/build-deb" "$work"
   else
@@ -189,6 +203,10 @@ for package in "${!upstream[@]}"; do
     continue
   fi
   installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package" 2>/dev/null || true)
+  if [[ $package == xdg-desktop-portal-gnome && $installed == installed\ * ]] &&
+     dpkg --compare-versions "${installed#installed }" gt "${upstream[$package]}"; then
+    die "Newer GNOME portal installed. Update the A5OS portal build before transforming."
+  fi
   if [[ $installed != installed\ * ]] || dpkg --compare-versions "${installed#installed }" lt "${upstream[$package]}"; then
     files+=("$work/${native_debs[$package]}")
   fi
@@ -204,7 +222,12 @@ cleanup="$src/packages/a5os-desktop/usr/share/a5os/cleanup.py"
 /usr/bin/python3 -I "$cleanup" apt > "$work/exclusions"
 mapfile -t exclusions < "$work/exclusions"
 files+=("${exclusions[@]}")
-/usr/bin/python3 -I "$cleanup" plan
+# GNOME Shell recommends gdm3 even on a greetd target. Suppress only that
+# recommendation, and only when GDM is absent. Never remove a fallback.
+case "$(dpkg-query -W -f='${db:Status-Status}' gdm3 2>/dev/null || true)" in
+  ''|not-installed|config-files) files+=(gdm3-) ;;
+esac
+/usr/bin/python3 -I "$cleanup" plan "${files[@]}"
 if [[ $action == plan ]]; then
   if [[ ${2:-} == --defaults ]]; then
     printf '\nDesktop defaults\n'
@@ -223,7 +246,9 @@ Desktop
   Super+Ctrl+L locks the screen. Super+L changes the layout.
   A5OS replaces Ubuntu Dock and Tiling Assistant in the desktop session.
   The top bar includes workspaces, Control Center and the calendar.
-  A5OS Welcome replaces GNOME Initial Setup.
+  A5OS Welcome replaces GNOME Initial Setup. Desktop icons are disabled.
+  Existing Desktop files stay in place. GTK handles file dialogs.
+  Harbor replaces Nautilus. A5OS replaces the Ubuntu desktop metapackages.
 
 Applications
   Files opens folders and archives. Flow handles torrents and magnet links.
@@ -231,6 +256,7 @@ Applications
   Includes Sculta, developer tools, agent workspaces and rootless Podman.
 
 Boot
+  A5OS selects greetd at next boot and retains an installed GDM for recovery.
   Register the A5OS splash at priority 120 and request an initramfs update.
 SUMMARY
   if [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null) == installed ]]; then
@@ -251,9 +277,11 @@ else
   /usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
   verify
   "${admin[@]}" /usr/bin/python3 -I /usr/share/a5os/boot-label.py apply
+  "${admin[@]}" /usr/lib/a5os-greeter/select --apply
+  /usr/lib/a5os-greeter/select --verify
   if (( ${#drivers[@]} )); then
     echo 'Reboot to activate NVIDIA graphics. Complete Secure Boot key enrollment if prompted.'
   else
-    echo 'Log out and back in to start A5OS Welcome.'
+    echo 'Reboot to start A5OS sign-in and Welcome.'
   fi
 fi

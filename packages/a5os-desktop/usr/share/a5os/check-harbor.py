@@ -14,4 +14,21 @@ with tempfile.TemporaryDirectory() as home:
         raise SystemExit("Files is not the Ubuntu session default for folders")
     if not Path("/usr/share/gnome-shell/search-providers/io.github.andershfranzen.Harbor.search-provider.ini").is_file():
         raise SystemExit("The Files search provider is missing")
+    for mime in ("application/zip", "application/x-7z-compressed", "application/x-tar"):
+        archive = Gio.AppInfo.get_default_for_type(mime, False)
+        if not archive or archive.get_id() != handler.get_id():
+            raise SystemExit(f"Files is not the archive handler for {mime}")
+    for executable in ("/usr/bin/harbor", "/usr/libexec/xdg-desktop-portal-gnome",
+                       "/usr/libexec/xdg-desktop-portal-gtk"):
+        if not os.access(executable, os.X_OK):
+            raise SystemExit(f"Missing executable {executable}")
+    service = Path("/usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service")
+    if "Exec=/usr/bin/harbor --file-manager --no-default-window" not in service.read_text().splitlines():
+        raise SystemExit("Files must provide Show in Folder")
+    portals = Path("/usr/share/xdg-desktop-portal/portals")
+    chooser = "org.freedesktop.impl.portal.FileChooser"
+    if (chooser in (portals / "gnome.portal").read_text()
+            or chooser not in (portals / "gtk.portal").read_text()
+            or chooser + "=gtk;" not in (portals.parent / "ubuntu-portals.conf").read_text().splitlines()):
+        raise SystemExit("GTK must handle the file chooser portal")
     print("Files is the default file manager for new Ubuntu profiles.")

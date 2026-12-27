@@ -109,7 +109,24 @@ this installer into an installed desktop or put any user data on the ISO.
 
 ### Desktop package selection
 
-Build the target separately with all seven matching A5OS Debian packages.
+Build the target separately with all ten matching A5OS Debian packages.
+Include `a5os-session-base`, `a5os-greeter` and their dependencies. Omit
+gdm3 and the Ubuntu desktop metapackages from a fresh target. Ubuntu's
+gnome-shell recommends gdm3. When assembling a new root without GDM,
+pass `gdm3-` alongside the ten packages to suppress that recommendation.
+Never pass this removal request on a machine with GDM installed. Preserve
+GNOME's libgdm and introspection dependencies. The wizard checks the lock
+adapter and selects greetd inside the target before unlocking the new account.
+Keep greetd masked on the ephemeral console root only.
+
+Include the matching A5OS build of `xdg-desktop-portal-gnome` and Ubuntu's
+`xdg-desktop-portal-gtk`. The latter handles file selection. Keep the shared
+Ubuntu Shell extensions package. A5OS diverts Desktop Icons and omits it
+from the session. Exclude Nautilus, nautilus-data and nautilus-sendto from
+the target and offline package seed. Run `bash display-manager/tests/testing.sh`
+against the built set to simulate both minimal and recommended dependencies.
+Do not pre-create a Desktop directory in the account skeleton.
+
 Include `a5os-apps` and its runtime dependencies in the target, including
 libmpv, Poppler, ImageMagick and Tesseract. Check the packaged launchers
 and file associations on the first desktop login. Keep graphical apps out
@@ -123,6 +140,8 @@ disposable target chroot**. Keep the build host and installer root separate.
 
 ```sh
 /usr/bin/python3 -I /usr/share/a5os/cleanup.py image C
+/usr/bin/python3 -I /usr/share/a5os/check-harbor.py
+apt-get check
 ```
 
 This applies the same named package removals as the transformation without

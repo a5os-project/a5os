@@ -11,7 +11,8 @@ MODE = SHELL / 'modes/ubuntu.json'
 LOGIN = SHARE / 'wayland-sessions/ubuntu.desktop'
 CATALOGS = tuple(SHARE / 'gnome-background-properties' / name for name in (
     'ubuntu-wallpapers.xml', 'stonking-wallpapers.xml'))
-OMITTED = ('tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
+DING = 'ding@rastersoft.com'
+OMITTED = (DING, 'tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
 OLD = 'ubuntu-dock@ubuntu.com'
 PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
 NEW = 'dock@a5os'
@@ -19,7 +20,7 @@ SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
                     'panel@a5os', 'controls@a5os', 'calendar@a5os',
                     'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',
                     'switcher@a5os', 'osd@a5os', 'power@a5os')
-STOCK = SHELL / 'extensions' / OLD
+STOCK = tuple(SHELL / 'extensions' / uuid for uuid in (OLD, DING))
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'
 PACKAGE = 'a5os-desktop'
@@ -87,9 +88,10 @@ def configure():
                                      'gnome-shell-ubuntu-extensions'], text=True)
     for line in files.splitlines():
         path = Path(line.strip())
-        if path.is_relative_to(STOCK) and (path.is_file() or path.is_symlink()):
+        if any(path.is_relative_to(root) for root in STOCK) and (path.is_file() or path.is_symlink()):
             divert(path)
-    prune(STOCK)
+    for root in STOCK:
+        prune(root)
     if OVERRIDE.exists():
         divert(OVERRIDE)
     if not saved(MODE).exists():
@@ -115,7 +117,7 @@ def restore():
         if not line.startswith('diversion of '):
             continue
         path = Path(line.removeprefix('diversion of ').partition(' to ')[0])
-        if path not in (MODE, LOGIN, OVERRIDE, *CATALOGS) and not path.is_relative_to(STOCK):
+        if path not in (MODE, LOGIN, OVERRIDE, *CATALOGS) and not any(path.is_relative_to(root) for root in STOCK):
             continue
         if line != f'diversion of {path} to {saved(path)} by {PACKAGE}':
             continue
@@ -142,8 +144,9 @@ def verify():
     verify_components(SHELL / 'extensions')
     if not os.access('/usr/bin/a5os-dock', os.X_OK):
         sys.exit('A5OS Dock is missing.')
-    if STOCK.exists() or OVERRIDE.exists() or json.loads(MODE.read_text()) != session(saved(MODE)):
-        sys.exit('Ubuntu Dock replacement is incomplete.')
+    if (any(root.exists() for root in STOCK) or OVERRIDE.exists()
+            or json.loads(MODE.read_text()) != session(saved(MODE))):
+        sys.exit('Ubuntu Dock or Desktop Icons retirement is incomplete.')
     if LOGIN.read_text() != login_entry(saved(LOGIN)) or any(path.exists() for path in CATALOGS):
         sys.exit('A5OS session or wallpaper catalog is incomplete.')
     print('A5OS Dock is the Ubuntu session dock.')

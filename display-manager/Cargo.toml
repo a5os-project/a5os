@@ -12,6 +12,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = { version = "1", features = ["serde"] }
 rustix = { version = "1", features = ["net", "process"] }
+pam-client2 = { version = "0.5.6", default-features = false }
+nix = { version = "0.31", features = ["user"] }
 
 [profile.dev]
 debug = 0

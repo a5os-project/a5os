@@ -25,28 +25,39 @@ umask 077
 hash=$(echo "$fixture" | mkpasswd -m sha512 -P 0)
 printf 'root:!:19000:0:99999:7:::\n_greetd:!:19000:0:99999:7:::\nmira:%s:19000:0:99999:7:::\n' "$hash" >/etc/shadow
 umask 022
-printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' 'session required pam_unix.so' > /etc/pam.d/greetd
-cp /etc/pam.d/greetd /etc/pam.d/greetd-greeter
+printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' 'session required pam_unix.so' > /etc/pam.d/a5os-greetd
+cp /etc/pam.d/a5os-greetd /etc/pam.d/greetd-greeter
 cat >/nested <<'NESTED'
 #!/bin/sh
 export DISPLAY=:1 XDG_RUNTIME_DIR=/run/greeter FONTCONFIG_FILE=/etc/fonts.conf
 export WLR_BACKENDS=x11 WLR_RENDERER=pixman GTK_A11Y=none
 exec /usr/bin/dbus-run-session -- /usr/lib/a5os-greeter/launch
 NESTED
-cat >/usr/bin/gnome-session <<'SESSION'
+cat >/usr/lib/a5os-greeter/session <<'SESSION'
 #!/bin/sh
-[ "$(id -u)" = 1000 ] && [ "$*" = --session=ubuntu ] &&
+[ "${1:-}" = --health ] && exit 0
+echo 'Desktop startup stdout'
+echo 'Desktop startup stderr' >&2
+[ "$(id -u)" = 1000 ] && [ "$#" = 0 ] &&
+    [ "$XDG_VTNR" = 7 ] && [ -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] &&
     [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = ubuntu:GNOME ] &&
     [ -z "$GREETD_SOCK" ] && touch /home/mira/started
 sleep 2
 SESSION
-chmod 755 /nested /usr/bin/gnome-session
+chmod 755 /nested /usr/lib/a5os-greeter/session
 export DISPLAY=:1
 Xvfb :1 -nolisten tcp -screen 0 1024x768x24 &
 sleep 1
 greetd -c /etc/greetd.toml &
 sleep 3
 first=$(pidof a5os-greeter)
+# Read only the guest's text console, never the graphical input or screen.
+quiet_vt() {
+    [ -s /sys/class/tty/tty0/active ] && [ "$(cat /sys/class/tty/tty0/active)" = tty7 ] &&
+        [ -c /dev/vcs7 ] && [ "$(wc -c </dev/vcs7)" -gt 0 ] &&
+        [ -z "$(tr -d ' ' </dev/vcs7)" ]
+}
+quiet_vt && touch /run/quiet-greeter
 xdotool search --onlyvisible --name . windowfocus
 xdotool type incorrect
 xdotool key Return
@@ -60,7 +71,14 @@ if [ -n "$first" ] && [ ! -e /home/mira/started ]; then
     sleep 1
     printf '%s' "$fixture" | xdotool type --file -
     xdotool key Return
-    sleep 5
+    for _ in $(seq 1 50); do
+        [ ! -e /home/mira/started ] || break
+        sleep .1
+    done
+    if [ -e /run/quiet-greeter ] && [ -e /home/mira/started ] && quiet_vt; then
+        echo A5OS_VT_QUIET
+    fi
+    sleep 4
     next=$(pidof a5os-greeter)
     if [ -e /home/mira/started ] && [ -n "$next" ] && [ "$first" != "$next" ]; then
         echo A5OS_VM_OK

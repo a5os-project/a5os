@@ -1,5 +1,6 @@
 mod accounts;
 mod auth;
+mod controls;
 mod ipc;
 mod ui;
 
@@ -17,6 +18,7 @@ fn run() -> Result<(), &'static str> {
         .as_slice()
     {
         ["--preview"] => (true, vec!["mira".into()]),
+        ["--preview", "--recovery"] => (true, vec!["mira".into()]),
         ["--preview", "--multiple"] => (true, vec!["mira".into(), "leo".into()]),
         ["--greet"] => {
             set_dumpable_behavior(DumpableBehavior::NotDumpable)
@@ -25,12 +27,29 @@ fn run() -> Result<(), &'static str> {
                 .map_err(|_| "Requires the dedicated _greetd account.")?;
             (false, users.names)
         }
-        _ => return Err("Usage: a5os-greeter --preview [--multiple] | --greet"),
+        _ => return Err("Usage: a5os-greeter --preview [--multiple | --recovery] | --greet"),
     };
     gtk::init().map_err(|_| "Cannot initialize GTK.")?;
     let display = gtk::gdk::Display::default().ok_or("Missing display.")?;
     if !preview && display.type_().name() != "GdkWaylandDisplay" {
         return Err("The greeter requires Wayland.");
+    }
+    if !preview {
+        // Cage 0.3.1 can crash on shutdown in "last" mode with two outputs.
+        // Use extend mode and select one head only when multiple are active.
+        let monitors = display.monitors();
+        let arrange = |list: &gtk::gio::ListModel| {
+            if list.n_items() > 1 {
+                glib::spawn_future_local(async {
+                    let _ = gtk::gio::spawn_blocking(|| {
+                        controls::display(false, controls::DisplayAction::Initial)
+                    })
+                    .await;
+                });
+            }
+        };
+        arrange(&monitors);
+        monitors.connect_items_changed(move |list, _, _, _| arrange(list));
     }
     let style = gtk::CssProvider::new();
     style.load_from_string(include_str!("style.css"));
@@ -65,7 +84,13 @@ fn run() -> Result<(), &'static str> {
         });
     }
     window.fullscreen();
-    ui::show(&window, users, preview, &loop_);
+    ui::show(
+        &window,
+        users,
+        preview,
+        args.last().is_some_and(|s| s == "--recovery"),
+        &loop_,
+    );
     window.present();
     loop_.run();
     Ok(())

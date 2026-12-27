@@ -46,7 +46,7 @@ mv backup.deb "$deb"
 cp first dist/SHA256SUMS
 mkdir next
 cp -R a5os release.py VERSION packages check-defaults.py next/
-ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" "$PWD/apps" next/
+ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" "$PWD/apps" "$PWD/display-manager" next/
 (
   cd next
   ./a5os version "$version.1"
@@ -54,7 +54,7 @@ ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" "$PWD/apps" next/
     packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override
   ./a5os build
   repo publish
-  rm harbor lumen screen-capture apps
+  rm harbor lumen screen-capture apps display-manager
 )
 reject repo publish
 reject repo promote "$version"
@@ -72,7 +72,7 @@ Acquire::Languages "none";
 EOF
 export APT_CONFIG="$PWD/fixture/apt.conf"
 ./a5os channel testing "file://$archive" --key "$key" --fingerprint "$fingerprint" > fixture/a5os.sources
-grep -Fx 'Include: a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps flow-torrent a5os-sculta' fixture/a5os.sources
+grep -Fx 'Include: a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base flow-torrent a5os-sculta xdg-desktop-portal-gnome' fixture/a5os.sources
 signed=repo/dists/stonking-testing/InRelease
 cp "$signed" original
 sed -i 's/^Label: A5OS/Label: Broken/' "$signed"

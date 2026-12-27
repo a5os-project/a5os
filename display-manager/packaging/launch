@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-: "${GREETD_SOCK:?Run only from greetd}"
-export GDK_BACKEND=wayland GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GIO_USE_VFS=local
-exec /usr/bin/cage -s -m last -- /usr/bin/a5os-greeter --greet

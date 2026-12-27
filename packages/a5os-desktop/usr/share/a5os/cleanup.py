@@ -6,7 +6,10 @@ import sys
 
 import apt_pkg
 
-OPTIONAL = (
+# Both Ubuntu metapackages require Nautilus. a5os-session-base takes over
+# their GNOME dependencies before cleanup, including the release upgrader.
+FILES = ('ubuntu-desktop', 'ubuntu-desktop-minimal', 'nautilus', 'nautilus-data', 'nautilus-sendto')
+OPTIONAL = FILES + (
     'llvm-22-dev', 'llvm-22', 'llvm-22-runtime', 'llvm-22-tools', 'clang-tools-22',
     'nodejs-doc', 'ubuntu-docs', 'gnome-user-docs', 'sysprof', 'obconf',
     'gnome-initial-setup', 'ubuntu-insights', 'gnome-software-plugin-flatpak',
@@ -109,11 +112,38 @@ def purge(names, execute, preview_ptyxis=False):
         subprocess.run([*admin, '/usr/bin/dpkg', '--purge', *names], check=True)
 
 
+def preview_files(remove, install):
+    # The installed GNOME portal and earlier session bases still depend on
+    # Nautilus. Model their upgrades and the exact removals together, then
+    # recheck against the real dpkg database after --no-remove installation.
+    leaving = [name for name in remove if name in FILES]
+    if not leaving:
+        return remove
+    print('After switching to Files and GTK dialogs, purge: ' + ', '.join(leaving), flush=True)
+    plan = subprocess.check_output(
+        ['/usr/bin/apt-get', '-s', '--no-install-recommends', 'install', *install,
+         *(name + '-' for name in leaving)], text=True, env=dict(os.environ, LC_ALL='C'))
+    extra = {line.split()[1] for line in plan.splitlines()
+             if line.startswith(('Remv ', 'Purg '))} - set(leaving)
+    if extra:
+        sys.exit('Nautilus removal would also remove: ' + ', '.join(sorted(extra)))
+    return [name for name in remove if name not in FILES]
+
+
+def check_files():
+    subprocess.run(['/usr/bin/python3', '-I', '/usr/share/a5os/check-harbor.py'], check=True)
+    for name in ('a5os-session-base', 'a5os-desktop', 'ubuntu-session',
+                 'xdg-desktop-portal-gnome', 'xdg-desktop-portal-gtk'):
+        if subprocess.check_output(['/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status}', name],
+                                   text=True) != 'installed':
+            sys.exit(f'{name} must be configured before removing Nautilus.')
+
+
 def main(args):
     if len(args) == 2 and args[0] == 'image':
         # The installer runs this inside the mounted target before first login.
         keep = chinese_input([args[1]], [])
-    elif len(args) == 1 and args[0] in ('apt', 'plan', 'apply', 'verify'):
+    elif args[:1] == ['plan'] or (len(args) == 1 and args[0] in ('apt', 'apply', 'verify')):
         keep = keep_input()
     else:
         sys.exit('Usage: cleanup.py apt | plan | apply | verify | image LOCALE')
@@ -133,6 +163,10 @@ def main(args):
             sys.exit('Packages outside A5OS defaults: ' + ', '.join(remove))
         print('A5OS package cleanup verified.')
     else:
+        if args[0] == 'plan' and len(args) > 1:
+            remove = preview_files(remove, args[1:])
+        if args[0] == 'image' or (args[0] == 'apply' and any(name in FILES for name in remove)):
+            check_files()
         if args[0] != 'plan' and 'gnome-initial-setup' in remove:
             check_welcome(args[0] == 'image')
         purge(remove, args[0] != 'plan', plan_ptyxis)

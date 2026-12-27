@@ -21,9 +21,11 @@ DIST = PROJECT / 'dist'
 VERSION = PROJECT / 'VERSION'
 ARCH = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
 UPSTREAM = {'flow-torrent': PROJECT / 'packages/flow-torrent/VERSION',
-            'a5os-sculta': PROJECT / 'packages/sculta/VERSION'}
+            'a5os-sculta': PROJECT / 'packages/sculta/VERSION',
+            'xdg-desktop-portal-gnome': PROJECT / 'packages/xdg-desktop-portal-gnome/VERSION'}
 PACKAGES = {'a5os-desktop': 'all', 'a5os-harbor': ARCH, 'a5os-lumen': ARCH,
-            'a5os-screen-capture': ARCH, 'a5os-apps': ARCH, **dict.fromkeys(UPSTREAM, ARCH)}
+            'a5os-screen-capture': ARCH, 'a5os-apps': ARCH,
+            'a5os-greeter': ARCH, 'a5os-session-base': ARCH, **dict.fromkeys(UPSTREAM, ARCH)}
 CHANNELS = ('testing', 'stable')
 INDEX = f'main/binary-{ARCH}/Packages'
 PUBLIC = 'a5os-archive-keyring.gpg'
@@ -137,6 +139,12 @@ def stage_build(root):
 def check_index(root, value, index):
     # Both suites must remain verifiable while an older stable release is live.
     expected = PACKAGES.copy()
+    if apt_pkg.version_compare(value, '0.15.0+ubuntu26.10.1') < 0:
+        del expected['xdg-desktop-portal-gnome']
+    # The 0.14 desktop line was built separately from the 0.13 greeter branch.
+    if (apt_pkg.version_compare(value, '0.13.0+ubuntu26.10.1') < 0 or
+            value.startswith('0.14.')):
+        del expected['a5os-greeter'], expected['a5os-session-base']
     if apt_pkg.version_compare(value, '0.10.0+ubuntu26.10.1') < 0:
         del expected['a5os-apps']
     if apt_pkg.version_compare(value, '0.8.0+ubuntu26.10.1') < 0:
@@ -316,7 +324,7 @@ def updates():
     installed = output('dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\\n').decode()
     names = [name for name, state in (line.split() for line in installed.splitlines())
              if name in PACKAGES and state == 'installed']
-    require(names, 'No installed A5OS packages')
+    require(set(names) - {'xdg-desktop-portal-gnome'}, 'No installed A5OS packages')
     subprocess.run(['apt-cache', 'policy', *names], check=True)
     subprocess.run(['apt-get', '-s', '--no-remove', '--only-upgrade', 'install', *names], check=True)
 

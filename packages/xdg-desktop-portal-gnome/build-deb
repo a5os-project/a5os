@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Keep Ubuntu's real GNOME backend and all its non-chooser interfaces.
+set -euo pipefail
+umask 022
+out=$(realpath "$1")
+version=$(<"$(dirname "$(realpath "$0")")/VERSION")
+deb=xdg-desktop-portal-gnome_51.0-0ubuntu1_amd64.deb
+sha=4eb3a79949e4f073fbadfcd9a4760af3ef5e7b910cd7c3bbbf69648ebcc9d5b0
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+if [[ -n ${A5OS_PORTAL_DEB:-} ]]; then
+  cp "$A5OS_PORTAL_DEB" "$deb"
+else
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+    "https://archive.ubuntu.com/ubuntu/pool/main/x/xdg-desktop-portal-gnome/$deb" -o "$deb"
+fi
+echo "$sha  $deb" | sha256sum --check
+dpkg-deb --raw-extract "$deb" root
+portal=root/usr/share/xdg-desktop-portal/portals/gnome.portal
+grep -Fq 'org.freedesktop.impl.portal.FileChooser;' "$portal"
+sed -i 's/org\.freedesktop\.impl\.portal\.FileChooser;//' "$portal"
+grep -Fq 'nautilus (>= 47~beta), ' root/DEBIAN/control
+sed -i -e "s/^Version: .*/Version: $version/" \
+  -e 's/^Maintainer: .*/Maintainer: A5OS <maintainers@a5os.invalid>/' \
+  -e '/^Depends:/s/nautilus (>= 47~beta), //' \
+  -e 's/^Description: .*/Description: GNOME portal backend with file selection delegated to GTK/' root/DEBIAN/control
+grep -q '^Depends: .*xdg-desktop-portal-gtk' root/DEBIAN/control
+(cd root && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build root "$out/"
