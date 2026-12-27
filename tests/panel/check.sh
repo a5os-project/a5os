@@ -19,8 +19,8 @@ env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_DATA_DIRS="$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share" \
     XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile WAYLAND_DISPLAY=a5os-panel-test \
     LIBGL_ALWAYS_SOFTWARE=1 timeout 40s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH' || failed=1
-export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
-dbus-update-activation-environment AT_SPI_BUS_ADDRESS
+export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+dbus-update-activation-environment AT_SPI_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS
 /usr/libexec/at-spi2-registryd &
 registry=$!
 gsettings set org.gnome.shell enabled-extensions "['panel-test@local']"
@@ -28,6 +28,8 @@ gsettings set org.gnome.desktop.wm.preferences num-workspaces 5
 gsettings set org.gnome.mutter dynamic-workspaces false
 gsettings set org.gnome.desktop.interface enable-animations true
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+gsettings set org.gnome.desktop.interface accent-color red
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$HOME/dusk.jpg"
 gsettings set org.gnome.desktop.background picture-uri "file://$HOME/dusk.jpg"
 gnome-shell --mode=ubuntu --headless --no-x11 \

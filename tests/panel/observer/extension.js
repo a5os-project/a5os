@@ -1,3 +1,4 @@
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -49,6 +50,7 @@ export default class TestObserver extends Extension {
         const calendar = dateMenu.menu;
         const controls = quickSettings.menu;
         const manager = global.workspace_manager;
+        const preferences = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'});
         const active = () => manager.get_active_workspace_index();
         const strip = () => panel._leftBox.get_children().find(actor =>
             actor.has_style_class_name('a5os-workspaces'));
@@ -109,9 +111,16 @@ export default class TestObserver extends Extension {
         const settings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         settings.set_boolean('enable-animations', false);
         await until(() => !St.Settings.get().enable_animations, 'Reduced motion unavailable');
-        buttons()[3].grab_key_focus();
+        const checked = b => b.get_accessible().ref_state_set().contains_state(Atk.StateType.CHECKED);
+        check(selected.accessible_role === Atk.Role.RADIO_BUTTON && checked(selected) &&
+            !checked(buttons()[0]), 'Workspace selection not exposed to assistive technology');
+        selected.grab_key_focus();
+        key(Clutter.KEY_Right);
+        await until(() => buttons()[3].has_key_focus(), 'Arrow key did not move focus');
+        await capture('keyboard');
         key(Clutter.KEY_space);
         await until(() => active() === 3, 'Keyboard activation failed');
+        check(checked(buttons()[3]) && !checked(selected), 'Stale accessible selection');
         check(!marker.get_transition('translation-x'), 'Animation under reduced motion');
         await click(buttons()[3]);
         pointer.notify_discrete_scroll(GLib.get_monotonic_time(),
@@ -122,6 +131,43 @@ export default class TestObserver extends Extension {
         key(Clutter.KEY_Escape);
         await until(() => !Main.overview.visible, 'Overview did not exit');
         print('PANEL reduced motion, keyboard, scroll and overview verified');
+
+        const fixture = Gio.Subprocess.new(['gjs', '-m', this.path + '/window.js'], Gio.SubprocessFlags.NONE);
+        await until(() => global.display.focus_window?.get_title() === 'Panel fixture', 'No fixture');
+        const window = global.display.focus_window;
+        const occupied = i => buttons()[i].child.get_last_child().visible;
+        await until(() => occupied(2), 'Running window not indicated');
+        window.change_workspace_by_index(0, false);
+        await until(() => occupied(0) && !occupied(2), 'Window move missed');
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), 480, 340);
+        await delay(350);
+        await capture('occupied');
+        const first = buttons()[0];
+        check(first.width >= 32 && first.height === panel.height, 'Workspace hit target too small');
+        const dot = first.child.get_last_child();
+        const label = first.child.get_first_child();
+        check(dot.mapped && dot.y >= label.y + label.height - 1, 'Dot overlaps workspace number');
+        const [x] = first.get_transformed_position();
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), x + first.width / 2, 0);
+        await until(() => first.hover, 'No hover at screen edge');
+        await capture('hover');
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), 480, 340);
+        activities.grab_key_focus();
+        key(Clutter.KEY_Right);
+        await until(() => first.has_key_focus(), 'Cannot reach workspace strip from Activities');
+        await capture('occupied-focus');
+        key(Clutter.KEY_Escape);
+        manager.reorder_workspace(window.get_workspace(), 1);
+        await until(() => !occupied(0) && occupied(1), 'Occupancy did not follow reordered workspace');
+        window.change_workspace_by_index(2, false);
+        await until(() => !occupied(1) && occupied(2), 'Window return missed');
+        window.stick();
+        await until(() => buttons().every((_b, i) => !occupied(i)), 'Sticky window indicated');
+        window.unstick();
+        await until(() => occupied(2), 'Unstuck window missing');
+        preferences.set_strv('workspace-names', ['', '', 'Studio']);
+        await until(() => buttons()[2].accessible_name === 'Studio, occupied', 'Stale custom name');
+        print('PANEL occupancy, sticky windows, custom names verified');
 
         const extra = new PanelMenu.Button(0.5, 'Extra status');
         extra.add_child(new St.Icon({icon_name: 'starred-symbolic', style_class: 'system-status-icon'}));
@@ -134,14 +180,12 @@ export default class TestObserver extends Extension {
             await menu(button);
         print('PANEL native menus, accessibility and third-party indicator verified');
 
-        const fixture = Gio.Subprocess.new(['gjs', '-m', this.path + '/window.js'], Gio.SubprocessFlags.NONE);
-        await until(() => global.display.focus_window?.get_title() === 'Panel fixture', 'No fixture');
-        const window = global.display.focus_window;
         window.maximize();
         await until(() => panel.has_style_class_name('a5os-solid') &&
             window.get_frame_rect().y === area.y, 'Maximized window or background failed');
         window.minimize();
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Stale background on minimize');
+        check(occupied(2), 'Minimized window lost');
         window.unminimize();
         await until(() => panel.has_style_class_name('a5os-solid'), 'Stale background on restore');
         window.make_fullscreen();
@@ -150,11 +194,22 @@ export default class TestObserver extends Extension {
         await until(() => panel.mapped, 'Panel did not return');
         window.unmaximize();
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Transparency not restored');
+        // A hidden, maximized desktop surface must not force a solid panel.
+        window.hide_from_window_list();
+        window.stick();
+        window.maximize();
+        await until(() => window.maximized_vertically && window.skip_taskbar && !occupied(2),
+            'Desktop window fixture did not settle');
+        check(!panel.has_style_class_name('a5os-solid'), 'Desktop window forced solid panel');
+        window.show_in_window_list();
+        window.unstick();
+        await until(() => occupied(2), 'Restored window not indicated');
         window.delete(global.get_current_time());
         await fixture.wait_check_async(null);
+        await until(() => !occupied(2) && buttons()[2].accessible_name === 'Studio, empty',
+            'Closed window still indicated');
         print('PANEL maximize, work area and fullscreen verified');
 
-        const preferences = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'});
         preferences.set_int('num-workspaces', 4);
         await until(() => buttons().length === 4 && buttons()[2].checked, 'Stale workspace count');
         preferences.set_int('num-workspaces', 5);
@@ -162,6 +217,8 @@ export default class TestObserver extends Extension {
         const contrast = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.interface'});
         contrast.set_boolean('high-contrast', true);
         await until(() => panel.has_style_class_name('a5os-solid'), 'High contrast background');
+        await delay(350);
+        await capture('contrast');
         contrast.set_boolean('high-contrast', false);
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Stale high contrast mode');
 
