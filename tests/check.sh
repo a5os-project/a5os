@@ -20,7 +20,7 @@ shellcheck -s bash packages/a5os-desktop/usr/share/a5os/terminal/bashrc
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-terminal.service"
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 shellcheck packages/a5os-desktop/usr/share/a5os/desktop-file-operations.sh
-shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks}/tests/ui.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
@@ -275,7 +275,7 @@ if grep -Eq 'tiling-assistant@ubuntu.com|lock@a5os|dash-to-dock@|ubuntu-dock@' "
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
-for app in Settings Preview Editor Player; do
+for app in Settings Preview Editor Player Calculator Disks; do
   test -x "/usr/bin/a5os-${app,,}"
   desktop-file-validate "/usr/share/applications/org.a5os.$app.desktop"
 done
@@ -378,6 +378,10 @@ test ! -e /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
 test ! -e /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
 test ! -e /usr/share/a5os/desktop-file-operations.sh
 dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture a5os-apps
+test ! -e /usr/bin/a5os-calculator
+test ! -e /usr/bin/a5os-disks
+test ! -e /usr/share/ubuntu/applications/org.gnome.Calculator.desktop
+test ! -e /usr/share/ubuntu/applications/org.gnome.DiskUtility.desktop
 test ! -e /usr/bin/a5os-editor
 test ! -e /usr/share/applications/org.a5os.Settings.desktop
 test ! -e /usr/bin/a5os-screen-capture

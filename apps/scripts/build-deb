@@ -11,7 +11,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 pkg="$tmp/a5os-apps"
 share="$pkg/usr/share"
 mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
-for name in Settings Preview Editor Player; do
+for name in Settings Preview Editor Player Calculator Disks; do
   app=${name,,}
   id="org.a5os.$name"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
@@ -30,9 +30,9 @@ Architecture: $arch
 Section: utils
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: libmpv2, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
+Depends: libmpv2, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
- Settings, Preview, Editor and Player built with Rust and GTK 4.
+ Settings, Preview, Editor, Player, Calculator and Disks built with Rust and GTK 4.
 CONTROL
 (cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
 SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

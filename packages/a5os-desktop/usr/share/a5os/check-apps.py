@@ -16,11 +16,13 @@ def verify():
             app = Gio.AppInfo.get_default_for_type(mime, False)
             if not app or app.get_id() != desktop + ".desktop":
                 raise SystemExit(f"Expected {desktop} for {mime}, found {app and app.get_id()}")
-    for desktop in ("org.a5os.Settings", "org.gnome.Settings"):
-        app = GioUnix.DesktopAppInfo.new(desktop + ".desktop")
-        if not app or app.get_executable() != "a5os-settings":
-            raise SystemExit(f"Missing Settings integration for {desktop}")
-    print("New Ubuntu profiles use Settings, Editor, Preview, Player and Files.")
+    for name, old_name in (("Settings", "Settings"), ("Calculator", "Calculator"),
+                           ("Disks", "DiskUtility")):
+        for desktop, visible in ((f"org.a5os.{name}", True), (f"org.gnome.{old_name}", False)):
+            app = GioUnix.DesktopAppInfo.new(desktop + ".desktop")
+            if not app or app.get_executable() != "a5os-" + name.lower() or app.should_show() != visible:
+                raise SystemExit(f"Unexpected launcher or visibility for {desktop}")
+    print("New Ubuntu profiles use Settings, Editor, Preview, Player, Calculator, Disks and Files.")
 
 
 if __name__ == "__main__":

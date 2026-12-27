@@ -60,6 +60,7 @@ export default class Shortcuts extends Extension {
         }
         for (const [action, id] of [
             ['files', 'io.github.andershfranzen.Harbor.desktop'],
+            ['calculator', 'org.a5os.Calculator.desktop'],
             ['editor', 'org.a5os.Editor.desktop'],
             ['browser', 'chromium_chromium.desktop'],
         ]) {

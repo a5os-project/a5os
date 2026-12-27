@@ -31,6 +31,7 @@ restore-shortcuts=['<Super><Control>Escape']
 
 [org.gnome.settings-daemon.plugins.media-keys:ubuntu]
 screensaver=['<Super><Control>l']
+calculator-static=[]
 rotate-video-lock-static=['XF86RotationLockToggle']
 volume-step=5
 volume-up-quiet-static=['<Alt><Ctrl>XF86AudioRaiseVolume']
@@ -149,7 +150,7 @@ font-name='Inter 11'
 accent-color='red'
 
 [org.gnome.desktop.search-providers:ubuntu]
-disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop']
+disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop']
 
 [org.gnome.shell:GNOME-Greeter]
 enabled-extensions=['greeter@a5os']

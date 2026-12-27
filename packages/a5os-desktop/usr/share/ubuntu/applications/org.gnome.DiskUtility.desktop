@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Disks
+Exec=a5os-disks
+Icon=org.a5os.Disks
+NoDisplay=true
+Terminal=false
+StartupNotify=true

@@ -88,7 +88,7 @@ target/release/lumen list
 target/release/lumen
 ```
 
-Use `lumen launch org.gnome.Calculator.desktop` to launch by exact ID. The launcher passes the desktop entry to GIO. The CLI never interprets search text as a command.
+Use `lumen launch org.a5os.Calculator.desktop` to launch by exact ID. The launcher passes the desktop entry to GIO. The CLI never interprets search text as a command.
 
 ## Personal installation
 

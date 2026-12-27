@@ -11,6 +11,10 @@ export default class ShellObserver extends Extension {
                 child.connect('destroy', () => print('A5OS-OVERVIEW closed'));
             }
         }, this);
+        global.display.connectObject('notify::focus-window', () => {
+            if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Calculator')
+                print('A5OS-Calculator focused');
+        }, this);
         this._menus = ['dateMenu', 'quickSettings'].map(name => {
             const menu = Main.panel.statusArea[name].menu;
             const signal = menu.connect('open-state-changed', (_, open) => {
@@ -41,6 +45,7 @@ export default class ShellObserver extends Extension {
     }
 
     disable() {
+        global.display.disconnectObject(this);
         Main.uiGroup.disconnectObject(this);
         this._stopFrame();
         for (const [menu, signal] of this._menus)

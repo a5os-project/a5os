@@ -111,6 +111,11 @@ def shortcuts(keys, log):
     gtk_wait(lambda: not window.is_fullscreen(), 'Fullscreen was not reversible')
     chord(keys, 'w')
     gtk_wait(lambda: not window.get_visible(), 'Window close failed')
+    log.seek(0, 2)
+    keys.tap(0x1008ff1d)  # XF86Calculator
+    wait_for(lambda: 'A5OS-Calculator focused' in log.read(), 'Calculator key did not open A5OS Calculator')
+    chord(keys, 'w')
+    time.sleep(.3)
     chord(keys, 'k')
     subprocess.run(['gdbus', 'wait', '--session', '--timeout', '6', 'org.a5os.Settings'], check=True)
     time.sleep(1)

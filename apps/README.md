@@ -3,7 +3,7 @@
 The [Cargo workspace](Cargo.toml) shares Rust dependencies and a
 [GTK interface library](ui/README.md). Each app has its own process,
 launcher, icon and application ID. The [Debian builder](scripts/build-deb)
-ships the four executables in `a5os-apps`. The desktop package supplies
+ships the six executables in `a5os-apps`. The desktop package supplies
 [session defaults](../packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list).
 User choices take precedence.
 
@@ -13,6 +13,8 @@ User choices take precedence.
 | [Editor](editor/README.md) | `a5os-editor notes.json` | Format JSON with **Ctrl+Shift+J**. A single undo restores the input. |
 | [Preview](preview/README.md) | `a5os-preview document.pdf` | Press **Ctrl+C** and drag to copy a region. Use **Ctrl+T** to recognize text locally. |
 | [Player](player/README.md) | `a5os-player movie.mp4` | Press **P** to watch in a compact window. Press **Esc** to restore the controls. |
+| [Calculator](calculator/README.md) | `a5os-calculator` | Type `0.1+0.2`, press **Enter** and reuse the result. |
+| [Disks](disks/README.md) | `a5os-disks` | Check free space and open a mounted volume in Files. |
 
 [Files](../harbor/README.md) handles folders and archive activation separately.
 The archive preview never starts extraction without a user action.

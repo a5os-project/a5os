@@ -2,8 +2,12 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-cargo build --locked -j2 -p a5os-calculator
-binary=$(realpath "${CARGO_TARGET_DIR:-target}/debug/a5os-calculator")
+if [[ -n ${2:-} ]]; then
+    binary=$(realpath "$2")
+else
+    cargo build --locked -j2 -p a5os-calculator
+    binary=$(realpath "${CARGO_TARGET_DIR:-target}/debug/a5os-calculator")
+fi
 output=$(realpath -m "${1:-../dist/calculator}")
 mkdir -p "$output"
 sandbox=$(mktemp -d)

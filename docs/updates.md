@@ -87,6 +87,12 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
+Starting with 0.14.0, `a5os-apps` includes Calculator and Disks. APT
+resolves UDisks2. The Ubuntu session redirects the old launcher IDs to
+the new apps and keeps one search result for each. Existing GNOME dock
+favorites keep their original IDs. Removing the desktop package exposes
+the original launchers if their packages are still installed.
+
 Starting with 0.12.0, sign out and back in to load the updated desktop.
 **Super+Ctrl+L** now locks the screen. **Super+L** changes the layout.
 Use **Super+Ctrl+Escape** to reclaim shortcuts from a Wayland app.

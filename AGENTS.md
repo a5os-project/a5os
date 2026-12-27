@@ -157,7 +157,7 @@ telemetry.
 | Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
 | A5OS Dock | [Rust GTK4 client](lumen/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [association helper](packages/a5os-desktop/usr/share/a5os/flow.py) |
-| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md) and [Player](apps/player/README.md) ship through [one builder](apps/scripts/build-deb) |
+| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md), [Player](apps/player/README.md), [Calculator](apps/calculator/README.md) and [Disks](apps/disks/README.md) ship through [one builder](apps/scripts/build-deb) |
 | Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the Ubuntu session |
 | Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
@@ -337,6 +337,11 @@ Leave internal artwork filenames alone unless all references move together.
 - Check every session default against the advertised MIME types. Do not write
   personal associations from package scripts. Test existing user choices and
   fresh accounts. Keep HTML in Chromium and retain Files for archives.
+- Check Calculator with exact decimal input, invalid expressions and a
+  private clipboard. Test Disks with a mock UDisks2 service on a private
+  bus. Never perform storage actions on the developer machine during tests.
+  Verify legacy launcher redirects, the physical Calculator key binding and
+  that dock pin changes preserve other favorites.
 - Exercise canceled and conflicting saves, document conversion failures and
   unavailable media. Check Player on an accelerated display with audio and
   subtitles separately from virtual display tests. Changes to runtime tools

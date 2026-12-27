@@ -219,11 +219,11 @@ impl Dock {
         self.shell
             .strv(PINS)
             .iter()
-            .map(|s| s.to_string())
+            .map(|s| model::display_id(s).to_string())
             .collect()
     }
 
-    fn save(&self, pins: Vec<String>, id: &str) -> bool {
+    fn save(&self, mut pins: Vec<String>, id: &str) -> bool {
         if pins == self.pins() {
             return true;
         }
@@ -232,6 +232,7 @@ impl Dock {
         }
         // GSettings can dispatch changed synchronously, or the next render
         // may wait for the drag or popover grab to finish.
+        model::preserve_aliases(&mut pins, self.shell.strv(PINS).iter().map(|s| s.as_str()));
         self.feedback.replace(Some(id.to_owned()));
         if self.shell.set_strv(PINS, pins).is_err() {
             self.feedback.take();

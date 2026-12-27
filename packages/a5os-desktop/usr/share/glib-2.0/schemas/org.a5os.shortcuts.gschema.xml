@@ -24,6 +24,10 @@
       <default>['&lt;Super&gt;&lt;Shift&gt;f']</default>
       <summary>Open Files</summary>
     </key>
+    <key name="a5os-calculator" type="as">
+      <default>['XF86Calculator']</default>
+      <summary>Open Calculator</summary>
+    </key>
     <key name="a5os-editor" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;n']</default>
       <summary>Open Editor</summary>

@@ -71,6 +71,7 @@ area and respects the desktop panel.
 | Super+Shift+F | Open Files |
 | Super+Shift+B or Super+Shift+Enter | Open Chromium |
 | Super+Shift+N | Open Editor |
+| Calculator key | Open Calculator |
 | Super+Ctrl+A, Super+Ctrl+B or Super+Ctrl+W | Open sound, Bluetooth or Wi-Fi settings |
 | Super+Ctrl+Space | Open Appearance for wallpapers |
 | Super+Ctrl+H or Super+S | Open Control Center |

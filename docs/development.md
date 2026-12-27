@@ -20,7 +20,7 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 | `make installer-preview` | Runs the Rust wizard using a fictional disk in your terminal. Use fake answers and press Ctrl+C to cancel |
 | `make build` | Builds the seven packages and checks their manifest |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
-| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the four desktop applications and display rollback |
+| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the six desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
 | `make vm BASE=/absolute/path/ubuntu.qcow2` | Boots a disposable UEFI guest with the candidate mounted as a read-only 9p share |
@@ -116,7 +116,7 @@ about responsiveness.
 
 ### Desktop application checks
 
-Use the [Rust workspace](../apps/README.md) for the four apps and the shared
+Use the [Rust workspace](../apps/README.md) for the six apps and the shared
 GTK library. Run the package tests from the project root. They use isolated
 displays, test files, private settings and temporary bus sessions.
 
@@ -125,9 +125,17 @@ cargo fmt --manifest-path apps/Cargo.toml --all --check
 cargo clippy --manifest-path apps/Cargo.toml --locked --workspace --all-targets -- -D warnings
 cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
 bash apps/ui/tests/gallery.sh
+bash apps/calculator/tests/ui.sh
+bash apps/disks/tests/ui.sh
 make build
 bash tests/apps-default.sh
 ```
+
+The packaged run includes [compact layouts](../tests/apps-compact.sh) with
+real text, image and video fixtures. Inspect the 380 px captures under
+`dist/compact`. Exercise [Calculator](../apps/calculator/README.md) with a
+private clipboard and [Disks](../apps/disks/README.md) with a private UDisks
+service. Keep physical devices out of automated tests.
 
 The [Settings](../apps/settings/README.md), [Editor](../apps/editor/README.md)
 and [Player](../apps/player/README.md) guides cover interactive tests for

@@ -50,7 +50,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 
 | Area | Included by default |
 | --- | --- |
-| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
+| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Calculator, Disks, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
 | Development | Git, Git LFS, GitHub CLI, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -77,7 +77,7 @@ cd a5os
 ./a5os plan
 ```
 
-Review the desktop defaults, browser changes and APT simulation. Allow extra disk space for the development tools. APT shows the download size and disk space required before you confirm installation. The plan reads the current package indexes and uses `ubuntu-drivers-common` to check graphics hardware. It leaves installed packages and user settings alone.
+Review the removal list, browser changes and APT simulation. Use `./a5os plan --defaults` to include the full desktop settings override. Allow extra disk space for the development tools. APT shows the download size and disk space required before you confirm installation. The plan reads the current package indexes and uses `ubuntu-drivers-common` to check graphics hardware. It leaves installed packages and user settings alone.
 
 #### Package cleanup
 
@@ -219,13 +219,15 @@ show a percentage or mute status. **Super+Mute** cycles audio outputs.
 
 ### Everyday apps
 
-Press **Super** and type the name of an app. These four Rust applications use [shared GTK controls](apps/ui/README.md). See the [app guide and measured launch times](apps/README.md). Their [package](apps/scripts/build-deb) is part of every A5OS installation starting with build 0.10.0.
+Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator and Disks use [shared GTK controls](apps/ui/README.md) and ship together in [one Rust app package](apps/scripts/build-deb). The [app guide](apps/README.md) covers commands, tests and launch measurements.
 
 <p align="center">
-  <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Settings with light and dark wallpapers, preview and crop controls"></a>
-  <a href="artwork/previews/preview.png"><img src="artwork/previews/preview.png" width="48%" alt="Copying a selection from a PDF in Preview"></a><br>
-  <a href="artwork/previews/editor.png"><img src="artwork/previews/editor.png" width="48%" alt="Editor after formatting JSON"></a>
-  <a href="artwork/previews/player.png"><img src="artwork/previews/player.png" width="48%" alt="Player showing a paused landscape video"></a>
+  <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Searchable keyboard shortcuts in Settings"></a>
+  <a href="artwork/previews/preview.png"><img src="artwork/previews/preview.png" width="48%" alt="Preview showing a PDF with Copy Area and page controls"></a><br>
+  <a href="artwork/previews/editor.png"><img src="artwork/previews/editor.png" width="48%" alt="A Markdown draft in Editor with a live word count"></a>
+  <a href="artwork/previews/player.png"><img src="artwork/previews/player.png" width="48%" alt="Player showing a timeline preview over a landscape video"></a><br>
+  <a href="artwork/previews/calculator.png"><img src="artwork/previews/calculator.png" width="38%" alt="Calculator in dark and light mode with live results"></a>
+  <a href="artwork/previews/disks.png"><img src="artwork/previews/disks.png" width="58%" alt="Disks showing a partition map and the space available on a simulated drive"></a>
 </p>
 
 | App | Try it |
@@ -234,6 +236,8 @@ Press **Super** and type the name of an app. These four Rust applications use [s
 | [Preview](apps/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](apps/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
+| [Calculator](apps/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
+| [Disks](apps/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
 | [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
 
 The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
@@ -534,7 +538,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 3 · First run | A5OS Welcome, appearance, hardware setup and account shortcuts |
 | 4 · Updates | [Signed APT archive tooling](release.py), testing and stable channels, version management |
 | 5 · Bootable ISO | [Rust console installer](installer/README.md) with a dedicated boot target and no live desktop |
-| 6 · Desktop applications | [Shared UI, Settings, Preview, Editor and Player](#everyday-apps), plus archive handling in Files |
+| 6 · Desktop applications | [Shared UI, Settings, Preview, Editor, Player, Calculator and Disks](#everyday-apps), plus archive handling in Files |
 | 7 · Desktop shell | [Top bar, Control Center and notification calendar](#a5os-shell), Lumen actions and desktop customization |
 | 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
 

@@ -6,12 +6,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 version=$(<VERSION)
 arch=$(dpkg --print-architecture)
-for package in "desktop_${version}_all" "apps_${version}_${arch}" "harbor_${version}_${arch}"; do
+for package in "desktop_${version}_all" "apps_${version}_${arch}" "lumen_${version}_${arch}" "harbor_${version}_${arch}"; do
   dpkg-deb -x "dist/a5os-$package.deb" "$tmp"
 done
 share="$tmp/usr/share"
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|" "$share/applications/io.github.andershfranzen.Harbor.desktop"
-desktop-file-validate "$share/ubuntu/applications/org.gnome.Settings.desktop"
+desktop-file-validate "$share/ubuntu/applications/"org.gnome.{Settings,Calculator,DiskUtility}.desktop
 update-desktop-database "$share/applications"
 mkdir -m700 "$tmp"/{home,run,config,cache,data,state,media}
 # The test works before libmpv has been installed on the development host.
@@ -32,13 +32,20 @@ env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" PATH="$tmp/usr/bin:/usr/bin:/
   LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" \
   ADW_DEBUG_COLOR_SCHEME=prefer-dark share="$share" \
   timeout 45s xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -eu <<'SESSION'
+export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 cd "$HOME"
 python3 -I - "$share" <<'PY'
 from gi.repository import Gio
 from pathlib import Path
-import runpy, sys
+import runpy, subprocess, sys
 share = Path(sys.argv[1])
 runpy.run_path(str(share / "a5os/check-apps.py"))["verify"]()
+for name, legacy in (("Calculator", "Calculator"), ("Disks", "DiskUtility")):
+    results = subprocess.check_output(["lumen", "search", "--why", name], text=True)
+    ids = [row.split("\t", 1)[0] for row in results.splitlines()]
+    assert ids and ids[0] == f"org.a5os.{name}.desktop", ids
+    assert f"org.gnome.{legacy}.desktop" not in ids, ids
 for line in (share / "ubuntu/applications/ubuntu-mimeapps.list").read_text().splitlines():
     mime, _, desktop = line.partition("=")
     if desktop.startswith(("org.a5os.", "io.github.andershfranzen.Harbor")):
@@ -52,6 +59,13 @@ openbox >/dev/null 2>&1 &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 ffmpeg -nostdin -v error -f lavfi -i color=c=orange:s=640x360:r=24 -t 10 -threads 2 -c:v mpeg4 Horizon.mp4
+# Exercise both redirects without a physical system bus or storage service.
+for pair in Calculator:Calculator DiskUtility:Disks; do
+  gio launch "$share/ubuntu/applications/org.gnome.${pair%:*}.desktop"
+  window=$(xdotool search --sync --onlyvisible --name "^${pair#*:}$" | head -1)
+  xdotool windowactivate --sync "$window"
+  xdotool key alt+F4
+done
 gio open 'Notes for today.md'
 window=$(xdotool search --sync --onlyvisible --name 'Notes for today.md.*Editor' | head -1)
 xdotool windowactivate --sync "$window"
@@ -94,5 +108,8 @@ SESSION
 # Exercise the packaged media backend, including loss of the private session bus.
 export LD_LIBRARY_PATH
 LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+bash tests/apps-compact.sh "$tmp/usr/bin"
+bash apps/calculator/tests/ui.sh "$PWD/dist/calculator" "$tmp/usr/bin/a5os-calculator"
+bash apps/disks/tests/ui.sh "$PWD/dist/disks"
 bash apps/player/tests/playback.sh "$tmp/usr/bin/a5os-player"
 bash tests/apps-wayland.sh

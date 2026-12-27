@@ -10,7 +10,7 @@ die() { echo "a5os: $*" >&2; exit 1; }
 usage() {
   cat <<'HELP'
 Usage: ./a5os build
-       ./a5os plan
+       ./a5os plan [--defaults]
        ./a5os apply
        ./a5os verify
        ./a5os version [NEW_VERSION]
@@ -19,7 +19,8 @@ Usage: ./a5os build
        ./a5os updates
 
 build   Create the .deb files and SHA256SUMS in dist/.
-plan    Show defaults, check NVIDIA graphics and simulate APT with current indexes.
+plan    Review changes, check NVIDIA graphics and simulate APT with current indexes.
+        Add --defaults to print the full desktop settings override.
 apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
         Replace Ubuntu Dock and install recommended NVIDIA drivers on supported GPUs.
 verify  Check package versions, installed files and Ubuntu session defaults.
@@ -38,7 +39,8 @@ HELP
 case "$action" in
   help|-h|--help) usage; exit 0 ;;
   repo|channel|version|updates) exec /usr/bin/python3 -I "$src/release.py" "$@" ;;
-  build|plan|apply|verify) (( $# == 1 )) || die "Usage: ./a5os $action" ;;
+  plan) [[ $# == 1 || ( $# == 2 && $2 == --defaults ) ]] || die 'Usage: ./a5os plan [--defaults]' ;;
+  build|apply|verify) (( $# == 1 )) || die "Usage: ./a5os $action" ;;
   *) usage >&2; exit 2 ;;
 esac
 arch=$(dpkg --print-architecture)
@@ -85,7 +87,7 @@ verify() {
   /usr/bin/a5os-screen-capture --version
   changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
   [[ -z $changed ]] || die "Application files changed: $changed"
-  for name in editor player preview settings; do
+  for name in calculator disks editor player preview settings; do
     [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
   done
   /usr/bin/python3 -I /usr/share/a5os/check-apps.py
@@ -204,26 +206,38 @@ mapfile -t exclusions < "$work/exclusions"
 files+=("${exclusions[@]}")
 /usr/bin/python3 -I "$cleanup" plan
 if [[ $action == plan ]]; then
-  cat "$work/a5os-desktop/$override"
-  echo "Installs Lumen and enables its Super shortcut by default in Ubuntu sessions."
-  echo "Print Screen and Take Screenshot open Screen Capture in the Ubuntu session."
-  echo "Replaces Ubuntu Dock with the native A5OS Dock in the Ubuntu GNOME session."
-  echo "Enables the A5OS top bar, Control Center and notification calendar in the desktop session."
-  echo "Enables window tiling, overview, Alt+Tab, overlays, power and lock styling. Super+Ctrl+L locks, Super+L changes layouts."
-  echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
-  echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
-  echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."
-  echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."
-  echo "Includes Sculta for headless 3D modeling and rendering."
-  echo "Includes compilers, language runtimes, database clients, media tools and rootless Podman."
-  echo "A5OS Welcome replaces GNOME Initial Setup for desktop accounts."
-  echo "Installs Chromium Snap and sets it as the default. Removes Firefox (deb and Snap) and deletes its temporary snapshot after successful migration."
+  if [[ ${2:-} == --defaults ]]; then
+    printf '\nDesktop defaults\n'
+    cat "$work/a5os-desktop/$override"
+  fi
+  cat <<'SUMMARY'
+
+Before applying
+  Back up Firefox data separately. Chromium becomes the default browser.
+  A5OS removes Firefox (deb and Snap) and deletes its temporary snapshot
+  after successful migration. Ghostty replaces Ptyxis and its dock pins.
+  Package removal and boot changes affect the whole computer.
+
+Desktop
+  Super opens Lumen. Super+K opens Shortcuts. Print opens Screen Capture.
+  Super+Ctrl+L locks the screen. Super+L changes the layout.
+  A5OS replaces Ubuntu Dock and Tiling Assistant in the desktop session.
+  The top bar includes workspaces, Control Center and the calendar.
+  A5OS Welcome replaces GNOME Initial Setup.
+
+Applications
+  Files opens folders and archives. Flow handles torrents and magnet links.
+  Includes Calculator, Disks, Settings, Preview, Editor and Player.
+  Includes Sculta, developer tools, agent workspaces and rootless Podman.
+
+Boot
+  Register the A5OS splash at priority 120 and request an initramfs update.
+SUMMARY
   if [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null) == installed ]]; then
     dpkg --no-act --log=/dev/null --remove firefox
   fi
-  echo "Registers the A5OS boot splash (auto priority 120) and requests an initramfs update."
   /usr/bin/python3 -I "$src/packages/a5os-desktop/usr/share/a5os/boot-label.py" plan
-  echo "APT simulation only. No system changes."
+  printf '\nAPT simulation only. No system changes.\n'
   apt-get -s --no-remove install "${files[@]}"
 else
   echo "Ghostty becomes the default terminal. The Ptyxis package will be removed."

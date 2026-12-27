@@ -1,6 +1,34 @@
 //! Keep the shell's complete favorites list, including apps on offline media.
 pub const PINS: &str = "favorite-apps";
 
+// Render existing Ubuntu favorites using the same ID as the running GTK app.
+// Keep their original IDs on disk so removing A5OS restores those favorites.
+const REDIRECTS: [(&str, &str); 3] = [
+    (
+        "org.gnome.Calculator.desktop",
+        "org.a5os.Calculator.desktop",
+    ),
+    ("org.gnome.DiskUtility.desktop", "org.a5os.Disks.desktop"),
+    ("org.gnome.Settings.desktop", "org.a5os.Settings.desktop"),
+];
+
+pub fn display_id(id: &str) -> &str {
+    REDIRECTS
+        .iter()
+        .find(|(old, _)| id == *old)
+        .map_or(id, |(_, new)| *new)
+}
+
+pub fn preserve_aliases<'a>(pins: &mut [String], saved: impl Iterator<Item = &'a str> + Clone) {
+    for (old, new) in REDIRECTS {
+        if saved.clone().any(|id| id == old)
+            && let Some(index) = pins.iter().position(|id| id == new)
+        {
+            pins[index] = old.to_string();
+        }
+    }
+}
+
 pub fn candidate(id: &str) -> bool {
     id.len() <= 255
         && id.len() > ".desktop".len()
@@ -52,6 +80,35 @@ pub fn icon_size(count: usize, length: i32, setting: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn redirect_and_reorder_do_not_rewrite_old_favorites() {
+        let saved = [
+            "org.gnome.DiskUtility.desktop",
+            "offline.desktop",
+            "org.gnome.Calculator.desktop",
+        ];
+        let mut ids: Vec<_> = saved.iter().map(|id| display_id(id).to_string()).collect();
+        assert_eq!(
+            ids,
+            [
+                "org.a5os.Disks.desktop",
+                "offline.desktop",
+                "org.a5os.Calculator.desktop"
+            ]
+        );
+        pin(&mut ids, "org.a5os.Disks.desktop", None);
+        ids.retain(|id| id != "org.a5os.Calculator.desktop");
+        ids.push("org.a5os.Settings.desktop".to_string());
+        preserve_aliases(&mut ids, saved.into_iter());
+        assert_eq!(
+            ids,
+            [
+                "offline.desktop",
+                "org.gnome.DiskUtility.desktop",
+                "org.a5os.Settings.desktop"
+            ]
+        );
+    }
     #[test]
     fn reorder_in_both_directions_preserves_hidden_entries() {
         let mut ids = ["hidden", "a", "b", "c"].map(String::from).to_vec();
