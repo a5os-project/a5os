@@ -52,6 +52,9 @@ impl Language {
             Self::Markdown => {
                 r"(?m)^(#{1,6} .+| *[-*+] | *> )|(`[^`\n]+`)|([*][*][^*\n]+[*][*])|(\[[^\]\n]+\]\([^)\n]+\))"
             }
+            Self::Code("JSON") => {
+                r#"("(?:\\.|[^"\\\n])*")(?=\s*:)|("(?:\\.|[^"\\\n])*")|(\b(?:true|false|null)\b)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"#
+            }
             Self::Code(_) => {
                 r#"(?m)(//.*|^\s*#.*)|("(?:\\.|[^"\\\n])*"|'[^'\n]*')|(\b(?:fn|let|mut|pub|use|mod|impl|enum|trait|struct|match|self|async|await|return|if|else|elif|for|in|while|loop|break|continue|const|static|var|function|class|def|from|import|export|true|false|null|None|True|False|int|void|char|bool|type|new|case|switch|try|except|catch|as)\b)|(\b\d+(?:\.\d+)?\b)"#
             }
@@ -68,6 +71,7 @@ impl Language {
 pub struct Highlight {
     tags: [gtk::TextTag; 4],
     pattern: Option<glib::Regex>,
+    tagged: std::cell::Cell<bool>,
 }
 
 impl Highlight {
@@ -80,6 +84,7 @@ impl Highlight {
         Self {
             tags,
             pattern: None,
+            tagged: std::cell::Cell::new(false),
         }
     }
 
@@ -98,16 +103,22 @@ impl Highlight {
         }
     }
 
-    pub fn enabled(&self) -> bool {
-        self.pattern.is_some()
+    fn supported(&self, buffer: &gtk::TextBuffer) -> bool {
+        self.pattern.is_some() && buffer.char_count() <= 128 * 1024
+    }
+
+    pub fn needed(&self, buffer: &gtk::TextBuffer) -> bool {
+        self.tagged.get() || self.supported(buffer)
     }
 
     pub fn apply(&self, buffer: &gtk::TextBuffer) {
         let (start, end) = buffer.bounds();
-        buffer.remove_all_tags(&start, &end);
+        if self.tagged.replace(false) {
+            buffer.remove_all_tags(&start, &end);
+        }
         let Some(pattern) = &self.pattern else { return };
         // Bound work on the UI thread, including for very dense generated code.
-        if buffer.char_count() > 128 * 1024 {
+        if !self.supported(buffer) {
             return;
         }
         let text = buffer.text(&start, &end, true);
@@ -126,6 +137,7 @@ impl Highlight {
             let first = offset + text[byte..a].chars().count() as i32;
             offset = first + text[a..b].chars().count() as i32;
             byte = b;
+            self.tagged.set(true);
             buffer.apply_tag(
                 &self.tags[found.match_count() as usize - 2],
                 &buffer.iter_at_offset(first),
@@ -143,7 +155,11 @@ mod tests {
     use super::*;
     #[test]
     fn detect_language_and_match_unicode() {
-        for (file, sample) in [("notes.MD", "# Café"), ("main.rs", "let x = 1;")] {
+        for (file, sample) in [
+            ("notes.MD", "# Café"),
+            ("main.rs", "let x = 1;"),
+            ("data.json", r#"{"é":-1.0e+4}"#),
+        ] {
             let pattern = Language::from_name(file).pattern().unwrap();
             let text = glib::GString::from(sample);
             let found = pattern

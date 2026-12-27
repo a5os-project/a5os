@@ -1,5 +1,6 @@
 mod document;
 mod find;
+mod json;
 mod syntax;
 
 use adw::prelude::*;
@@ -67,6 +68,8 @@ struct Editor {
     pending: Cell<Option<glib::SourceId>>,
     busy: Cell<bool>,
     find: find::Find,
+    notices: adw::ToastOverlay,
+    revision: Cell<u64>,
 }
 
 fn button(icon: &str, tooltip: &str, action: &str) -> gtk::Button {
@@ -136,16 +139,23 @@ fn gutter(view: &gtk::TextView, scroll: &gtk::ScrolledWindow) -> gtk::DrawingAre
         redraw,
         move |_| redraw()
     ));
+    // Horizontal movement only changes the status label, not the gutter.
+    let last_line = Cell::new(0);
     view.buffer().connect_cursor_position_notify(glib::clone!(
         #[strong]
         redraw,
-        move |_| redraw()
+        move |buffer| {
+            let line = buffer.iter_at_mark(&buffer.get_insert()).line();
+            if last_line.replace(line) != line {
+                redraw();
+            }
+        }
     ));
     view.buffer().connect_changed(glib::clone!(
         #[weak]
         area,
         move |buffer| {
-            let digits = buffer.line_count().to_string().len() as i32;
+            let digits = buffer.line_count().ilog10() as i32 + 1;
             area.set_content_width(52.max(24 + digits * 8));
             redraw();
         }
@@ -186,6 +196,7 @@ impl Editor {
             ("Undo", "win.undo"),
             ("Redo", "win.redo"),
             ("Find and Replace", "win.replace"),
+            ("Format JSON", "win.format-json"),
             ("Wrap Lines", "win.wrap"),
             ("Line Numbers", "win.numbers"),
             ("Close Window", "win.close"),
@@ -195,6 +206,7 @@ impl Editor {
         header.pack_end(
             &gtk::MenuButton::builder()
                 .icon_name("open-menu-symbolic")
+                .primary(true)
                 .tooltip_text("Main Menu")
                 .menu_model(&menu)
                 .build(),
@@ -240,7 +252,9 @@ impl Editor {
         let find = find::Find::new();
         body.append(&find.panel);
         body.append(&row);
-        layout.set_content(Some(&body));
+        let notices = adw::ToastOverlay::new();
+        notices.set_child(Some(&body));
+        layout.set_content(Some(&notices));
         let status = gtk::Box::new(Horizontal, 18);
         status.add_css_class("a5os-status");
         status.add_css_class("caption");
@@ -258,6 +272,8 @@ impl Editor {
         let highlight = RefCell::new(Highlight::new(&buffer));
         let e = Rc::new(Self {
             find,
+            notices,
+            revision: Cell::default(),
             window,
             title,
             view,
@@ -283,11 +299,12 @@ impl Editor {
         e.buffer.connect_changed(glib::clone!(
             #[weak]
             e,
-            move |_| {
+            move |buffer| {
+                e.revision.set(e.revision.get().wrapping_add(1));
                 if let Some(id) = e.pending.take() {
                     id.remove()
                 }
-                if !e.highlight.borrow().enabled() {
+                if !e.highlight.borrow().needed(buffer) {
                     return;
                 }
                 e.pending.set(Some(glib::timeout_add_local_once(
@@ -532,6 +549,17 @@ impl Editor {
                 .sync_create()
                 .build();
         }
+        self.action("format-json", &["<Control><Shift>j"], |e| {
+            e.busy.set(true);
+            glib::spawn_future_local(glib::clone!(
+                #[strong]
+                e,
+                async move {
+                    e.format_json().await;
+                    e.busy.set(false);
+                }
+            ));
+        });
         self.action("close", &["<Control>w"], |e| e.window.close());
         let e = self;
         self.window.connect_close_request(glib::clone!(
@@ -586,6 +614,45 @@ impl Editor {
         ));
     }
 
+    fn replace_document(&self, text: &str) {
+        let b = &self.buffer;
+        let (mut start, mut end) = b.bounds();
+        b.begin_user_action();
+        b.delete(&mut start, &mut end);
+        b.insert(&mut start, text);
+        b.end_user_action();
+    }
+
+    async fn format_json(&self) {
+        let b = &self.buffer;
+        let revision = self.revision.get();
+        let input = b.text(&b.start_iter(), &b.end_iter(), true);
+        let result = gio::spawn_blocking(move || {
+            json::format(&input).map(|text| (text != input.as_str()).then_some(text))
+        })
+        .await;
+        let message = if revision != self.revision.get() {
+            "Document changed during formatting. Try again."
+        } else {
+            match result {
+                Ok(Ok(Some(text))) => {
+                    self.replace_document(&text);
+                    b.place_cursor(&b.start_iter());
+                    self.view.scroll_to_mark(&b.get_insert(), 0., true, 0., 0.);
+                    self.view.grab_focus();
+                    "JSON formatted"
+                }
+                Ok(Ok(None)) => "JSON is already formatted",
+                Ok(Err(reason)) => {
+                    self.error("Could Not Format JSON", &reason).await;
+                    return;
+                }
+                Err(_) => "Formatting failed. Your document is unchanged.",
+            }
+        };
+        self.notices.add_toast(adw::Toast::new(message));
+    }
+
     async fn save(&self, as_new: bool) -> bool {
         let current = self.document.borrow().clone();
         let file = if let Some(doc) = &current
@@ -610,17 +677,23 @@ impl Editor {
             }
         };
         let b = &self.buffer;
+        let revision = self.revision.get();
         let snapshot = b.text(&b.start_iter(), &b.end_iter(), true);
         let result = Document::write(current.as_ref(), file, &snapshot).await;
         match result {
             Ok(doc) => {
+                let renamed = current
+                    .as_ref()
+                    .is_none_or(|old| !old.file.equal(&doc.file));
                 self.file.replace(Some(doc.file.clone()));
                 self.document.replace(Some(doc));
                 // Keep later edits dirty if the user typed during asynchronous I/O.
-                let changed = b.text(&b.start_iter(), &b.end_iter(), true) != snapshot;
+                let changed = self.revision.get() != revision;
                 b.set_modified(changed);
-                self.configure();
-                self.highlight.borrow().apply(b);
+                if renamed {
+                    self.configure();
+                    self.highlight.borrow().apply(b);
+                }
                 !changed
             }
             Err(message) => {

@@ -179,7 +179,7 @@ impl Editor {
         }
         let b = &self.buffer;
         if all {
-            let (mut start, mut end) = b.bounds();
+            let (start, end) = b.bounds();
             let text = b.text(&start, &end, true);
             let count = text.matches(query.as_str()).count();
             if count
@@ -191,10 +191,7 @@ impl Editor {
                 return;
             }
             if count > 0 {
-                b.begin_user_action();
-                b.delete(&mut start, &mut end);
-                b.insert(&mut start, &text.replace(query.as_str(), &to));
-                b.end_user_action();
+                self.replace_document(&text.replace(query.as_str(), &to));
             }
             self.find.feedback.set_label(&format!("{count} replaced"));
             return;

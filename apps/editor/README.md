@@ -12,12 +12,25 @@ window forward.
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
 | Find, find and replace | Ctrl+F, Ctrl+H |
 | Next, previous match | F3, Shift+F3 |
+| Format JSON | Ctrl+Shift+J |
 | Close search, close window | Escape, Ctrl+W |
 
 Find matches literal, case-sensitive text and wraps at either end. In the
 replace panel, Tab moves from the search field to the replacement. Enter
 there replaces the selected match. Replace All is one undoable edit.
 Use the menu to toggle line numbers and wrapping.
+
+## Format JSON
+
+Choose **Format JSON** from the main menu to indent the whole document
+with two spaces per level. You can also paste JSON into a blank window
+and use Ctrl+Shift+J. Validation and formatting run locally on a worker
+thread. Only whitespace outside strings changes. Key order, duplicate keys,
+string escapes and the exact spelling of numbers are preserved.
+
+Review the result before saving. Ctrl+Z reverses the entire edit. Invalid
+JSON, a result above 32 MiB or typing while formatting is in progress
+leaves the current text untouched.
 
 ## File handling
 

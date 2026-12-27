@@ -26,6 +26,11 @@ keys() { xdotool key --delay 80 "$@"; sleep .3; }
 win=$(window 'sample.txt')
 xdotool windowactivate --sync "$win"
 sleep .4
+# A validation failure must not change the document.
+keys ctrl+shift+j
+keys Return
+keys ctrl+s
+test "$(cat sample.txt)" = 'alpha alpha'
 keys ctrl+h
 xdotool type alpha
 keys Tab
@@ -74,6 +79,21 @@ xdotool type revised
 keys ctrl+w
 keys Return
 test "$(cat sample.txt)" = externalrevised
+
+# Preserve duplicate names and numeric spelling. The command only edits the
+# buffer until Save, and a single Undo restores the original bytes.
+printf '%s\n' '{"n":1234567890123456789012345,"n":1.2300e+999}' > data.json
+cp data.json original
+"$1" data.json
+window 'data.json' >/dev/null
+sleep .4
+keys ctrl+shift+j
+cmp original data.json
+keys ctrl+s
+printf '%s\n' '{' '  "n": 1234567890123456789012345,' '  "n": 1.2300e+999' '}' | cmp - data.json
+keys ctrl+z ctrl+s
+cmp original data.json
+keys ctrl+w
 xdotool windowactivate --sync "$win"
 keys ctrl+w
 wait "$pid"
