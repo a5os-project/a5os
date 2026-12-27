@@ -4,7 +4,7 @@
 
 **Sprint 2** — Search running windows by app and title across all five workspaces. Enter switches to a window or launches a closed app. Shift+Enter requests a new window. Prefix the search with `@` for windows only.
 
-**A5OS integration** — Desktop and Workstation install Lumen and enable it by default in new Ubuntu sessions. Users can disable the extension independently of workspace switching. See [the working version](README.md) for installation and testing.
+**A5OS integration** — A5OS installs Lumen and enables it by default in new Ubuntu sessions. Users can disable the extension independently of workspace switching. See [the working version](README.md) for installation and testing.
 
 **First public release** — Add a browsable app grid to the selector.
 

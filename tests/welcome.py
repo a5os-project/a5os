@@ -43,10 +43,12 @@ class TestWelcome(unittest.TestCase):
         window.present()
         self.assertEqual(window.index, 2)
         window.advance()
-        self.assertFalse(window.selection())
+        self.assertEqual(window.pages.get_visible_child_name(), 'Accounts')
+        self.assertEqual(window.counter.get_label(), 'Step 3 of 4')
         window.advance()
-        window.advance()
-        self.assertEqual(window.index, 5)
+        self.assertEqual(window.pages.get_visible_child_name(), 'Finish')
+        self.assertEqual(window.counter.get_label(), 'Step 4 of 4')
+        self.assertEqual(window.next.get_label(), 'Finish setup')
         window.advance()
         self.assertEqual(self.state.read_text(), 'done')
         subprocess.run(['/usr/bin/python3', '-I', str(source), '--autostart'],
@@ -61,24 +63,16 @@ class TestWelcome(unittest.TestCase):
         self.window.finish()
         self.assertEqual(self.state.read_text(), 'done')
 
-    def test_software_review(self):
-        window = self.window
-        with patch.dict(window.goto.__globals__, installed=lambda: {'vlc'}):
-            window.goto(3)
-            self.assertFalse(window.checks['vlc'].get_sensitive())
-            window.checks['gimp'].set_active(True)
-            self.assertEqual(window.selection(), ['gimp'])
-            window.goto(5)
-            self.assertEqual(window.index, 3)
-            with patch.object(window, 'run_apt') as action:
-                window.advance()
-                action.assert_called_once_with(['gimp'], True)
-        args = welcome['install_args']
-        self.assertNotIn('/usr/bin/pkexec', args(['vlc'], True))
-        self.assertEqual(args(['vlc'], False), ['/usr/bin/pkexec', '/usr/bin/apt-get',
-                                               '--no-remove', '-y', 'install', 'vlc'])
-        with self.assertRaises(ValueError):
-            args(['--remove'], False)
+    def test_resume_after_removed_step(self):
+        self.window.close()
+        self.state.write_text('Software')
+        window = welcome['Welcome'](app)
+        window.present()
+        self.assertEqual(window.pages.get_visible_child_name(), 'Accounts')
+        self.assertEqual(window.counter.get_label(), 'Step 3 of 4')
+        self.assertEqual(window.next.get_label(), 'Continue')
+        window.close()
+        self.assertEqual(self.state.read_text(), 'Accounts')
 
     def test_driver_scan_declined(self):
         answer = subprocess.CompletedProcess([], 0, stdout='example-driver')

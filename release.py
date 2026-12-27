@@ -20,9 +20,10 @@ PROJECT = Path(__file__).resolve().parent
 DIST = PROJECT / 'dist'
 VERSION = PROJECT / 'VERSION'
 ARCH = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
-PACKAGES = {'a5os-desktop': 'all', 'a5os-workstation': 'all',
-            'a5os-harbor': ARCH, 'a5os-lumen': ARCH, 'a5os-screen-capture': ARCH, 'flow-torrent': ARCH}
-FLOW_VERSION = PROJECT / 'packages/flow-torrent/VERSION'
+UPSTREAM = {'flow-torrent': PROJECT / 'packages/flow-torrent/VERSION',
+            'a5os-sculta': PROJECT / 'packages/sculta/VERSION'}
+PACKAGES = {'a5os-desktop': 'all', 'a5os-harbor': ARCH, 'a5os-lumen': ARCH,
+            'a5os-screen-capture': ARCH, **dict.fromkeys(UPSTREAM, ARCH)}
 CHANNELS = ('testing', 'stable')
 INDEX = f'main/binary-{ARCH}/Packages'
 PUBLIC = 'a5os-archive-keyring.gpg'
@@ -94,7 +95,8 @@ def public_key(data, expected, armor=False):
 
 
 def package_files(value):
-    return {f'{name}_{value if name != "flow-torrent" else FLOW_VERSION.read_text().strip()}_{arch}.deb': name
+    versions = {name: path.read_text().strip() for name, path in UPSTREAM.items()}
+    return {f'{name}_{versions.get(name, value)}_{arch}.deb': name
             for name, arch in PACKAGES.items()}
 
 
@@ -133,19 +135,23 @@ def stage_build(root):
 
 
 def check_index(root, value, index):
-    expected = set(PACKAGES)
-    # The previously signed five-package channels must still be readable
-    # when publishing or promoting the first Screen Capture release.
+    # Both suites must remain verifiable while an older stable release is live.
+    expected = PACKAGES.copy()
+    if apt_pkg.version_compare(value, '0.8.0+ubuntu26.10.1') < 0:
+        del expected['a5os-sculta']
+        expected['a5os-workstation'] = 'all'
     if apt_pkg.version_compare(value, '0.7.0+ubuntu26.10.1') < 0:
-        expected.remove('a5os-screen-capture')
+        del expected['a5os-screen-capture']
+    if apt_pkg.version_compare(value, '0.6.2+ubuntu26.10.1') < 0:
+        del expected['flow-torrent']
     for paragraph in index.decode().strip().split('\n\n'):
         fields = apt_pkg.TagSection(paragraph + "\n")
         path = fields['Filename']
         name, version, arch = fields['Package'], fields['Version'], fields['Architecture']
-        require(name in expected and arch == PACKAGES[name] and '/' not in version and
+        require(name in expected and arch == expected[name] and '/' not in version and
                 path == f'pool/{value}/{name}_{version}_{arch}.deb' and
-                (name == 'flow-torrent' or version == value), 'Unexpected package index entry')
-        expected.remove(name)
+                (name in UPSTREAM or version == value), 'Unexpected package index entry')
+        del expected[name]
         data = (root / path).read_bytes()
         require(digest(data) == fields['SHA256'] and len(data) == int(fields['Size']),
                 f'Package integrity check failed for {path}')

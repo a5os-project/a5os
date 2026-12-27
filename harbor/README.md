@@ -57,7 +57,7 @@ cargo build --locked --release
 
 The standalone installer places Harbor in `~/.local/bin` and registers its launcher, icon, GNOME Shell search provider and D-Bus service under the user data directory. It leaves the existing default folder handler in place. Harbor settings, stars and tracking records live in `$XDG_CONFIG_HOME/harbor`, normally `~/.config/harbor`. Explicit bookmark edits write `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`. Star import reads a disposable copy of the GNOME database.
 
-For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor` and its desktop files. Both A5OS profiles install it. The desktop package supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. A user’s explicit preferences can override system defaults.
+For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor` and its desktop files. `a5os-desktop` depends on `a5os-harbor` and supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. A user’s explicit preferences can override system defaults.
 
 ## Verification
 

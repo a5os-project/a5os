@@ -1,6 +1,6 @@
 # A5OS agent workspaces
 
-Both profiles include these helpers. They run as the signed-in user. Start by
+A5OS includes these helpers by default. They run as the signed-in user. Start by
 checking the repository root, branch, project instructions, local changes,
 available space and job pressure.
 

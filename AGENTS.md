@@ -23,7 +23,7 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | --- | --- | --- |
 | 1. Transformation | [`a5os`](a5os) and Debian packages | A dry run, repeatable installation, upgrade checks and removal |
 | 2. Desktop identity | GNOME defaults, original art, GDM and Plymouth | A coherent experience for fresh accounts, editable by each user |
-| 3. First run | A5OS Welcome | Per-user progress, opt-in software and driver changes, sign-in through the relevant app |
+| 3. First run | A5OS Welcome | Per-user progress, appearance, optional driver review and sign-in through the relevant app |
 | 4. Updates | [`release.py`](release.py) and signed APT channels | Immutable package versions and promotion of the exact tested artifacts |
 | 5. Installation media | Future live desktop and graphical installer | Reuse the released packages and validate the installed system independently of the live session |
 
@@ -59,7 +59,8 @@ install it on the machine editing it.
 
 - Use isolated tests or a snapshot of a disposable Ubuntu Desktop VM for
   system changes. `./a5os apply` can install packages, change the boot splash,
-  replace the dock, set browser associations and remove Firefox.
+  replace the dock, set browser associations, remove Firefox and install
+  NVIDIA drivers and kernel modules on supported hardware.
   `./a5os channel ... --apply` changes the system's APT configuration.
 - Never run package maintainer scripts directly for a smoke test. They act
   on absolute system paths. Use the rootless package test described below.
@@ -77,7 +78,7 @@ install it on the machine editing it.
 
 ## Agent tools on an installed system
 
-Both profiles include the A5OS agent helpers. The dispatcher lives at
+A5OS includes the agent helpers by default. The dispatcher lives at
 `/usr/bin/a5os-agent`. Check `type -a agent-job agent-browser` before
 debugging an installed system. A previous P2 setup can put personal
 launchers earlier on `PATH`. Preserve those files and invoke the packaged
@@ -119,11 +120,12 @@ telemetry.
 | Area | Source and responsibility |
 | --- | --- |
 | Transformation | [`a5os`](a5os) dispatches commands, checks the target, assembles packages, calls APT and verifies installed files |
-| Desktop | [`packages/a5os-desktop/control.in`](packages/a5os-desktop/control.in) defines dependencies. Its adjacent `usr/` tree mirrors installed system paths |
-| Workstation | [`packages/a5os-workstation/control.in`](packages/a5os-workstation/control.in) adds compilers, runtimes, CLI tools and rootless container tooling to Desktop |
+| Desktop and development tools | [`packages/a5os-desktop/control.in`](packages/a5os-desktop/control.in) declares the desktop, compilers, runtimes, CLI tools and rootless container dependencies. Its adjacent `usr/` tree mirrors installed system paths |
 | Harbor | [`harbor/`](harbor/README.md) contains the file manager, search provider and desktop integration. Its Debian builder is `harbor/scripts/build-deb` |
 | Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [association helper](packages/a5os-desktop/usr/share/a5os/flow.py) |
+| Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the Ubuntu session |
+| Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
 | First run | [`welcome.py`](packages/a5os-desktop/usr/share/a5os/welcome/welcome.py), adjacent `style.css`, `org.a5os.Welcome.desktop` and the [systemd user unit](packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service) |
 | GNOME and GDM | [`90_a5os.gschema.override`](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) and [`check-defaults.py`](check-defaults.py) |
@@ -131,10 +133,16 @@ telemetry.
 | Browser | [`browser.py`](packages/a5os-desktop/usr/share/a5os/browser.py) and [Ubuntu MIME defaults](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) |
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders and [repository tests](tests/repository.sh) |
 
-Both profiles install Desktop, Harbor, Lumen and Flow. Workstation adds a metapackage.
-Applying Desktop again leaves installed workstation tools in place. The Desktop
-package embeds the matching Workstation metapackage for Welcome. APT still
-needs access to its dependencies.
+Keep a single installation path. Every build ships `a5os-desktop`,
+`a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`, `flow-torrent` and `a5os-sculta`. The first
+four use [`VERSION`](VERSION). Flow and Sculta each have an independent
+package version. Declare the common desktop and development dependencies
+in `a5os-desktop`. Keep installation commands free of profile arguments.
+
+The legacy `a5os-workstation` metapackage can remain installed on older
+machines. Test upgrades with and without it. Verify the upgraded desktop
+keeps the tools installed when the old metapackage is removed. See the
+[migration guide](docs/updates.md#upgrading-from-an-earlier-release).
 
 ### Packaging rules
 
@@ -209,6 +217,44 @@ Leave internal artwork filenames alone unless all references move together.
   **Show in Folder** and existing handler overrides. GNOME Files can remain
   installed. Avoid duplicate Shell search results.
 
+### Sculta
+
+- Install the headless Rust engine from [Sculta](https://sculta.app/) by
+  default. The `a5os-sculta` payload consists of `/usr/bin/sculta` and
+  `/usr/share/doc/a5os-sculta/copyright`. Exclude the MCP server and desktop
+  integration. Preserve an installed upstream `sculta` package, which already
+  supplies the CLI and includes the MCP server. Keep the two packages as
+  alternatives and avoid overwriting the shared executable.
+- Verify the pinned SHA-256 of the [upstream amd64 deb](https://github.com/wrong-nebula/sculta/releases/tag/v0.5.1)
+  before extracting the CLI. Keep this check when `A5OS_SCULTA_DEB` points
+  to a local copy. Version `0.5.1-1+a5os1` packages upstream 0.5.1.
+  Update the version, asset, hash, notices and matching source together.
+- Run the [spacer example](README.md#sculta) in a temporary directory.
+  The mesh should be watertight and the preview should render headlessly.
+  Follow the [GPL source distribution requirements](docs/updates.md#sculta-source-distribution)
+  before publishing binaries.
+
+### NVIDIA graphics
+
+- [Detect NVIDIA PCI display and 3D controllers](packages/a5os-desktop/usr/share/a5os/nvidia.py)
+  on the running target.
+  `./a5os plan` previews the decision, `./a5os apply` installs the recommended
+  driver when needed and `./a5os verify` checks driver status. Neither plan
+  nor verify should change the installed drivers. Keep automatic driver
+  selection out of package builds, maintainer scripts and Welcome.
+- Use Ubuntu’s recommended non-free NVIDIA desktop driver from **restricted**.
+  Prefer signed modules matching the target kernel. The `-open` variant
+  uses open kernel modules with proprietary user-space components.
+  Preserve a working driver. Warn if the GPU is unsupported or Ubuntu has
+  no recommendation. Skip automatic driver changes on other hardware.
+- Preserve interactive Secure Boot prompts. If Ubuntu requests Machine
+  Owner Key (MOK) enrollment, the user confirms it during reboot. A driver
+  installed on disk can require a reboot before its modules load.
+- Test the decision with fixtures for non-NVIDIA systems, hybrid graphics,
+  unsupported GPUs, missing recommendations and existing working drivers.
+  Verify module loading after reboot on authorized NVIDIA hardware. Report
+  physical GPU and Secure Boot coverage separately from simulated results.
+
 ### Flow, browser and first run
 
 - Keep Flow as the default for `application/x-bittorrent` and
@@ -237,26 +283,34 @@ Leave internal artwork filenames alone unless all references move together.
   the live-session and system-account guards. Closing it saves the page
   in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
   Skip and Finish record `done`. A manual launch remains available.
-- Appearance changes are per user. Software installation affects the
-  machine. Keep package selection allowlisted, simulate the selection with
-  APT, show the review and request administrator approval only after consent.
-  Driver installation requires confirmation. Hand off authentication to
-  Settings or the installed application.
+- Keep the order **Welcome → Appearance → Hardware → Accounts → Finish**.
+  An older saved `Software` page resumes at Accounts. Finish summarizes
+  the appearance and dock position. Keep app selection out of Welcome.
+  Define the preinstalled software in the package manifest. The former
+  optional apps stay as they were on the target machine.
+- Appearance changes are per user. Hardware’s **Additional drivers** action
+  offers an optional review for other devices. Preserve confirmation before
+  it installs drivers system-wide. Hand off authentication to Settings or
+  the installed application.
+- Exercise [Welcome's tests](tests/welcome.py) through `tests/check.sh`.
+  Check forward navigation, saved progress including the retired page,
+  Skip, Finish and manual reopening. Refresh the five first-run previews
+  in `artwork/previews/` when the navigation or page content changes.
 
 ## Build and verification
 
 Run commands from the A5OS root unless a component guide says otherwise.
 Use Ubuntu Desktop 26.10 with the build and test dependencies listed in
-[README.md](README.md). Check desktop-specific failures against the actual
-session, GNOME versions, enabled Ubuntu archives and current APT indexes.
+[README.md](README.md). Install `ubuntu-drivers-common` before running
+`./a5os plan` if it is missing. Check desktop-specific failures against the
+actual session, GNOME versions, enabled Ubuntu archives and APT indexes.
 
 ```sh
 ./a5os --help
 ./a5os version
 ./a5os build
 (cd dist && sha256sum --check SHA256SUMS)
-./a5os plan desktop
-./a5os plan workstation
+./a5os plan
 ```
 
 `build` recompiles native packages. `plan` and `apply` can reuse native
@@ -278,9 +332,11 @@ dpkg-deb --contents "$deb"
 
 | Command | What it exercises |
 | --- | --- |
-| `bash tests/check.sh` | Lint, desktop entry and unit validation, profile plans, Welcome under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
+| `bash tests/check.sh` | Lint, desktop entry and unit validation, installation plan, Welcome navigation and saved progress under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
 | `bash tests/flow-default.sh` | Offline Flow launch and fresh and customized torrent and magnet associations |
+| `bash tests/screen-capture-default.sh` | Capture, annotation and GNOME shortcuts in a private Wayland session |
+| `bash tests/sculta-default.sh` | Offline CLI, GLB export and PNG preview from the package in `dist/` |
 | `bash tests/harbor-default.sh` | Packaged Harbor in a private Wayland session, folder association, D-Bus activation, file selection, properties, search, accessibility and user overrides |
 | `bash tests/lumen-default.sh` | Packaged Lumen and Dash to Dock in a private GNOME session, app launch, window switching, workspace shortcuts, app grid, disable and re-enable |
 | `(cd harbor && cargo test --locked)` | Harbor unit tests. Use [the Harbor guide](harbor/README.md) for component-specific graphical and integration checks |
@@ -295,8 +351,10 @@ Clippy checks aligned with the component guides.
 tree, signing home, APT configuration and rootless Podman transaction.
 Run `tests/repository.sh` through that harness. The repository test modifies
 fixture files deliberately to check rejection of corrupted metadata and
-packages. The integration test may download missing Fastfetch dependencies
-before the offline phase. Keep the host package database read-only.
+packages. The integration test expects the combined desktop and development
+dependencies locally. It may download `fastfetch`, `libyyjson0` and
+`wl-clipboard` before the offline phase. Keep the host package database
+read-only.
 
 The Snap fixture simulates snapd. A private GNOME session exercises the GUI
 without a real login. Neither proves physical device compatibility, Secure
@@ -329,8 +387,10 @@ separate actions.
 5. The client takes an independently verified full fingerprint and public
    key. Preserve scoped `Signed-By` and package selection. Preview the source
    without `--apply`. A failed channel change must leave the previous
-   configuration usable. Returning to stable can leave newer packages
-   installed until stable catches up.
+   configuration usable. A pre-0.8 source includes the retired Workstation
+   package and lacks `a5os-sculta`. Regenerate the managed source with
+   the current client before upgrading. Returning to stable can leave
+   newer packages installed until stable catches up.
 6. `./a5os updates` simulates upgrades of installed A5OS packages against
    cached APT indexes. `./a5os verify` compares an installation to the
    matching checkout. A later checkout or an already upgraded system may
@@ -347,8 +407,10 @@ For stage 5, pin the Ubuntu image digest, package sources and A5OS package
 versions. Validate an unattended install in a VM before building live media.
 Keep the graphical installer reachable in the live session. Provision
 Chromium and omit Firefox on the installed target, or arrange the browser
-step on a booted target with snapd. Check first boot, second-user login,
-networking, storage, UEFI, Secure Boot, upgrades and removal. Revalidate
+step on a booted target with snapd. Run NVIDIA detection on the installed
+system so the build machine’s hardware cannot select its driver.
+Check first boot, second-user login, networking, storage, UEFI, Secure Boot,
+upgrades and removal. Revalidate
 desktop schemas, extension compatibility and package relationships before
 changing the supported Ubuntu release.
 

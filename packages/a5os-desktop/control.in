@@ -6,14 +6,23 @@ Section: metapackages
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
 Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capture (>= @VERSION@),
- flow-torrent (>= @FLOW_VERSION@), python3-apt, gpg,
+ flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
+ python3-apt, gpg,
  git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
  ubuntu-desktop-minimal, ubuntu-session, ubuntu-settings,
  gnome-shell-ubuntu-extensions, yaru-theme-icon, fonts-lato, fonts-ubuntu,
  plymouth-theme-spinner, plymouth-label,
  ptyxis, gnome-text-editor, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1,
- gnome-control-center, ubuntu-drivers-common, update-manager, pkexec, snapd, fastfetch
-Description: A5OS desktop defaults for Ubuntu 26.10
- Includes Lumen, Harbor, Screen Capture, Flow, Dash to Dock, agent workspaces, A5OS Welcome,
- Fastfetch and the boot theme.
+ gnome-control-center, ubuntu-drivers-common, update-manager, pkexec, snapd, fastfetch,
+ build-essential, git-lfs, cmake, ninja-build, pkg-config, gdb, clang, clangd,
+ python3-venv, python3-pip, pipx, uv, nodejs, npm, golang-go, rustc, cargo,
+ jq, shellcheck, fzf, zoxide, bat, eza, tree,
+ gh, lazygit, git-delta, sqlite3, postgresql-client, redis-tools, httpie,
+ yq, hyperfine, btop, iotop, nvtop, ffmpeg, poppler-utils,
+ tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
+ podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
+Description: A5OS desktop and development tools for Ubuntu 26.10
+ Includes Lumen, Harbor, Screen Capture, Flow, Sculta, Dash to Dock, agent
+ workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
+ media utilities and rootless container tooling.
  Local preferences remain editable.

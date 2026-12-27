@@ -37,7 +37,7 @@ Use `lumen launch org.gnome.Calculator.desktop` to launch by exact ID. The launc
 
 ## Personal installation
 
-On A5OS, both profiles already include Lumen and the workspace defaults.
+A5OS installs Lumen and the workspace defaults automatically.
 Use these scripts only for a separate, per-user installation on Ubuntu.
 
 ```sh
@@ -60,7 +60,7 @@ To keep Lumen installed and return bare Super to GNOME, use `gnome-extensions di
 
 ## A5OS images
 
-Run `./a5os build` from the [A5OS root](../README.md) to build all packages. Desktop depends on `a5os-lumen`, and Workstation inherits that dependency. Desktop supplies the five workspace defaults. Lumen ships the launcher, D-Bus service and GNOME extension and enables it by default in Ubuntu sessions. Existing users with a saved extension list can run `gnome-extensions enable lumen@local` after signing in.
+Run `./a5os build` from the [A5OS root](../README.md) to build all packages. `a5os-desktop` depends on `a5os-lumen` and configures five fixed workspaces. Lumen ships the launcher, D-Bus service and GNOME extension and enables it by default in Ubuntu sessions. Existing users with a saved extension list can run `gnome-extensions enable lumen@local` after signing in.
 
 To build only Lumen, run `scripts/build-deb` from this directory with dpkg-dev and desktop-file-utils installed. It uses the parent A5OS version and writes a native package and checksum list under `lumen/dist/`. File search and a new grid are in the [roadmap](PLAN.md).
 

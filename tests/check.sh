@@ -5,14 +5,16 @@ umask 022
 cd "$(dirname "$0")/.."
 bash -n p2-setup.sh
 bash tests/agent-defaults.sh
-shellcheck packages/flow-torrent/build-deb
+shellcheck packages/{flow-torrent,sculta}/build-deb tests/sculta-default.sh
+/usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 shellcheck -x a5os screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
-./a5os plan desktop
-./a5os plan workstation
-if ./a5os plan unknown; then exit 1; fi
+./a5os plan
+for retired in desktop workstation; do
+  if ./a5os plan "$retired"; then exit 1; fi
+done
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -27,6 +29,12 @@ ln -s "$PWD/lumen" "$tmp/lumen"
 ln -s "$PWD/screen-capture" "$tmp/screen-capture"
 cd "$tmp"
 ./a5os build
+[[ $(wc -l < dist/SHA256SUMS) == 6 ]]
+bash tests/sculta-default.sh
+depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
+for tool in build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah; do
+  [[ ", $depends, " == *", $tool, "* ]]
+done
 cp dist/SHA256SUMS first
 ./a5os build
 cmp first dist/SHA256SUMS
@@ -39,16 +47,24 @@ rm harbor lumen screen-capture
 mkdir db
 tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf - . |
   tar -C db -xf -
-# Stage missing fetch dependencies in an isolated root before disabling networking.
+# Stage missing utilities in a private dpkg root before disabling networking.
 mkdir -p deps/var/lib deps/usr/bin
-if ! command -v fastfetch >/dev/null; then
-  (cd deps && apt-get download fastfetch libyyjson0)
+missing=()
+for package in libyyjson0 fastfetch wl-clipboard; do
+  if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) != installed ]]; then
+    missing+=("$package")
+  fi
+done
+if (( ${#missing[@]} )); then
+  (cd deps && apt-get download "${missing[@]}")
   mkdir -p deps/var/lib/dpkg/info
   cp db/status deps/var/lib/dpkg/
   cp db/info/*.list deps/var/lib/dpkg/info/
-  podman unshare dpkg --log=/dev/null --root="$tmp/deps" --install deps/libyyjson*.deb deps/fastfetch*.deb
+  podman unshare dpkg --log=/dev/null --root="$tmp/deps" --install deps/*.deb
   cp deps/var/lib/dpkg/status db/
-  cp deps/var/lib/dpkg/info/{fastfetch.*,libyyjson0:*} db/info/
+  for package in "${missing[@]}"; do
+    cp deps/var/lib/dpkg/info/"$package"[.:]* db/info/
+  done
 fi
 # Give dpkg private copies of the Ubuntu Firefox transitional package's files.
 # Only the Snap side of the browser transaction needs a fixture.
@@ -78,7 +94,8 @@ cp /etc/apt/sources.list.d/ubuntu.sources sources/
 cp /var/lib/apt/extended_states apt/
 mkdir -p root/{usr,etc,var,tmp,dev,proc,sys,run,root}
 ln -s usr/bin usr/lib usr/lib64 usr/sbin root/
-podman run --rm -i --network=none --read-only \
+# Keep host GPUs out of the offline test. NVIDIA selection is tested separately.
+podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/devices \
   --volume /usr:/usr:ro --volume /etc:/etc:ro --volume /usr/share:/stock:ro \
   --volume "$tmp/private-bin:/usr/bin" --volume "$tmp/share:/usr/share" --volume "$tmp/units:/usr/lib/systemd/user" \
   --volume "$tmp/system-units:/usr/lib/systemd/system" \
@@ -111,17 +128,18 @@ original=$(readlink -f "$link")
 mode=$(LC_ALL=C update-alternatives --query default.plymouth | sed -n 's/^Status: //p')
 firefox_before=$(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true)
 touch /tmp/fail-snapshot
-if ./a5os apply desktop </dev/null; then exit 1; fi
+if ./a5os apply </dev/null; then exit 1; fi
 test -e /tmp/snapshot-attempted
 test ! -e /tmp/firefox-removed
 [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true) == "$firefox_before" ]]
 rm /tmp/fail-snapshot
-./a5os apply desktop </dev/null
+./a5os apply </dev/null
 test -e /tmp/firefox-removed
 test -x /usr/bin/agent-worktree
 test -f /usr/lib/systemd/system/multi-user.target.wants/a5os-agent-limits.service
 test -f /usr/lib/systemd/user/a5osagents.slice
 test -x /usr/bin/flow
+/usr/bin/sculta --version
 desktop-file-validate /usr/share/applications/io.flowtorrent.Flow.desktop
 if dpkg-query -L flow-torrent | grep -q 'mimeinfo.cache'; then exit 1; fi
 test ! -e "$stock"
@@ -148,8 +166,8 @@ fastfetch --pipe true | grep -E '^Release +Horizon$'
 app=/usr/share/a5os/welcome
 test -f /usr/lib/systemd/user/gnome-session.target.wants/a5os-welcome.service
 desktop-file-validate /usr/share/applications/org.a5os.Welcome.desktop
-cmp "$app/a5os-workstation.deb" dist/a5os-workstation_*.deb
-apt-get -s --no-remove install "$app/a5os-workstation.deb"
+test ! -e "$app/a5os-workstation.deb"
+for tool in git-lfs cargo podman wl-copy; do command -v "$tool"; done
 if [[ $mode == auto ]]; then
   [[ $(readlink -f "$link") == /usr/share/plymouth/themes/a5os/a5os.plymouth ]]
   /usr/libexec/plymouth/plymouth-populate-initrd -t /tmp/initrd
@@ -159,11 +177,11 @@ if [[ $mode == auto ]]; then
   dpkg --remove a5os-desktop
   sha256sum --quiet --check /tmp/stock-checksums
   [[ $(readlink -f "$link") == "$original" ]]
-  ./a5os apply desktop </dev/null
+  ./a5os apply </dev/null
 fi
 update-alternatives --set default.plymouth "$original"
 [[ $(gsettings get "$dock" click-action) == "'minimize'" ]]
-./a5os apply desktop </dev/null
+./a5os apply </dev/null
 ./a5os verify
 
 # A signed upgrade must work without the checkout supplying any package paths.
@@ -183,12 +201,12 @@ subscribe testing
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
 ./a5os updates
 apt-get --only-upgrade --no-remove install a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture
-next/a5os verify desktop
+next/a5os verify
 subscribe stable
 [[ $(apt-cache policy a5os-desktop | awk '/Candidate:/ {print $2}') == "$(cat next/VERSION)" ]]
 [[ $(readlink -f "$link") == "$original" ]]
 [[ $(gsettings get "$dock" dash-max-icon-size) == 48 ]]
-if ./a5os plan desktop; then exit 1; fi
+if ./a5os plan; then exit 1; fi
 
 dpkg --remove a5os-desktop
 sha256sum --quiet --check /tmp/stock-checksums

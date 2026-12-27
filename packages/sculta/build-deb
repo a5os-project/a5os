@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Package the standalone, statically linked engine from Sculta's Linux release.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "$0")")
+out=$(realpath "$1")
+version=$(<"$src/VERSION")
+release=${version%%-*}
+asset="sculta_${release}_amd64.deb"
+sha=981c5d5a4a859cc94d90f00ed181a3f46635c8fd96de769be7106752bec70cea
+url="https://github.com/wrong-nebula/sculta/releases/download/v$release/$asset"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+if [[ -n ${A5OS_SCULTA_DEB:-} ]]; then
+  cp -- "$A5OS_SCULTA_DEB" "$tmp/$asset"
+else
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$tmp/$asset"
+fi
+cd "$tmp"
+echo "$sha  $asset" | sha256sum --check
+dpkg-deb --extract "$asset" upstream
+install -Dm755 upstream/usr/bin/sculta root/usr/bin/sculta
+install -Dm644 "$src/copyright" root/usr/share/doc/a5os-sculta/copyright
+mkdir root/DEBIAN
+cat > root/DEBIAN/control <<CONTROL
+Package: a5os-sculta
+Version: $version
+Architecture: amd64
+Section: graphics
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Homepage: https://sculta.app/
+Conflicts: sculta
+Description: Sculta headless 3D modeling engine for A5OS
+ Evaluate Sculta-Pipe models, inspect meshes, export geometry and render
+ previews locally with the standalone Rust command-line tool.
+CONTROL
+(cd root && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build root "$out/"

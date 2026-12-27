@@ -1,6 +1,6 @@
 # A5OS updates
 
-A5OS uses APT for the desktop, workstation profile, Harbor, Lumen, Screen Capture and Flow.
+A5OS uses APT for the desktop, Harbor, Lumen, Screen Capture, Flow and Sculta.
 Ubuntu continues to supply the base system and security updates. Snapd updates
 Chromium. The A5OS transformation leaves Ubuntu's sources in place.
 
@@ -41,8 +41,9 @@ gpg --show-keys --with-fingerprint "$key"
 
 Check the proposed URL and suite. The generated deb822 source embeds the
 public certificate in `Signed-By`. APT's `Include` field restricts candidates to
-`a5os-desktop`, `a5os-workstation`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture` and
-`flow-torrent`. The key stays out of the system-wide trusted keyring.
+`a5os-desktop`, `a5os-harbor`, `a5os-lumen`, `a5os-screen-capture`,
+`flow-torrent` and `a5os-sculta`.
+The key stays out of the system-wide trusted keyring.
 
 ```sh
 sudo ./a5os channel stable "$archive" --key "$key" --fingerprint "$fingerprint" --apply
@@ -57,22 +58,60 @@ file. Previewing a source works without root. Subscription does not install
 or remove software. The update preview shows policy and simulates upgrades
 for installed packages against the cached indexes.
 
-When upgrading from a release before 0.7.0, rerun the channel command above
-with the current checkout and your chosen channel. This adds Screen Capture
-to the source’s package list so APT can install the new Desktop dependency.
+Before upgrading from 0.7 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
+to make the new packages available.
 
 Review the changes in Software Updater, or use APT directly.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
-  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture flow-torrent a5os-workstation
+  a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture flow-torrent a5os-sculta
 ```
 
-The `--only-upgrade` option leaves an uninstalled Workstation profile out.
-Inspect the transaction before confirming. Reboot after kernel or boot
-changes. Sign out and back in after changes to GNOME Shell or its extensions.
-Run `./a5os verify desktop` or `./a5os verify workstation` from the source
-revision matching the installed build.
+The `--only-upgrade` option skips named packages that are absent. APT can
+still install new dependencies of the packages it upgrades. Check the
+proposed changes and disk space before confirming. Reboot after kernel or
+boot changes. Sign out and back in after changes to GNOME Shell or its
+extensions. Run `./a5os verify` from the source revision matching the
+installed build.
+
+### Upgrading from an earlier release
+
+**APT subscribers should regenerate the managed source before upgrading.**
+Sources from 0.7 and earlier include the retired `a5os-workstation`
+package and omit `a5os-sculta`. Use the updated checkout to
+repeat the [subscription steps](#subscribe-an-installed-machine) with your
+existing channel and verified publisher key. After `sudo apt-get update`,
+check `apt-cache policy a5os-sculta` for a candidate from the expected
+archive. This also adds Screen Capture and Flow to older source lists.
+The NVIDIA hardware check runs during `./a5os apply`. A package-only
+upgrade leaves GPU selection to the installed system.
+
+Starting with 0.8.0, `a5os-desktop` brings in Sculta and the development
+tools that previously required Workstation. An installed upstream `sculta`
+Debian package already supplies the CLI and stays in place. Otherwise APT
+can install `a5os-sculta` as a new desktop dependency.
+
+For a [source update](../README.md#updates), omit the old profile argument
+from `./a5os plan`, `./a5os apply` and `./a5os verify`.
+
+Welcome now moves directly from Hardware to Accounts. If you paused on the
+old Software page, setup resumes at Accounts. The upgrade leaves your
+existing LibreOffice, VLC and GIMP choices unchanged.
+
+If you have the legacy `a5os-workstation` metapackage, you can leave it
+installed. For optional cleanup, **upgrade and verify the desktop first**.
+Mark the desktop as explicitly installed so APT keeps it even if the old
+metapackage originally pulled it in. Preview the removal.
+
+```sh
+sudo apt-mark manual a5os-desktop
+apt-get -s remove a5os-workstation
+```
+
+If only the old metapackage is scheduled for removal, run
+`sudo apt-get remove a5os-workstation`. The upgraded desktop depends on the
+development tools directly. No `autoremove` step is needed.
 
 ### Switch channels or unsubscribe
 
@@ -102,12 +141,14 @@ The local test fixture creates and destroys an unrelated short-lived key.
    Ubuntu sources, dependency versions, toolchain and any vendor updates.
    Review the maintainer fields, licenses and release rights before distribution.
 2. Run `./a5os version` to see the revision. For a changed release, set a
-   strictly newer Debian version, for example
-   `./a5os version 0.7.0+ubuntu26.10.1`. Commit the version change with
-   the source. Keep Flow's upstream revision in
-   [its own version file](../packages/flow-torrent/VERSION). Update the
-   [pinned asset and SHA-256](../packages/flow-torrent/build-deb) together
-   when upgrading Flow. Advance the packaging revision when repacking changes.
+   strictly newer Debian version. For example, to advance from
+   `0.8.0+ubuntu26.10.1`, run `./a5os version 0.8.1+ubuntu26.10.1`.
+   Commit the version change with the source. [Flow](../packages/flow-torrent/VERSION)
+   and [Sculta](../packages/sculta/VERSION) each have an independent package
+   version. Update the pinned asset and SHA-256 together in the relevant
+   builder for [Flow](../packages/flow-torrent/build-deb) or
+   [Sculta](../packages/sculta/build-deb). Advance the packaging revision
+   when repacking changes.
 3. Build, compare checksums, and run the [test suite](../README.md#run-the-checks).
    Retain the complete `dist/SHA256SUMS` manifest and the exact packages it lists.
 4. Choose the full primary fingerprint and a durable **local archive directory**.
@@ -134,8 +175,29 @@ To try the archive without a web host, copy the whole directory to a
 disposable target, for example under `/srv/a5os-archive`. The `_apt` account
 needs read access to public files and traversal through their parent
 directories. Use `file:///srv/a5os-archive` as the archive URI. Keep private
-signing material on the release machine. Test both profiles, the upgrade
-from the current stable release and fresh and customized GNOME accounts.
+signing material on the release machine. Test a clean installation and
+upgrades from the previous stable release with and without the legacy
+metapackage. Verify both fresh and customized GNOME accounts. Check that
+earlier signed indexes still verify. Confirm the new six-package index
+includes `a5os-sculta` and omits `a5os-workstation`. Test with and without
+the full upstream `sculta` package installed.
+
+### Sculta source distribution
+
+Sculta is licensed under [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html#section6).
+When distributing binaries, including via APT or installation media, meet
+the license’s Corresponding Source requirements. For a download archive,
+provide equivalent access at no extra charge to the complete matching
+source and the scripts needed to build and install it. Publish clear
+directions alongside the binary and keep the source available for as long
+as required by your distribution method.
+
+Start with the exact [upstream release source](https://github.com/wrong-nebula/sculta/tree/6b63c235f32a2a57ebeb0b914f04cd6b4e669208),
+include any required dependencies, changes and packaging scripts, and verify
+the source matches the binary. The [copyright notice](../packages/sculta/copyright)
+points to upstream. A source link alone does not ensure the complete
+Corresponding Source remains available. The archive commands publish
+binary packages locally. Arrange source distribution separately.
 
 ### Promote and distribute
 
@@ -143,7 +205,7 @@ Promote only the exact version reviewed in testing. Substitute the recorded
 version below. A changed testing candidate makes this command fail.
 
 ```sh
-tested=0.6.2+ubuntu26.10.1
+tested=0.8.1+ubuntu26.10.1
 ./a5os repo promote "$tested" --root "$root" --signer "$signer"
 ./a5os repo status --root "$root" --signer "$signer"
 ```

@@ -6,14 +6,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parents[1] / 'backgrounds/a5os'
-PROFILE = HERE / 'a5os-workstation.deb'
-STEPS = ('Welcome', 'Appearance', 'Hardware', 'Software', 'Accounts', 'Finish')
-SOFTWARE = {
-    'libreoffice': ('LibreOffice', 'Documents, spreadsheets and presentations', 'x-office-document'),
-    'vlc': ('VLC', 'Play music and video in most formats', 'applications-multimedia'),
-    'gimp': ('GIMP', 'Edit photos and illustrations', 'applications-graphics'),
-    'a5os-workstation': ('A5OS Workstation', 'Git, compilers, language runtimes and Podman', 'utilities-terminal'),
-}
+STEPS = ('Welcome', 'Appearance', 'Hardware', 'Accounts', 'Finish')
 
 
 def state_path():
@@ -26,22 +19,9 @@ def read_state():
         value = state_path().read_text().strip()
     except (OSError, UnicodeError):
         return 'Welcome'
+    if value == 'Software':
+        return 'Accounts'
     return value if value in (*STEPS, 'done') else 'Welcome'
-
-
-def installed():
-    result = subprocess.run(
-        ['/usr/bin/dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\\n', *SOFTWARE],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
-    return {line.split()[0] for line in result.stdout.splitlines() if line.endswith(' installed')}
-
-
-def install_args(selection, preview):
-    if not selection or not set(selection) <= SOFTWARE.keys():
-        raise ValueError('Choose software from the catalog.')
-    names = [str(PROFILE) if key == 'a5os-workstation' else key for key in selection]
-    apt = ['/usr/bin/apt-get', '--no-remove', '-s' if preview else '-y', 'install', *names]
-    return apt if preview else ['/usr/bin/pkexec', *apt]
 
 
 def drivers():
@@ -122,7 +102,6 @@ class Welcome(Adw.ApplicationWindow):
         self.set_size_request(360, 370)
         state = read_state()
         self.completed = state == 'done'
-        self.busy = False
         self.ui = Gio.Settings.new('org.gnome.desktop.interface')
         self.dock = Gio.Settings.new('org.gnome.shell.extensions.dash-to-dock')
         self.background = Gio.Settings.new('org.gnome.desktop.background')
@@ -175,7 +154,7 @@ class Welcome(Adw.ApplicationWindow):
         logo.set_alternative_text('A5OS')
         title.add_overlay(logo)
         panel.append(title)
-        panel.append(label('Choose your desktop style, check your hardware, and add the apps you need.',
+        panel.append(label('Personalize your desktop, check your hardware, and connect your accounts.',
                            'tagline', max_width_chars=32))
         actions = Gtk.Box(spacing=8, css_classes=['greeting-actions'])
         actions.append(button('Get started', lambda: self.goto(1), 'primary pill'))
@@ -215,8 +194,8 @@ class Welcome(Adw.ApplicationWindow):
         main.append(self.counter)
         self.pages = Gtk.Stack(vexpand=True, vhomogeneous=False, hhomogeneous=False)
         self.pages.set_transition_duration(150)
-        for name, builder in zip(STEPS[1:], (self.appearance, self.hardware, self.software,
-                                             self.accounts, self.summary)):
+        builders = (self.appearance, self.hardware, self.accounts, self.summary)
+        for name, builder in zip(STEPS[1:], builders, strict=True):
             page = builder()
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             scroll.set_child(Adw.Clamp(child=page, maximum_size=640, tightening_threshold=590))
@@ -225,8 +204,7 @@ class Welcome(Adw.ApplicationWindow):
         main.append(Gtk.Separator())
         self.footer = Gtk.Box(spacing=8, css_classes=['footer'])
         self.footer.append(button('Back', lambda: self.goto(self.index-1), 'pill'))
-        self.status = label('', 'dim-label', hexpand=True, halign=Gtk.Align.CENTER)
-        self.footer.append(self.status)
+        self.footer.append(Gtk.Box(hexpand=True))
         self.next = button('Continue', self.advance, 'primary pill')
         self.footer.append(self.next)
         main.append(self.footer)
@@ -252,35 +230,25 @@ class Welcome(Adw.ApplicationWindow):
             return False
 
     def goto(self, index):
-        if self.busy:
-            return
-        if index > 3 and self.selection():
-            self.goto(3)
-            self.toast('Review or uncheck your software choices to continue.')
-            return
         self.index = index
         self.stack.set_visible_child_name('intro' if not index else 'wizard')
         if not index:
             return
-        self.pages.set_visible_child_name(STEPS[index])
+        step = STEPS[index]
+        self.pages.set_visible_child_name(step)
         self.counter.set_label(f'Step {index} of {len(STEPS)-1}')
         for i, item in enumerate(self.nav, 1):
             if i == index:
                 item.add_css_class('current')
             else:
                 item.remove_css_class('current')
-        if index == 3:
-            self.refresh_packages()
-        if index == 4:
+        if step == 'Accounts':
             self.github.set_visible(Path('/usr/bin/gh').is_file())
-        if index == 5:
+        if step == 'Finish':
             self.summary_text.set_label(self.summary_details())
-        self.update_footer()
+        self.next.set_label('Finish setup' if step == 'Finish' else 'Continue')
 
     def on_close(self, *_):
-        if self.busy:
-            self.toast('Wait for the package operation to finish.')
-            return True
         if not self.completed:
             self.save(STEPS[self.index])
         return False
@@ -291,19 +259,10 @@ class Welcome(Adw.ApplicationWindow):
             self.close()
 
     def advance(self):
-        if self.index == 5:
+        if STEPS[self.index] == 'Finish':
             self.finish()
-        elif self.index == 3 and self.selection():
-            self.review()
         else:
-            self.goto(self.index+1)
-
-    def update_footer(self, *_):
-        if not hasattr(self, 'next'):
-            return
-        count = len(self.selection()) if self.index == 3 else 0
-        self.next.set_label('Finish setup' if self.index == 5 else
-                            f'Review install ({count})' if count else 'Continue')
+            self.goto(self.index + 1)
 
     def appearance(self):
         page = self.page('Make it yours', 'Changes apply immediately to your account.')
@@ -375,7 +334,7 @@ class Welcome(Adw.ApplicationWindow):
         page.append(group)
         self.link(group, 'video-display', 'Displays', 'Resolution, scaling and monitor layout',
                   ['/usr/bin/gnome-control-center', 'display'])
-        self.link(group, 'preferences-system-network', 'Network', 'Check your connection before downloading apps',
+        self.link(group, 'preferences-system-network', 'Network', 'Check your connection and network settings',
                   ['/usr/bin/gnome-control-center', 'network'])
         self.link(group, 'computer', 'Additional drivers', 'Check Ubuntu recommendations in Terminal',
                   ['/usr/bin/ptyxis', '--standalone', '--', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
@@ -385,36 +344,6 @@ class Welcome(Adw.ApplicationWindow):
         self.link(group, 'software-update-available', 'Software Updater', 'Review system and security updates',
                   ['/usr/bin/update-manager'])
         return page
-
-    def software(self):
-        page = self.page('Choose your software', 'Optional installs apply to everyone on this computer.')
-        group = Adw.PreferencesGroup()
-        page.append(group)
-        self.checks = {}
-        for key, (name, detail, icon) in SOFTWARE.items():
-            check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-            check.connect('toggled', self.update_footer)
-            check.set_tooltip_text(name)
-            group.add(row(icon, name, detail, check))
-            self.checks[key] = check
-        if Path('/snap/bin/snap-store').exists():
-            page.append(button('Browse App Center', lambda: self.launch(['/snap/bin/snap-store']), 'flat'))
-        return page
-
-    def refresh_packages(self):
-        self.present_packages = installed()
-        for key, check in self.checks.items():
-            if key in self.present_packages:
-                check.set_active(True)
-                check.set_sensitive(False)
-                check.set_tooltip_text('Already installed')
-            elif not check.get_sensitive():
-                check.set_active(False)
-                check.set_sensitive(True)
-                check.set_tooltip_text(SOFTWARE[key][0])
-
-    def selection(self):
-        return [k for k, check in self.checks.items() if check.get_active() and check.get_sensitive()]
 
     def accounts(self):
         page = self.page('Connect your accounts', 'Use Settings or the app itself to sign in. You can also do this later.')
@@ -450,68 +379,7 @@ class Welcome(Adw.ApplicationWindow):
         mode = {'prefer-dark': 'Dark', 'prefer-light': 'Light', 'default': 'System'}[self.ui.get_string('color-scheme')]
         self.finish_image.set_filename(str(ART / ('horizon-day.jpg' if mode == 'Light' else 'horizon-dusk.jpg')))
         dock = self.dock.get_string('dock-position').lower()
-        apps = ', '.join(SOFTWARE[k][0] for k in SOFTWARE if k in installed())
-        return f'{mode} appearance  ·  Dock on the {dock}' + (f'\nInstalled tools  ·  {apps}' if apps else '')
-
-    def run_apt(self, selection, preview):
-        self.busy = True
-        self.stack.set_sensitive(False)
-        self.status.set_label('Checking packages…' if preview else 'Installing…')
-        launcher = Gio.SubprocessLauncher(flags=Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
-        launcher.setenv('LC_ALL', 'C.UTF-8', True)
-        try:
-            process = launcher.spawnv(install_args(selection, preview))
-        except GLib.Error as error:
-            self.operation_finished()
-            self.problem(error.message)
-            return
-        process.communicate_utf8_async(None, None, self.apt_result, (selection, preview))
-
-    def operation_finished(self):
-        self.busy = False
-        self.stack.set_sensitive(True)
-        self.status.set_label('')
-
-    def review(self):
-        self.run_apt(self.selection(), True)
-
-    def apt_result(self, process, result, context):
-        selection, preview = context
-        self.operation_finished()
-        try:
-            _, output, _ = process.communicate_utf8_finish(result)
-        except GLib.Error as error:
-            self.problem(error.message)
-            return
-        if not preview:
-            self.refresh_packages()
-            self.update_footer()
-        if not process.get_successful():
-            if not preview and process.get_if_exited() and process.get_exit_status() == 126:
-                self.toast('Installation canceled.')
-            else:
-                self.problem(output.strip()[-600:])
-        elif preview:
-            names = ', '.join(SOFTWARE[k][0] for k in selection)
-            summary = next((s for s in output.splitlines() if 'newly installed' in s), '')
-            dialog = Adw.AlertDialog(heading='Install software?', body=f'{names}\n\n{summary}\n\nAdministrator approval is required.')
-            dialog.add_response('cancel', 'Cancel')
-            dialog.add_response('install', 'Install')
-            dialog.set_response_appearance('install', Adw.ResponseAppearance.SUGGESTED)
-            dialog.set_close_response('cancel')
-            dialog.connect('response', lambda _, answer: self.run_apt(selection, False) if answer == 'install' else None)
-            dialog.present(self)
-        elif set(selection) <= self.present_packages:
-            self.toast('Software installed.')
-            self.goto(4)
-        else:
-            self.problem('Some packages are still missing. Review your selection and retry.')
-
-    def problem(self, detail):
-        dialog = Adw.AlertDialog(heading='Could not install software',
-                                 body=detail or 'Check your connection and package sources, then retry.')
-        dialog.add_response('close', 'Close')
-        dialog.present(self)
+        return f'{mode} appearance  ·  Dock on the {dock}'
 
 
 def activate(app):
