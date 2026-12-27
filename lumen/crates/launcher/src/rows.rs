@@ -1,4 +1,6 @@
 //! A row owns the target it displays, even while GIO refreshes the catalog.
+#[path = "../../app_icon.rs"]
+mod app_icon;
 use crate::{Catalog, actions::Action};
 use gio_unix::DesktopAppInfo;
 use gtk::{gdk, gio, glib, pango, prelude::*};
@@ -110,7 +112,9 @@ pub fn factory(dragging: Rc<Cell<bool>>) -> gtk::SignalListItemFactory {
         let name = image.next_sibling().and_downcast::<gtk::Label>().unwrap();
         let badge = row.last_child().and_downcast::<gtk::Label>().unwrap();
         badge.set_visible(!matches!(*target, Row::App(..)));
-        let icon = target.application().and_then(|(_, app)| app.icon());
+        let icon = target.application().and_then(|(_, app)| {
+            app_icon::resolve(app, &gtk::IconTheme::for_display(&image.display()))
+        });
         if let Some(icon) = icon {
             image.set_from_gicon(&icon);
         } else {
@@ -176,8 +180,7 @@ fn install_drag(row: &gtk::Box, item: &gtk::ListItem, dragging: Rc<Cell<bool>>) 
             let id = app.id()?;
             let widget = source.widget()?;
             let theme = gtk::IconTheme::for_display(&widget.display());
-            let icon = app
-                .icon()
+            let icon = app_icon::resolve(app, &theme)
                 .unwrap_or_else(|| gio::ThemedIcon::new("application-x-executable").upcast());
             let image = theme.lookup_by_gicon(
                 &icon,

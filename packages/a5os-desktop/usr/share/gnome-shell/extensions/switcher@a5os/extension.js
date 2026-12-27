@@ -1,5 +1,6 @@
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -31,6 +32,20 @@ function windowsOn(workspace) {
     return [...windows];
 }
 
+function appIcon(app, size) {
+    const info = app?.get_app_info();
+    const icon = info?.get_icon();
+    const id = info?.get_id();
+    if (id && icon instanceof Gio.FileIcon && icon.get_file().get_path()?.startsWith('/snap/')) {
+        return new St.Icon({
+            icon_name: id.replace(/\.desktop$/, ''),
+            fallback_gicon: icon,
+            icon_size: size,
+        });
+    }
+    return app?.create_icon_texture(size);
+}
+
 function cardFor(window, width, height) {
     const app = Shell.WindowTracker.get_default().get_window_app(window);
     const card = new St.BoxLayout({
@@ -51,12 +66,12 @@ function cardFor(window, width, height) {
             y_align: Clutter.ActorAlign.CENTER,
         });
     } else {
-        preview.child = app?.create_icon_texture(64) ?? null;
+        preview.child = appIcon(app, 64) ?? null;
     }
     card.add_child(preview);
 
     const caption = new St.BoxLayout({style_class: 'horizon-caption'});
-    caption.add_child(app?.create_icon_texture(24) ??
+    caption.add_child(appIcon(app, 24) ??
         new St.Icon({icon_name: 'application-x-executable', icon_size: 24}));
     const title = new St.Label({y_align: Clutter.ActorAlign.CENTER});
     const update = () => {

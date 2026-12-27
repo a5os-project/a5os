@@ -10,3 +10,24 @@
     background-image: url("../../../backgrounds/a5os/wordmark.svg");
     background-size: contain;
 }
+
+/* Keep the account name and password entry together as on the sign-in page. */
+.unlock-dialog .user-widget.vertical {
+    margin-top: 156px;
+    spacing: 0;
+}
+.unlock-dialog .user-widget.vertical .user-widget-label {
+    font-weight: 600;
+    font-size: 1.65em;
+    margin-bottom: 0.45em;
+}
+.unlock-dialog .user-widget.vertical .user-icon,
+.unlock-dialog .user-widget.vertical .user-icon StIcon {
+    icon-size: 0;
+    width: 0;
+    height: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+}

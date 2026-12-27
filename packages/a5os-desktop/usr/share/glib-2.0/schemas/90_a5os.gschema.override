@@ -142,6 +142,7 @@ background-repeat='no-repeat'
 background-color='#080607'
 
 [org.gnome.desktop.interface:GNOME-Greeter]
+icon-theme='A5OS'
 font-rendering='manual'
 font-antialiasing='grayscale'
 font-hinting='slight'

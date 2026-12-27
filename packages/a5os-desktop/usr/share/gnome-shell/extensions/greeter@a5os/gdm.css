@@ -1,14 +1,21 @@
-/* GDM only. Keep the system's normal layout, error messages and focus cues. */
+/* GDM anchors the prompt a fixed distance above the screen midpoint. */
 .login-dialog .user-widget.vertical {
-    spacing: 16px;
+    margin-top: 156px;
+    spacing: 0;
 }
-.login-dialog .user-widget.vertical .user-icon {
-    icon-size: 104px;
-    background-color: rgba(32, 24, 27, 0.84);
-    border: 2px solid rgba(255, 201, 168, 0.50);
+.login-dialog .user-widget.horizontal {
+    spacing: 0;
+    padding: 10px 12px;
 }
-.login-dialog .user-widget.vertical .user-icon StIcon {
-    padding: 22px;
+.login-dialog .user-widget .user-icon,
+.login-dialog .user-widget .user-icon StIcon {
+    icon-size: 0;
+    width: 0;
+    height: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
 }
 .login-dialog .user-widget.vertical .user-widget-label {
     color: #fff5ec;

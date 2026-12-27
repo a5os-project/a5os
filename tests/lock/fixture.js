@@ -124,6 +124,9 @@ async function run() {
     tap(Clutter.KEY_Return);
     await delay(900);
     check(!clock.visible && dialog._authPrompt?._userVerifier instanceof Verifier, 'Missing fake prompt');
+    const account = dialog._authPrompt._userWell.child;
+    checkBounds(account._label);
+    check(!account._avatar.width || !account._avatar.height, 'Unexpected unlock avatar');
     checkBounds(dialog._authPrompt._entry);
     checkBounds(dialog._otherUserButton);
     check(dialog._authPrompt.contains(global.stage.key_focus), 'Prompt did not get focus');

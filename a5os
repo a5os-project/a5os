@@ -20,7 +20,7 @@ Usage: ./a5os build
 
 build   Create the .deb files and SHA256SUMS in dist/.
 plan    Show defaults, check NVIDIA graphics and simulate APT with current indexes.
-apply   Install packages, set Ghostty, Chromium and Flow defaults and remove Ptyxis and Firefox.
+apply   Install packages, set Ghostty, Chromium and Flow defaults and remove stock Ptyxis and Firefox.
         Replace Ubuntu Dock and install recommended NVIDIA drivers on supported GPUs.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
@@ -131,6 +131,7 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$tree/"
+  /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
   chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
@@ -212,7 +213,7 @@ if [[ $action == plan ]]; then
   echo "Enables window tiling, overview, Alt+Tab, overlays, power and lock styling. Super+Ctrl+L locks, Super+L changes layouts."
   echo "Files handles folders, Show in Folder and archives in new Ubuntu profiles."
   echo "Includes Settings, Preview for images and PDFs, Editor for text and Player for audio and video."
-  echo "Sets Ghostty as the default terminal, replaces Ptyxis dock pins and removes Ptyxis if present."
+  echo "Sets Ghostty as the default terminal, replaces stock Ptyxis and keeps manually installed terminals."
   echo "Flow handles .torrent files and magnet links. Includes the A5OS agent workspace tools."
   echo "Includes Sculta for headless 3D modeling and rendering."
   echo "Includes compilers, language runtimes, database clients, media tools and rootless Podman."
@@ -226,7 +227,7 @@ if [[ $action == plan ]]; then
   echo "APT simulation only. No system changes."
   apt-get -s --no-remove install "${files[@]}"
 else
-  echo "Ghostty becomes the default terminal. The Ptyxis package will be removed."
+  echo "Ghostty becomes the default terminal. Automatically installed Ptyxis will be removed."
   echo "Chromium becomes the default. Firefox deb and Snap will be removed. Back up Firefox data separately. The temporary Snap backup is deleted on success."
   admin=()
   if (( EUID != 0 )); then admin=(sudo); fi

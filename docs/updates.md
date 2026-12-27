@@ -136,16 +136,19 @@ can install `a5os-sculta` as a new desktop dependency.
 
 The desktop package installs Ghostty from Ubuntu Universe
 and sets the Ubuntu session defaults. A package-only upgrade leaves Ptyxis
-installed. Run `./a5os apply` as your desktop user to replace existing Ptyxis
-dock pins and remove Ptyxis before running `./a5os verify`. Review the full
-transformation with `./a5os plan` first.
+installed. Run `./a5os apply` as your desktop user to replace stock Ptyxis
+dock pins and remove automatically installed Ptyxis before running
+`./a5os verify`. Review the full transformation with `./a5os plan` first.
 
 For a [source update](../README.md#updates), omit the old profile argument
 from `./a5os plan`, `./a5os apply` and `./a5os verify`.
 
 Welcome now moves directly from Hardware to Accounts. If you paused on the
-old Software page, setup resumes at Accounts. The upgrade leaves your
-existing LibreOffice, VLC and GIMP choices unchanged.
+old Software page, setup resumes at Accounts. Package-only upgrades leave
+optional apps in place. The
+[transformation](../README.md#package-cleanup) removes Ubuntu apps
+installed automatically, including LibreOffice and duplicate viewers. It preserves manually
+installed apps and their required dependencies. VLC and GIMP stay in place.
 
 If you have the legacy `a5os-workstation` metapackage, you can leave it
 installed. For optional cleanup, **upgrade and verify the desktop first**.

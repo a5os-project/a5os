@@ -15,7 +15,8 @@ const fixture={
     is_logged_in:()=>false, is_local_account:()=>true,is_system_account:()=>false,connectObject(){},
 };
 const multi=GLib.getenv('MULTI')==='1';
-const users={is_loaded:true, list_users:()=>multi?[fixture,{...fixture,get_real_name:()=> 'Morgan', get_user_name:()=> 'other'}]:[fixture],connectObject(){}};
+const users={is_loaded:true, list_users:()=>multi?[fixture,{...fixture,get_real_name:()=> 'Morgan', get_user_name:()=> 'other',
+    get_icon_file:()=> GLib.getenv('SRC') + '/backgrounds/a5os/horizon-day.jpg'}]:[fixture],connectObject(){}};
 class Verifier extends Signals.EventEmitter {
     needsUsername(){return true;}
     cancelRequested(){return false;}
@@ -32,8 +33,22 @@ class Verifier extends Signals.EventEmitter {
         }));
     }
 }
+function checkNameOnly(widget) {
+    const [width, height] = widget._avatar.get_transformed_size();
+    if ((width > 0 && height > 0) || !widget._label.mapped || !widget._label.width)
+        throw new Error('Expected the account name without a portrait');
+}
+
 async function capture(name) {
     const d = Main.screenShield?._dialog;
+    if (name === 'prompt') {
+        checkNameOnly(d._authPrompt._userWell.child);
+        if (!d._authPrompt.contains(global.stage.key_focus))
+            throw new Error('Missing keyboard focus on sign-in');
+    } else {
+        for (const user of users.list_users())
+            checkNameOnly(d._userList.getItemFromUserName(user.get_user_name())._userWidget);
+    }
     print('PREVIEW login state',d?._userListLoaded,d?._userName,d?._authPrompt.visible,d?._userSelectionBox.visible);
     let stream = Gio.File.new_for_path(GLib.getenv('OUT')+'/'+name+'.png').replace(null,false,Gio.FileCreateFlags.NONE,null);
     await new Shell.Screenshot().screenshot(false,stream);
@@ -67,7 +82,7 @@ export default class Fixture extends Extension {
             d?._authPrompt.cancel();
             GLib.timeout_add_once(GLib.PRIORITY_DEFAULT,850,()=>{
                 if(d._authPrompt.visible || !d._userSelectionBox.visible) throw new Error('Cancellation failed');
-                capture('chooser');
+                capture('chooser').catch(logError);
             });
         });
     }

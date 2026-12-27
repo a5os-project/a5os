@@ -15,11 +15,13 @@ select, purge = helper['select'], helper['purge']
 chinese_input = helper['chinese_input']
 unused_libraries = helper['unused_libraries']
 check_welcome = helper['check_welcome']
+stock_apps = helper['stock_apps']
 optional, chinese = helper['OPTIONAL'], helper['CHINESE']
 
 
 def package(state=apt_pkg.CURSTATE_INSTALLED, held=False):
-    return SimpleNamespace(current_state=state, version_list=[1],
+    return SimpleNamespace(current_state=state, version_list=[1], rev_depends_list=[],
+                           current_ver=1 if state == apt_pkg.CURSTATE_INSTALLED else None,
                            selected_state=apt_pkg.SELSTATE_HOLD if held else apt_pkg.SELSTATE_INSTALL)
 
 
@@ -41,7 +43,70 @@ class Cleanup(unittest.TestCase):
         keep = ('clang', 'clangd', 'libllvm22', 'llvm-22-linker-tools', 'nodejs',
                 'openbox', 'imagemagick', 'gnome-shell', 'a5os-desktop')
         cache = {p: package() for p in targets + keep}
-        self.assertCountEqual(select(cache, True)[0], targets)
+        deps = SimpleNamespace(is_auto_installed=lambda p: True)
+        self.assertCountEqual(select(cache, True, apps=stock_apps(cache, deps))[0], targets)
+
+    def test_application_defaults(self):
+        apps = ('loupe', 'papers', 'gnome-text-editor', 'libreoffice-calc',
+                'transmission-gtk', 'file-roller', 'showtime')
+        utilities = ('gnome-calculator', 'gnome-disk-utility', 'ghostty', 'flow-torrent',
+                     'nautilus', 'gnome-control-center', 'orca', 'gnome-clocks')
+        cache = {p: package() for p in apps + utilities}
+        deps = SimpleNamespace(is_auto_installed=lambda p: True)
+        self.assertCountEqual(stock_apps(cache, deps), apps)
+        deps.is_auto_installed = lambda p: False
+        self.assertEqual(stock_apps(cache, deps), ())
+        self.assertCountEqual(stock_apps(cache, deps, image=True), apps)
+        cache = {p: package(apt_pkg.CURSTATE_NOT_INSTALLED) for p in apps + utilities}
+        remove, exclude = select(cache, True, apps=stock_apps(cache, deps))
+        self.assertEqual(remove, [])
+        self.assertCountEqual(exclude, [p+'-' for p in apps])
+
+    def test_retained_configuration_and_held_apps(self):
+        cache = {'papers': package(apt_pkg.CURSTATE_CONFIG_FILES), 'loupe': package(held=True)}
+        deps = SimpleNamespace(is_auto_installed=lambda p: True)
+        self.assertEqual(stock_apps(cache, deps), ('loupe',))
+        with self.assertRaisesRegex(SystemExit, 'loupe is held'):
+            select(cache, False, apps=stock_apps(cache, deps))
+
+    def test_terminal_provider_before_and_after_upgrade(self):
+        terminal = package()
+        terminal.rev_depends_list.append(SimpleNamespace(
+            parent_pkg=SimpleNamespace(name='apport-gtk', current_ver=1),
+            parent_ver=1, dep_type='Depends'))
+        cache = {'gnome-terminal': terminal}
+        deps = SimpleNamespace(is_auto_installed=lambda p: True)
+        self.assertEqual(stock_apps(cache, deps), ())
+        self.assertEqual(stock_apps(cache, deps, upgrading=True), ('gnome-terminal',))
+        cache['a5os-desktop'] = package()
+        self.assertEqual(stock_apps(cache, deps), ('gnome-terminal',))
+        deps.is_auto_installed = lambda p: False
+        self.assertEqual(stock_apps(cache, deps), ())
+
+    def test_keep_manual_suite_dependencies(self):
+        names = ('libreoffice-writer', 'libreoffice-core', 'libreoffice-common', 'loupe')
+        cache = {name: package() for name in names}
+        for name, pkg in cache.items():
+            pkg.name = name
+        deps = SimpleNamespace(is_auto_installed=lambda p: p.name != 'libreoffice-writer')
+        for parent, child in zip(names[:2], names[1:]):
+            cache[child].rev_depends_list.append(SimpleNamespace(
+                parent_pkg=cache[parent], parent_ver=1, dep_type='Depends'))
+        self.assertEqual(stock_apps(cache, deps), ('loupe',))
+        cache['loupe'].rev_depends_list.append(SimpleNamespace(
+            parent_pkg=SimpleNamespace(name='my-app', current_ver=1),
+            parent_ver=1, dep_type='PreDepends'))
+        self.assertEqual(stock_apps(cache, deps), ())
+
+    def test_old_desktop_dependency(self):
+        editor = package()
+        editor.rev_depends_list.append(SimpleNamespace(
+            parent_pkg=SimpleNamespace(name='a5os-desktop', current_ver=1),
+            parent_ver=1, dep_type='Depends'))
+        cache = {'gnome-text-editor': editor}
+        deps = SimpleNamespace(is_auto_installed=lambda p: True)
+        self.assertEqual(stock_apps(cache, deps), ())
+        self.assertEqual(stock_apps(cache, deps, upgrading=True), ('gnome-text-editor',))
 
     def test_keep_manual_and_in_use_libraries(self):
         name = 'libvte-2.91-gtk4-0'

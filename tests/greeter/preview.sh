@@ -16,6 +16,8 @@ cp "$src"/glib-2.0/schemas/90_a5os.gschema.override "$tmp/schemas/"
 sed -i "s|/usr/share/backgrounds/a5os/|$src/backgrounds/a5os/|g" "$tmp/schemas/90_a5os.gschema.override"
 glib-compile-schemas --strict "$tmp/schemas"
 target="$tmp/share/gnome-shell/extensions"
+cp -R "$src/icons" "$tmp/share/"
+/usr/bin/python3 -I ../../packages/a5os-desktop/icons/build.py "$tmp/share/icons/A5OS"
 cp -r "$src/gnome-shell/extensions/greeter@a5os" "$target/"
 cp fixture.js "$target/aa-fixture@local/extension.js"
 echo '{"name":"Preview","description":"Fake login services","shell-version":["51"],"uuid":"aa-fixture@local","session-modes":["gdm"]}' > "$target/aa-fixture@local/metadata.json"
@@ -26,6 +28,7 @@ env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 OUT="$o
  LIBGL_ALWAYS_SOFTWARE=1 GDM_GREETER_TEST=1 WAYLAND_DISPLAY=a5os-private-preview \
  timeout 16s dbus-run-session -- bash -eu >"$output/session.log" 2>&1 <<'RUN'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+test "$(gsettings get org.gnome.desktop.interface icon-theme)" = "'A5OS'"
 gsettings get org.gnome.shell enabled-extensions |grep -F greeter@a5os
 test "$(gsettings get org.gnome.shell disable-user-extensions)" = false
 gsettings set org.gnome.shell enabled-extensions "['aa-fixture@local','greeter@a5os']"

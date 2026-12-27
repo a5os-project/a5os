@@ -16,6 +16,16 @@ old, new = terminal['PTYXIS'], terminal['GHOSTTY']
 
 
 class TerminalPins(unittest.TestCase):
+    def test_manual_ptyxis_is_preserved(self):
+        with patch.dict(terminal['main'].__globals__, check_default=lambda: None), \
+                patch('subprocess.run') as run, patch('subprocess.check_output', return_value='ptyxis\n'):
+            run.return_value = subprocess.CompletedProcess([], 0, stdout='installed')
+            terminal['main']('verify')
+            with patch('os.geteuid', return_value=0):
+                terminal['main']('apply')
+            for call in run.call_args_list:
+                self.assertNotIn('--remove', call.args[0])
+
     def test_pins(self):
         shell = Gio.Settings.new('org.gnome.shell')
         for before, after in [

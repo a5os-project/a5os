@@ -11,8 +11,10 @@ cp -r packages/a5os-desktop/usr/share/gnome-shell/extensions/switcher@a5os "$ext
 cp tests/switcher/observer.js "$extensions/switcher-test@local/extension.js"
 echo '{"uuid":"switcher-test@local","name":"Observer","description":"Tests only","shell-version":["51"]}' > "$extensions/switcher-test@local/metadata.json"
 cp -r packages/a5os-desktop/usr/share/icons "$tmp/data/"
+/usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$tmp/data/icons/A5OS"
 mkdir -p "$tmp/data/applications"
-for icon in accessories-calculator org.gnome.TextEditor org.gnome.Loupe org.gnome.Nautilus; do
+install -m644 apps/data/org.a5os.{Editor,Preview}.svg harbor/data/io.github.andershfranzen.Harbor.svg -t "$tmp/data/icons/hicolor/scalable/apps/"
+for icon in org.gnome.Calculator org.a5os.Editor org.a5os.Preview io.github.andershfranzen.Harbor; do
     printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' "$icon" "$icon" \
         > "$tmp/data/applications/org.a5os.Test${icon//-/}.desktop"
 done

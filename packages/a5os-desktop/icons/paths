@@ -1,0 +1,353 @@
+# Names | rounded stroke | optional solid fill. Coordinates use a 16 px grid.
+window-close process-stop|M3.5 3.5l9 9m0-9-9 9
+window-minimize list-remove value-decrease|M2.5 8h11
+window-maximize checkbox|M4 2h8q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V4q0-2 2-2Z
+window-restore view-restore|M5 5V3q0-1 1-1h7q1 0 1 1v7q0 1-1 1h-2M3 5h7q1 0 1 1v7q0 1-1 1H3q-1 0-1-1V6q0-1 1-1Z
+window-new tab-new openbox|M14 6V3Q14 2 13 2H3Q2 2 2 3V13Q2 14 3 14H7M11.5 8.5v6M8.5 11.5h6
+open-menu|M2 3.5h12M2 8h12M2 12.5h12
+view-more|M8 3h.1M8 13h.1M8 8h.1
+view-more-horizontal|M3 8h.1M8 8h.1M13 8h.1
+list-add value-increase|M2.5 8h11M8 2.5v11
+object-select edit-select|M2 8l4 4 8-9
+list-drag-handle|M5 3h.2M11 3h.2M5 8h.2M11 8h.2M5 13h.2M11 13h.2
+go-next|M6 3l5 5-5 5
+go-previous|M10 3 5 8l5 5
+go-up|M3 10l5-5 5 5
+go-down|M3 6l5 5 5-5
+pan-down||M2 5h12l-6 7Z
+pan-up||M2 11h12L8 4Z
+pan-end||M5 2l7 6-7 6Z
+pan-start||M11 2 4 8l7 6Z
+go-first|M3 2v12M12 3 7 8l5 5
+go-last|M13 2v12M4 3l5 5-5 5
+go-top|M2 3h12M3 12l5-5 5 5
+go-bottom|M2 13h12M3 4l5 5 5-5
+go-jump|M3 13 13 3M5 3h8v8
+view-fullscreen zoom-fit-best|M2 6V2h4M10 2h4v4M2 10v4h4M14 10v4h-4
+view-grid applications-utilities preferences-desktop-apps org.gnome.Settings-applications|M2 2h4.5v4.5H2ZM9.5 2H14v4.5H9.5ZM2 9.5h4.5V14H2ZM9.5 9.5H14V14H9.5Z
+view-app-grid view-app-grid-ubuntu||M1 1h3v3H1zM6.5 1h3v3h-3zM12 1h3v3h-3zM1 6.5h3v3H1zM6.5 6.5h3v3h-3zM12 6.5h3v3h-3zM1 12h3v3H1zM6.5 12h3v3h-3zM12 12h3v3h-3z
+view-list view-list-bullet|M2 3.5h.2M2 8h.2M2 12.5h.2M6 3.5h8M6 8h8M6 12.5h8
+view-list-ordered|M2 2v3M1 9q4-2 1 2l-1 2h3M7 3h7M7 8h7M7 13h7
+view-refresh software-update-available system-reboot|M14 6a6.2 6.2 0 0 0-11-2L2 6m0-4v4h4M2 10a6.2 6.2 0 0 0 11 2l1-2m0 4v-4h-4
+sidebar-show|M3 2.5h10q1 0 1 1v9q0 1-1 1H3q-1 0-1-1v-9q0-1 1-1ZM6 3v10
+sidebar-show-right|M3 2.5h10q1 0 1 1v9q0 1-1 1H3q-1 0-1-1v-9q0-1 1-1ZM10 3v10
+view-sort-ascending|M2 3h6M2 7h4M2 11h2M11 14V3m-3 3 3-3 3 3
+view-sort-descending|M2 3h6M2 7h4M2 11h2M11 2v11m-3-3 3 3 3-3
+view-reveal|M1 8Q8-3 15 8Q8 19 1 8ZM10 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z
+view-conceal|M1 8q1-2 3-3M7 3q5-1 8 5l-2 3M10 13q-6 1-9-5M2 2l12 12
+view-pin|M5 2h6l-1 5 3 3H3l3-3ZM8 10v5
+view-continuous|M3 1h10v4H3ZM3 8h10v6H3Z
+view-dual|M2 2h12v12H2ZM8 2v12
+view-paged|M3 2h10v12H3Z
+view-wrapped|M2 3h12M2 7h10a3 3 0 0 1 0 6H8l2-2M2 11h2
+view-mirror object-flip-horizontal|M8 2v12M5 5 1 12h4ZM11 5l4 7h-4Z
+object-flip-vertical|M2 8h12M5 5l7-4v4ZM5 11l7 4v-4Z
+system-search edit-find preferences-system-search org.gnome.Settings-search|M11.5 6.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM10.5 10.5l4 4
+edit-find-replace|M9 5a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM8 8l3 3M3 13h11V8
+edit-undo document-revert|M6 2 2 6l4 4M2 6h7q5 0 5 5v2
+edit-redo|M10 2l4 4-4 4M14 6H7q-5 0-5 5v2
+object-rotate-right|M14 6a6 6 0 1 0 0 4M14 2v4h-4
+object-rotate-left|M2 6a6 6 0 1 1 0 4M2 2v4h4
+zoom-in|M11.5 6.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM10.5 10.5l4 4M4.5 6.5h4M6.5 4.5v4
+zoom-out|M11.5 6.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM10.5 10.5l4 4M4.5 6.5h4
+zoom-original|M2 5l2-2v10M11 5l2-2v10M8 6h.1M8 10h.1
+edit-copy edit-select-all|M6 5h7q1 0 1 1v7q0 1-1 1H6q-1 0-1-1V6q0-1 1-1ZM2 10V3q0-1 1-1h7
+edit-paste|M5 3H3v11h10V3h-2M6 1.5h4v3H6ZM6 8h4M6 11h2
+edit-cut|M6 4a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 1 1 4.5 0ZM6 12a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 1 1 4.5 0ZM5.5 5.5 14 13M5.5 10.5 14 3
+edit-clear|M6 3h8v10H6L1 8ZM7 6l4 4M7 10l4-4
+edit-clear-all list-remove-all|M2 3h12M2 7h6M2 11h4M10 10l4 4m0-4-4 4
+edit-delete user-trash|M2 4h12M6 2h4M3.5 4l1 10h7l1-10
+user-trash-full|M2 5h12M3 3l8-2M3.5 5l1 9h7l1-9M7 8v3M9 8v3
+document-edit text-editor accessories-text-editor|M2 14l1-4 8-8q1-1 2 0l1 1q1 1 0 2l-8 8ZM9 4l3 3
+document-new|M8 14H3V2h6l4 4v1M9 2v4h4M12 9v6M9 12h6
+document-open folder-open|M1.5 12V3H6l2 2h5v2M2 13l2-6h11l-2 6Z
+document-open-recent emoji-recent preferences-system-time org.gnome.Settings-time|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM8 4v4l3 2
+document-save|M8 1.5v9M4.5 7 8 10.5 11.5 7M2 10v4h12v-4
+document-save-as|M2 13V2h9l3 3v1M5 2v4h5V2M6 14l1-3 5-5 2 2-5 5Z
+document-properties|M3 2h10v12H3ZM6 5h4M6 8h4M6 11h2
+document-print printer org.gnome.Settings-printers|M4 6V2h8v4M4 12H2V6h12v6h-2M5 10h6v4H5Z
+document-print-preview|M3 11V2h9v3M11 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM11 11l3 3
+document-page-setup|M3 2h10v12H3ZM6 5v6M10 5v6
+folder inode-directory system-file-manager|M2.5 3H6l2 2h5.5q1 0 1 1v6q0 1-1 1h-11q-1 0-1-1V4q0-1 1-1Z
+folder-new|M6 13H2V3h4l2 2h6v2M11 8v6M8 11h6
+folder-visiting folder-drag-accept|M6 13H2V3h4l2 2h6v2M7 11l2 2 5-5
+folder-documents text-x-generic x-office-document format-text-plaintext|M3 1.5h6l4 4v9H3ZM9 2v4h4M6 8.5h4M6 11.5h3
+folder-download|M8 2v9M3.5 7 8 11.5 12.5 7M3 14h10
+folder-music audio-x-generic applications-multimedia|M6 12V4l8-2v9M6 6.5l8-2|M6 12a2.5 2 0 1 1-5 0 2.5 2 0 1 1 5 0M14 11a2.5 2 0 1 1-5 0 2.5 2 0 1 1 5 0
+folder-pictures image-x-generic preferences-desktop-wallpaper insert-image|M3 2h10q1 0 1 1v10q0 1-1 1H3q-1 0-1-1V3q0-1 1-1ZM2 11l4-4 4 4 2-2 2 2M10.5 5.5h.1
+folder-videos video-x-generic|M2 3h12v10H2Z|M6 5l5 3-5 3Z
+folder-projects text-x-script|M4.5 4 1 8l3.5 4M11.5 4 15 8l-3.5 4M9 2 7 14
+folder-templates|M2 2h12v12H2ZM2 6h12M6 6v8
+folder-remote network-server|M2 2h12v5H2ZM2 9h12v5H2ZM5 4.5h.1M5 11.5h.1
+folder-saved-search|M5 13H2V3h4l2 2h6v2M12 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 12l2 2
+user-bookmarks|M4 2h8v12l-4-3-4 3Z
+user-home go-home|M1 7.5L8 2l7 5.5M3 6.5V14h10V6.5M7 14v-4h2v4
+user-desktop video-display computer preferences-desktop-display video-single-display org.gnome.Settings-display|M2 2.5h12v9H2ZM5 14h6M8 12v2
+drive-harddisk drive-harddisk-solidstate drive-harddisk-system|M2 9l2-7h8l2 7v4H2ZM2 9h12M5 11h.1
+drive-removable-media media-removable media-flash|M4 6h8v8H4ZM5 6V2h6v4M7 11h2
+media-eject|M2.5 13h11|M8 2l7 8H1Z
+utilities-terminal system-run|M2 2.5h12v11H2ZM5 6l2 2-2 2M9 10h2
+accessories-calculator|M3 1.5h10v13H3ZM3 6h10M6 9h.1M10 9h.1M6 12h.1M10 12h.1
+# Settings, shell and notifications
+preferences-system applications-system preferences-other multimedia-volume-control org.gnome.Settings-system preferences-ubuntu-panel|M2 5h3m4 0h5M2 11h6m4 0h2M9 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0
+preferences-desktop-appearance org.gnome.Settings-appearance preferences-desktop|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z|M8 2a6 6 0 0 0 0 12Z
+preferences-color color-select applications-graphics org.gnome.Settings-color|M14.5 7C14 0 2 0 1.5 8Q2 14 8 14Q10 14 9 11Q8 9 12 9Q14.5 9 14.5 7ZM5 8h.1M7 5h.1M11 6h.1
+preferences-desktop-multitasking focus-windows org.gnome.Settings-multitasking|M2 2h9v3M5 10H2V2M5 6h9v8H5Z
+preferences-desktop-keyboard-shortcuts|M5 5a2 2 0 1 1-2-2q2 0 2 2v6a2 2 0 1 1-2-2h10a2 2 0 1 1-2 2V5a2 2 0 1 1 2 2H3
+preferences-desktop-locale web-browser org.gnome.Settings-region|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM2 8h12M8 2Q3 8 8 14Q13 8 8 2Z
+preferences-system-devices|M8 11H2V3h10v2M4 13h3M10 7h4v7h-4Z
+preferences-system-details dialog-information help-about org.gnome.Settings-about|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM8 5h.1M8 8v3
+preferences-system-privacy security-high org.gnome.Settings-privacy org.canonical.certified_neutral|M2 3Q6 3 8 1Q10 3 14 3V7Q14 12 8 15Q2 12 2 7ZM5 8l2 2 4-4
+security-medium|M2 3 8 1 14 3V7Q14 12 8 15Q2 12 2 7ZM8 5v3M8 11h.1
+security-low|M2 3 8 1 14 3V7Q14 12 8 15Q2 12 2 7ZM6 6l4 4m0-4-4 4
+preferences-system-network preferences-system-network-proxy network-workgroup preferences-system-sharing org.gnome.Settings-network org.gnome.Settings-sharing|M6 2h4v4H6ZM8 6v3M3 11V9h10v2M1.5 11h3v3h-3ZM11.5 11h3v3h-3Z
+preferences-desktop-accessibility org.gnome.Settings-accessibility orca|M9 2.5a1 1 0 1 1-2 0 1 1 0 1 1 2 0ZM2 5l6 1 6-1M8 6v3l-4 5m4-5 4 5
+preferences-system-notifications alarm org.gnome.Settings-notifications org.gnome.Evolution-alarm-notify|M2 12q2-2 2-6a4 4 0 1 1 8 0q0 4 2 6ZM7 14.5h2
+dialog-error|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM6 6l4 4m0-4-4 4
+dialog-warning software-update-urgent emblem-important weather-severe-alert apport|M1 14 8 1.5 15 14ZM8 6.5V9M8 11.5h.1
+dialog-question help-faq system-help help-browser|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM6 6q.5-2 2.5-1.6T9 8L8 9M8 11.5h.1
+action-unavailable|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM4 4l8 8
+user-info avatar-default user-available|M11 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM2.5 14q.5-4 5.5-4t5.5 4Z
+system-users folder-publicshare goa-panel preferences-system-parental-controls org.gnome.Settings-users org.gnome.Settings-online-accounts org.gnome.goa-daemon|M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM1 13q0-4 4.5-4t4.5 4ZM11 3a2 2 0 1 1 0 4M12 9q3 0 3 4
+system-switch-user|M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM1 13q0-4 4.5-4t4.5 4ZM10 7h5l-2-2m2 2-2 2
+system-shutdown|M4.5 3.5a6 6 0 1 0 7 0M8 1.5V8
+system-log-out application-exit|M7 2H2v12h5M7 8h8l-4-4m4 4-4 4
+system-lock-screen changes-prevent channel-secure dialog-password preferences-desktop-screensaver|M3 7h10v7H3ZM5 7V5a3 3 0 1 1 6 0v2M8 10v1
+changes-allow channel-insecure|M3 7h10v7H3ZM5 7V5a3 3 0 1 1 6 0M8 10v1
+system-suspend weather-clear-night night-light|M12 12a6 6 0 0 1-7-10A6.5 6.5 0 1 0 14 12Z
+display-brightness weather-clear|M11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 1v1M8 14v1M1 8h1M14 8h1M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1
+starred||M8 .6l2.2 4.8 5.3.6-4 3.6 1.1 5.4L8 12.2 3.4 15l1-5.4L.5 6l5.3-.6Z
+non-starred|M8 1.5 10 6l4.5.5-3.4 3 .9 4.5-4-2.4L4 14l.9-4.5-3.4-3L6 6Z
+# Devices and media
+phone phone-apple-iphone pda multimedia-player-apple-ipod-touch|M5 1.5h6q1.5 0 1.5 1.5v10q0 1.5-1.5 1.5H5q-1.5 0-1.5-1.5V3q0-1.5 1.5-1.5ZM7 12h2
+input-keyboard preferences-desktop-keyboard org.gnome.Settings-keyboard|M1 3h14v10H1ZM4 6h.1M8 6h.1M12 6h.1M5 10h6
+input-mouse org.gnome.Settings-mouse|M3 6a5 5 0 1 1 10 0v4a5 5 0 1 1-10 0ZM8 4v2
+keyboard-brightness|M2 8h12v6H2ZM5 11h6M8 1v3M3 3l2 2M13 3l-2 2
+application-x-firmware applications-engineering|M3.5 3.5h9v9h-9ZM6 1v2M10 1v2M6 13v2M10 13v2M1 6h2M1 10h2M13 6h2M13 10h2M7 7h2v2H7Z
+application-x-executable application-x-sharedlib|M2 2h12v12H2Z|M6 4.5 11 8 6 11.5Z
+audio-headphones audio-headset|M2 12V8a6 6 0 1 1 12 0v4M2 9h3v5H3q-1 0-1-1ZM14 9h-3v5h2q1 0 1-1Z
+audio-input-microphone microphone-sensitivity-high microphone|M6 3a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0ZM3 7a5 5 0 0 0 10 0M8 12v3
+audio-speakers org.gnome.Settings-sound|M4 1.5h8q1 0 1 1v11q0 1-1 1H4q-1 0-1-1v-11q0-1 1-1ZM10.5 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM8 4.5h.1
+camera-web camera-photo|M2 5h3l1-2h4l1 2h3v8H2ZM10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z
+camera-video|M2 4h8v8H2ZM10 7l4-2v6l-4-2
+media-playback-start||M4 1.5 14 8 4 14.5Z
+media-playback-pause||M3 2h3.5v12H3ZM9.5 2H13v12H9.5Z
+media-playback-stop||M2 2h12v12H2Z
+media-record||M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z
+media-skip-forward||M2 2l9 6-9 6ZM11.5 2H14v12h-2.5Z
+media-skip-backward||M14 2 5 8l9 6ZM2 2h2.5v12H2Z
+media-seek-forward||M1 2l7 6-7 6ZM8 2l7 6-7 6Z
+media-seek-backward||M15 2 8 8l7 6ZM8 2 1 8l7 6Z
+media-view-subtitles|M1.5 2.5h13v11h-13ZM4 8h3m3 0h2M4 11h1m3 0h4
+media-playlist-repeat|M2 7V4h11l-2-2m2 2-2 2M14 9v3H3l2 2m-2-2 2-2
+media-playlist-repeat-song|M2 7V4h11l-2-2M14 9v3H3l2 2M8 7v2
+media-playlist-shuffle|M2 4h2q2 0 4 4t4 4h2l-2-2m2 2-2 2M2 12h2l2-2M10 6l2-2h2l-2-2m2 2-2 2
+media-playlist-consecutive|M2 4h12M2 8h6M2 12h6|M10 7l5 3-5 3Z
+# Networks
+bluetooth bluetooth-active org.gnome.Settings-bluetooth|M3 4l9 8-4 3V1l4 3-9 8
+network-wired|M4 5V2M12 5V2M3 5h10v2q0 5-5 5T3 7ZM8 12v3
+network-vpn|M9.5 6A4 4 0 1 1 1.5 6a4 4 0 1 1 8 0ZM8.5 9l5.5 5m-2-2 2-2
+network-wireless-hotspot|M5 11a4 4 0 1 1 6 0M3 13a7 7 0 1 1 10 0M8 8v6
+airplane-mode|M8 2v12M1 9l7-4 7 4M6 14l2-2 2 2
+network-idle|M2 5h11l-3-3M14 11H3l3 3
+network-receive|M8 2v12l-5-5m5 5 5-5
+network-transmit|M8 14V2l-5 5m5-5 5 5
+network-transmit-receive|M4 13V3l-3 3m3-3 3 3M12 3v10l-3-3m3 3 3-3
+power-profile-balanced org.gnome.Settings-power|M2 12A7 7 0 1 1 14 12M8 11l2-5
+power-profile-performance|M4 14l6-6-6-6M10 14l5-6-5-6
+power-profile-power-saver|M3 12Q0 3 14 2Q14 15 3 12ZM2 14l7-7
+package-x-generic system-software-install x-package-repository|M2 5l6-3 6 3v7l-6 3-6-3ZM2 5l6 3 6-3M8 8v7M5 3.5l6 3
+x-office-spreadsheet|M2 2h12v12H2ZM2 6h12M2 10h12M6 2v12
+x-office-presentation|M2 2h12v9H2ZM8 11v3M5 14h6|M6 4l5 2.5L6 9Z
+font-x-generic font-select preferences-desktop-font|M2 14 8 2l6 12M4 10h8
+insert-link|M6 6l3-3a3 3 0 0 1 4 4l-2 2M5 7l-2 2a3 3 0 0 0 4 4l3-3M6 10l4-4
+# Ancillary controls, file formats and input
+checkbox-checked selection-mode|M2 2h12v12H2ZM5 8l2 2 4-5
+checkbox-mixed|M2 2h12v12H2ZM5 8h6
+radio|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z
+radio-checked|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z|M11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z
+radio-mixed|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM5 8h6
+selection-start|M4 13V2h8M2 13h4
+selection-end|M12 13V2H4M10 13h4
+semi-starred|M8 1.5 10 6l4.5.5-3.4 3 .9 4.5-4-2.4L4 14l.9-4.5-3.4-3L6 6Z|M8 2 6 6 2 6.5 5 9.5 4 14 8 11Z
+bookmark-new|M7 12l-4 2V2h9v4M8 11h6M11 8v6
+star-new|M7 2l1.5 4L13 6 11 8M7 12l-4 2 1-5-3-3h4ZM12 10v5M9.5 12.5h5
+start-here|M2 9a6 6 0 0 1 12 0ZM3 12.5h10
+focus-top-bar|M2 2.5h12v11H2ZM2 6h12
+focus-legacy-systray|M2 2.5h12v11H2ZM8 3v4h6
+applets-screenshooter|M2 5V2h3M11 2h3v3M2 11v3h3M11 14h3v-3M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z
+application-x-addon|M2 4h4a2 2 0 1 1 4 0h2v3a2 2 0 1 1 0 4v3h-2a2 2 0 0 0-4 0H2Z
+applications-games input-gaming|M2 6Q3 3 5 4h6q2-1 3 2l1 6q0 3-4-1H5q-4 4-4 1ZM4 8h3M5.5 6.5v3M11 8h.1
+applications-science|M5 2h6M6 2v5l-4 7h12l-4-7V2M5 10h6
+application-certificate|M10 10a3 3 0 1 1 4 0m-4 0v4l2-1 2 1v-4M7 12H2V2h11v2
+application-rss+xml|M2 3a11 11 0 0 1 11 11M2 8a6 6 0 0 1 6 6M3 13h.1
+accessories-character-map|M2 2h12v12H2ZM5 11l3-6 3 6M6 9h4
+accessories-dictionary help-contents|M8 4Q5 2 1 3v10q4-1 7 1 3-2 7-1V3q-4-1-7 1Zv10
+x-office-calendar appointment-soon|M2 4h12v10H2ZM2 7h12M5 2v3M11 2v3M5 10h.1M8 10h.1
+appointment-new|M6 14H2V4h12v3M5 2v3M11 2v3M8 11h6M11 8v6
+appointment-missed task-past-due|M6 14H2V4h12v3M5 2v3M11 2v3M9 10l5 4m0-4-5 4
+task-due|M2 4h12v10H2ZM5 2v3M11 2v3M5 9l2 2 4-4
+x-office-address-book x-office-addressbook|M4 2h10v12H4ZM2 5h3M2 11h3M9 6h.1M7 10q2-3 4 0
+x-office-drawing insert-object|M8 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 8h6v6H8Z
+contact-new address-book-new|M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM1 13q0-4 4-4t4 4M10 7h5M12.5 4.5v5
+input-dialpad|M3 2h.1M8 2h.1M13 2h.1M3 6h.1M8 6h.1M13 6h.1M3 10h.1M8 10h.1M13 10h.1M8 14h.1
+input-tablet tablet computer-apple-ipad orientation-landscape org.gnome.Settings-wacom|M1.5 3h13v10h-13ZM12 8h.1
+input-touchpad|M2 3h12v10H2ZM2 10h12M8 10v3
+touch-disabled touchpad-disabled|M2 3h12v10H2ZM2 10h12M2 1l12 14
+orientation-landscape-inverse|M2 3h12v10H2ZM4 8h.1
+orientation-portrait-left|M3 2h10v12H3ZM8 11h.1
+orientation-portrait-right|M3 2h10v12H3ZM8 5h.1
+rotation-allowed|M14 6Q10-2 3 4L2 6M2 2v4h4M2 10q4 8 11 2l1-2m0 4v-4h-4
+rotation-locked|M14 6Q10-2 3 4L2 6M2 2v4h4M7 9h7v5H7ZM9 9V7a1.5 1.5 0 1 1 3 0v2
+display-projector|M2 4h12v8H2ZM5 8h.1M12 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z
+video-joined-displays|M1 4h6v7H1ZM9 4h6v7H9ZM3 13h2M11 13h2
+preferences-desktop-remote-desktop screen-shared|M14 8V3H2v10h6M7 7h4v4M11 7l-6 5M12 11l3 3
+tv|M1 5h14v9H1ZM5 1l3 4 3-4
+computer-fail|M2 2h12v10H2ZM6 14h4M6 5l4 4m0-4-4 4
+scanner|M2 10h12v4H2ZM2 7l10-5
+drive-multidisk|M2 6l2-4h8l2 4v4H2ZM2 6h12M2 13h12
+drive-harddisk-ieee1394 drive-harddisk-usb|M2 8l2-6h8l2 6v5H2ZM2 8h12M6 10.5h4
+drive-optical media-optical media-optical-bd media-optical-cd media-optical-dvd media-optical-cd-audio|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM10 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0
+media-floppy media-zip|M2 2h10l2 2v10H2ZM5 2v4h5V2M5 14V9h6v5
+media-tape|M2 3h12v10H2ZM5 7h.1M11 7h.1M5 11h6
+multimedia-player|M3 1.5h10v13H3Z|M6 5l5 3-5 3Z
+audio-card|M1 4h14v7H1ZM4 11v2M7 11v2M10 11v2M4 7h1M10 7h2
+printer-printing|M4 6V2h8v4M4 12H2V6h12v6h-2M5 10h6v4H5ZM7 12h2
+printer-network|M4 5V2h8v3M3 10H2V5h12v5h-1M8 9v4M3 13h10
+printer-error printer-warning|M4 5V2h6v3M9 12H2V5h8M12 7v3M12 13h.1
+modem org.gnome.Settings-mobile-network|M2 9h12v5H2ZM4 9V2M7 11.5h.1M11 11.5h.1
+ac-adapter|M5 1v4M11 1v4M3 5h10v3q0 4-5 4T3 8ZM8 12v3
+uninterruptible-power-supply gnome-power-manager|M3 1.5h10v13H3ZM9 4 6 8h4l-3 4
+thunderbolt thunderbolt-acquiring||M9 0 2 9h5l-1 7 8-10H9Z
+location-services-active find-location mark-location|M8 15Q3 10 3 7a5 5 0 0 1 10 0q0 3-5 8ZM8 7h.1
+location-services-disabled|M6 2Q14 1 13 9M3 5Q2 10 8 15l2-2M2 2l12 12
+auth-face|M2 5V2h3M11 2h3v3M2 11v3h3M11 14h3v-3M6 6h.1M10 6h.1M6 10q2 2 4 0
+auth-fingerprint|M1.5 7C1-1 15-1 14 9M4 11C5 8 3 4 8 4s2 6 4 9M8 7q0 5-2 7M9 12l.5 2
+auth-smartcard|M1 3h14v10H1ZM4 6h3v3H4ZM10 10h2
+auth-sim|M3 2h7l3 3v9H3ZM6 8h4v3H6Z
+auth-sim-missing|M3 2h7l3 3v9H3ZM1 1l14 14
+auth-sim-locked|M5 14H2V2h7l3 3M7 9h7v5H7ZM9 9V7a1.5 1.5 0 1 1 3 0v2
+camera-switch|M2 5h3l1-2h4l1 2h3v8H2ZM5 8h6L9 6m2 4H5l2 2
+colorimeter-colorhug|M5 2h6v12H5ZM7 6h2M7 9h2
+emblem-system|M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM8 1v3M8 12v3M1 8h3M12 8h3M3 3l2 2M11 11l2 2M3 13l2-2M11 5l2-2
+application-x-appliance|M2 3h12v10H2ZM5 6h6M5 10h1
+image-missing|M2 3h12v10H2ZM6 6l4 4M6 10l4-4
+image-loading content-loading|M14 8a6 6 0 1 1-6-6
+
+# Text editing and communication
+format-indent-less|M2 2h12M2 14h12M8 6h6M8 10h6M5 5 2 8l3 3
+format-indent-more|M2 2h12M2 14h12M8 6h6M8 10h6M2 5l3 3-3 3
+format-justify-left|M2 2h12M2 6h8M2 10h12M2 14h7
+format-justify-center|M2 2h12M4 6h8M2 10h12M5 14h6
+format-justify-right|M2 2h12M6 6h8M2 10h12M7 14h7
+format-justify-fill|M2 2h12M2 6h12M2 10h12M2 14h12
+format-text-bold|M4 2h5a3 3 0 0 1 0 6H4h6a3 3 0 0 1 0 6H4ZM5 2v12
+format-text-italic|M7 2h6M3 14h6M10 2 6 14
+format-text-underline|M4 2v5a4 4 0 0 0 8 0V2M3 14h10
+format-text-strikethrough|M11 3Q4 0 4 5l1 1M2 8h12M11 10q2 6-7 3
+format-text-direction format-text-direction-ltr|M7 2h7M12 2v12M8 2v12M8 8a3 3 0 0 1 0-6M1 12h4l-2-2
+format-text-rich|M2 2h12M5 6h6M5 13h6M8 6v7
+insert-text|M2 5V2h12v3M8 2v12M5 14h6
+tools-check-spelling error-correct|M1 10l4-8 4 8M3 7h4M7 12l2 2 6-7
+call-start phone-old|M2 2h4l1 4-2 1q1 3 4 4l1-2 4 1v4C6 15 1 10 2 2Z
+call-stop|M1 11V8q7-6 14 0v3h-4V9Q8 8 5 9v2Z
+call-incoming|M4 2v5h5M4 7l5-5M2 11q6-4 12 0v3h-3M2 11v3h3
+call-outgoing|M10 7V2H5M10 2 5 7M2 11q6-4 12 0v3h-3M2 11v3h3
+call-missed|M6 2l4 4M10 2 6 6M2 11q6-4 12 0v3h-3M2 11v3h3
+chat-message-new|M7 3H2v9h3v3l3-3h6V8M12 1v5M9.5 3.5h5
+mail-attachment|M6 10l5-5a1 1 0 0 1 2 2l-6 6a3 3 0 0 1-4-4l6-6q3-3 5-1
+mail-message-new|M7 4H1v9h13V8M1 4l7 6 2-2M12 1v5M9.5 3.5h5
+mail-mark-important|M4 14V2h9l-2 3 2 4H4
+mail-mark-junk|M5 2h6l3 3v6l-3 3H5l-3-3V5ZM8 5v3M8 11h.1
+mail-mark-notjunk|M5 2h6l3 3v6l-3 3H5l-3-3V5ZM5 8l2 2 4-4
+mail-unread|M1.5 3h13v10h-13ZM2 4l6 5 6-5
+mail-read|M1.5 6 8 1.5 14.5 6v8h-13ZM2 6l6 4 6-4
+mail-reply-sender mail-replied|M7 2 2 7l5 5V9q5-1 7 4 0-8-7-8Z
+mail-reply-all|M5 3 1 7l4 4M10 3 6 7l4 4M6 7h4q4 0 4 6
+mail-forward|M9 2l5 5-5 5V9q-5-1-7 4 0-8 7-8Z
+mail-send document-send send-to|M1 7 15 1 9 15 7 9ZM7 9l8-8
+mail-send-receive|M2 5h12l-3-3M14 11H2l3 3
+
+# Weather, status and categories
+daytime-sunrise|M1 13h14M4 10a4 4 0 0 1 8 0M8 6V1m-2 2 2-2 2 2
+daytime-sunset|M1 13h14M4 10a4 4 0 0 1 8 0M8 1v4M6 3l2 2 2-2
+weather-overcast|M4 13a3 3 0 1 1 0-6 4.5 4.5 0 0 1 9 1 2.5 2.5 0 0 1-1 5Z
+weather-fog|M2 5h7m3 0h2M1 8.5h3m3 0h8M3 12h10
+weather-tornado|M1 2h14M3 5h10M4 8h6M5 11h3M7 14h1
+weather-windy|M2 5h7a2 2 0 1 0-2-2M1 8h12a1.5 1.5 0 1 0-1.5-1.5M3 11h6a2 2 0 1 1-2 2
+user-away user-idle|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM8 4v4l3 2
+user-busy|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM5 8h6
+user-invisible|M2 8Q8-1 14 8Q8 17 2 8ZM3 3l10 10
+user-not-tracked user-offline|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM4 12l8-8
+user-status-pending|M3 8h.1M8 8h.1M13 8h.1
+emoji-activities|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM6 3q5 5 0 10M2 8h12
+emoji-body|M3 8V5a1 1 0 0 1 2 0v2-4a1 1 0 0 1 2 0v4-5a1 1 0 0 1 2 0v5-4a1 1 0 0 1 2 0v6l2-2q3-1 0 4-6 8-10-3Z
+emoji-flags|M3 14V2q2-1 5 0t5 0v7q-2 1-5 0T3 9
+emoji-food|M2 2v5h5V2M4.5 2v12M13 14V2q-4 3-3 7h3
+emoji-nature|M2 10Q1 3 14 2q-1 13-9 12M2 14l8-8
+emoji-objects|M6 11C-5 0 21 0 10 11ZM6 14h4
+emoji-symbols emote-love org.gnome.Settings-wellbeing|M8 14 2 8C-1 3 5 0 8 5c3-5 9-2 6 3Z
+emoji-travel|M2 12V6q0-4 4-4h4q4 0 4 4v6ZM2 7h12M5 10h.1M11 10h.1M5 12l-2 2M11 12l2 2
+ebook-reader|M3 1.5h10v13H3ZM6 5h4M6 8h4M8 12h.1
+model|M2 5 8 2l6 3v6l-6 3-6-3ZM2 5l6 3 6-3M8 8v6
+network-cellular-2g|M1 5q0-4 5-2 2 2-1 5l-4 5h6M15 4q-5-4-5 3v2q0 6 5 4V9h-2
+network-cellular-3g|M1 3q7-2 5 3L4 8q3 0 2 4-2 3-5 1M15 4q-5-4-5 3v2q0 6 5 4V9h-2
+network-cellular-4g|M5 13V3l-4 7h6M15 4q-5-4-5 3v2q0 6 5 4V9h-2
+network-cellular-5g|M7 3H2v4q5-1 5 3 0 5-6 3M15 4q-5-4-5 3v2q0 6 5 4V9h-2
+network-cellular-edge|M11 3H5v10h6M5 8h5
+network-cellular-gprs|M12 4Q4 0 4 8t8 5V9H9
+network-cellular-hspa|M4 3v10M12 3v10M4 8h8
+
+# Shell, login, accessibility and toolkit controls
+accessibility-high-contrast dark-mode|M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0Z|M8 1.5a6.5 6.5 0 0 0 0 13Z
+accessibility-large-text|M1 12l4-9 4 9M3 9h4M10 12l2.5-6 2.5 6M11 10h3
+accessibility-bounce-keys|M2 3h8v8H2ZM5 6h.1M7 14h6q1 0 1-1V7
+accessibility-sticky-keys|M2 2h12v12H2ZM5 8l3-3 3 3M8 5v6
+accessibility-slow-keys|M7 3H2v10h4M4 6h.1M9 10a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM12 8v2l1 1
+accessibility-screen-reader|M7 12H2V3h12v4M9 9l2 2-2 2M13 8q3 3 0 6
+accessibility-visual-alerts|M1 4V2h2M13 2h2v2M1 12v2h2M13 14h2v-2M4 10l1-4q3-5 6 0l1 4ZM8 12h.1
+accessibility-hearing|M3 6C3-1 16 0 12 8l-3 5q-3 3-5-1M6 6q1-3 3-1 1 1-2 4
+background-app-ghost|M3 14V7a5 5 0 0 1 10 0v7l-2-2-3 2-3-2ZM6 7h.1M10 7h.1
+keyboard-brightness-medium|M2 8h12v6H2ZM5 11h6M8 2v3
+keyboard-brightness-off|M2 8h12v6H2ZM5 11h6M6 2l4 4m0-4-4 4
+bullet hc-bullet ornament-dot-checked message-indicator||M11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z
+ornament-dot-unchecked|M11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z
+osk-shift|M8 2l7 7h-4v5H5V9H1Z
+osk-caps-lock caps-lock gtk-caps-lock-warning|M8 1l7 7h-4v3H5V8H1ZM5 14h6
+osk-enter|M14 3v7H2m4-4-4 4 4 4
+osk-zwnj|M2 4h3v8H2M14 4h-3v8h3
+pointer-primary-click mouse-primary-click|M13 6v4a5 5 0 0 1-10 0V6a5 5 0 0 1 10 0ZM3 7h10M8 2v5|M3 7q0-5 5-5v5Z
+pointer-secondary-click mouse-secondary-click|M13 6v4a5 5 0 0 1-10 0V6a5 5 0 0 1 10 0ZM3 7h10M8 2v5|M13 7q0-5-5-5v5Z
+pointer-double-click|M5 6l9 4-4 1-1 4ZM1 5h1M5 1v2M10 3 9 4M2 2l1 1
+pointer-drag screenshot-ui-show-pointer|M3 2l11 6-5 1-2 5Z
+screen-privacy|M1 3h14v10H1ZM5 4v8M8 4v8M11 4v8
+screen-privacy-disabled|M1 6v7h9M6 3h9v7M2 1l12 14
+shell-focus-dash|M2 2h12v12H2ZM5 2v12|M2 2h3v12H2Z
+shell-display-built-in-only|M3 3h10v8H3ZM1 13h14
+switch-on|M5 4h6a4 4 0 1 1 0 8H5a4 4 0 1 1 0-8Z|M13 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z
+switch-off|M5 4h6a4 4 0 1 1 0 8H5a4 4 0 1 1 0-8Z|M7 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z
+function-linear|M2 2v12h12M5 10l8-7
+gesture-pinch|M1 1l5 5M2 6h4V2M15 15l-5-5m0 4v-4h4
+gesture-stretch|M2 6V2h4M2 2l4 4M14 10v4h-4M14 14l-4-4
+gesture-swipe-left|M6 3 1 8l5 5M1 8h13
+gesture-swipe-right|M10 3l5 5-5 5M2 8h13
+gesture-two-finger-swipe-left|M6 3 1 8l5 5M4 6h10M4 10h10
+gesture-two-finger-swipe-right|M10 3l5 5-5 5M2 6h10M2 10h10
+orientation-portrait|M3 1.5h10v13H3ZM8 12h.1
+orientation-portrait-inverse|M3 1.5h10v13H3ZM8 4h.1
+process-working|M8 1v2M1 8h2M3 3l1 1M13 3l-1 1M3 13l1-1M8 13v2M13 13l-1-1
+sand-watch|M3 2h10M3 14h10M4 2v2l8 8v2M12 2v2l-8 8v2
+adw-tab-unpin|M3 2l10 12M6 2h5l-1 4 3 4H4l1-2M8 10v4
+adw-tab-counter|M2 5h9v9H2ZM5 2h9v9
+org.gnome.Resources|M1 9h3l3-6 3 10 2-4h3
+org.gnome.baobab|M8 2a6 6 0 1 0 6 6H8ZM11 1v4h4Q14 2 11 1Z
+org.gnome.Shell.Extensions|M2 3h4a2 2 0 0 1 4 0h3v4a2 2 0 0 1 0 4v3H2Z
+emblem-synchronizing|M2 6q2-6 10-3l2 2V1M14 10q-2 6-10 3l-2-2v4
+
+# Utility controls and file chooser
+stopwatch|M13.5 9a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM6 1h4M8 1v2M12 5l2-2M8 9l2-2
+timer|M8 2a6 6 0 1 1-5 3M8 2v6h4
+view-ringschart|M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 2v3M11 8h3
+view-treemap|M2 2h12v12H2ZM8 2v12M8 7h6M11 7v7
+funnel-outline nautilus-search-filters|M1 2h14l-6 7v4l-2 1V9Z
+quotation|M2 10V7q0-3 3-4M10 10V7q0-3 3-4|M1.5 7h5v5h-5ZM9.5 7h5v5h-5Z

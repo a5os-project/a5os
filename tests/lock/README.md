@@ -7,7 +7,9 @@ as sign-in. GNOME Shell 51 creates its unlock dialog before entering
 non-interactive widget above the time, fitting it into the existing top
 margin. The wordmark follows the clock's native fade and primary monitor.
 Shell still draws the user's blurred wallpaper, clock, hint, notifications,
-accessibility controls, account switcher and authentication prompt.
+accessibility controls, account switcher and authentication prompt. The
+stylesheet hides the avatar and places the account name above the entry,
+matching the sign-in screen.
 
 The extension only inspects the native clock container. If Shell changes the
 expected widget or style class, it skips the decoration. Disabling it removes

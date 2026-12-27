@@ -40,7 +40,7 @@ Press **Super** to launch an app, switch to your third workspace with **Super+3*
 ## Install A5OS
 
 > [!WARNING]
-> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, changes boot and login defaults, replaces Terminal (Ptyxis) with Ghostty, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
+> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, changes boot and login defaults, sets Ghostty as the default terminal, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
 
 Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow and Sculta packages target this architecture.
 
@@ -81,10 +81,15 @@ Review the desktop defaults, browser changes and APT simulation. Allow extra dis
 
 #### Package cleanup
 
-`./a5os plan` lists installed packages targeted for cleanup. `./a5os apply` purges those packages and their system configuration after setting up the desktop. This applies to every account, even if a package was installed manually. Check the list before rerunning a transformation.
+`./a5os plan` lists installed packages targeted for cleanup. `./a5os apply` purges those packages and their system configuration after setting up the desktop. Package removal affects every account. Review the list before applying it.
+
+For the optional desktop apps and duplicate viewers below, A5OS uses APT’s automatic installation flag. It keeps manually installed apps and packages they require. Check `apt-mark showmanual` if you are unsure how Ubuntu recorded an app. To keep an automatic app, mark it manual before applying, for example with `sudo apt-mark manual libreoffice-writer`. The separate Firefox migration, initial setup and system cleanup rules still apply. Existing Thunderbird Snap installations stay in place.
 
 | Omitted by default | What stays |
 | --- | --- |
+| LibreOffice, Transmission, Thunderbird’s transitional package, Remmina, Rhythmbox, Shotwell, Calendar, Camera, Document Scanner, Backups and Startup Disk Creator | Flow, Calculator, Disks, Clocks and other core utilities |
+| GNOME Text Editor, Loupe, Papers, Showtime and File Roller | Editor, Preview, Player and Files |
+| Stock Ptyxis and GNOME Terminal | Ghostty and manually installed terminals |
 | GNOME Software, its shared data and Debian and Flatpak plugins | Ubuntu App Center and any existing Flatpak CLI |
 | Ubuntu Insights | GNOME Shell dependencies, security updates and required system libraries |
 | LLVM 22 headers, static libraries, IR interpreter, command-line tools and clang-tools-22 | Clang, clangd, Rust, the linker tools and shared libLLVM |
@@ -126,7 +131,7 @@ fastfetch
 <summary><strong>What changes during installation?</strong></summary>
 
 - APT installs A5OS and its dependencies with `--no-remove`. The script rejects downgrades of the desktop, Files and Lumen and keeps a newer installed Flow. The [agent tools](#agent-tools) include system-wide limits.
-- Ghostty comes from Ubuntu Universe. **Ctrl+Alt+T**, the dock, Files’ **Open in Terminal** and Welcome use Ghostty by default. The [terminal helper](packages/a5os-desktop/usr/share/a5os/terminal.py) checks Ghostty and the Ubuntu terminal selection, replaces Ptyxis pins for the invoking user and removes only the `ptyxis` package. Explicit XDG terminal preferences and manual alternatives for other installed terminals take precedence. Ptyxis profiles stay on disk.
+- Ghostty comes from Ubuntu Universe. **Ctrl+Alt+T**, the dock, Files’ **Open in Terminal** and Welcome use Ghostty by default. The [terminal helper](packages/a5os-desktop/usr/share/a5os/terminal.py) checks Ghostty and the Ubuntu terminal selection, then replaces stock Ptyxis pins for the invoking user and removes automatically installed Ptyxis. A manually installed Ptyxis keeps its pins. Explicit XDG terminal preferences and manual alternatives for other installed terminals take precedence. Ptyxis profiles stay on disk.
 - The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) checks Chromium’s launcher and its HTTP, HTTPS, HTML and XHTML defaults for new profiles. It also updates the invoking user’s browser associations and replaces Firefox dock pins. Other users keep their personal settings.
 - If Firefox Snap is installed, A5OS saves and validates a temporary snapshot before removing either Firefox package. It uses `snap remove --purge firefox` to avoid a second copy, verifies Chromium and Firefox removal, then forgets only the newly created Firefox snapshot. A failure before cleanup leaves the backup available. Existing backups stay intact. Browser profiles do not migrate to Chromium.
 - The [desktop package](packages/a5os-desktop/) installs GNOME defaults for the Ubuntu session and GDM. Existing personal settings can override them. A fresh account shows the full baseline.
@@ -137,7 +142,7 @@ fastfetch
 
 ## First login
 
-With one eligible local account, GDM goes straight to its password prompt. Press **Esc** to return to the chooser. Multiple accounts keep the chooser. Authentication still runs through GDM and PAM.
+With one eligible local account, GDM goes straight to its password prompt. Press **Esc** to return to the chooser. Multiple accounts keep the chooser. Sign-in and unlock show the account name without a portrait. Authentication still runs through GDM and PAM.
 
 ![A5OS sign-in with a fictional account](artwork/previews/sign-in.png)
 
@@ -357,7 +362,7 @@ A5OS ships the CLI from [Sculta 0.5.1](https://github.com/wrong-nebula/sculta/re
 
 In **Settings → Appearance → Wallpaper**, choose the original Horizon mountain lake, the rocket launch in Ascent or the lighthouse in Beacon. Each 4K pair follows light and dark mode. You can also choose an image for each style separately.
 
-GDM uses a dusk mountain scene. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Custom application and folder icons fall back to Yaru and Adwaita. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
+GDM uses a dusk mountain scene. Ordinary startup shows a static, centered A5OS wordmark on pure black. Disk unlock and system updates still show their prompts and progress. On supported NVIDIA systems, dracut loads the display driver early so Plymouth can use it. Horizon uses flat app, file and folder icons and monochrome symbols for actions, devices and status indicators. The desktop and sign-in screen use the A5OS icon theme. Its only inherited theme is hicolor, where applications install their own artwork. The login screen and Plymouth share the text-only [A5OS wordmark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg).
 
 A5OS uses **Inter 11** for the interface, documents and login screen, with Inter Bold for window titles and Ubuntu Sans Mono for fixed-width text. GNOME defaults to grayscale antialiasing and slight hinting. A5OS enables FreeType stem darkening for fuller strokes in compatible apps unless you already set `FREETYPE_PROPERTIES`. Personal font settings still take precedence. Fractional glyph positioning depends on the app.
 

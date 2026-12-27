@@ -1618,7 +1618,7 @@ impl Browser {
                     {
                         let Some(id) = app.id() else { continue };
                         let item = gio::MenuItem::new(Some(&app.display_name()), None);
-                        if let Some(icon) = app.icon() {
+                        if let Some(icon) = crate::details::app_icon(&app) {
                             item.set_icon(&icon);
                         }
                         item.set_action_and_target_value(

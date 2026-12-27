@@ -8,6 +8,8 @@ extensions=$share/gnome-shell/extensions
 mkdir -p "$extensions" "$share/gnome-shell/modes" "$tmp"/{home,run,config,cache,data,state}
 chmod 700 "$tmp/run"
 cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/{panel,calendar,controls,power}@a5os "$extensions/"
+cp -R packages/a5os-desktop/usr/share/icons "$share/"
+/usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
 mkdir "$tmp/schemas"
 cp packages/a5os-desktop/usr/share/glib-2.0/schemas/org.a5os.power.gschema.xml "$tmp/schemas/"
 glib-compile-schemas --strict "$tmp/schemas"
@@ -42,6 +44,7 @@ dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.mutter.wayland.keybindings restore-shortcuts "['<Super><Control>Escape']"
 gsettings set org.gnome.desktop.notifications show-banners false
 gsettings set org.gnome.shell enabled-extensions "['controls-test@local', 'controls@a5os']"
+gsettings set org.gnome.desktop.interface icon-theme A5OS
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.interface accent-color red
 gsettings set org.gnome.desktop.interface font-name 'Inter 11'
