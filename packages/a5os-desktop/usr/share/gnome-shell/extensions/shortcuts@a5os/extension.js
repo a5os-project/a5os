@@ -63,7 +63,7 @@ export default class Shortcuts extends Extension {
             ['monitor', 'org.a5os.Monitor.desktop'],
             ['calculator', 'org.a5os.Calculator.desktop'],
             ['editor', 'org.a5os.Editor.desktop'],
-            ['browser', 'chromium_chromium.desktop'],
+            ['browser', 'org.chromium.Chromium.desktop'],
         ]) {
             bind(action, () => {
                 const app = Shell.AppSystem.get_default().lookup_app(id);

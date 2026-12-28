@@ -1,0 +1,4 @@
+# Prevent Ubuntu's transitional application packages pulling snapd back in.
+Package: snapd
+Pin: version *
+Pin-Priority: -1

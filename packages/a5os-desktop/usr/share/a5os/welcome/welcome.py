@@ -432,9 +432,8 @@ class Welcome(Adw.ApplicationWindow):
                   ['/usr/bin/a5os-settings', 'network'])
         self.link(group, 'computer', 'Additional drivers', 'Review recommendations in Terminal',
                   ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/python3', '-I', str(HERE / 'welcome.py'), '--drivers'])
-        if Path('/snap/bin/firmware-updater').exists():
-            self.link(group, 'application-x-firmware', 'Firmware', 'Check for device updates',
-                      ['/snap/bin/firmware-updater'])
+        self.link(group, 'application-x-firmware', 'Firmware', 'Check for device updates',
+                  ['/usr/bin/gnome-firmware'])
         self.link(group, 'software-update-available', 'Software Updater', 'Check for system and security updates',
                   ['/usr/bin/a5os-settings', 'updates'])
 

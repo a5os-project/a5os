@@ -53,7 +53,7 @@ function appIcon(app, size) {
     const info = app?.get_app_info();
     const icon = info?.get_icon();
     const id = info?.get_id();
-    if (id && icon instanceof Gio.FileIcon && icon.get_file().get_path()?.startsWith('/snap/')) {
+    if (id && icon instanceof Gio.FileIcon) {
         return new St.Icon({
             icon_name: id.replace(/\.desktop$/, ''),
             fallback_gicon: icon,

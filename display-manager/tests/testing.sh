@@ -76,7 +76,7 @@ for field in ("Depends", "Recommends"):
         expected.update({"a5os-greeter (= " + sys.argv[2] + ")", "greetd (>= 0.10.3)"})
     else:
         expected -= {"kdump-tools", "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
-                    "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
+                    "firefox", "snapd", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}
     assert expected == actual, expected ^ actual
 PY
 # Avoid the developer machine's installed package versions influencing
@@ -89,7 +89,7 @@ printf 'Dir::State::status "%s/status";\n' "$tmp" >"$tmp/apt.conf"
 APT_CONFIG="$tmp/apt.conf" GSETTINGS_BACKEND=memory /usr/bin/python3 -I \
     ../packages/a5os-desktop/usr/share/a5os/cleanup.py apt >"$tmp/exclusions"
 mapfile -t exclusions <"$tmp/exclusions"
-grep -Fxq 'gnome-software-' "$tmp/exclusions"
+grep -Fxq 'snapd-' "$tmp/exclusions"
 for mode in minimal recommended image; do
     case "$mode" in
         minimal) options=(--no-install-recommends) ;;
@@ -98,9 +98,9 @@ for mode in minimal recommended image; do
     esac
     apt-get -s --no-remove -o "Dir::State::status=$tmp/status" \
         install "${packages[@]}" "${options[@]}" >"$tmp/plan"
-    if grep -E '^Inst (kdump-tools|nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal|ubuntu-budgie-desktop-minimal|budgie-desktop|sddm|nemo|gnome-calculator|gnome-disk-utility) ' "$tmp/plan"; then exit 1; fi
-    if [[ $mode == image ]] && grep -E '^Inst (gnome-software|papers|loupe|gnome-text-editor) ' "$tmp/plan"; then exit 1; fi
-    for name in a5os-apps ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
+    if grep -E '^Inst (snapd|snapd-seed-glue|snapd-installation-monitor|gnome-software-plugin-snap|firefox|thunderbird|chromium-browser|kdump-tools|nautilus|nautilus-data|nautilus-sendto|gdm3|ubuntu-desktop|ubuntu-desktop-minimal|ubuntu-budgie-desktop-minimal|budgie-desktop|sddm|nemo|gnome-calculator|gnome-disk-utility) ' "$tmp/plan"; then exit 1; fi
+    if [[ $mode == image ]] && grep -E '^Inst (papers|loupe|gnome-text-editor) ' "$tmp/plan"; then exit 1; fi
+    for name in flatpak gnome-software gnome-software-plugin-flatpak gnome-firmware a5os-apps ubuntu-session gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk ubuntu-release-upgrader-gtk greetd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"
     done
 done

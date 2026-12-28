@@ -12,7 +12,8 @@ LOGIN = SHARE / 'wayland-sessions/ubuntu.desktop'
 CATALOGS = tuple(SHARE / 'gnome-background-properties' / name for name in (
     'ubuntu-wallpapers.xml', 'stonking-wallpapers.xml'))
 DING = 'ding@rastersoft.com'
-OMITTED = (DING, 'tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com', 'snapd-search-provider@canonical.com')
+OMITTED = (DING, 'tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com',
+           'snapd-search-provider@canonical.com', 'snapd-prompting@canonical.com')
 OLD = 'ubuntu-dock@ubuntu.com'
 PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
 NEW = 'dock@a5os'

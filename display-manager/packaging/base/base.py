@@ -13,7 +13,7 @@ def relationships(records, field):
             entry = entry.strip()
             if entry in ("ubuntu-desktop-minimal", "gdm3", "nautilus", "nautilus-sendto"):
                 continue
-            if re.search(r"\b(gdm3|ubuntu-desktop-minimal|nautilus)\b", entry):
+            if entry != "snapd" and re.search(r"\b(gdm3|ubuntu-desktop-minimal|nautilus|snapd)\b", entry):
                 raise ValueError(f"review new desktop dependency {entry}")
             # kdump reserves RAM at boot, even when no dump is being taken.
             # Offer it on demand without purging existing installations.
@@ -21,8 +21,10 @@ def relationships(records, field):
                 continue
             if field == "Recommends" and entry in {
                     "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe", "papers",
-                    "firefox", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
+                    "firefox", "snapd", "ptyxis", "gnome-initial-setup", "sysprof", "ubuntu-docs", "ubuntu-insights"}:
                 continue  # Do not bring back packages removed by the transformation.
+            if entry == "snapd":
+                raise ValueError("review new required snapd dependency")
             if entry not in result:
                 result.append(entry)
     return ",\n ".join(result)
@@ -41,7 +43,7 @@ def main():
     if not all({"gdm3", "nautilus"} <= set(r["Depends"].split(", ")) for r in records):
         raise SystemExit("Ubuntu desktop dependencies have changed. Review the session base.")
     # Ubuntu's desktop seeds satisfy the PackageKit installer recommendation
-    # for the App Center session. Without this a clean resolver can select
+    # for the desktop session. Without this a clean resolver can select
     # ubuntu-budgie-desktop-minimal when GNOME Software is excluded.
     if not all("packagekit-installer" in r.get("Provides", "").split(", ") for r in records):
         raise SystemExit("Review the Ubuntu desktop PackageKit provider.")

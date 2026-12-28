@@ -60,39 +60,16 @@ launch() {
     "${mux[@]}" new-window -d -t work -c "$PWD" -- /usr/bin/env -- "$path" "$@"
 }
 browser_session() {
-    unset proxy_pid profile
-    profiles="$HOME/snap/chromium/common/p2-agents"
+    flatpak info --system --show-ref org.chromium.Chromium stable >/dev/null ||
+        die 'Complete the A5OS Chromium Flatpak setup.'
+    profiles="$HOME/.var/app/org.chromium.Chromium/cache/a5os-agents"
     if [[ -n ${A5OS_BROWSER_GROUP:-} ]]; then
         [[ $A5OS_BROWSER_GROUP =~ ^[0-9a-f-]{36}$ ]] || die 'Invalid browser workspace.'
         profiles="$profiles/$A5OS_BROWSER_GROUP"
     fi
     mkdir -p "$profiles"
     export A5OS_PROFILES="$profiles"
-    if [[ -n ${A5OS_BROWSER_GROUP:-} ]]; then
-        # snap run needs a systemd scope. Forward just its registration and
-        # completion signal, keeping desktop portals and keyrings off this bus.
-        proxy=$(mktemp -d "${RUNTIME_DIRECTORY:?}/snap.XXXXXXXX")
-        xdg-dbus-proxy "unix:path=$XDG_RUNTIME_DIR/bus" "$proxy/bus" --filter \
-            --call=org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.StartTransientUnit \
-            --broadcast=org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.JobRemoved &
-        proxy_pid=$!
-        trap browser_cleanup EXIT
-        for ((i=0; i<100; i++)); do
-            if [[ -S $proxy/bus ]]; then break; fi
-            kill -0 "$proxy_pid" 2>/dev/null || die 'Snap session unavailable.'
-            sleep .02
-        done
-        [[ -S $proxy/bus ]] || die 'Snap session unavailable.'
-        export DBUS_SESSION_BUS_ADDRESS="unix:path=$proxy/bus"
-    fi
-}
-browser_cleanup() {
-    if [[ -n ${proxy_pid:-} ]]; then
-        kill "$proxy_pid" 2>/dev/null || true
-        wait "$proxy_pid" || true
-        rm -rf -- "$proxy"
-    fi
-    if [[ -n ${profile:-} ]]; then rm -rf -- "$profile"; fi
+    export A5OS_CHROMIUM="$usr/lib/a5os/agent-chromium"
 }
 case "$action" in
     start|desktop|temporary)
@@ -106,7 +83,7 @@ case "$action" in
         # A duplicate unit fails atomically. Never attach to someone else's job.
         group=$(cat /proc/sys/kernel/random/uuid)
         props=(-p "RuntimeDirectory=a5os-agent-$group" -p RuntimeDirectoryMode=0700 -E "A5OS_BROWSER_GROUP=$group"
-            -p "ExecStopPost=/usr/bin/rm -rf -- \${HOME}/snap/chromium/common/p2-agents/$group")
+            -p "ExecStopPost=/usr/bin/rm -rf -- \${HOME}/.var/app/org.chromium.Chromium/cache/a5os-agents/$group")
         if [[ $action != start ]]; then props+=(-p MemoryMax=6G -p MemorySwapMax=1G); fi
         if [[ $action == temporary ]]; then
             [[ $name =~ ^mcp-[0-9a-f-]{36}$ ]] || die 'Use agent-mcp for temporary desktops.'
@@ -153,7 +130,7 @@ case "$action" in
             export A5OS_SCREEN="$name${DISPLAY:?}:${XAUTHORITY:?}"
             openbox --sm-disable &
         fi
-        # Keep the short xvfb-run authority path accessible to the Snap launcher.
+        # Keep the short xvfb-run authority path accessible to the browser launcher.
         if [[ -n ${A5OS_BUILD_TMP:-} ]]; then export TMPDIR="$A5OS_BUILD_TMP"; fi
         # A separate socket and -E on attach keep the private screen and bus.
         "${mux[@]}" -f /dev/null new-session -d -s work -c "$PWD" /bin/bash --noprofile --norc -i
@@ -301,7 +278,6 @@ case "$action" in
         exec systemd-inhibit --what=sleep --mode=block --why="Running A5OS agent task" -- "$@" ;;
     playwright)
         [[ $# == 1 && -f $1 ]] || die 'Usage: agent-playwright TEST.py'
-        [[ -x /snap/bin/chromium ]] || die 'Chromium Snap is required.'
         headless
         browser_session
         /usr/bin/uv run --no-project --no-config --no-env-file --no-python-downloads \
@@ -309,7 +285,6 @@ case "$action" in
             python -I "$usr/share/a5os/playwright-test.py" "$1" ;;
     browser|visible-browser)
         [[ $# == 1 && $1 =~ ^https?://[^[:space:]]+$ ]] || die 'Usage: agent-browser http://localhost:PORT/'
-        [[ -x /snap/bin/chromium ]] || die 'Chromium Snap is required. Complete the A5OS browser setup.'
         if [[ $action == browser ]]; then
             headless
         else
@@ -318,12 +293,12 @@ case "$action" in
         fi
         browser_session
         profile=$(mktemp -d "$profiles/a5os.XXXXXXXX")
-        trap browser_cleanup EXIT
+        trap 'rm -rf -- "$profile"' EXIT
         if [[ $action == visible-browser ]]; then
-            /snap/bin/chromium --no-first-run --no-default-browser-check --disable-sync --user-data-dir="$profile" "$1"
+            "$A5OS_CHROMIUM" --no-first-run --no-default-browser-check --disable-sync --user-data-dir="$profile" "$1"
             exit
         fi
-        timeout -k 5 60 /snap/bin/chromium --headless --no-first-run --no-default-browser-check \
+        timeout -k 5 60 "$A5OS_CHROMIUM" --headless --no-first-run --no-default-browser-check \
             --disable-background-networking --disable-sync --user-data-dir="$profile" \
             --window-size=1600,900 --screenshot="$profile/frame.png" "$1"
         [[ -s $profile/frame.png ]] || die 'Chromium did not capture a screenshot.'
@@ -344,9 +319,10 @@ case "$action" in
         echo "A5OS desktop $(dpkg-query -W -f='${Version}' a5os-desktop 2>/dev/null || echo 'source checkout')"
         if [[ -f /run/reboot-required ]]; then echo 'Reboot requested by installed packages'; fi
         for tool in git rg fd bat python tmux Xvfb xvfb-run xauth xdotool xprop openbox dbus-run-session \
-            systemd-run X0tigervnc xtigervncviewer magick /snap/bin/chromium uv node npm cargo just tig tokei cloc; do
+            systemd-run X0tigervnc xtigervncviewer magick flatpak uv node npm cargo just tig tokei cloc; do
             command -v "$tool" || { echo "Missing $tool"; missing=1; }
         done
+        flatpak info --system --show-ref org.chromium.Chromium stable || missing=1
         for key in fs/inotify/max_user_instances fs/inotify/max_user_watches vm/max_map_count; do
             echo "$key $(cat "/proc/sys/$key")"
         done

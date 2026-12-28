@@ -1,4 +1,4 @@
-"""Run a trusted page test with a disposable Chromium Snap profile."""
+"""Run a trusted page test with a disposable Chromium Flatpak profile."""
 from pathlib import Path
 import os
 import runpy
@@ -15,7 +15,7 @@ def main(script):
     profiles = Path(os.environ['A5OS_PROFILES'])
     with tempfile.TemporaryDirectory(dir=profiles) as profile, sync_playwright() as pw:
         context = pw.chromium.launch_persistent_context(
-            profile, executable_path='/snap/bin/chromium', chromium_sandbox=True,
+            profile, executable_path=os.environ['A5OS_CHROMIUM'], chromium_sandbox=True,
             headless=True, viewport={'width': 1600, 'height': 900},
         )
         try:
