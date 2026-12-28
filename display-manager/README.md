@@ -128,6 +128,10 @@ The username identifies the locked session. Sign out to change users.
   checks both GNOME's background module and the generated file against their
   reviewed digests. A mismatch skips this optimization. GNOME loads the
   original image if a smaller copy is unavailable.
+- The date menu connects to the calendar server on first open. Locking
+  still removes the event source. A mismatch in the date menu or its
+  generated overlay restores GNOME's normal eager loading independently
+  of the wallpaper and lock modules.
 - The Rust session launcher holds a per-user lock while GNOME runs. It
   protects a small environment file in the runtime directory.
   Only the Ubuntu Shell service reads it. Logout removes it. No session

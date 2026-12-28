@@ -108,6 +108,71 @@ to 3840 × 2160 at 2× and returned to 1280 × 720 at 1×. Screen captures of
 the unobstructed wallpaper matched the respective 4K and 720p images
 within rounding and JPEG decoding differences.
 
+### Starting calendar and network services when needed
+
+On a fresh account the Ubuntu session now waits until the first opening
+of the date menu to request calendar events. The optional date menu
+overlay has its own source and output checks. A mismatch falls back to
+GNOME's normal behavior. Locking still clears the event source.
+
+Reminders run independently of the menu. The Ubuntu autostart entry
+starts the standard Evolution notifier at login if Evolution data,
+configuration, an online account file or a custom XDG data home is
+present. Otherwise systemd watches for the first configuration without
+polling. This is intentionally conservative. Opening the calendar can
+create local data even without an appointment, so the savings on later
+logins can be smaller. Personal autostart entries take precedence. On
+configuration or a package trigger, a changed distribution entry or a
+local override prevents A5OS from replacing the administrator's choice.
+
+NetworkManager keeps its normal dispatcher. On a system using networkd,
+its separate dispatcher runs when networkd starts, including after boot.
+GNOME Shell's Ubuntu service limits glibc to two allocation arenas and
+uses 128 KiB thresholds for trimming and mapping large allocations.
+Direct children can inherit these settings.
+
+We installed the A5OS ISO in KVM, upgraded to `0.15.1+ubuntu26.10.7` and
+compared it with `0.15.2+ubuntu26.10.1` on copies of the same disk.
+Both used Ubuntu 26.10, kernel 7.3.0-23-generic, GNOME 51, greetd,
+Chromium 3622, App Center 1522 and Snap desktop integration 403.
+Each boot used four vCPUs on an Intel Core i7-14700, 4 GiB RAM and VirtIO
+graphics at 1×. Welcome was complete, the display stayed awake and no
+apps were open. The account had no calendar or online accounts.
+
+To measure the desktop without a second login or sampler in the guest,
+we added `-device virtio-balloon-pci,id=balloon0` and used QEMU's local
+monitor. Set `guest-stats-polling-interval` to 1 on
+`/machine/peripheral/balloon0` with QMP `qom-set`. Read `guest-stats` via
+`qom-get` and count each new `last-update` once. Subtract
+`stat-available-memory` from `stat-total-memory` in bytes. We left the
+balloon uninflated, waited 115 seconds from submitting the password and
+took the median of three consecutive 30-second window medians.
+850 MB is 810.62 MiB.
+
+| Display and boot | RAM in MB | RAM in MiB |
+| --- | ---: | ---: |
+| 720p before | 909.4 MB | 867.2 MiB |
+| 720p boot 1 | 837.8 MB | 799.0 MiB |
+| 720p boot 2 | 852.4 MB | 812.9 MiB |
+| 720p boot 3 | 840.5 MB | 801.5 MiB |
+| 1080p before | 932.8 MB | 889.6 MiB |
+| 1080p after | 881.7 MB | 840.9 MiB |
+
+The median across the three updated 720p boots was 840.5 MB. Two of
+the three were below 850 MB. The 1080p run stayed above this target.
+
+Each row represents a separate boot. Some guests ran concurrently. The
+counters reported no swap activity. This is a fresh-account result on
+virtual displays. Existing calendars, hardware graphics, startup jobs
+and higher resolutions can change it.
+
+On separate 720p boots with a serial login and the original Python
+sampler (`--settle 110 --seconds 30 --repeat 3 --top 35`), RAM fell
+from 882.1 to 813.4 MiB (924.9 to 853.0 MB). The updated run includes
+11.3 MiB of sampler PSS. Shell PSS fell from 232.8 to 220.9 MiB. CPU
+across four vCPUs was 0.067%, 0.050% and 0.050% before, then 0.125%,
+0.008% and 0.025%. These readings do not establish a CPU improvement.
+
 ### Launcher tradeoff
 
 On the same host, the [quick action test](../lumen/tests/gnome/action_bench.py)

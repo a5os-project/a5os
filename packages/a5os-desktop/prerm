@@ -7,6 +7,13 @@ if [ "$1" = remove ]; then
     update-alternatives --remove default.plymouth /usr/share/plymouth/themes/a5os/a5os.plymouth
     dpkg-trigger --no-await update-initramfs
 
+    alarm=org.gnome.Evolution-alarm-notify.desktop
+    entry=/etc/xdg/xdg-ubuntu/autostart/$alarm
+    if [ "$(readlink "$entry" || true)" = "/usr/share/a5os/$alarm" ]; then
+        rm "$entry"
+        rmdir --ignore-fail-on-non-empty /etc/xdg/xdg-ubuntu/autostart /etc/xdg/xdg-ubuntu
+    fi
+
     config=/etc/xdg/fastfetch/config.jsonc
     if [ "$(readlink "$config" || true)" = /usr/share/fastfetch/presets/a5os.jsonc ]; then
         rm "$config"

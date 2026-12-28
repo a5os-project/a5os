@@ -133,7 +133,10 @@ preserve administrator configuration. No package script chooses a manager.
 Run `scripts/check-shell-update` before a Shell upgrade, or supply a trusted
 gnome-shell deb as its only argument. It extracts the candidate privately
 and exercises every reviewed resource and replacement. The installed
-launcher also checks these resources on each login. Unknown content blocks
+launcher checks these resources on each login. A mismatch in the wallpaper
+or date menu modules skips only that optimization. Run
+`bash tests/calendar/check.sh` from the project root to verify first open,
+event loading and locking. Unknown content in a required lock module blocks
 session launch. Return to GDM before applying an incompatible update.
 Do not freeze security updates or accept new hashes automatically. Review
 changed modules and authentication behavior, adapt the overlays, rerun

@@ -1,0 +1,6 @@
+[Unit]
+Description=Watch for systemd-networkd starting after login
+
+[Path]
+PathChanged=/run/systemd/netif/state
+Unit=networkd-dispatcher.service

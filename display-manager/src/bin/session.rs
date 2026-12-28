@@ -20,11 +20,12 @@ type Digests = BTreeMap<String, String>;
 struct Reviewed {
     resources: Digests,
     overlays: Digests,
-    wallpaper: Wallpaper,
+    wallpaper: OptionalOverlay,
+    date_menu: OptionalOverlay,
 }
 
 #[derive(Deserialize)]
-struct Wallpaper {
+struct OptionalOverlay {
     resource: String,
     overlay: String,
 }
@@ -60,22 +61,27 @@ fn check_shell(bytes: glib::Bytes, expected: &Digests) -> Result<gio::Resource> 
     Ok(resources)
 }
 
-// Never make login depend on the wallpaper optimization. A different Shell
-// revision, missing file or mismatched digest leaves the stock loader in use.
-fn wallpaper_supported(resources: &gio::Resource, lib: &Path, reviewed: &Wallpaper) -> Result<()> {
-    let path = lib.join("background.js");
+// Keep each optional optimization independent of the lock checks. Use the
+// stock resource whenever the upstream or packaged file has changed.
+fn check_optional(
+    resources: &gio::Resource,
+    lib: &Path,
+    name: &str,
+    reviewed: &OptionalOverlay,
+) -> Result<()> {
+    let path = lib.join(name);
     if !path.symlink_metadata()?.is_file() {
-        return Err("Invalid wallpaper overlay".into());
+        return Err("Invalid optional overlay".into());
     }
     let original = resources.lookup_data(
-        "/org/gnome/shell/ui/background.js",
+        &format!("/org/gnome/shell/ui/{name}"),
         gio::ResourceLookupFlags::NONE,
     )?;
-    verify("ui/background.js", &original, &reviewed.resource)?;
-    verify("background.js", &fs::read(path)?, &reviewed.overlay)
+    verify(name, &original, &reviewed.resource)?;
+    verify(name, &fs::read(path)?, &reviewed.overlay)
 }
 
-fn check_installed(lib: &Path) -> Result<bool> {
+fn check_installed(lib: &Path) -> Result<Vec<&'static str>> {
     let reviewed: Reviewed = serde_json::from_str(include_str!("../../packaging/reviewed.json"))?;
     // SAFETY: this is a fixed, system-owned shared library. Package updates
     // replace its inode rather than modifying the mapped file in place.
@@ -128,7 +134,16 @@ fn check_installed(lib: &Path) -> Result<bool> {
             nix::unistd::access(&path, nix::unistd::AccessFlags::X_OK)?;
         }
     }
-    Ok(wallpaper_supported(&resources, lib, &reviewed.wallpaper).is_ok())
+    let mut optional = Vec::new();
+    for (name, spec) in [
+        ("background.js", &reviewed.wallpaper),
+        ("dateMenu.js", &reviewed.date_menu),
+    ] {
+        if check_optional(&resources, lib, name, spec).is_ok() {
+            optional.push(name);
+        }
+    }
+    Ok(optional)
 }
 
 fn main() -> Result<ExitCode> {
@@ -137,11 +152,11 @@ fn main() -> Result<ExitCode> {
         [] => false,
         _ => return Err("Usage: session [--health]".into()),
     };
-    let wallpaper = check_installed(Path::new(LIB))?;
+    let optional = check_installed(Path::new(LIB))?;
     if health {
         Ok(ExitCode::SUCCESS)
     } else {
-        desktop::run(wallpaper)
+        desktop::run(&optional)
     }
 }
 

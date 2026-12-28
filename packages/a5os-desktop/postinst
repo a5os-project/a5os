@@ -3,6 +3,20 @@ set -e
 if [ "$1" = configure ] || [ "$1" = triggered ] || [ "$1" = abort-remove ]; then
     /usr/bin/python3 -I /usr/share/a5os/dock.py configure
     /usr/bin/python3 -I /usr/share/a5os/settings.py configure
+    # Override only Ubuntu's unmodified Evolution autostart entry. Personal
+    # entries still win. Retire our link on upstream or administrator edits.
+    alarm=org.gnome.Evolution-alarm-notify.desktop
+    stock=/etc/xdg/autostart/$alarm
+    entry=/etc/xdg/xdg-ubuntu/autostart/$alarm
+    digest=8a115ff4bb6d259c16218c06fd09d53961fdcb6e5edde5bda0513931753d9e94
+    if [ -f "$stock" ] && echo "$digest  $stock" | sha256sum --check --status; then
+        if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then
+            mkdir -p /etc/xdg/xdg-ubuntu/autostart
+            ln -s "/usr/share/a5os/$alarm" "$entry"
+        fi
+    elif [ "$(readlink "$entry" || true)" = "/usr/share/a5os/$alarm" ]; then
+        rm "$entry"
+    fi
     # GLib may have compiled the Ubuntu override before this package configured.
     dpkg-trigger --no-await /usr/share/glib-2.0/schemas
 fi

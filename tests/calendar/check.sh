@@ -10,6 +10,7 @@ extensions=$share/gnome-shell/extensions
 mkdir -p "$extensions" "$share/gnome-shell/modes" "$tmp"/{home/Desktop,data,run,config,cache,state}
 chmod 700 "$tmp/run"
 desktop=packages/a5os-desktop/usr/share
+display-manager/packaging/session --date-menu "$tmp/dateMenu.js"
 cp -R "$desktop/gnome-shell/extensions/"{panel,controls,calendar}@a5os "$extensions"
 cp -R "$desktop/icons" "$share"
 /usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
@@ -53,7 +54,8 @@ gsettings set org.gnome.desktop.interface icon-theme A5OS
 gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.background picture-uri "file://$HOME/day.jpg"
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$HOME/dusk.jpg"
-gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor "${monitor}@60" --wayland-display="$WAYLAND_DISPLAY" &
+G_RESOURCE_OVERLAYS="/org/gnome/shell/ui/dateMenu.js=$HOME/../dateMenu.js" \
+  gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor "${monitor}@60" --wayland-display="$WAYLAND_DISPLAY" &
 shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 15 org.a5os.CalendarTest

@@ -17,5 +17,9 @@
   "wallpaper": {
     "resource": "4c3aed5c8c91d24f6dd2baf34dc2e2d8481ae7f49d9801fc27d73a0293bb2223",
     "overlay": "991e56f5270a3716960b2878237effd8ebc0eec3e5dff3c7cc2ef81eb596b282"
+  },
+  "date_menu": {
+    "resource": "43750bed09de13414d1cc63d0002cb27812701b1f5309656e3d109b7dfdcdda0",
+    "overlay": "67d43a1362239ae3454256fbb660eda0538798c64289344d4282ed0daa335a28"
   }
 }

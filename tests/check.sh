@@ -20,6 +20,12 @@ shellcheck packages/{flow-torrent,sculta}/build-deb tests/sculta-default.sh
 shellcheck packages/a5os-desktop/usr/bin/a5os-ghostty
 shellcheck -s bash packages/a5os-desktop/usr/share/a5os/terminal/bashrc
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-terminal.service"
+units=$PWD/packages/a5os-desktop/usr/lib/systemd
+SYSTEMD_UNIT_PATH="$units/user:" systemd-analyze --user verify --recursive-errors=no \
+  "$units/user"/a5os-reminders.{path,service} org.gnome.Shell@ubuntu.service
+SYSTEMD_UNIT_PATH="$units/system:" systemd-analyze verify --recursive-errors=no \
+  "$units/system/a5os-networkd.path" networkd-dispatcher.service
+desktop-file-validate packages/a5os-desktop/usr/share/a5os/org.gnome.Evolution-alarm-notify.desktop
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 /usr/bin/python3 -I tests/user-dirs.py packages/a5os-desktop/usr/share/a5os/user-dirs.py
 shellcheck packages/xdg-desktop-portal-gnome/build-deb tests/file-portal.sh
@@ -138,6 +144,7 @@ if [[ -d /usr/share/doc/firefox ]]; then cp -R /usr/share/doc/firefox share/doc/
 if [[ -f /usr/share/lintian/overrides/firefox ]]; then
   cp /usr/share/lintian/overrides/firefox share/lintian/overrides/
 fi
+cp /etc/xdg/autostart/org.gnome.Evolution-alarm-notify.desktop alarm.desktop
 cp -R /etc/alternatives alternatives
 cp -R /etc/apparmor.d apparmor.d
 # Writable copies for desktop cleanup, boot generators and the VTE dependency.
@@ -233,6 +240,10 @@ podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/d
   --tmpfs /var/lib/greetd --tmpfs /var/lib/systemd --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
   --rootfs "$tmp/root" /bin/bash -eu -o pipefail <<'SANDBOX'
+alarm=org.gnome.Evolution-alarm-notify.desktop
+entry=/etc/xdg/xdg-ubuntu/autostart/$alarm
+mkdir -p /etc/xdg/autostart
+cp /test/alarm.desktop "/etc/xdg/autostart/$alarm"
 mkdir -p /var/cache/apt/archives/partial
 # Reinstallation can prompt if only part of the native package set was removed.
 export APT_CONFIG=/tmp/fixture-apt.conf
@@ -406,6 +417,10 @@ test ! -e /usr/share/a5os/desktop-file-operations.sh
 test -s /usr/share/a5os/neofetch.ascii
 fastfetch --pipe true | grep -E '[[:space:]]+Release +Horizon$'
 fastfetch --pipe true | grep -E "OS +A5OS · "
+[[ $(readlink "$entry") == "/usr/share/a5os/$alarm" ]]
+test -f /usr/lib/systemd/user/a5os-reminders.service
+test -f /usr/lib/systemd/user/a5os-reminders.path
+test -f /usr/lib/systemd/system/a5os-networkd.path
 grep -Fx Name=A5OS /usr/share/wayland-sessions/ubuntu.desktop
 test -x /usr/lib/systemd/system-generators/a5os-issue
 test -x /usr/bin/gnome-control-center
@@ -472,6 +487,8 @@ done
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(readlink -f "$link") == "$original" ]]
 [[ ! -L /etc/xdg/fastfetch/config.jsonc ]]
+[[ ! -L $entry ]]
+cmp /test/alarm.desktop "/etc/xdg/autostart/$alarm"
 [[ ! -e $app && ! -e /usr/share/applications/org.a5os.Welcome.desktop ]]
 [[ ! -e /usr/bin/a5os-agent && ! -L /usr/bin/agent-worktree ]]
 [[ ! -e /usr/lib/systemd/system/a5os-agent-limits.service && ! -e /usr/lib/systemd/user/a5osagents.slice ]]
