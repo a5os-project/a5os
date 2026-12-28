@@ -1,43 +1,63 @@
 # A5OS installer
 
-A keyboard-driven Rust wizard for dedicated installation media. The computer
-starts at a text console and powers off after installation. The installed
-system boots to the A5OS desktop. This directory contains the wizard and its
-boot integration. A bootable ISO and a complete VM installation still need
-independent validation.
+A5OS boots to a four-step Rust console wizard. The live environment stays
+offline and powers off when installation finishes. The diskless preview and
+the deployment fixture below are for testing. A full desktop image still
+needs separate installation and first-boot validation.
 
 ## Try the wizard safely
 
 Run from this directory on Ubuntu 26.10, in a terminal at least 60 × 18.
-If the terminal shrinks below that size during setup, resize it to resume
-with your answers intact. Ctrl+C still cancels.
+Use fictional details. Preview never scans physical disks, mounts media
+or starts deployment.
 
 ```sh
 agent-job cargo build --release --locked
 ./target/release/a5os-installer --preview
 ```
 
-The default preview offers one fictional 512 GiB disk. Use a made-up password.
-Up and Down select a disk. Enter accepts the displayed default in an empty
-field. Use Left, Right, Home, End and Delete to edit visible text. Backspace
-and Ctrl+U also work in masked fields. Ctrl+U clears the whole answer.
-Esc goes back and clears any passwords. Ctrl+C cancels before confirmation. Enter
-`ERASE /dev/vda` on the last **preview** page to finish the simulation. Preview
-never probes physical disks, mounts media or runs the deployment engine.
+| Step | What to do |
+| --- | --- |
+| Disk | Choose with Up or Down and press Enter. Preview offers a fictional 512 GiB SSD. |
+| Region | Press Enter for US English, US keyboard and UTC. To change one, select the row and type a name or code, such as `Danish`, `dk` or `Copenhagen`. Press Enter to choose a result. |
+| Account | Enter a login starting with a lowercase letter, then enter your password twice. The display name defaults to the login and the computer name to `a5os`. Use Tab to edit either. |
+| Review | Check the device path, model, serial suffix and settings. F10 finishes the preview. On installation media **F10 erases the selected disk and installs A5OS**. Repeated Enter presses cannot start installation. |
 
-The installer console uses the US keyboard. The chosen keyboard layout takes
-effect in the installed desktop. Input currently supports printable ASCII.
-Choose a locale like `da_DK`, a keyboard code like `dk`, and an IANA zone
-like `Europe/Copenhagen`. Login names must start with a lowercase letter.
+With the defaults, setup takes five Enter presses and F10. The console uses
+the US keyboard throughout setup. The selected layout applies to the installed
+system. Fields accept up to 128 printable ASCII characters. A password can be
+one character long. Both entries must match and contain a non-space character.
+Choose a strong, unique password for a real account.
 
-**Real installation erases the entire selected disk.** The current direct
-layout is unencrypted and replaces all partitions. Back up files first.
-Mounted disks, active swap, mapped volumes, USB, removable, hot-pluggable and
-read-only devices are excluded. A suitable internal disk needs at least 32 GiB
-and a stable udev ID_SERIAL without wildcard characters. The final prompt
-requires the exact device path. The installer rechecks the path, size, model,
-serial and kernel disk sequence immediately before partitioning. If a disk
-disappears or changes, installation stops.
+Use Left, Right, Home, End and Delete to edit visible text. Backspace and
+Ctrl+U work in masked fields too. Ctrl+U clears the field. Esc goes back
+and clears both password entries. Ctrl+C cancels before confirmation.
+
+The installer sizes the console font to the framebuffer on tty1. Compact
+terminals get a shorter header. Below 60 × 18, setup pauses and retains your
+answers until the terminal is enlarged. Ctrl+C still cancels. Once disk
+writes start, resizing cannot interrupt installation.
+
+**Real installation erases the entire selected disk.** The layout is
+unencrypted and replaces all partitions. Back up files first. The installer
+excludes mounted disks, active swap, mapped volumes, USB, removable,
+hot-pluggable and read-only devices. It requires an internal disk of at
+least 32 GiB with a stable udev ID_SERIAL without wildcard characters.
+Immediately before partitioning it rechecks the path, size, model, serial,
+kernel disk sequence and active volumes. A change stops installation.
+
+### Diskless UEFI preview
+
+Run `agent-job bash tests/preview-iso.sh` to build
+`../dist/a5os-preview-amd64.iso`. Attach it as a CD to a disposable amd64
+UEFI VM without disks. The guest runs only `--preview` and powers off two
+seconds after completion or cancellation. The ISO contains no desktop
+payload. Do not distribute it as installation media.
+
+The builder uses BusyBox, kbd, console-setup-linux, gzip, locales, iso-codes,
+xkb-data, tzdata, zstd, dosfstools and the installed signed shim and CD GRUB.
+It downloads mtools, genisoimage and the matching signed kernel into a
+temporary directory. Test ordinary UEFI and Secure Boot separately.
 
 ## Integrate with Casper
 
@@ -49,12 +69,13 @@ Authenticate the Ubuntu base and the finished ISO separately. The checksum
 below detects a damaged payload on the medium.
 
 1. Prepare a console-only Ubuntu 26.10 Casper root with systemd, udev,
-   util-linux, fdisk, dosfstools, e2fsprogs, rsync, coreutils, kbd,
-   console-setup, locales, tzdata and xkb-data. Include loop, SquashFS,
+   util-linux, fdisk, dosfstools, e2fsprogs, squashfs-tools, coreutils, kbd,
+   console-setup-linux, gzip, locales, iso-codes, tzdata and xkb-data. Include loop, SquashFS,
    overlay, ISO9660, FAT, ext4 and storage drivers. Disable external
    cloud-init configuration, automatic login and SSH. Omit graphical
    sessions, automatic partitioners and other installer launchers.
-2. Build the release executable above. Set `ROOT` to the absolute path of
+2. Build the release executable above. The builder needs `ckbcomp` from
+   console-setup to compile the US keymap. Set `ROOT` to the absolute path of
    this extracted installer root. Stage before compression. Use a fresh
    build tree with trusted directories and preserve root ownership.
 
@@ -69,9 +90,13 @@ below detects a damaged payload on the medium.
    [desktop root](#desktop-package-selection) separately. Compress the
    **complete** desktop filesystem into `casper/a5os.squashfs`, preserving
    owners, hard links and extended attributes. Use a single filesystem,
-   without an overlay delta. From the root of the ISO build tree run
+   without an overlay delta. Omit the top-level `lost+found` directory.
+   The new ext4 filesystem supplies its own. Use a fresh output directory,
+   set `DESKTOP` to the prepared target root and run from the ISO build tree
 
    ```sh
+   mksquashfs "${DESKTOP:?}" casper/a5os.squashfs -noappend -comp zstd \
+       -b 1M -Xcompression-level 4 -e lost+found
    mkdir -p .disk
    echo A5OS > .disk/a5os-installer
    sha256sum casper/a5os.squashfs | cut -d' ' -f1 > casper/a5os.squashfs.sha256
@@ -90,10 +115,11 @@ below detects a damaged payload on the medium.
    ```
 
 4. Boot the wizard directly using the same parameters for loopback boot.
-   Remove unattended and desktop fallback entries.
+   Remove unattended and desktop fallback entries. Keep `splash` off the
+   live command line so the console goes directly to A5OS.
 
    ```text
-   linux /casper/vmlinuz boot=casper layerfs-path=filesystem.squashfs a5os.install=1 systemd.unit=a5os-installer.target quiet ---
+   linux /casper/vmlinuz boot=casper layerfs-path=filesystem.squashfs a5os.install=1 systemd.unit=a5os-installer.target quiet logo.nologo plymouth.enable=0 systemd.show_status=false ---
    initrd /casper/initrd
    ```
 
@@ -149,19 +175,54 @@ manual in the builder. Keep A5OS Welcome and its session unit. The installer
 creates the first account before boot. Run hardware-specific driver detection
 only on the installed system.
 
+### Prepare a reusable boot image
+
+Prepare `en_US.UTF-8` with `locale-gen` in the desktop root. The installer
+keeps already generated locales and generates a new choice when needed.
+
+To avoid rebuilding the initramfs during a default installation, prepare
+one generic kernel and matching initramfs **inside the disposable target**.
+Set `k` to the exact installed kernel version including `-generic`. Use the
+target's dracut and verify the image has the required storage, filesystem,
+firmware and display support. Exclude host devices, machine identifiers,
+host root arguments and resume configuration. Inspect with `lsinitrd` and
+boot-test the exact pair on the intended hardware before adding the marker.
+
+```sh
+cd /
+dracut --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-${k:?}" "$k"
+lsinitrd "/boot/initrd.img-$k"
+# Only after testing this pair
+sha256sum "boot/vmlinuz-$k" "boot/initrd.img-$k" > usr/share/a5os/generic-initramfs.sha256
+```
+
+The marker is a builder assertion inside the authenticated desktop image.
+It applies only to US English with the US keyboard. The engine requires a
+single matching generic pair, a module index and both SHA-256 digests to
+match after configuration. Missing or changed inputs, multiple kernels or
+other regional settings trigger the normal `update-initramfs` rebuild.
+
 ### Deployment and account creation
 
-After exact confirmation, the wizard verifies the desktop image digest,
-mounts it read-only, checks its contents and size and repeats disk discovery.
-The engine writes GPT with a 1 GiB FAT32 EFI System Partition and an
-unencrypted ext4 root using the remaining disk. It copies the full image with
-rsync, writes UUID-based mounts, configures the locale, keyboard, time zone
-and hostname, verifies the desktop and selects greetd in the target.
+While you choose settings, a Rust worker reads the ISO and checks the
+desktop SHA-256. Only after the digest matches does it mount the source
+read-only in a temporary private mount namespace to measure disk space.
+The mount disappears with the worker. F10 waits for any remaining checks.
+The installer rechecks both media files, the boot environment, desktop
+contents, available space and disk identity before the first write.
 
-The installer service has private mount and network namespaces. The engine
-regenerates the initramfs and installs Ubuntu's signed shim and GRUB,
-including the removable boot path, without writing firmware variables.
-It enables `a5os-boot-label.service` for the first installed boot. The
+The engine writes GPT with a 1 GiB FAT32 EFI System Partition and an
+unencrypted ext4 root using the remaining disk. It extracts the verified
+SquashFS directly with four workers, a 256 MiB cache budget and strict
+metadata and write checks. It writes UUID-based mounts, configures the
+region and hostname, verifies the desktop and selects greetd.
+
+The installer service has private mount and network namespaces. It installs
+signed shim and GRUB, including the removable boot path, without writing
+firmware variables. On a fresh target GRUB stages its modules and translations
+in RAM and the installer copies them to disk before generating the boot menu.
+Existing GRUB directories with files use normal GRUB installation. The
+engine enables `a5os-boot-label.service` for the first installed boot. The
 service relabels only a matching active Ubuntu firmware entry.
 
 The wizard creates a local administrator with a home directory and passes
@@ -182,19 +243,45 @@ Run from this directory.
 cargo fmt --check
 agent-job cargo clippy --locked --all-targets -- -D warnings
 agent-job cargo test --release --locked
-shellcheck stage.sh tests/vm.sh
+shellcheck stage.sh tests/*.sh
 agent-job bash tests/vm.sh
 ```
 
-The unit and pseudo-terminal tests cover disk filtering, changed devices,
-boot guards, account input, hidden passwords, typed confirmation, small
-terminals and cancellation. The rootless VM test needs QEMU with KVM, OVMF,
-python3-pexpect, BusyBox, squashfs-tools, zstd, the partitioning utilities,
-rsync and Ubuntu's signed GRUB and shim files. It downloads cpio, genisoimage
-and the matching Ubuntu kernel into a temporary directory. It exercises
-cancellation, two disposable disks, filesystem deployment, account creation
-and a second UEFI boot to a GRUB fixture. Desktop configuration, locale
-generation, initramfs generation and the GRUB menu use test substitutes.
+The unit and pseudo-terminal tests cover device replacement, boot guards,
+password masking, F10 confirmation, search, resizing and cancellation.
+The rootless VM test needs QEMU with KVM, OVMF with Microsoft keys,
+python3-pexpect, BusyBox, squashfs-tools, kbd, console-setup, zstd, the
+partitioning utilities and Ubuntu's signed GRUB and shim. It downloads cpio,
+genisoimage and the matching Ubuntu kernel into a temporary directory.
+It verifies cancellation and rejection of corrupted media before any write,
+deploys to one of two disposable disks, checks hard links, modes and account
+creation, then starts the installed disk with Secure Boot through GRUB.
+The fixture substitutes for the desktop, locale generation, initramfs and
+boot menu. It does not boot an installed desktop kernel.
+
+### Time a desktop candidate
+
+Use an authenticated, complete desktop SquashFS with the adjacent
+`.sha256` file described above. These tests also require xorriso and enough
+disk-backed temporary space for another copy of the image and a deployment.
+They run the release installer offline on four virtual CPUs with 6 GiB RAM,
+a read-only virtual ISO and a fresh 40 GiB sparse target using direct I/O.
+The live console is the test initramfs. The guest uses a fictional account.
+
+```sh
+agent-job bash tests/vm.sh --benchmark /absolute/path/to/a5os.squashfs
+agent-job bash tests/vm.sh --benchmark-typed /absolute/path/to/a5os.squashfs
+```
+
+The first run sends the defaults and account immediately. The second types
+at four keys per second to measure overlap with image checks. Both report
+setup time, time from F10 through filesystem sync and unmount, and their
+sum. A run taking **10 seconds or longer after F10** fails the performance
+check after deployment. The test never interrupts writes to meet the goal.
+Repeat on the intended hardware and record the image size, CPU, storage,
+media speed and cold and warm runs. A passing fixture is insufficient to
+establish a desktop installation time. Neither timing includes boot or
+first login.
 
 Before distributing media, boot a complete ISO in a disposable UEFI guest.
 Check tty1, disk replacement, checksum failure and cancellation before any

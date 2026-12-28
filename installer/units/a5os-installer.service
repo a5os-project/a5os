@@ -12,7 +12,7 @@ Type=exec
 PrivateMounts=yes
 PrivateNetwork=yes
 Environment=TERM=linux LANG=C.UTF-8
-ExecStartPre=/usr/bin/loadkeys us
+ExecStartPre=/usr/bin/loadkeys /usr/lib/a5os-installer/us.kmap
 ExecStart=/usr/lib/a5os-installer/wizard --install
 StandardInput=tty
 StandardOutput=tty

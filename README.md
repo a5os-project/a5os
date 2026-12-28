@@ -36,7 +36,7 @@
 
 Press **Super** to launch an app, switch to your third workspace with **Super+3**, or choose **Show in Folder** to reveal a download in Files. A5OS brings those shortcuts, a native setup assistant and a matching desktop, login screen and boot splash to the Ubuntu GNOME session.
 
-**Project status** · This is an experimental, source-built desktop for an installed Ubuntu system. ISO builds are paused. You can [try the Rust installer](installer/README.md) with a fictional disk. Ubuntu supplies the kernel, firmware, drivers, system identity and security updates. A5OS ships its own desktop and applications as Debian packages.
+**Project status** · This is an experimental, source-built desktop for an installed Ubuntu system. Installable ISO builds are paused. You can [try the Rust installer](installer/README.md) with a fictional disk. Ubuntu supplies the kernel, firmware, drivers, system identity and security updates. A5OS ships its own desktop and applications as Debian packages.
 
 ## Install A5OS
 
@@ -624,7 +624,9 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
 | 9 · Desktop integration | [System Monitor](apps/monitor/README.md), Harbor file dialogs, desktop actions, system prompts, drive notifications, device pairing and native updates |
 
-Run `make installer-preview` in a terminal to try the keyboard-driven wizard. The preview uses a simulated disk. Use invented credentials and press Ctrl+C to cancel. The planned real installation erases the entire selected disk and currently uses an unencrypted layout. A full installation has yet to be verified in a VM.
+Run `make installer-preview` in a terminal or [build a diskless UEFI preview](installer/README.md#diskless-uefi-preview). The four steps are **Disk → Region → Account → Review**. The preview uses a fictional disk. Use invented credentials. F10 finishes the preview, Esc goes back and Ctrl+C cancels. The console adapts to the display and fits terminals as small as 60 × 18.
+
+On installation media **F10 on Review erases the selected disk**. The layout is unencrypted. The [deployment tests](installer/README.md#check-a-build) cover a disposable two-disk VM and Secure Boot through GRUB. A full desktop installation and its [10-second timing goal](installer/README.md#time-a-desktop-candidate) still need validation.
 
 [![A5OS console installer preview](artwork/previews/installer.png)](installer/README.md)
 

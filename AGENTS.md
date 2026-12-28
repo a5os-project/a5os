@@ -590,7 +590,7 @@ distributing packages or installation media.
 For stage 5, pin the Ubuntu image digest, package sources and A5OS package
 versions. Use the [dedicated installer target](installer/README.md) with no live
 desktop. Run `make installer-preview` with fictional details for UI work.
-Keep the boot guards, stable disk identity checks and typed confirmation.
+Keep the boot guards, stable disk identity checks and explicit F10 confirmation on Review.
 The actual initial layout erases one whole disk without encryption. Use only
 disposable virtual disks for integration and test cancellation before writing. Provision
 the Chromium Flatpak and runtimes on the installed target. Keep both roots

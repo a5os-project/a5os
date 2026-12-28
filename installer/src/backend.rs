@@ -1,5 +1,6 @@
 //! Only the interactive wizard can enter the installation backend.
 mod engine;
+use crate::verify::{self, Verification};
 use anyhow::{Result, anyhow, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -42,10 +43,6 @@ impl Disk {
             self.model,
             suffix
         )
-    }
-
-    pub fn phrase(&self) -> String {
-        format!("ERASE {}", self.path)
     }
 }
 
@@ -189,17 +186,33 @@ fn boot_ok(cmdline: &str) -> bool {
         && !flags.iter().any(|f| f.contains("autoinstall"))
 }
 
+// Read one kernel snapshot for all three checks. Mountinfo field 5 is the
+// mount point, and the filesystem type follows a variable list of fields
+// terminated by " - ". Reject stacked mounts just as we reject missing ones.
+fn mounts_ok(table: &str) -> bool {
+    [("/", "overlay"), ("/cdrom", "iso9660"), ("/run", "tmpfs")]
+        .into_iter()
+        .all(|(path, expected)| {
+            let mut rows = table
+                .lines()
+                .filter(|row| row.split_ascii_whitespace().nth(4) == Some(path));
+            let kind = rows
+                .next()
+                .and_then(|row| row.split_once(" - "))
+                .and_then(|(_, tail)| tail.split_ascii_whitespace().next());
+            kind == Some(expected) && rows.next().is_none()
+        })
+}
+
 fn media() -> Result<()> {
     ensure!(
-        boot_ok(&fs::read_to_string("/proc/cmdline")?) && output("id", &["-u"])? == "0",
+        boot_ok(&fs::read_to_string("/proc/cmdline")?) && rustix::process::geteuid().is_root(),
         "Installation is available only on A5OS installer media."
     );
-    for (mount, expected) in [("/", "overlay"), ("/cdrom", "iso9660"), ("/run", "tmpfs")] {
-        ensure!(
-            output("findmnt", &["-nr", "-o", "FSTYPE", "-M", mount])? == expected,
-            "Unexpected installer filesystem."
-        );
-    }
+    ensure!(
+        mounts_ok(&fs::read_to_string("/proc/self/mountinfo")?),
+        "Unexpected installer filesystem."
+    );
     ensure!(
         fs::read_to_string("/cdrom/.disk/a5os-installer")?.trim() == "A5OS"
             && Path::new(IMAGE).is_file()
@@ -237,27 +250,54 @@ pub struct Profile {
     pub host: String,
 }
 
-fn approve(disk: &Disk, phrase: &str, available: &[Disk]) -> Result<()> {
+fn approve(disk: &Disk, available: &[Disk]) -> Result<()> {
     ensure!(
-        phrase == disk.phrase() && available.contains(disk),
-        "Disk changed or confirmation did not match. Installation stopped."
+        available.contains(disk),
+        "The selected disk changed. Installation stopped."
     );
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Phase {
+    Verify,
+    Partition,
+    Copy,
+    Configure,
+    Boot,
+    Account,
+    Sync,
+    Done,
+}
+
+// Filesystem usage is a measurement, not an estimate of completion.
+pub fn target_usage() -> Option<u64> {
+    let fs = rustix::fs::statvfs(engine::TARGET).ok()?;
+    fs.f_blocks
+        .checked_sub(fs.f_bfree)?
+        .checked_mul(fs.f_frsize)
+}
+
+pub fn verify_image() -> Verification {
+    verify::start(IMAGE, engine::measure_image)
+}
+
 pub fn install(
-    disk: &Disk,
+    confirmed: &crate::wizard::ConfirmedDisk,
     user: &Profile,
-    password: &str,
-    phrase: &str,
-    status: impl FnMut(&str),
+    password: zeroize::Zeroizing<String>,
+    verification: Verification,
+    status: impl FnMut(Phase),
 ) -> Result<()> {
     guard()?;
-    ensure!(password.len() >= 12, "Password missing or too short.");
-    approve(disk, phrase, &disks()?)?;
-    let hash = password_hash(password)?;
+    ensure!(!password.trim().is_empty(), "Enter a password.");
+    let size = verification.finish()?;
+    let disk = confirmed.disk();
+    approve(disk, &disks()?)?;
+    let hash = password_hash(&password)?;
+    drop(password);
     DirBuilder::new().mode(0o700).create(RUNTIME)?;
-    engine::deploy(disk, user, hash.as_str(), status)
+    engine::deploy(disk, user, hash.as_str(), size, status)
 }
 
 fn password_hash(password: &str) -> Result<sha_crypt::PasswordHash> {
@@ -316,19 +356,42 @@ mod tests {
     #[test]
     fn confirms_exact_disk_and_identity() {
         let d = Disk::demo();
-        assert!(approve(&d, "ERASE /dev/vda", std::slice::from_ref(&d)).is_ok());
-        assert!(approve(&d, "ERASE /dev/vdb", std::slice::from_ref(&d)).is_err());
-        assert!(approve(&d, &d.phrase(), &[]).is_err());
+        assert!(approve(&d, std::slice::from_ref(&d)).is_ok());
+        let moved = Disk {
+            path: "/dev/vdb".into(),
+            ..d.clone()
+        };
+        assert!(approve(&d, &[moved]).is_err());
+        assert!(approve(&d, &[]).is_err());
         let reattached = Disk {
             sequence: 2,
             ..d.clone()
         };
-        assert!(approve(&d, &d.phrase(), &[reattached]).is_err());
+        assert!(approve(&d, &[reattached]).is_err());
         let other = Disk {
             serial: "changed".into(),
             ..d.clone()
         };
-        assert!(approve(&d, &d.phrase(), &[other]).is_err());
+        assert!(approve(&d, &[other]).is_err());
+    }
+
+    #[test]
+    fn media_mounts_must_be_exact_and_unambiguous() {
+        let table = "11 0 0:1 / / rw shared:4 - overlay overlay rw
+12 11 0:2 / /run rw - tmpfs tmpfs rw
+13 11 0:3 / /cdrom ro shared:7 master:4 - iso9660 /dev/sr0 ro
+14 11 0:4 / /run/other rw - tmpfs tmpfs rw";
+        assert!(mounts_ok(table));
+        for (from, to) in [
+            ("iso9660", "ext4"),
+            ("overlay", "tmpfs"),
+            ("/run ", "/tmp "),
+            ("/cdrom ", "/cdrom/casper "),
+            ("- tmpfs", "tmpfs"),
+        ] {
+            assert!(!mounts_ok(&table.replace(from, to)));
+        }
+        assert!(!mounts_ok(&format!("{table}\n{table}")));
     }
 
     #[test]
@@ -350,7 +413,7 @@ mod tests {
     #[test]
     fn hash_uses_fresh_linux_compatible_salt() {
         use sha_crypt::PasswordVerifier;
-        let password = "example phrase";
+        let password = "x";
         let a = password_hash(password).unwrap();
         let b = password_hash(password).unwrap();
         assert_ne!(a.as_str(), b.as_str());

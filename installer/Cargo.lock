@@ -9,10 +9,12 @@ dependencies = [
  "anyhow",
  "crossterm",
  "getrandom",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml_ng",
  "sha-crypt",
+ "sha2",
  "zeroize",
 ]
 

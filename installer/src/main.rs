@@ -1,213 +1,19 @@
 mod backend;
+mod console;
+mod region;
 mod ui;
+mod verify;
+mod wizard;
 
 use anyhow::{Result, bail, ensure};
-use backend::{Disk, Profile};
+use backend::{Disk, Phase};
 use std::io::{self, IsTerminal};
-use std::process::Command;
-use zeroize::Zeroizing;
+use std::process::{Command, ExitCode};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
+use wizard::Wizard;
 
-const CONFIRM: usize = 10;
-const PASSWORD: usize = 8;
-const FIELDS: [(&str, &str, &str); 11] = [
-    (
-        "Install A5OS",
-        "Choose your settings, then review before installing.",
-        "",
-    ),
-    (
-        "Choose a disk",
-        "Installing erases the entire selected disk.",
-        "",
-    ),
-    (
-        "System language",
-        "Enter a locale such as en_US, en_GB, da_DK or de_DE.",
-        "en_US",
-    ),
-    (
-        "Desktop keyboard",
-        "Enter a layout code such as us, gb, dk or de.",
-        "us",
-    ),
-    (
-        "Time zone",
-        "Enter a zone such as Europe/Copenhagen or America/New_York.",
-        "UTC",
-    ),
-    (
-        "Account name",
-        "Start with a lowercase letter. Use a-z, 0-9, - or _.",
-        "",
-    ),
-    (
-        "Your name",
-        "This is the name shown on the sign-in screen.",
-        "",
-    ),
-    (
-        "Computer name",
-        "Start with a lowercase letter. Use a-z, 0-9 and hyphens.",
-        "a5os",
-    ),
-    (
-        "Set a password",
-        "Use at least 12 characters. Setup uses a US keyboard.",
-        "",
-    ),
-    (
-        "Repeat password",
-        "Type the same password again. It stays hidden.",
-        "",
-    ),
-    (
-        "Review installation",
-        "All partitions will be erased. This cannot be undone.",
-        "",
-    ),
-];
-
-fn valid(field: usize, value: &str) -> bool {
-    let first = value.bytes().next().unwrap_or_default();
-    let simple = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-    match field {
-        2 => std::fs::read_to_string("/usr/share/i18n/SUPPORTED").is_ok_and(|supported| {
-            let entry = format!("{value}.UTF-8 UTF-8");
-            supported.lines().any(|s| s == entry)
-        }),
-        3 => std::fs::read_to_string("/usr/share/X11/xkb/rules/base.lst").is_ok_and(|rules| {
-            rules.split_once("! layout").is_some_and(|(_, section)| {
-                section
-                    .lines()
-                    .take_while(|line| !line.starts_with('!'))
-                    .any(|line| line.split_whitespace().next() == Some(value))
-            })
-        }),
-        4 => {
-            value == "UTC"
-                || std::fs::read_to_string("/usr/share/zoneinfo/zone.tab").is_ok_and(|zones| {
-                    zones.lines().any(|line| {
-                        !line.starts_with('#') && line.split('\t').nth(2) == Some(value)
-                    })
-                })
-        }
-        5 => {
-            first.is_ascii_lowercase()
-                && value.len() <= 32
-                && value.bytes().all(|b| simple(b) || b == b'_')
-                && !matches!(value, "root" | "ubuntu" | "nobody" | "admin" | "gdm")
-                && !std::fs::read_to_string("/etc/passwd")
-                    .is_ok_and(|passwd| passwd.lines().any(|s| s.split(':').next() == Some(value)))
-        }
-        6 => !value.trim().is_empty() && value.len() <= 40 && !value.contains([':', ',']),
-        7 => {
-            first.is_ascii_lowercase()
-                && value.len() <= 32
-                && !value.ends_with('-')
-                && value.bytes().all(simple)
-        }
-        8 => value.len() >= 12 && !value.trim().is_empty(),
-        _ => true,
-    }
-}
-
-struct Wizard {
-    real: bool,
-    disks: Vec<Disk>,
-    selected: usize,
-    step: usize,
-    answers: [Zeroizing<String>; 11],
-    warning: &'static str,
-}
-
-impl Wizard {
-    fn new(real: bool, disks: Vec<Disk>) -> Self {
-        Self {
-            real,
-            disks,
-            selected: 0,
-            step: 0,
-            answers: std::array::from_fn(|_| Zeroizing::new(String::with_capacity(128))),
-            warning: "",
-        }
-    }
-
-    fn disk(&self) -> &Disk {
-        &self.disks[self.selected]
-    }
-
-    fn profile(&self) -> Profile {
-        let a = &self.answers;
-        Profile {
-            locale: format!("{}.UTF-8", a[2].as_str()),
-            layout: a[3].to_string(),
-            zone: a[4].to_string(),
-            login: a[5].to_string(),
-            name: a[6].to_string(),
-            host: a[7].to_string(),
-        }
-    }
-
-    fn default_value(&self) -> &str {
-        if self.step == 6 {
-            &self.answers[5]
-        } else {
-            FIELDS[self.step].2
-        }
-    }
-
-    fn back(&mut self) {
-        self.warning = "";
-        if self.step >= PASSWORD {
-            for s in &mut self.answers[PASSWORD..] {
-                zeroize::Zeroize::zeroize(&mut **s);
-            }
-            self.step = if self.step == PASSWORD {
-                PASSWORD - 1
-            } else {
-                PASSWORD
-            };
-        } else {
-            self.step = self.step.saturating_sub(1);
-        }
-    }
-
-    fn next(&mut self) -> bool {
-        let step = self.step;
-        if self.answers[step].is_empty() {
-            let default = self.default_value().to_owned();
-            self.answers[step].push_str(&default);
-        }
-        let value = self.answers[step].as_str();
-        if step == CONFIRM {
-            if value == self.disk().phrase() {
-                return true;
-            }
-            self.answers[step].clear();
-            self.warning = "Check the disk and type the exact phrase.";
-        } else if step == 9 && value != self.answers[PASSWORD].as_str() {
-            self.back();
-            self.warning = "Passwords did not match. Please try again.";
-        } else if !valid(step, value) {
-            self.warning = match step {
-                2 => "Unknown locale. Press Ctrl+U to return to en_US.",
-                3 => "Unknown layout. Press Ctrl+U to return to us.",
-                4 => "Unknown time zone. Try UTC or Europe/Copenhagen.",
-                5 => "Choose an unused login of up to 32 characters.",
-                6 => "Use 1 to 40 characters without commas or colons.",
-                7 => "Use 1 to 32 characters. Do not end with a hyphen.",
-                PASSWORD => "Use 12 or more characters. Spaces alone won't work.",
-                _ => "Check the value and try again.",
-            };
-        } else {
-            self.warning = "";
-            self.step += 1;
-        }
-        false
-    }
-}
-
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let real = match args.as_slice() {
         [] => false,
@@ -222,39 +28,102 @@ fn main() -> Result<()> {
         io::stdin().is_terminal() && io::stdout().is_terminal(),
         "An interactive terminal is required."
     );
+    let dedicated = real || console::preview_boot();
+    let result = run(real, dedicated);
+    if dedicated && let Err(error) = &result {
+        ui::notice(
+            "Installation stopped",
+            &format!("{error:#}"),
+            "Check the installation media and restart to try again.",
+        )?;
+        return Ok(ExitCode::FAILURE);
+    }
+    result.map(|()| ExitCode::SUCCESS)
+}
+
+fn run(real: bool, dedicated: bool) -> Result<()> {
+    // Only read the immutable ISO in the background. Until confirmation,
+    // cancellation simply drops the verifier and leaves all disks alone.
+    let verification = real.then(backend::verify_image);
+    if dedicated {
+        console::fit();
+    }
     let disks = if real {
         backend::disks()?
     } else {
         vec![Disk::demo()]
     };
-    ensure!(
-        !disks.is_empty(),
-        "No eligible internal disk. Check for an unmounted 32 GiB or larger disk with a serial number."
-    );
     let mut wizard = Wizard::new(real, disks);
     let mut terminal = ui::Terminal::new()?;
-    if !terminal.run(&mut wizard)? {
+    let Some(confirmed) = terminal.run(&mut wizard)? else {
         drop(terminal);
+        if dedicated {
+            return ui::notice(
+                "Cancelled",
+                "No changes were made.",
+                if real {
+                    "Restart the computer to start setup again."
+                } else {
+                    "The preview will power off."
+                },
+            );
+        }
         println!("Cancelled. No changes were made.");
         return Ok(());
-    }
-    if !real {
+    };
+    let Some(verification) = verification else {
         drop(terminal);
+        if dedicated {
+            return ui::notice(
+                "A5OS preview complete",
+                "No target disks were probed or changed.",
+                "The preview will power off.",
+            );
+        }
         println!("A5OS preview complete. No target disks were probed or changed.");
         return Ok(());
+    };
+
+    let start = Instant::now();
+    while !verification.is_finished() {
+        terminal.status(
+            Phase::Verify,
+            start.elapsed(),
+            Some(verification.progress()),
+        )?;
+        std::thread::sleep(Duration::from_millis(100));
     }
-    backend::install(
-        wizard.disk(),
-        &wizard.profile(),
-        &wizard.answers[PASSWORD],
-        &wizard.answers[CONFIRM],
-        |phase| {
-            // A console resize or write error must not interrupt disk setup.
-            let _ = terminal.status(phase);
-        },
-    )?;
-    drop(wizard);
-    let _ = terminal.status("Installation complete. Remove the installer after power off.");
+    terminal.status(Phase::Verify, start.elapsed(), None)?;
+    // Keep the terminal responsive while external tools run. A resize or
+    // console write failure must never interrupt a disk installation.
+    std::thread::scope(|scope| {
+        let (send, receive) = mpsc::channel();
+        let engine = scope.spawn(move || {
+            let password = wizard.take_password();
+            backend::install(
+                &confirmed,
+                &wizard.profile(),
+                password,
+                verification,
+                |phase| {
+                    let _ = send.send(phase);
+                },
+            )
+        });
+        let mut phase = Phase::Verify;
+        loop {
+            match receive.recv_timeout(Duration::from_secs(1)) {
+                Ok(next) => phase = next,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            let _ = terminal.status(phase, start.elapsed(), None);
+        }
+        engine
+            .join()
+            .map_err(|_| anyhow::anyhow!("Installation stopped."))?
+    })?;
+    let _ = terminal.status(Phase::Done, start.elapsed(), None);
     ensure!(
         Command::new("systemctl")
             .arg("poweroff")
@@ -263,36 +132,4 @@ fn main() -> Result<()> {
         "Installation complete. Power off manually."
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn invalid_answers() {
-        for (field, value) in [
-            (2, "en_YY"),
-            (3, "unknown"),
-            (4, "../etc/shadow"),
-            (5, "root"),
-            (5, "x:y"),
-            (6, "x:y"),
-            (7, "-machine"),
-            (8, "short"),
-        ] {
-            assert!(!valid(field, value));
-        }
-    }
-
-    #[test]
-    fn mismatch_and_back_clear_secrets() {
-        let mut w = Wizard::new(false, vec![Disk::demo()]);
-        w.step = PASSWORD;
-        w.answers[PASSWORD].push_str("sample phrase");
-        assert!(!w.next());
-        w.answers[PASSWORD + 1].push_str("different phrase");
-        assert!(!w.next());
-        assert_eq!(w.step, PASSWORD);
-        assert!(w.answers[PASSWORD..].iter().all(|s| s.is_empty()));
-    }
 }
