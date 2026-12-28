@@ -1,0 +1,33 @@
+window.monitor .a5os-page { padding-top: 12px; }
+window.monitor .metric { padding: 14px; min-width: 90px; }
+window.monitor .metric-title { font-weight: 650; }
+window.monitor .number {
+  margin-top: 6px;
+  font-size: 1.45em;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  font-variant-numeric: tabular-nums;
+}
+window.monitor .number.compact { font-size: 1.1em; }
+window.monitor .cpu .plot, window.monitor .cpu .metric-title { color: var(--a5os-sunset); }
+window.monitor .ram .plot, window.monitor .ram .metric-title { color: #225ebb; }
+window.monitor .disk .plot, window.monitor .disk .metric-title { color: #833ab4; }
+window.monitor .network .plot, window.monitor .network .metric-title { color: #09766a; }
+window.monitor .gpu .plot, window.monitor .gpu .metric-title { color: #b93466; }
+
+window.monitor.dark .ram .plot, window.monitor.dark .ram .metric-title { color: #81b7ff; }
+window.monitor.dark .disk .plot, window.monitor.dark .disk .metric-title { color: #ce9dfa; }
+window.monitor.dark .network .plot, window.monitor.dark .network .metric-title { color: #69debf; }
+window.monitor.dark .gpu .plot, window.monitor.dark .gpu .metric-title { color: #fa8bad; }
+@media (prefers-contrast: more) {
+  window.monitor .metric .plot, window.monitor .metric .metric-title { color: var(--window-fg-color); }
+}
+window.monitor .processes { padding: 0; }
+window.monitor .process-row { padding: 3px 12px; font-variant-numeric: tabular-nums; }
+window.monitor .processes listview { background: transparent; padding: 0 0 6px; }
+window.monitor .processes listview row { padding: 0; }
+window.monitor .processes listview row:hover { background-color: alpha(currentColor,.05); }
+window.monitor .group { font-weight: 600; }
+window.monitor .processes .titles { color: var(--a5os-secondary); font-weight: 600; }
+window.monitor .titles button { padding: 0; font-weight: 600; }
+window.monitor .titles button:first-child { padding-left: 12px; }

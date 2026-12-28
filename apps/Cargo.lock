@@ -33,6 +33,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "a5os-monitor"
+version = "0.1.0"
+dependencies = [
+ "a5os-ui",
+ "gtk4",
+ "libadwaita",
+ "libc",
+ "libloading",
+]
+
+[[package]]
 name = "a5os-player"
 version = "0.1.0"
 dependencies = [
