@@ -180,5 +180,65 @@ pub fn service_controls(log: &str) {
     })
     .emit_clicked();
     check("cancel Office-13");
+    open("updates");
+    let status = |text: &str| {
+        wait(text, || {
+            find(&window, &|label: &gtk::Label| {
+                label.text() == text && label.is_visible()
+            })
+        })
+    };
+    status("Software Updates");
+    assert!(!logged("RefreshCache"));
+    click("Check for Updates");
+    check("RefreshCache");
+    status("3 Updates Available");
+    let security = find(&window, &|row: &adw::ExpanderRow| {
+        row.title() == "libssl3t64"
+    })
+    .unwrap();
+    assert_eq!(
+        security.subtitle(),
+        "Security update  ·  3.6.1-2ubuntu1 → 3.6.1-2ubuntu2"
+    );
+    let files = find(&window, &|row: &adw::ExpanderRow| {
+        row.title() == "a5os-harbor"
+    })
+    .unwrap();
+    files.set_expanded(true);
+    assert!(
+        find(&files, &|row: &adw::ActionRow| row.title()
+            == "Files & archive manager")
+        .is_some()
+    );
+    click("Install Updates");
+    respond("Cancel");
+    assert!(!logged("UpdatePackages"));
+    let install = || {
+        click("Install Updates");
+        respond("Install");
+    };
+    install();
+    check("UpdatePackages");
+    open("about");
+    open("updates");
+    status("Downloading packages and metadata…");
+    wait("live transaction", || {
+        find(&window, &|bar: &gtk::ProgressBar| {
+            bar.is_visible() && bar.fraction() == 0.42
+        })
+    });
+    click("Cancel");
+    check("Cancel transaction");
+    status("Update Cancelled");
+    click("Check for Updates");
+    install();
+    status("Authorization was denied. Check again to retry.");
+    click("Check for Updates");
+    install();
+    status("Updates Installed");
+    status("Restart Required");
+    click("Check for Updates");
+    status("You’re Up to Date");
     window.close();
 }

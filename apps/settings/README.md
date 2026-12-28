@@ -57,8 +57,15 @@ window, the back button returns to the list. The application ID is
 - **Privacy** controls history, notifications, camera, microphone, location
   and locking. **System** includes the clock, accessibility, password changes
   through the system prompt and a separate Online Accounts sign-in tool.
-- **Updates** reads the managed APT suite and opens Software Updater on request.
-  **Developer** lists installed tools and lets you copy workspace commands.
+- **Updates** shows the managed A5OS channel and any pending restart.
+  Choose **Check for Updates** to refresh configured APT sources through
+  PackageKit. Expand a package to review its description and versions.
+  **Install Updates** asks for confirmation before installing the listed
+  updates and required dependencies. Held-back packages stay out of the
+  request. The system handles authorization. Cancel is available when
+  PackageKit can safely stop. After a failure or cancellation, check again
+  to see what remains. Settings never restarts the computer automatically.
+- **Developer** lists installed tools and lets you copy workspace commands.
   **About** shows A5OS Horizon and local system details.
 
 ## Desktop integration

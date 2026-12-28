@@ -165,5 +165,98 @@ for obj in ["/org/freedesktop/Accounts", "/user", "/guest", "/org/freedesktop/Co
             "/monitor", "/srgb", "/p3", "/org/freedesktop/NetworkManager",
             "/org/freedesktop/NetworkManager/Settings", "/profile", "/wifi", "/active"]:
     objects.append(Services(bus, obj))
+
+pk = "org.freedesktop.PackageKit"
+transaction = pk + ".Transaction"
+names.append(dbus.service.BusName(pk, bus, do_not_queue=True))
+updates = [
+    (8, "libssl3t64;3.6.1-2ubuntu2;amd64;ubuntu", "Secure Sockets Layer toolkit — shared libraries"),
+    (5, "a5os-apps;0.16.0;amd64;a5os", "A5OS desktop applications"),
+    (5, "a5os-harbor;0.16.0;amd64;a5os", "Files & archive manager"),
+    (9, "linux-generic;7.1.0;amd64;ubuntu", "Generic Linux kernel"),
+]
+
+
+class PackageKit(dbus.service.Object):
+    installs = 0
+
+    @method(pk, out_signature="o")
+    def CreateTransaction(self):
+        obj = f"/org/freedesktop/PackageKit/transactions/{len(objects)}"
+        objects.append(PackageKit(bus, obj))
+        return obj
+
+    @method(transaction, in_signature="as")
+    def SetHints(self, hints):
+        assert "interactive=true" in hints
+
+    @dbus.service.signal(transaction, signature="uss")
+    def Package(self, info, package_id, summary):
+        pass
+
+    @dbus.service.signal(transaction, signature="a(uss)")
+    def Packages(self, packages):
+        pass
+
+    @dbus.service.signal(transaction, signature="uu")
+    def Finished(self, status, runtime):
+        pass
+
+    @dbus.service.signal(transaction, signature="us")
+    def RequireRestart(self, kind, package_id):
+        pass
+
+    @dbus.service.signal(transaction, signature="us")
+    def ErrorCode(self, code, details):
+        pass
+
+    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+    def PropertiesChanged(self, interface, properties, invalidated):
+        pass
+
+    @method(transaction, in_signature="b")
+    def RefreshCache(self, force):
+        assert force
+        record("RefreshCache")
+        self.Finished(1, 0)
+
+    @method(transaction, in_signature="t")
+    def GetUpdates(self, filters):
+        assert not filters
+        if self.installs < 3:
+            self.Package(*updates[0])
+            self.Packages(updates[1:])
+        self.Finished(1, 0)
+
+    @method(transaction, in_signature="tas")
+    def Resolve(self, filters, packages):
+        assert filters == 4 and len(packages) == len(updates)
+        for name, old in zip(packages, ["3.6.1-2ubuntu1", "0.15.0", "0.15.0", "7.0.0"]):
+            self.Package(1, f"{name};{old};amd64;installed", "")
+        self.Finished(1, 0)
+
+    @method(transaction, in_signature="tas")
+    def UpdatePackages(self, flags, ids):
+        record("UpdatePackages")
+        assert flags == 2 and list(ids) == [item[1] for item in updates[:3]]
+        PackageKit.installs += 1
+        if self.installs == 1:
+            self.PropertiesChanged(transaction, {
+                "Percentage": uint(42), "AllowCancel": True, "Status": uint(8),
+            }, [])
+        elif self.installs == 2:
+            self.ErrorCode(48, "Private backend details")
+            self.Finished(2, 0)
+        else:
+            self.RequireRestart(4, ids[0])
+            self.Finished(1, 0)
+
+    @method(transaction)
+    def Cancel(self):
+        record("Cancel transaction")
+        self.Finished(3, 0)
+
+
+objects.append(PackageKit(bus, "/org/freedesktop/PackageKit"))
 record("ready")
 GLib.MainLoop().run()
