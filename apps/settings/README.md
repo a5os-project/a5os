@@ -73,6 +73,8 @@ window, the back button returns to the list. The application ID is
   request. The system handles authorization. Cancel is available when
   PackageKit can safely stop. After a failure or cancellation, check again
   to see what remains. Settings never restarts the computer automatically.
+  Use **Software** for Flathub apps, including Chromium, and **Firmware**
+  for supported devices. See [update paths](../../docs/updates.md#choose-the-right-updater).
 - **Developer** lists installed tools and lets you copy workspace commands.
   **About** shows A5OS Horizon and local system details.
 

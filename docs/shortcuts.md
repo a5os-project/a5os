@@ -69,9 +69,9 @@ area and respects the desktop panel.
 | Super+Enter | Open Terminal |
 | F12 | Toggle the quick terminal |
 | Super+Shift+F | Open Files |
-| Super+Shift+B or Super+Shift+Enter | Open Chromium |
+| Super+Shift+B or Super+Shift+Enter | Open [Chromium from Flathub](../README.md#software-and-flatpak) |
 | Super+Shift+N | Open Editor |
-| Super+Ctrl+T | Open System Monitor |
+| Super+Ctrl+T | Open [System Monitor](../apps/monitor/README.md) |
 | Calculator key | Open Calculator |
 | Super+Ctrl+A, Super+Ctrl+B or Super+Ctrl+W | Open sound, Bluetooth or Wi-Fi settings |
 | Super+Ctrl+Space | Open the wallpaper editor |
@@ -82,6 +82,20 @@ area and respects the desktop panel.
 | Super+Mute | Switch audio outputs |
 | Alt+Brightness or Alt+Volume | Adjust brightness by one percentage point or volume by two |
 | Super+Shift+Space | Switch the keyboard input source |
+
+## In System Monitor
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+F | Find a process by name or ID, or focus the current search |
+| Ctrl+1 or Ctrl+2 | Switch to Processes or Performance |
+| Enter | Inspect the selected process, including its threads, files and connections |
+| Ctrl+M | Toggle Mini Monitor. Use its pin button to keep it above other windows. |
+| Ctrl+I | Review memory use, throttling and sleep inhibitors in Resource Insights |
+| Ctrl+P | Pause or resume the main graphs, process list and Mini Monitor |
+
+See the [process inspector](../apps/monitor/README.md#inspect-a-busy-thread)
+for an example. The inspector continues sampling while the main view is paused.
 
 ## Differences on GNOME
 

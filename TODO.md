@@ -3,6 +3,17 @@
 Track the [desktop shell](README.md#a5os-shell) and [native applications](apps/).
 Keep the existing session available while each replacement is tested.
 
+## Installation and updates
+
+- [x] **Flatpak desktop** — Install stable Chromium from Flathub, GNOME Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
+- [x] **[Snap migration](README.md#moving-from-snap)** — Require confirmation, export verified snapshot sets and exercise removal and recovery in a disposable Ubuntu guest.
+- [x] **[Offline installer](installer/README.md)** — Replace the Subiquity Snap with the Rust engine. Reject Snap in both filesystems. Test the [diskless preview](installer/README.md#diskless-uefi-preview), cancellation, damaged media, two disks and Secure Boot through GRUB with a small test image.
+- [ ] **Existing accounts** — Migrate a populated multi-user desktop. Check browser profiles, exported backups, personal handlers, launchers, updates and restart behavior.
+- [ ] **Complete ISO** — Record the authenticated Ubuntu base, package versions, Flatpak commits and ISO digest. Install offline with and without Chinese input. Detach the medium, boot the installed desktop and check sign-in, Welcome, networking, Software, Chromium and FileChooser access.
+- [ ] **Installation time** — [Measure deployment](installer/README.md#time-a-desktop-candidate) of a complete desktop image with immediate and paced input. Verify the 10-second goal from F10 to unmount.
+- [ ] **Physical boot** — Verify Secure Boot, storage selection, graphics drivers, firmware discovery and recovery on test hardware.
+- [ ] **Distribution** — Review licenses, branding and source obligations. Document maintainers and publish a trusted [APT archive](docs/updates.md) before advertising a hosted channel.
+
 ## Desktop shell
 
 - [x] **Top bar** — Interactive workspace strip, centered clock, adaptive background and status indicators on the primary display.
@@ -24,7 +35,7 @@ Keep the existing session available while each replacement is tested.
 
 ## Desktop integration
 
-- [x] **System Monitor** — Open with Super+Ctrl+T. Inspect logical processors, individual threads, app history, users, startup apps and services.
+- [x] **[System Monitor](apps/monitor/README.md)** — Inspect grouped processes and threads, sort resource columns, pin Mini Monitor and review Resource Insights.
 - [x] **File dialogs** — Use Harbor for portal-based Open, Save and Attach requests.
 - [x] **Desktop menu** — Open wallpaper, display settings, Terminal or Settings from the background.
 - [x] **Permission and error dialogs** — Style native authorization, unresponsive-window and user crash dialogs.

@@ -4,6 +4,10 @@ Press **Super+Ctrl+T**, click the pulse in Control Center or run
 `a5os-monitor`. Performance opens on CPU. The sidebar collapses in a
 narrow window. Use the sidebar button at the top left to reopen it.
 
+<p align="center">
+  <a href="../../artwork/previews/monitor.png"><img src="../../artwork/previews/monitor.png" width="82%" alt="One minute of CPU activity on a machine with performance and efficiency cores"></a>
+</p>
+
 ## Inspect a busy thread
 
 1. On **CPU**, click the grid button beside **All processors**. Each tile
@@ -20,6 +24,8 @@ narrow window. Use the sidebar button at the top left to reopen it.
    memory and CPU history, open files and active TCP or UDP connections.
    Use **Overview** to find its executable in Files. The inspector reads
    only the selected detail page and stops when closed or minimized.
+
+![A demo process with the Render worker selected and its CPU history visible](../../artwork/previews/monitor-threads.png)
 
 A software thread can move between logical processors. The CPU grid shows
 where the work runs. Threads shows which part of a process used the CPU.
@@ -56,6 +62,8 @@ accumulation stop. Closing the dialog refreshes the table unless paused.
   users, CPU throttling counters and apps blocking or delaying sleep.
 - **Ctrl+W** closes the current window. Closing the main window also
   closes Mini Monitor. No background service runs after exit.
+
+![Mini Monitor showing its pin control and CPU, memory, GPU and network activity](../../artwork/previews/monitor-mini.png)
 
 ## Read the numbers
 

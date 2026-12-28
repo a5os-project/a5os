@@ -5,6 +5,11 @@ offline and powers off when installation finishes. The diskless preview and
 the deployment fixture below are for testing. A full desktop image still
 needs separate installation and first-boot validation.
 
+<p align="center">
+  <a href="../artwork/previews/installer-disk.png"><img src="../artwork/previews/installer-disk.png" width="48%" alt="Disk selection with one fictional 512 GiB Preview SSD"></a>
+  <a href="../artwork/previews/installer.png"><img src="../artwork/previews/installer.png" width="48%" alt="Region settings with US English, US keyboard and UTC selected"></a>
+</p>
+
 ## Try the wizard safely
 
 Run from this directory on Ubuntu 26.10, in a terminal at least 60 × 18.
@@ -22,6 +27,11 @@ agent-job cargo build --release --locked
 | Region | Press Enter for US English, US keyboard and UTC. To change one, select the row and type a name or code, such as `Danish`, `dk` or `Copenhagen`. Press Enter to choose a result. |
 | Account | Enter a login starting with a lowercase letter, then enter your password twice. The display name defaults to the login and the computer name to `a5os`. Use Tab to edit either. |
 | Review | Check the device path, model, serial suffix and settings. F10 finishes the preview. On installation media **F10 erases the selected disk and installs A5OS**. Repeated Enter presses cannot start installation. |
+
+<p align="center">
+  <a href="../artwork/previews/installer-account.png"><img src="../artwork/previews/installer-account.png" width="48%" alt="Account page with a fictional name and empty password fields"></a>
+  <a href="../artwork/previews/installer-review.png"><img src="../artwork/previews/installer-review.png" width="48%" alt="Review page with the fictional SSD and F10 to finish the preview"></a>
+</p>
 
 With the defaults, setup takes five Enter presses and F10. The console uses
 the US keyboard throughout setup. The selected layout applies to the installed

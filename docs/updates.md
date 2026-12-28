@@ -1,14 +1,39 @@
 # A5OS updates
 
 A5OS uses APT for the desktop, Files, Lumen, Screen Capture, desktop apps, sign-in, Flow and Sculta.
-Ubuntu continues to supply the base system and security updates. GNOME Software updates
-Flathub apps, including Chromium. You can also run `flatpak update --system`. The A5OS transformation leaves Ubuntu's sources in place.
+Ubuntu continues to supply the base system and security updates. The A5OS
+transformation leaves Ubuntu's sources in place.
 
 **Status** · The project builds and verifies a local signed archive. This
 checkout includes no production signing key, default subscription or public
 APT endpoint. The GitHub source repository and an APT archive have different
 formats. Use [the source installation](../README.md#install-a5os) until a
 trusted publisher provides an archive URL and key.
+
+## Choose the right updater
+
+| Software | Update path |
+| --- | --- |
+| Ubuntu and subscribed A5OS packages | **Settings → Updates** checks configured APT sources with PackageKit. `./a5os updates` previews only the installed A5OS packages. |
+| A5OS built from GitHub | Follow the [source update](../README.md#updates). Rebuild before reviewing the plan. |
+| Chromium and other system Flatpaks | Open **Software → Updates** or run `flatpak update --system`. |
+| Flatpaks installed for one account | Run `flatpak update --user` as that user. |
+| Supported device firmware | Open **Firmware** from Lumen or the Hardware page of Welcome. Follow fwupd's instructions for the device. |
+
+Switching APT channels leaves Flathub unchanged. The system browser is
+`org.chromium.Chromium` on the stable branch. To check the configured
+remote, installed branch and origin without installing anything, run
+
+```sh
+flatpak remotes --system --show-disabled --columns=name,url,options
+flatpak list --system --app --columns=application,branch,origin
+flatpak info --system --show-origin org.chromium.Chromium stable
+```
+
+Look for an enabled `flathub` remote and the origin `flathub`. A disabled
+remote, an unexpected URL, disabled signature checks or a different browser
+origin stops provisioning for administrator review. A personal Chromium
+installation does not satisfy the system browser check.
 
 ## Choose a channel
 
@@ -75,12 +100,12 @@ The `--only-upgrade` option skips named packages that are absent. APT can
 still install new dependencies of the packages it upgrades. Check the
 proposed changes and disk space before confirming. Reboot after kernel or
 boot changes. Sign out and back in after changes to GNOME Shell or its
-extensions. Run `./a5os verify` from the source revision matching the
-installed build.
+extensions. Complete any [one-time migration](#upgrading-from-an-earlier-release)
+before running `./a5os verify` from the source revision matching the installed build.
 
 ### Upgrading from an earlier release
 
-**APT subscribers should regenerate the managed source before upgrading.**
+**Refresh any APT subscription configured before 0.15.**
 Before 0.15, sources omit the GNOME portal. The 0.14 desktop line and versions before 0.13 also omit the greeter and session base. Sources from before 0.10 omit `a5os-apps`. Those from 0.7 and earlier also include the retired `a5os-workstation`
 package and omit `a5os-sculta`. Use the updated checkout to
 repeat the [subscription steps](#subscribe-an-installed-machine) with your
@@ -96,6 +121,17 @@ applications in place. Run `./a5os plan` and then `./a5os apply` from the
 matching source as the desktop user to provision Chromium and complete the
 [confirmed migration](../README.md#moving-from-snap). No maintainer script
 contacts Flathub or deletes Snap data.
+
+If you cancel, keep Snap updated and close the remaining Snap applications
+before retrying. The desktop continues to allow Snap permission prompts
+while snapd is present. After migration, A5OS normally installs a managed
+APT preference for `snapd` at `/etc/apt/preferences.d/a5os-no-snap.pref`.
+An administrator’s existing file at that path takes precedence. Check `apt-cache policy snapd` after reboot.
+
+Keep the root-only exports and their `sets.json` files together. A failed
+migration can leave several backup directories. Use the
+[recovery instructions](../README.md#recover-a-snap-backup) on a separate
+Ubuntu system to verify the files you need.
 
 The [Flathub repository definition](../packages/a5os-desktop/usr/share/a5os/flathub.flatpakrepo)
 comes from https://dl.flathub.org/repo/flathub.flatpakrepo and includes the

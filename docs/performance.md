@@ -28,6 +28,10 @@ in system memory. The sampler itself takes RAM and CPU.
 
 ### December 2026 VM observations
 
+These measurements describe the 0.15 builds named below. Some included
+Snap applications. Horizon 0.17 uses [Flatpak and Flathub](../README.md#software-and-flatpak).
+The older figures do not measure that configuration or the new Rust installer.
+
 Both guests ran on an Intel Core i7-14700 using KVM, four virtual CPUs,
 4 GiB RAM and a 1280 × 720 VirtIO display at 1× without GPU passthrough.
 A5OS used the Ubuntu 26.10 cloud image, kernel 7.3.0-11-generic, GNOME 51,
@@ -131,7 +135,7 @@ GNOME Shell's Ubuntu service limits glibc to two allocation arenas and
 uses 128 KiB thresholds for trimming and mapping large allocations.
 Direct children can inherit these settings.
 
-We installed the A5OS ISO in KVM, upgraded to `0.15.1+ubuntu26.10.7` and
+We installed an earlier A5OS test ISO in KVM, upgraded to `0.15.1+ubuntu26.10.7` and
 compared it with `0.15.2+ubuntu26.10.1` on copies of the same disk.
 Both used Ubuntu 26.10, kernel 7.3.0-23-generic, GNOME 51, greetd,
 Chromium 3622, App Center 1522 and Snap desktop integration 403.

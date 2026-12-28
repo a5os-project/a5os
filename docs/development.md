@@ -21,15 +21,35 @@ for VM tests. Run `make help` to see the targets. If the workstation has
 | `make build` | Builds the ten packages and checks their manifest |
 | `bash tests/launch.sh dist 3` | [Measure packaged app startup](performance.md) and collect memory, idle CPU and close times in a private display |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
-| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the six desktop applications and display rollback |
+| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the seven desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/<version>/`. Rejects a different existing set |
 | `make vm BASE=/absolute/path/ubuntu.qcow2` | Boots a disposable UEFI guest with the candidate mounted as a read-only 9p share |
+| `bash tests/snap-migration-vm.sh` | Tests removal of real snapd and recovery of two generations of application data in a disposable Ubuntu guest |
+| `bash installer/tests/preview-iso.sh` | Builds the [diskless UEFI preview](../installer/README.md#diskless-uefi-preview) with a fictional disk and no desktop payload |
+| `bash installer/tests/vm.sh` | Tests cancellation, corrupted media, deployment to one of two disposable disks and Secure Boot through GRUB using a small test image |
 
 For a single component, run its locked Cargo tests and the matching test under
 `tests/`. Rebuild before a packaged test. The greeter fixture never sends a
 password to GDM. Its service and accounts exist only on a private bus.
 The installer preview does not enumerate hardware.
+
+### Browser and migration checks
+
+`tests/check.sh` exercises the browser and Snap helpers with local fixtures.
+It checks the Chromium origin and exported launcher, application defaults,
+backup failures, cancellation, repeat runs and the APT preference. Run the
+[migration VM test](../tests/snap-migration-vm.sh) separately for real
+snapshot export, removal, import and data recovery. That guest uses a
+Flatpak fixture.
+
+In a disposable desktop VM, complete the [migration](../README.md#moving-from-snap)
+and reboot. Verify the [system Flatpak origin](updates.md#choose-the-right-updater),
+the Chromium dock pin, **Super+Shift+B** and the default handler for an
+HTML file. Check **Software**, **Firmware** and **Settings → Updates**
+separately. Exercise the [browser helpers](../packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md)
+on a loopback page with a fresh profile. Test a second account with custom
+handlers before drawing conclusions about multi-user upgrades.
 
 For [dock](../lumen/crates/dock/README.md) or launcher changes, run
 `make build` followed by `bash tests/lumen-default.sh`. Inspect the private
@@ -132,6 +152,7 @@ bash apps/ui/tests/gallery.sh
 bash apps/calculator/tests/ui.sh
 bash apps/disks/tests/ui.sh
 bash apps/monitor/tests/ui.sh
+bash apps/monitor/tests/extended.sh
 make build
 bash tests/apps-default.sh
 ```
@@ -149,12 +170,38 @@ and a multi-page PDF. Test cancellation, file and clipboard integrity, and
 existing default handlers alongside successful actions. For hardware changes
 use mock services before testing a disposable desktop with physical devices.
 
+## Refresh screenshots
+
+The [gallery](../artwork/previews/README.md) links to the images used by the
+installation guide. Build once from the revision you want to show. Use an
+isolated display, temporary home, private D-Bus and disposable XDG state.
+Keep real notifications, credentials, process names and personal paths out
+of the captures. Use the same light and dark wallpapers as a new account.
+
+| What to capture | How to reproduce it |
+| --- | --- |
+| Desktop, dock and app menus | Run `bash tests/apps-wayland.sh` and inspect `dist/shell/`. A desktop with Chromium pinned needs the Flatpak's exported launcher on the test session's XDG data path. |
+| Control Center and calendar | Run `bash tests/controls/check.sh` and `bash tests/calendar/check.sh dist/calendar`. Use the fixture with sample notifications. |
+| Workspaces, switching, overlays and lock | Run `make windows`. Crop a multiple-output capture to the relevant display. Check focus, selected workspace and cancellation. |
+| Welcome | Follow the [isolated Welcome test](../tests/welcome.py). Capture all five pages after the wallpaper loads. Use the default launchers for Accounts. |
+| Files, Open and Save | Run `bash tests/harbor-default.sh` and `bash tests/file-portal.sh`. Check the private chooser outputs under `dist/portal/`. |
+| Software | In a disposable session, search for Chromium, open **Chromium Web Browser** and expand the source selector. Check that the source reads **Flathub**. |
+| System Monitor | Use `bash apps/monitor/tests/ui.sh` and the [Monitor checks](../apps/monitor/README.md). Use a disposable process for thread history. Review every row before publishing. |
+| Console installer | Boot the [diskless preview](../installer/README.md#diskless-uefi-preview) in QEMU. Capture each step with fictional details and empty password fields. Check for **PREVIEW** and **F10 Finish preview** on Review. |
+
+Review the full-size PNGs, remove metadata and check the relative links
+from both the gallery and the affected guide. Keep temporary captures in
+`dist/`. Preserve the original pixels when cropping a panel or window.
+
 ## Work in parallel
 
 1. Inspect both Git roots and your current changes. Start a dedicated branch
    with `agent-worktree NAME` and use the printed directory. A new worktree
    starts at HEAD. Explicitly integrate and review the needed commits from other
    branches before building. Keep the public Harbor snapshot buildable.
+   Give each checkout its own Cargo target directories. Concurrent builds
+   sharing a release directory can replace a binary between compilation and
+   packaging, causing repeat builds to produce different checksums.
 2. Use Rust for new applications, services and performance-sensitive logic.
    Prefer C or C++ when Rust cannot meet a platform requirement. Keep mandatory
    GNOME Shell JavaScript, systemd units and packaging glue small. Use release
@@ -230,6 +277,9 @@ installs on the host or builds an ISO. Stop a rollout on a failed check. Retain 
 previous package set and VM base. Exiting QEMU discards its temporary disk changes.
 For an already published regression, ship the correction with a higher version.
 
-The [Rust installer](../installer/README.md) runs only on installer media. Its
-boot target has no desktop session. Test any destructive path on disposable
-virtual disks with no host disks attached before releasing media.
+Real deployment with the [Rust installer](../installer/README.md) requires
+dedicated UEFI media. The console root and complete desktop filesystem must
+both pass the [Snap exclusion checks](../installer/snap-paths). The two-disk
+test substitutes a small desktop image and selected services. Validate a full
+ISO separately with no host disks attached, including an offline install,
+boot after removing the ISO, sign-in and application updates.

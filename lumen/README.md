@@ -51,7 +51,7 @@ Lumen targets Ubuntu 26.10, GTK 4.12 or newer and GNOME Shell 51 on Wayland. The
 | `@chromium` | Switch to a matching window on any workspace | Request a new window if the app is installed |
 | `bluetooth`, `wifi`, `sound`, `dock`, `privacy`, `vpn`, `printers`, `color`, `users`, `region` | Open the corresponding A5OS Settings section | |
 | `top bar`, `control center` | Open Appearance, which contains Desktop Controls | |
-| `update` | Open Updates in A5OS Settings. Installation remains a separate choice. | — |
+| `update` | Open APT updates in A5OS Settings. Installation remains a separate choice. | — |
 | `restart`, `power off`, `log out` | Review a session request | |
 | `>docker ps` | Review a terminal command | |
 | `clip`, `clip meeting` | Save once or copy a selected snippet | Remove the selected snippet |

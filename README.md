@@ -1,14 +1,16 @@
 <h1 align="center">A5OS</h1>
 
 <p align="center">
-  <strong>A keyboard-first desktop built on Ubuntu 26.10</strong><br>
-  GNOME 51 · Wayland · Release <strong>Horizon</strong>
+  <strong>Horizon · A keyboard-first desktop for Ubuntu 26.10</strong><br>
+  GNOME 51 · Wayland · Flatpak and Flathub · amd64
 </p>
 
 <p align="center">
   <a href="#install-a5os">Install</a> ·
+  <a href="#moving-from-snap">Moving from Snap</a> ·
   <a href="#first-login">First login</a> ·
   <a href="#desktop-tour">Desktop tour</a> ·
+  <a href="artwork/previews/README.md">Screenshots</a> ·
   <a href="docs/shortcuts.md">Shortcuts</a> ·
   <a href="#everyday-apps">Apps</a> ·
   <a href="#screen-capture">Screen Capture</a> ·
@@ -31,17 +33,26 @@
   <a href="artwork/previews/unlock.png">Disk unlock</a> ·
   <a href="artwork/previews/sign-in.png">Sign-in</a> ·
   <a href="artwork/previews/desktop-unlock.png">Desktop unlock</a> ·
-  <a href="artwork/previews/installer.png">Installer preview</a>
+  <a href="#offline-installer">Offline installer</a>
 </p>
 
-Press **Super** to launch an app, switch to your third workspace with **Super+3**, or choose **Show in Folder** to reveal a download in Files. A5OS brings those shortcuts, a native setup assistant and a matching desktop, login screen and boot splash to the Ubuntu GNOME session.
+Press **Super** to find an app or file, **Super+3** to switch workspaces and **Super+J** to tile two windows. A5OS brings its own launcher, dock, native apps and sign-in screen to Ubuntu. Ubuntu supplies the kernel, drivers and base security updates.
 
-**Project status** · This is an experimental, source-built desktop for an installed Ubuntu system. Installable ISO builds are paused. You can [try the Rust installer](installer/README.md) with a fictional disk. Ubuntu supplies the kernel, firmware, drivers, system identity and security updates. A5OS ships its own desktop and applications as Debian packages.
+**Horizon 0.17** uses [Flathub for desktop software](#software-and-flatpak), including Chromium. APT delivers the OS and native A5OS apps. Both the installed desktop and the [Rust installer](#offline-installer) run without a Snap service.
+
+| What you want to do | Where to start |
+| --- | --- |
+| Try the desktop | [Build from source](#install-a5os) in a disposable Ubuntu Desktop VM. The project is experimental. |
+| Upgrade an existing system | Read [Moving from Snap](#moving-from-snap) before applying the [update](#updates). |
+| Explore the installer | Run `make installer-preview` with fictional details. Installable ISO builds are paused. |
+| Check the build | See [VERSION](VERSION), [development checks](docs/development.md) and [signed archive tooling](docs/updates.md). |
 
 ## Install A5OS
 
 > [!WARNING]
-> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, removes Nautilus and Desktop Icons, selects greetd for the next boot, changes boot defaults and sets Ghostty, Flathub Chromium and Flow as defaults. On supported NVIDIA systems it can install proprietary graphics drivers. **Confirming Snap removal uninstalls every Snap for every account.** Back up browser profiles, mail and other important data separately. Review the [migration](#moving-from-snap) and [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
+> **Take a VM snapshot before applying A5OS.** The transformation changes sign-in, boot, the dock, Files and system packages. It can install proprietary NVIDIA drivers. Completed steps remain in place if a later step fails.
+>
+> **Confirming Snap removal uninstalls every Snap for every account.** Back up browser profiles, mail and other important data separately. Review [the migration](#moving-from-snap) and [package cleanup](#package-cleanup) first.
 
 Use the standard **Ubuntu** session with GNOME 51, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow, Sculta and GNOME portal packages target this architecture.
 
@@ -51,7 +62,9 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 
 | Area | Included by default |
 | --- | --- |
-| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Calculator, Disks, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Flatpak, GNOME Software, GNOME Firmware, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
+| Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
+| Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, Screen Capture and Flow |
+| Software and devices | Stable Chromium from Flathub, Flatpak, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, GitHub CLI, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -82,13 +95,12 @@ Review the removal list, browser changes and APT simulation. Use `./a5os plan --
 
 #### Moving from Snap
 
-A5OS uses APT for the OS and its native apps. Open **Software** to install and update Flatpaks from Flathub. Use **Firmware** for device updates. **Settings → Updates** covers APT packages. You can also update system Flatpaks with `flatpak update --system`.
+1. **List your apps.** On a machine with Snap, run `snap list` and `sudo snap saved`. Choose replacements for apps you want to keep. Export important data from each app and close Snap apps in every session. Snapshots can exclude files. Profiles do not transfer to Flatpak automatically.
+2. **Let A5OS verify Chromium.** During `./a5os apply`, A5OS installs stable Chromium for the whole machine and verifies its Flathub origin, launcher and HTTP, HTTPS, HTML and XHTML defaults for new accounts. It updates the invoking user's browser associations and matching dock pins. Other users keep their personal settings.
+3. **Review the removal list.** The [migration helper](packages/a5os-desktop/usr/share/a5os/snap_migration.py) shows every installed Snap and the Debian packages it will purge. Type **REMOVE SNAP** to proceed. Cancelling leaves Snap installed and stops the transformation. Earlier changes, including browser setup, remain in place.
+4. **Keep the backups.** A5OS saves the installed snaps, including disabled ones, checks the new and previous snapshot sets and exports them under `/var/backups/a5os-snap-*`. Allow space for both the snapshots and exports. A failed backup stops removal. See [recovery](#recover-a-snap-backup) before moving or deleting any archive.
 
-On a machine with Snap, review `snap list` and `sudo snap saved` before applying. Choose replacements for any apps you need. A5OS installs stable Chromium for the whole machine, checks its exported launcher and verifies HTTP, HTTPS, HTML and XHTML defaults for new accounts. It updates browser associations and matching dock pins for the user who launched the transformation.
-
-The [migration helper](packages/a5os-desktop/usr/share/a5os/snap_migration.py) shows the installed snaps and affected Debian packages. Type **REMOVE SNAP** only if you want to proceed. It takes a snapshot of the installed snaps, checks it and all existing sets, and exports them to a private directory under `/var/backups/a5os-snap-*`. Allow space for both the snapshot and the exports. A failed backup stops removal. Snapshots can exclude files. Profiles and other app data do not transfer to Flatpak automatically.
-
-After removal, A5OS blocks automatic reinstallation of `snapd` through an APT preference and moves Ubuntu’s bundled Snap extensions out of GNOME Shell’s search path. Ubuntu GNOME, audio and printing packages still require Snap client libraries. These supply no daemon or applications. Reboot to refresh the session and pick up Flatpak launchers.
+After removal, A5OS moves Ubuntu’s bundled Snap extensions out of GNOME Shell’s search path. It sets an APT preference to block automatic reinstallation of `snapd` unless an administrator already manages that file. Ubuntu still requires the client libraries `libsnapd-glib-2-1` and `gir1.2-snapd-2` for packages including GNOME, audio and printing. They provide no Snap daemon, command or store.
 
 #### Package cleanup
 
@@ -180,13 +192,30 @@ A5OS Welcome is the first-run wizard for each desktop account. The transformatio
 | Step | What you can do |
 | --- | --- |
 | [Appearance](artwork/previews/appearance.png) | Choose light or dark mode, reposition the dock and apply the day and dusk wallpapers. |
-| [Hardware](artwork/previews/hardware.png) | Open display, network and update tools. Use **Additional drivers** to review optional recommendations for other devices. NVIDIA setup needs no separate Welcome step. |
+| [Hardware](artwork/previews/hardware.png) | Open display and network settings, **Firmware** for device updates or **Software Updater** for system packages. **Additional drivers** offers an optional driver review. |
 | [Accounts](artwork/previews/accounts.png) | Sign in through Settings and installed apps. Credentials stay in those tools. |
 | [Finish](artwork/previews/finish.png) | Review your appearance and dock position. |
 
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
 
 ## Desktop tour
+
+### Software and Flatpak
+
+Press **Super**, type **Software** and search for an app. Open its details and select the source below the action button to check for **Flathub** and **Flatpak**. Choose **Install** to add it. Installed apps appear in Lumen and can be pinned to the dock.
+
+<p align="center">
+  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="GNOME Software showing the installed Chromium Web Browser and its Flathub Flatpak source"></a>
+</p>
+
+**Super+Shift+B** opens Chromium. To check the system installation, run the commands below. The first should print `flathub`. The second lists the applications available to every account.
+
+```sh
+flatpak info --system --show-origin org.chromium.Chromium stable
+flatpak list --system --app
+```
+
+Use the [update guide](docs/updates.md#choose-the-right-updater) to keep Flatpaks, APT packages and device firmware current. A5OS provides [Files](#files) for apps that use the desktop portal to open or save documents.
 
 ### A5OS Shell
 
@@ -273,7 +302,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
   <a href="artwork/previews/player.png"><img src="artwork/previews/player.png" width="48%" alt="Player showing a timeline preview over a landscape video"></a><br>
   <a href="artwork/previews/calculator.png"><img src="artwork/previews/calculator.png" width="38%" alt="Calculator in dark and light mode with live results"></a>
   <a href="artwork/previews/disks.png"><img src="artwork/previews/disks.png" width="58%" alt="Disks showing a partition map and the space available on a simulated drive"></a><br>
-  <a href="artwork/previews/monitor.png"><img src="artwork/previews/monitor.png" width="76%" alt="System Monitor showing one minute of CPU activity across 28 logical processors"></a>
+  <a href="artwork/previews/monitor.png"><img src="artwork/previews/monitor.png" width="76%" alt="System Monitor showing CPU activity for 28 logical processors, with performance and efficiency cores labeled"></a>
 </p>
 
 | App | Try it |
@@ -284,7 +313,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 | [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
 | [Calculator](apps/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
 | [Disks](apps/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
-| [System Monitor](apps/monitor/README.md) | Press **Ctrl+F** to find a process and inspect its threads. Use **Ctrl+M** to keep Mini Monitor on top or **Ctrl+I** to see what’s using memory or blocking sleep. |
+| [System Monitor](apps/monitor/README.md) | Press **Ctrl+F** to find a process and [inspect its threads](artwork/previews/monitor-threads.png). Use **Ctrl+M** to open [Mini Monitor](artwork/previews/monitor-mini.png) or **Ctrl+I** to see what’s using memory or blocking sleep. |
 | [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
 
 The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
@@ -341,7 +370,7 @@ Try these [quick actions](lumen/README.md#quick-actions) after pressing **Super*
 | `/invoice` | Open a matching file. Press **Tab** first to show it in Files. |
 | `@chromium` | Switch to a matching window across workspaces |
 | `bluetooth`, `printers` or `top bar` | Open the relevant Settings section |
-| `update` | Check for updates. Choose separately whether to install them. |
+| `update` | Open **Settings → Updates** to check APT packages. Installation requires confirmation. |
 | `restart` or `>docker ps` | Review a power request or terminal command. **Cancel** is selected first. |
 | `clip` | Save clipboard text once, search saved snippets or clear them |
 
@@ -376,9 +405,12 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 
 The desktop has no icons or special Desktop folder. On sign-in, a new account skips creating that folder. Existing Desktop folders and everything in them stay in place as ordinary folders. Open one from Home or bookmark it. A custom XDG Desktop path stays configured.
 
-| [Selection preview](harbor/docs/preview.png) | [Folder properties](harbor/docs/properties.png) |
-| --- | --- |
-| ![Files with the preview pane](harbor/docs/preview.png) | ![Folder size and details](harbor/docs/properties.png) |
+<p align="center">
+  <a href="harbor/docs/preview.png"><img src="harbor/docs/preview.png" width="48%" alt="Files with the optional preview pane open"></a>
+  <a href="harbor/docs/properties.png"><img src="harbor/docs/properties.png" width="48%" alt="Folder properties showing storage and size"></a><br>
+  <a href="artwork/previews/chooser.png"><img src="artwork/previews/chooser.png" width="48%" alt="Open File dialog in light mode"></a>
+  <a href="artwork/previews/save.png"><img src="artwork/previews/save.png" width="48%" alt="Save dialog in dark mode"></a>
+</p>
 
 ### Flow
 
@@ -426,7 +458,7 @@ A5OS uses **Inter 11** for the interface, documents and login screen, with Inter
 
 In A5OS apps, the focused window casts a slightly deeper shadow. Context menus align shortcut hints along the edge, and dialogs use the same spacing and rounded buttons. The desktop still handles permission requests and file access.
 
-**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits web search, Snap search and Snap prompts and hides the two stock wallpaper catalogs without deleting any pictures.
+**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. The desktop hides Ubuntu's stock wallpaper catalogs and preserves the images. Snap permission prompts remain available until migration finishes.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
@@ -436,7 +468,13 @@ In **Settings → Displays**, adjust resolution, refresh rate and scaling. For e
 
 Click to launch an app, restore its most recent window or minimize the active one. Drag icons to reorder pins. Right-click for **New Window**, **Pin to Dock**, **Unpin from Dock** or **Quit**. Mounted drives, Trash and Show Apps stay out of the dock. A [GNOME Shell bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) handles Wayland placement and window controls. Existing GNOME favorites and supported Ubuntu dock settings carry over.
 
-A5OS installs **Fastfetch** by default. The A5OS preset shows **A5OS**, the release name **Horizon**, architecture and hardware. The desktop package also records the release name in `X-A5OS-Release`. [VERSION](VERSION) tracks Debian build revisions separately. The package links the preset to `/etc/xdg/fastfetch/config.jsonc` if that path is free and preserves personal configurations. To choose a preset explicitly, run one of these commands.
+Run `fastfetch` in Ghostty to see the Horizon wordmark, kernel, desktop, hardware and memory and storage bars. [VERSION](VERSION) tracks the Debian build revision. The desktop package records the release name in `X-A5OS-Release`.
+
+<p align="center">
+  <a href="artwork/previews/fastfetch.png"><img src="artwork/previews/fastfetch.png" width="82%" alt="Fastfetch in Ghostty with the Horizon sunset, A5OS wordmark and resource bars"></a>
+</p>
+
+The package links the preset to `/etc/xdg/fastfetch/config.jsonc` if that path is free and preserves personal configurations. To choose a preset explicitly, run one of these commands.
 
 ```sh
 fastfetch --config /usr/share/fastfetch/presets/a5os.jsonc
@@ -460,11 +498,17 @@ A5OS includes tools for running builds and testing applications alongside a work
 | Connect a coding client or check optional tools | `agent-mcp` (stdio), `agent-tools`, `agent-guide` |
 | Check system limits and disk use | `agent-doctor`, `agent-clean` |
 
-Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser capture gets a fresh Chromium profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. The viewer uses a private Unix socket with clipboard sharing off. Agent clients and sign-in are opt-in. The helpers enable no network listener, automatic login or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
+Graphical sessions use private Xvfb displays and D-Bus sessions. The browser helpers use the system Chromium Flatpak with sandboxing and a fresh profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. The viewer uses a private Unix socket with clipboard sharing off. Agent clients and sign-in are opt-in. The helpers enable no network listener, automatic login or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
 
 ## Updates
 
-**Upgrading from an earlier release?** For APT channel configurations from before 0.15.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find the matching GNOME portal, greeter and session base. The old `a5os-workstation` package can stay installed.
+| What needs updating | Where to check |
+| --- | --- |
+| Chromium and other Flatpaks | **Software → Updates**. For system installations, run `flatpak update --system`. For personal installations, run `flatpak update --user`. |
+| Ubuntu and subscribed A5OS Debian packages | **Settings → Updates** or APT. The source checkout alone adds no A5OS archive. |
+| Device firmware | **Firmware** uses fwupd to check supported devices. Follow the device's power and restart instructions. |
+
+**Upgrading to 0.17 from a Snap installation?** A package-only upgrade leaves Snap and its data in place. Review [Moving from Snap](#moving-from-snap) and run the source steps below to provision Chromium and complete migration. For APT channel configurations from before 0.15.0, [regenerate the source](docs/updates.md#upgrading-from-an-earlier-release) so APT can find the matching GNOME portal, greeter and session base. The old `a5os-workstation` package can stay installed.
 
 **From source**, pull a newer version, rebuild and review the plan before applying the update.
 
@@ -505,8 +549,7 @@ Before removing the desktop defaults, reinstall Nautilus if you want Ubuntu Desk
 
 Removing `a5os-desktop` restores the Ubuntu Dock and Desktop Icons files, unregisters the Plymouth theme and requests an initramfs update. APT also removes the legacy `a5os-workstation` package if present. Installed applications, graphics drivers, dependencies, personal preferences, browser and torrent associations and any separately configured APT channel may remain. Sign out and back in or reboot.
 
-<details>
-<summary><strong>Recover a Snap backup</strong></summary>
+### Recover a Snap backup
 
 Keep the exported archives private. The `sets.json` file in the backup directory maps the original set numbers to app names and revisions. Use a separate Ubuntu system with snapd, reinstall the relevant apps and close them. Import the desired archive and use the **new** set number printed during import. For example, to restore Firefox data on that recovery system, substitute the actual file and set number.
 
@@ -517,8 +560,6 @@ sudo snap restore NEW_ID firefox
 ```
 
 For a complete rollback, restore your original VM snapshot. Removing the desktop package releases the managed APT preference and leaves the Flatpak installation and backups intact.
-
-</details>
 
 <details>
 <summary><strong>Diagnose missing defaults or an interrupted install</strong></summary>
@@ -583,7 +624,7 @@ bash tests/apps-default.sh
 | Check | Coverage |
 | --- | --- |
 | [Windows and session controls](docs/development.md#shell-integration) | `make windows` covers tiling, live previews, overlays, power confirmation and the simulated lock screen on private displays |
-| [Integration](tests/check.sh) | Installation plan, repeatable builds, Welcome navigation and saved progress under Xvfb, package install and removal, browser backup failure, dock restoration and Plymouth selection |
+| [Integration](tests/check.sh) | Installation plan, repeatable builds, Welcome navigation and saved progress under Xvfb, package install and removal, Flatpak defaults, Snap backup failures, cancellation, dock restoration and Plymouth selection |
 | [Signed updates](tests/repository.sh) | Invoked by the integration suite with a disposable signing key. Checks promotion, channel metadata, version ordering and rejection of altered packages. |
 | [Agent tools](tests/agent-defaults.sh) and [MCP checks](apps/agent/README.md) | Private desktop input, local viewing, worktree isolation, resource limits and separate MCP screens |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
@@ -601,7 +642,7 @@ The integration suite expects the [desktop and development dependencies](package
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>
 
-- The desktop screenshots come from an isolated GNOME 51 session. The desktop unlock preview uses a simulated account and verifier. The boot captures use Ubuntu’s kernel and Plymouth in QEMU. The disk unlock prompt is a rendering test with an empty field and no attached encrypted volume.
+- Browse the [screenshot gallery](artwork/previews/README.md) for the desktop, apps, installer and test conditions. The [capture guide](docs/development.md#refresh-screenshots) covers private sessions, sample data and image review.
 - Regenerate artwork with `python3 artwork/horizon.py`, `python3 artwork/coast.py` and `python3 artwork/boot.py`. These use NumPy, Pillow, PyGObject, GdkPixbuf and its SVG loader. The build copies six prompt graphics and the copyright notice from `plymouth-theme-spinner`. Use the same spinner version for comparable checksums.
 - [GNOME defaults](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) ship separately from personal state. The native Files package supplies the executable and launcher. `a5os-desktop` supplies the folder association, FileManager1 activation, dock pin and search defaults.
 - The optional [P2 installer](p2-setup.sh) can change personal settings, download vendor software and configure system services. It uses Flatpak for Chromium, Discord and Spotify. Inspect `bash p2-setup.sh --list` and preview selected components with `bash p2-setup.sh --dry-run files accounts`. Keep it out of unattended image builds.
@@ -617,17 +658,25 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 1 · Transformation | Versioned packages, installation plans, verification and upgrades |
 | 2 · Desktop identity | Day and dusk artwork, icons, typography, dock, sign-in and boot |
 | 3 · First run | A5OS Welcome, appearance, hardware setup and account shortcuts |
-| 4 · Updates | [Signed APT archive tooling](release.py), testing and stable channels, version management |
-| 5 · Bootable ISO | [Rust console installer](installer/README.md) with a dedicated boot target and no live desktop |
+| 4 · Updates | [Signed APT archive tooling](release.py) for OS packages and [Software](#software-and-flatpak) for Flathub apps |
+| 5 · Bootable ISO | [Offline Rust installer](#offline-installer) with a dedicated console boot target. Complete media validation remains open. |
 | 6 · Desktop applications | [Shared UI, Settings, Preview, Editor, Player, Calculator and Disks](#everyday-apps), plus archive handling in Files |
 | 7 · Desktop shell | [Top bar, Control Center and notification calendar](#a5os-shell), Lumen actions and desktop customization |
 | 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
 | 9 · Desktop integration | [System Monitor](apps/monitor/README.md), Harbor file dialogs, desktop actions, system prompts, drive notifications, device pairing and native updates |
 
-Run `make installer-preview` in a terminal or [build a diskless UEFI preview](installer/README.md#diskless-uefi-preview). The four steps are **Disk → Region → Account → Review**. The preview uses a fictional disk. Use invented credentials. F10 finishes the preview, Esc goes back and Ctrl+C cancels. The console adapts to the display and fits terminals as small as 60 × 18.
+## Offline installer
 
-On installation media **F10 on Review erases the selected disk**. The layout is unencrypted. The [deployment tests](installer/README.md#check-a-build) cover a disposable two-disk VM and Secure Boot through GRUB. A full desktop installation and its [10-second timing goal](installer/README.md#time-a-desktop-candidate) still need validation.
+Run `make installer-preview` in a terminal of at least 60 × 18 characters or [boot the diskless UEFI preview](installer/README.md#diskless-uefi-preview). The wizard takes you through [Disk → Region → Account → Review](artwork/previews/README.md#installer-preview). It uses a fictional disk and never scans or changes physical drives. Use invented account details. Press **Esc** to go back, **Ctrl+C** to cancel or **F10** on Review to finish the preview.
 
-[![A5OS console installer preview](artwork/previews/installer.png)](installer/README.md)
+<p align="center">
+  <a href="artwork/previews/installer.png"><img src="artwork/previews/installer.png" width="48%" alt="Region step showing the language, keyboard and time zone defaults"></a>
+  <a href="artwork/previews/installer-review.png"><img src="artwork/previews/installer-review.png" width="48%" alt="Review step showing the fictional SSD, example account and F10 to finish the preview"></a>
+</p>
 
-The next step toward install media is to validate an official Ubuntu base and record its digest, package sources and resolved versions. Distribution also needs a production archive, maintainer details and a review of licenses and branding. An automated install should trust the signed archive and install `a5os-desktop` with all its dependencies. Direct package installation bypasses the script’s release, browser, cleanup and GPU checks. Follow the [target image instructions](installer/README.md#desktop-package-selection) before compression. Provision the system Chromium Flatpak and its runtime before compression, exclude Snap from both roots, handle Ptyxis removal and run NVIDIA detection on the installed target. Validate the console installer and installed systems across UEFI, Secure Boot, storage, networking and updates.
+> [!WARNING]
+> On installation media, **pressing F10 on Review erases the entire selected disk**. The layout uses a 1 GiB EFI System Partition and an unencrypted ext4 root.
+
+The [Rust engine](installer/src/backend/engine.rs) replaces the Subiquity Snap. It checks the desktop image and disk identity, extracts the filesystem offline, configures the first account and installs Ubuntu's signed UEFI boot files. Both the console and desktop images exclude Snap. Follow the [image preparation guide](installer/README.md#desktop-package-selection) to stage Chromium and its Flatpak runtimes before compression.
+
+The [two-disk UEFI test](installer/README.md#check-a-build) covers cancellation, rejection of corrupted media, deployment of a small test filesystem and Secure Boot through GRUB. A full desktop ISO installation, first login and the [10-second installation goal](installer/README.md#time-a-desktop-candidate) still need validation. Follow the [release checklist](TODO.md#installation-and-updates) before distributing media.
