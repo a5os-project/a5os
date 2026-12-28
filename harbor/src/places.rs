@@ -1,4 +1,4 @@
-mod bookmarks;
+pub(crate) mod bookmarks;
 mod devices;
 use devices::{Device, Open};
 mod stars;
@@ -9,6 +9,22 @@ use std::{
     collections::BTreeSet,
     rc::Rc,
 };
+
+pub(crate) fn folders() -> impl Iterator<Item = (std::path::PathBuf, &'static str, &'static str)> {
+    use glib::UserDirectory::*;
+    [
+        (Documents, "Documents", "folder-documents-symbolic"),
+        (Downloads, "Downloads", "folder-download-symbolic"),
+        (Music, "Music", "folder-music-symbolic"),
+        (Pictures, "Pictures", "folder-pictures-symbolic"),
+        (Videos, "Videos", "folder-videos-symbolic"),
+    ]
+    .into_iter()
+    .map(|(kind, name, symbol)| {
+        let path = glib::user_special_dir(kind).unwrap_or_else(|| glib::home_dir().join(name));
+        (path, name, symbol)
+    })
+}
 
 pub enum Event {
     Open(gio::File),
@@ -581,7 +597,6 @@ impl Places {
     }
 
     fn rebuild(&self) {
-        use glib::UserDirectory::*;
         self.0.targets.borrow_mut().clear();
         self.0.list.remove_all();
         let add = |label: &str, symbol: &str, file: gio::File| {
@@ -609,14 +624,7 @@ impl Places {
         );
         let entries = bookmarks::list();
         let mut show_heading = true;
-        for (kind, name, symbol) in [
-            (Documents, "Documents", "folder-documents-symbolic"),
-            (Downloads, "Downloads", "folder-download-symbolic"),
-            (Music, "Music", "folder-music-symbolic"),
-            (Pictures, "Pictures", "folder-pictures-symbolic"),
-            (Videos, "Videos", "folder-videos-symbolic"),
-        ] {
-            let path = glib::user_special_dir(kind).unwrap_or_else(|| glib::home_dir().join(name));
+        for (path, name, symbol) in folders() {
             if path != glib::home_dir()
                 && path.is_dir()
                 && !entries

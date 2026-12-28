@@ -14,6 +14,7 @@ headerbar windowcontrols button:not(:hover):not(:active) > image {
     background: transparent;
 }
 .inspector-actions button { border-radius: 8px; }
+window.harbor-chooser headerbar button.suggested-action,
 dialog.alert .response-area button.suggested-action,
 .inspector-actions button.suggested-action {
     --accent-bg-color: #ff9566;

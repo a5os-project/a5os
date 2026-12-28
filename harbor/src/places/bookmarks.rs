@@ -135,7 +135,7 @@ impl Snapshot {
     }
 }
 
-pub(super) fn list() -> Vec<Entry> {
+pub(crate) fn list() -> Vec<Entry> {
     Snapshot::load().map(|s| s.entries).unwrap_or_default()
 }
 
