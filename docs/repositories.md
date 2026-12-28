@@ -57,7 +57,7 @@ name, desktop IDs, integration tests and upgrade path here. Verify a fresh
 clone, an offline candidate install and an upgrade from the previous release
 before retiring the in-tree copy. Avoid two writable upstreams.
 
-## GitHub settings to adopt
+## GitHub workflow
 
 1. Use `main` and short-lived branches. Keep one issue tracker for desktop
    and integration reports. Label by area, for example `area:files`,
@@ -70,8 +70,8 @@ before retiring the in-tree copy. Avoid two writable upstreams.
 3. Enable dependency alerts and private vulnerability reporting. Assign
    path reviewers with `CODEOWNERS` once there are other maintainers with
    write access. Require independent approval when a second reviewer is
-   available. Confirm the project license and a working maintainer address
-   before inviting external contributions.
+   available. The [MIT license](../LICENSE) covers original A5OS work.
+   Verify the package maintainer address before distribution.
 4. Run [`bash tests/source.sh`](../tests/source.sh) in a Git checkout with
    Cargo and Ubuntu's `python3-apt`. It checks the builders, resolves the
    locked Rust dependencies and runs headless fixtures. Keep [desktop and
@@ -82,6 +82,10 @@ before retiring the in-tree copy. Avoid two writable upstreams.
    through signed APT. Keep ISO availability explicit.
 
 ## Move the archive first
+
+[The organization](https://github.com/a5os-project) hosts the public
+project profile. Keep the source repository and its testing archive under
+`andershfranzen/a5os` until a project domain and replacement hosting are ready.
 
 At `main` revision `0a468f7` and `gh-pages` revision `f5daa0b`, fresh GitHub
 clones stored 213.40 MiB of packed objects by default and 64.96 MiB with

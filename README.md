@@ -576,6 +576,12 @@ For a complete rollback, restore your original VM snapshot. Removing the desktop
 
 ## Development
 
+[A5OS Project](https://github.com/a5os-project) maintains this source tree.
+The [MIT license](LICENSE) covers original A5OS work to the extent contributors
+hold the rights. Third-party code, artwork and packaged software retain their
+own licenses and redistribution requirements. See the [security policy](SECURITY.md)
+to report sensitive issues privately.
+
 Use the [repository guide](docs/repositories.md) to find the right place for an app, dependency or packaging change. Follow the [development workflow](docs/development.md) to iterate without reinstalling your workstation. Use Rust for new components whenever possible, with C or C++ for platform constraints and a small JavaScript layer for GNOME Shell.
 
 ```sh
