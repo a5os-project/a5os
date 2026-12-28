@@ -38,6 +38,8 @@ Use the up arrow beside Back and Forward to visit the parent folder. Click the c
 
 In the [Home grid](docs/grid.png), the marks on special folders match the sidebar. On A5OS, `~/Projects` gets a code symbol when it has the default folder icon. [File icons](docs/file-types.png) distinguish common formats even when thumbnails are off. To choose a custom icon for a local folder, open **Properties** and click its icon.
 
+An [empty folder](docs/empty-folder.png) and [empty Trash](docs/empty-trash.png) have distinct illustrations. If [a search returns no results](docs/no-results.png), try a shorter name or clear the filters.
+
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
 
 ## Open a downloaded archive
@@ -58,6 +60,8 @@ The desktop entry advertises these MIME types alongside `inode/directory`. The s
 Files uses the filename suffix to select an archive reader. Packages, comics, Java archives and disk images keep their normal opening behavior. Unsupported compression methods can prevent extraction.
 
 ## Preview a selection
+
+The [thumbnail grid](docs/thumbnails.png) can crop the edges of photos and videos to align them. Document thumbnails show the whole page. If a thumbnail is unavailable, Files shows the file type icon.
 
 Select a file in the [grid](docs/grid.png) or [list](docs/list.png) and press **Space** for a quick preview. Select several items to see the count and combined size when available.
 

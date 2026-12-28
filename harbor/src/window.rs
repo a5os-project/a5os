@@ -501,9 +501,9 @@ impl Browser {
             .sidebar(&sidebar)
             .content(&body)
             .show_sidebar(s.sidebar)
-            .min_sidebar_width(192.)
-            .max_sidebar_width(268.)
-            .sidebar_width_fraction(0.225)
+            .min_sidebar_width(216.)
+            .max_sidebar_width(232.)
+            .sidebar_width_fraction(0.20)
             .build();
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,

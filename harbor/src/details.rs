@@ -1258,7 +1258,7 @@ pub fn preview(parent: &gtk::Window, file: gio::File, view: crate::view::View) {
         let revision = revision.clone();
         let weak = win.downgrade();
         glib::spawn_future_local(async move {
-            let result = preview_content(&file).await;
+            let result = preview_content(&file, PreviewSize::Full).await;
             if let Some(win) = weak.upgrade()
                 && revision.get() == version
             {
@@ -1308,7 +1308,34 @@ pub fn preview(parent: &gtk::Window, file: gio::File, view: crate::view::View) {
     win.present();
 }
 
-async fn pdf_preview(path: std::path::PathBuf) -> gtk::Widget {
+#[derive(Clone, Copy)]
+enum PreviewSize {
+    Pane,
+    Full,
+}
+
+impl PreviewSize {
+    // The pane can letterbox a portrait or a PDF, so round the page itself.
+    // Space still opens the full image with every pixel visible.
+    fn picture(self, texture: &gdk::Texture) -> gtk::Picture {
+        if matches!(self, Self::Full) {
+            return gtk::Picture::for_paintable(texture);
+        }
+        let w = texture.width() as f32;
+        let h = texture.height() as f32;
+        let bounds = gtk::graphene::Rect::new(0., 0., w, h);
+        let snapshot = gtk::Snapshot::new();
+        snapshot.push_rounded_clip(&gtk::gsk::RoundedRect::from_rect(bounds, w.min(h) * 0.04));
+        snapshot.append_texture(texture, &bounds);
+        snapshot.pop();
+        let image = snapshot
+            .to_paintable(Some(&gtk::graphene::Size::new(w, h)))
+            .unwrap();
+        gtk::Picture::for_paintable(&image)
+    }
+}
+
+async fn pdf_preview(path: std::path::PathBuf, size: PreviewSize) -> gtk::Widget {
     let meta = inspect(&path, &["pdfinfo"]).await;
     let pages = meta
         .lines()
@@ -1387,7 +1414,7 @@ async fn pdf_preview(path: std::path::PathBuf) -> gtk::Widget {
                 && process.is_successful()
                 && let Ok(texture) = gdk::Texture::from_bytes(&bytes)
             {
-                let pic = gtk::Picture::for_paintable(&texture);
+                let pic = size.picture(&texture);
                 pic.set_vexpand(true);
                 content.append(&pic);
             } else {
@@ -1420,7 +1447,7 @@ async fn preview_image(file: &gio::File) -> anyhow::Result<gtk::gdk_pixbuf::Pixb
     Ok(pixbuf.apply_embedded_orientation().unwrap_or(pixbuf))
 }
 
-async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
+async fn preview_content(file: &gio::File, size: PreviewSize) -> anyhow::Result<gtk::Widget> {
     let info = file
         .query_info_future("standard::*", gio::FileQueryInfoFlags::NONE, PRIORITY)
         .await?;
@@ -1430,7 +1457,7 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
     if info.file_type() == gio::FileType::Regular {
         if mime.starts_with("image/") {
             let pixbuf = preview_image(file).await?;
-            return Ok(gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&pixbuf)).upcast());
+            return Ok(size.picture(&gdk::Texture::for_pixbuf(&pixbuf)).upcast());
         }
         if mime.starts_with("audio/") || mime.starts_with("video/") || mime == "application/ogg" {
             let video = gtk::Video::for_file(Some(file));
@@ -1440,7 +1467,7 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
         if mime == "application/pdf"
             && let Some(path) = file.path()
         {
-            return Ok(pdf_preview(path).await);
+            return Ok(pdf_preview(path, size).await);
         }
         if is_text(&mime) || crate::view::office_document(&mime) {
             const LIMIT: usize = 256 * 1024;

@@ -1,6 +1,6 @@
 //! Selection preview in the main window. The active tab owns the selection,
 //! the window owns a single cancellable renderer and its navigation controls.
-use super::{metadata, preview_content, summary_icon};
+use super::{PreviewSize, metadata, preview_content, summary_icon};
 use crate::view::View;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
@@ -430,7 +430,7 @@ impl Panel {
                 self.fallback(file, info, Some("Preview unavailable"));
                 return;
             };
-            let pic = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&image));
+            let pic = PreviewSize::Pane.picture(&gtk::gdk::Texture::for_pixbuf(&image));
             pic.set_can_shrink(true);
             pic.set_content_fit(gtk::ContentFit::Contain);
             let portrait = image.height() > image.width();
@@ -452,7 +452,7 @@ impl Panel {
             || super::is_text(mime)
             || crate::view::office_document(mime)
         {
-            match preview_content(file).await {
+            match preview_content(file, PreviewSize::Pane).await {
                 Ok(widget) => {
                     if widget.is::<gtk::ScrolledWindow>() {
                         self.stage.set_height_request(262);

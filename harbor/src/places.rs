@@ -64,6 +64,24 @@ pub(crate) fn file_icon(file: &gio::File, info: &gio::FileInfo) -> Option<gio::I
     Some(icon)
 }
 
+pub(crate) fn place_row(name: &str, image: gtk::Image) -> gtk::Box {
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    body.set_margin_start(4);
+    body.set_margin_end(4);
+    body.set_height_request(32);
+    image.add_css_class("place-icon");
+    image.set_margin_end(6);
+    body.append(&image);
+    let label = gtk::Label::builder()
+        .label(name)
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    body.append(&label);
+    body
+}
+
 pub enum Event {
     Open(gio::File),
     Tab(gio::File),
@@ -299,23 +317,12 @@ impl Places {
 
     fn group_start(&self, index: usize) {
         if let Some(row) = self.0.list.row_at_index(index as i32) {
-            row.set_margin_top(12);
+            row.set_margin_top(10);
         }
     }
 
     fn row(&self, name: &str, image: gio::Icon, target: Target, bookmark: bool) -> gtk::Box {
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        body.set_margin_start(6);
-        body.set_margin_end(4);
-        body.set_height_request(32);
-        body.append(&gtk::Image::from_gicon(&image));
-        let label = gtk::Label::builder()
-            .label(name)
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        body.append(&label);
+        let body = place_row(name, gtk::Image::from_gicon(&image));
         let row = gtk::ListBoxRow::builder()
             .child(&body)
             .selectable(matches!(target, Target::Location(_)))
@@ -572,6 +579,7 @@ impl Places {
             Target::Location(file.clone()),
             false,
         );
+        body.set_margin_end(0);
         body.set_tooltip_text(Some("Browse servers and shared folders"));
         let actions = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let pop = gtk::Popover::builder()

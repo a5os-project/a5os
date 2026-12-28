@@ -133,13 +133,14 @@ key Escape
 ;;
 hover)
 key ctrl+1
-xdotool mousemove 532 290 mousedown 1
+# Notes.txt starts the second row. Drag it over Documents, then cancel.
+xdotool mousemove 362 289 mousedown 1
 sleep .2
-xdotool mousemove 530 240
+xdotool mousemove 417 240
 sleep .25
-xdotool mousemove 530 170
+xdotool mousemove 482 170
 sleep .2
-xdotool mousemove 532 174
+xdotool mousemove 484 174
 sleep 1.4
 snap hover
 xdotool key Escape; sleep .3; xdotool mouseup 1; sleep .4
@@ -211,7 +212,12 @@ key ctrl+2; key ctrl+comma; snap prefs2
 xdotool mousemove 848 443 click 1
 key Escape; snap tree
 grep -q '"tree": true' "$XDG_CONFIG_HOME/harbor/settings.json"
-xdotool mousemove 341 172 click 1; sleep .6; snap expanded
+xdotool mousemove 312 172 click 1; sleep .6; snap expanded
+# Verify that expanding the row exposed the first child.
+xdotool mousemove 429 221 click 1
+key space
+xdotool getactivewindow getwindowname | grep -q 'other.txt'
+key space
 ;;
 basic)
 # Editing a path must keep Space and Ctrl+A in the entry.

@@ -421,16 +421,7 @@ impl Chooser {
                 if this.targets.borrow().iter().any(|f| f.equal(&file)) {
                     return;
                 }
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                row.set_height_request(32);
-                row.set_margin_start(6);
-                row.append(&gtk::Image::from_icon_name(icon));
-                row.append(
-                    &gtk::Label::builder()
-                        .label(label)
-                        .ellipsize(gtk::pango::EllipsizeMode::End)
-                        .build(),
-                );
+                let row = places::place_row(label, gtk::Image::from_icon_name(icon));
                 this.places.append(&row);
                 this.targets.borrow_mut().push(file);
             };

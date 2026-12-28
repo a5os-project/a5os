@@ -1,4 +1,7 @@
 window {
+    --file-selection: alpha(#ffab81, .14);
+    --file-hover: alpha(#ffab81, .21);
+    --file-focus: #ffab81;
     --window-bg-color: #17171f;
     --window-fg-color: #f7f7fa;
     --view-bg-color: #17171f;

@@ -9,6 +9,8 @@ gridview.harbor-files > child { border-radius: 12px; }
 columnview.harbor-files > listview > row:selected,
 columnview.harbor-files > listview > row:hover { border-radius: 8px; }
 list.navigation-sidebar > row { border-radius: 8px; }
+columnview.harbor-files .file-detail { font-feature-settings: "tnum"; font-size: .94em; }
+columnview.harbor-files .file-type { font-size: .9em; }
 .navigation-sidebar progressbar trough, .navigation-sidebar progressbar progress {
     min-height: 4px;
 }
