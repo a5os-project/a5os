@@ -30,6 +30,7 @@ pub(super) struct Chooser {
     view: View,
     crumbs: gtk::Box,
     back: gtk::Button,
+    forward: gtk::Button,
     up: gtk::Button,
     location: gtk::Entry,
     name: gtk::Entry,
@@ -116,18 +117,10 @@ impl Chooser {
         path.add_css_class("harbor-path");
         let sidebar = button("sidebar-show-symbolic", "Toggle Sidebar (F9)");
         let back = button("go-previous-symbolic", "Back (Alt+Left)");
+        let forward = button("go-next-symbolic", "Forward (Alt+Right)");
         let up = button("go-up-symbolic", "Parent Folder (Alt+Up)");
-        let edit = button("document-edit-symbolic", "Edit Location (Ctrl+L)");
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let scroll = gtk::ScrolledWindow::builder()
-            .child(&crumbs)
-            .hexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        scroll
-            .hadjustment()
-            .connect_changed(|a| a.set_value(a.upper() - a.page_size()));
+        let scroll = window::breadcrumb_scroll(&crumbs);
         let location = gtk::Entry::builder()
             .hexpand(true)
             .placeholder_text("Location")
@@ -140,10 +133,10 @@ impl Chooser {
             .build();
         path.append(&sidebar);
         path.append(&back);
+        path.append(&forward);
         path.append(&up);
         path.append(&scroll);
         path.append(&location);
-        path.append(&edit);
         main.append(&path);
         let name = gtk::Entry::builder()
             .text(&options.name)
@@ -188,6 +181,7 @@ impl Chooser {
             view,
             crumbs,
             back,
+            forward,
             up,
             location,
             name,
@@ -212,11 +206,6 @@ impl Chooser {
             #[weak]
             this,
             move |_| this.toggle_sidebar()
-        ));
-        edit.connect_clicked(glib::clone!(
-            #[weak]
-            this,
-            move |_| this.edit()
         ));
         this.wire();
         this
@@ -245,6 +234,11 @@ impl Chooser {
             #[weak]
             this,
             move |_| this.step(false)
+        ));
+        self.forward.connect_clicked(glib::clone!(
+            #[weak]
+            this,
+            move |_| this.step(true)
         ));
         self.up.connect_clicked(glib::clone!(
             #[weak]
@@ -427,16 +421,7 @@ impl Chooser {
                 if this.targets.borrow().iter().any(|f| f.equal(&file)) {
                     return;
                 }
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-                row.set_height_request(32);
-                row.set_margin_start(6);
-                row.append(&gtk::Image::from_icon_name(icon));
-                row.append(
-                    &gtk::Label::builder()
-                        .label(label)
-                        .ellipsize(gtk::pango::EllipsizeMode::End)
-                        .build(),
-                );
+                let row = places::place_row(label, gtk::Image::from_icon_name(icon));
                 this.places.append(&row);
                 this.targets.borrow_mut().push(file);
             };
@@ -452,7 +437,8 @@ impl Chooser {
                     } else {
                         title
                     };
-                    add(file, &name, "folder-symbolic");
+                    let symbol = places::bookmark_symbol(&file);
+                    add(file, &name, symbol);
                 }
             }
             add(
@@ -516,11 +502,18 @@ impl Chooser {
         self.up.set_sensitive(dir.parent().is_some());
         self.back
             .set_sensitive(!self.history.borrow().back.is_empty());
+        self.forward
+            .set_sensitive(!self.history.borrow().forward.is_empty());
         window::breadcrumbs(&self.crumbs, &dir, |btn, file| {
+            let current = file.equal(&dir);
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
                 if let Some(this) = weak.upgrade() {
-                    this.go(file.clone());
+                    if current {
+                        this.edit();
+                    } else {
+                        this.go(file.clone());
+                    }
                 }
             });
         });

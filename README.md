@@ -370,7 +370,7 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 
 ### Files
 
-[Files](harbor/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Click a file for an inline preview or choose **Properties** for details such as folder size. F8 toggles previews and Space opens a larger view.
+[Files](harbor/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Press **Space** for a quick preview or **F8** to toggle the preview pane. It starts hidden and remembers your choice. Choose **Properties** for details such as folder size.
 
 **Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. Files handles **Show in Folder** and properties. Harbor provides Open, Save and Attach dialogs for apps that use the desktop portal. You can select local files and mounted folders. The document portal manages sandbox access. Apps with their own file pickers retain them. GNOME continues to provide screen sharing and the other GNOME portals.
 

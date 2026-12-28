@@ -30,14 +30,20 @@ mkdir -m700 "$tmp"/{home,run,config,cache,data,state}
 # Exercise the packaged chooser theme and its real Ubuntu base resources.
 ln -s /usr/share/themes/Yaru "$share/themes/Yaru"
 ln -s "$share/themes" "$tmp/data/themes"
-mkdir -p "$tmp/config/gtk-3.0"
+mkdir -p "$tmp/config/gtk-3.0" "$tmp/config/gtk-4.0"
+printf '[Settings]\ngtk-icon-theme-name=A5OS\ngtk-font-name=Inter 11\n' >"$tmp/config/gtk-4.0/settings.ini"
 printf '[Settings]\ngtk-theme-name=A5OS\ngtk-icon-theme-name=A5OS\ngtk-font-name=Inter 11\ngtk-dialogs-use-header=1\n' >"$tmp/config/gtk-3.0/settings.ini"
+scheme=prefer-light
+if [[ ${1:-} == --dark ]]; then
+    scheme=prefer-dark
+    echo 'gtk-application-prefer-dark-theme=1' >> "$tmp/config/gtk-3.0/settings.ini"
+fi
 test -r "$share/themes/A5OS/gtk-3.0/gtk.gresource"
 printf '[Application]\nname=org.a5os.ChooserTest\n[Instance]\ninstance-id=1234\n' >"$tmp/info"
 root=$PWD
 cd "$tmp/home"
 if ! env -i root="$root" HOME="$tmp/home" PATH=/usr/bin:/bin LANG=C.UTF-8 tmp="$tmp" \
-    XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" \
+    ADW_DEBUG_COLOR_SCHEME="$scheme" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" \
     XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
     XDG_DATA_DIRS="$share:/usr/share" XDG_DESKTOP_PORTAL_DIR="$portal/portals" \
     HARBOR_DISABLE_TAILSCALE=1 GIO_USE_VOLUME_MONITOR=unix GIO_USE_VFS=local GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo \
@@ -67,6 +73,9 @@ request() {
     if [[ $title == "Open File" ]]; then
         sleep .3
         import -window "$window" "$tmp/chooser.png"
+    elif [[ $title == Save ]]; then
+        sleep .3
+        import -window "$window" "$tmp/save.png"
     fi
     if [[ $title == Cancel ]]; then
         xdotool key Escape
@@ -106,7 +115,9 @@ then
 fi
 if grep -E 'Theme parsing error|Theme parser error|Error loading theme' "$tmp/log"; then exit 1; fi
 cd "$root"
-mkdir -p dist/portal
-cp "$tmp/chooser.png" dist/portal/
+output=dist/portal
+if [[ $scheme == prefer-dark ]]; then output+=/dark; fi
+mkdir -p "$output"
+cp "$tmp/chooser.png" "$tmp/save.png" "$output/"
 grep -F 'Using harbor.portal for org.freedesktop.impl.portal.FileChooser (interface specific config)' "$tmp/log"
 grep -E '^(Open File|Save|Sandbox|SandboxSave) ' "$tmp/log"

@@ -36,6 +36,37 @@ impl Tab {
         !self.query.borrow().is_empty() || self.filters.get() != (0, 0)
     }
 }
+
+pub(crate) fn breadcrumb_scroll(crumbs: &gtk::Box) -> gtk::ScrolledWindow {
+    let viewport = gtk::Viewport::builder()
+        .child(crumbs)
+        .hscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&viewport)
+        .hexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    // The viewport finishes configuring its adjustment during allocation.
+    // Reveal the current folder once that layout has settled.
+    scroll.hadjustment().connect_changed(glib::clone!(
+        #[weak]
+        viewport,
+        move |_| {
+            let viewport = viewport.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(viewport) = viewport.upgrade()
+                    && let Some(current) = viewport.child().and_then(|c| c.last_child())
+                {
+                    viewport.scroll_to(&current, None);
+                }
+            });
+        }
+    ));
+    scroll
+}
+
 pub(crate) fn breadcrumbs(
     crumbs: &gtk::Box,
     dir: &gio::File,
@@ -67,8 +98,10 @@ pub(crate) fn breadcrumbs(
         btn.add_css_class("flat");
         if f.equal(dir) {
             btn.add_css_class("current");
+            btn.set_tooltip_text(Some(&format!("{}\nEdit Location (Ctrl+L)", f.parse_name())));
+        } else {
+            btn.set_tooltip_text(Some(&f.parse_name()));
         }
-        btn.set_tooltip_text(Some(&f.parse_name()));
         let label = gtk::Label::builder()
             .width_chars((name(&f).chars().count() as i32).min(24))
             .label(name(&f))
@@ -310,7 +343,6 @@ impl Browser {
                 .css_classes(["harbor-sidebar-title"])
                 .build(),
         ));
-        sh.pack_start(&button("tab-new-symbolic", "New Tab (Ctrl+T)", "new-tab"));
         sidebar.add_top_bar(&sh);
         sidebar.set_content(Some(&places.widget()));
         let body = adw::ToolbarView::new();
@@ -323,8 +355,15 @@ impl Browser {
         ));
         let back = button("go-previous-symbolic", "Back (Alt+Left)", "back");
         let forward = button("go-next-symbolic", "Forward (Alt+Right)", "forward");
-        header.pack_start(&back);
-        header.pack_start(&forward);
+        let history = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        back.add_css_class("flat");
+        forward.add_css_class("flat");
+        history.append(&back);
+        history.append(&forward);
+        let up = button("go-up-symbolic", "Parent Folder (Alt+Up)", "up");
+        up.add_css_class("flat");
+        history.append(&up);
+        header.pack_start(&history);
         let bar = gtk::Stack::builder()
             .hexpand(true)
             .hhomogeneous(false)
@@ -334,27 +373,12 @@ impl Browser {
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         path.add_css_class("harbor-path");
-        let scroll = gtk::ScrolledWindow::builder()
-            .child(&crumbs)
-            .min_content_width(90)
-            .max_content_width(640)
-            .propagate_natural_width(true)
-            .hexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        scroll
-            .hadjustment()
-            .connect_changed(|a| a.set_value(a.upper() - a.page_size()));
-        let up = button("go-up-symbolic", "Parent Folder (Alt+Up)", "up");
-        path.append(&up);
+        path.set_halign(gtk::Align::Center);
+        let scroll = breadcrumb_scroll(&crumbs);
+        scroll.set_min_content_width(90);
+        scroll.set_max_content_width(640);
+        scroll.set_propagate_natural_width(true);
         path.append(&scroll);
-        let edit = button(
-            "document-edit-symbolic",
-            "Edit Location (Ctrl+L)",
-            "location",
-        );
-        path.append(&edit);
         let compact_location = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
             .build();
@@ -383,7 +407,6 @@ impl Browser {
             .tooltip_text("Main Menu (F10)")
             .build();
         let options = gtk::MenuButton::builder()
-            .always_show_arrow(true)
             .tooltip_text("View Options (Layout, Sort and Zoom)")
             .build();
         header.pack_end(&main_menu);
@@ -454,8 +477,7 @@ impl Browser {
         }
         trash_bar.set_visible(false);
         body.add_top_bar(&trash_bar);
-        let inspector = details::Inspector::new(&tabs, s.preview_pane);
-        header.pack_end(&inspector.toggle);
+        let inspector = details::Inspector::new(&tabs);
         let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             630.,
@@ -465,12 +487,12 @@ impl Browser {
         compact.add_setter(&forward, "visible", Some(&false.to_value()));
         compact.add_setter(&reveal_content, "label", Some(&"".to_value()));
         compact.add_setter(&scroll, "visible", Some(&false.to_value()));
-        compact.add_setter(&edit, "visible", Some(&false.to_value()));
         compact.add_setter(&compact_edit, "visible", Some(&true.to_value()));
         let toast = adw::ToastOverlay::new();
         toast.set_child(Some(&inspector.split));
         body.set_content(Some(&toast));
         let status = gtk::Label::builder()
+            .visible(false)
             .css_classes(["harbor-status", "dim-label"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
@@ -479,9 +501,9 @@ impl Browser {
             .sidebar(&sidebar)
             .content(&body)
             .show_sidebar(s.sidebar)
-            .min_sidebar_width(192.)
-            .max_sidebar_width(268.)
-            .sidebar_width_fraction(0.225)
+            .min_sidebar_width(216.)
+            .max_sidebar_width(232.)
+            .sidebar_width_fraction(0.20)
             .build();
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
@@ -524,12 +546,6 @@ impl Browser {
         });
         WINDOWS.with_borrow_mut(|windows| windows.push(Rc::downgrade(&b)));
         b.wire();
-        let weak = Rc::downgrade(&b);
-        b.inspector.toggle.connect_clicked(move |_| {
-            if let Some(b) = weak.upgrade() {
-                b.action("preview-pane");
-            }
-        });
         header.pack_end(&b.ops.get().unwrap().progress_button());
         b.wire_navigation(&strip);
         for file in files {
@@ -606,7 +622,8 @@ impl Browser {
             return false;
         }
         if let Some(t) = self.active() {
-            self.inspector.update(&t.view, &t.dir());
+            self.inspector
+                .update(&t.view, &t.dir(), self.settings.borrow().preview_pane);
         }
         true
     }
@@ -733,9 +750,14 @@ impl Browser {
             {
                 b.window.clipboard().set_text(hex);
                 b.notify(&format!("Copied {hex}"));
+                if let Some(tab) = b.active() {
+                    // Let the popover finish restoring focus to its button first.
+                    glib::idle_add_local_once(move || tab.view.focus_selection());
+                }
             }
         });
         self.window.add_action(&copy_color);
+        let mut file_actions = Vec::new();
         for &(name, keys) in ACTIONS {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
@@ -745,6 +767,21 @@ impl Browser {
                 }
             });
             self.window.add_action(&action);
+            if matches!(
+                name,
+                "trash"
+                    | "delete"
+                    | "cut"
+                    | "paste"
+                    | "undo"
+                    | "redo"
+                    | "rename"
+                    | "copy"
+                    | "select-all"
+                    | "preview"
+            ) {
+                file_actions.push(action);
+            }
             if !keys.is_empty() {
                 self.window
                     .application()
@@ -752,6 +789,17 @@ impl Browser {
                     .set_accels_for_action(&format!("win.{name}"), keys);
             }
         }
+        // An accelerator consumes the key even when its action returns early.
+        // Leave text editing to GTK while the location or search field has focus.
+        let weak = Rc::downgrade(self);
+        self.window.connect_focus_widget_notify(move |window| {
+            let Some(b) = weak.upgrade() else { return };
+            let editing = gtk::prelude::GtkWindowExt::focus(window)
+                .is_some_and(|w| w.is_ancestor(&b.entry) || w.is_ancestor(&b.search));
+            for action in &file_actions {
+                action.set_enabled(!editing);
+            }
+        });
         let weak = Rc::downgrade(self);
         self.places.connect(move |event| {
             if let Some(b) = weak.upgrade() {
@@ -1423,6 +1471,10 @@ impl Browser {
         }
         breadcrumbs(&self.crumbs, &dir, |btn, f| {
             self.wire_path(btn, &f);
+            if f.equal(&dir) {
+                btn.set_action_name(Some("win.location"));
+                return;
+            }
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
                 if let Some(b) = weak.upgrade() {
@@ -1433,8 +1485,9 @@ impl Browser {
         self.status(&t);
     }
     fn status(&self, t: &Tab) {
-        self.inspector.update(&t.view, &t.dir());
-        let sel = t.view.selected();
+        self.inspector
+            .update(&t.view, &t.dir(), self.settings.borrow().preview_pane);
+        let selected = t.view.selection_count();
         let n = t.count.get();
         let searching = t.searching();
         let folder = self.compact_location.label();
@@ -1443,19 +1496,20 @@ impl Browser {
         } else {
             format!("In {folder}")
         });
-        self.reveal
-            .set_sensitive(searching && sel.len() == 1 && sel[0].parent().is_some());
-        let text = match sel.len() {
-            0 => format!("{n} item{}", if n == 1 { "" } else { "s" }),
-            1 => format!("{} selected", name(&sel[0])),
-            k => format!("{k} of {n} selected"),
-        };
-        if !sel.is_empty()
-            && let Some(bytes) = t.view.selected_size()
-        {
-            self.status
-                .set_text(&format!("{text}   ·   {}", glib::format_size(bytes)))
-        } else {
+        self.reveal.set_sensitive(
+            searching
+                && selected == 1
+                && t.view
+                    .selected_rows()
+                    .next()
+                    .is_some_and(|(file, _)| file.parent().is_some()),
+        );
+        self.status.set_visible(selected > 1);
+        if selected > 1 {
+            let mut text = format!("{selected} of {n} selected");
+            if let Some(bytes) = t.view.selected_size() {
+                text.push_str(&format!("   ·   {}", glib::format_size(bytes)));
+            }
             self.status.set_text(&text);
         }
     }
@@ -2022,23 +2076,6 @@ impl Browser {
     }
     fn action(self: &Rc<Self>, act: &str) {
         let Some(t) = self.active() else { return };
-        if matches!(
-            act,
-            "trash"
-                | "delete"
-                | "cut"
-                | "paste"
-                | "undo"
-                | "redo"
-                | "rename"
-                | "copy"
-                | "select-all"
-                | "preview"
-        ) && gtk::prelude::GtkWindowExt::focus(&self.window)
-            .is_some_and(|w| w.is_ancestor(&self.entry) || w.is_ancestor(&self.search))
-        {
-            return;
-        }
         let (files, folders): (Vec<_>, Vec<_>) = t.view.selected_rows().unzip();
         let dir = t.dir();
         let first = files.first().cloned();
@@ -2239,9 +2276,8 @@ impl Browser {
                 self.settings.borrow_mut().preview_pane = enabled;
                 self.save();
                 for window in Self::windows() {
-                    window.inspector.toggle.set_active(enabled);
                     if let Some(tab) = window.active() {
-                        window.inspector.update(&tab.view, &tab.dir());
+                        window.inspector.update(&tab.view, &tab.dir(), enabled);
                     }
                     window.menus();
                 }

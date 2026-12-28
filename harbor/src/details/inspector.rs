@@ -1,6 +1,6 @@
 //! Selection preview in the main window. The active tab owns the selection,
 //! the window owns a single cancellable renderer and its navigation controls.
-use super::{metadata, preview_content, summary_icon};
+use super::{PreviewSize, metadata, preview_content, summary_icon};
 use crate::view::View;
 use adw::prelude::*;
 use gtk::{gio, glib, pango};
@@ -8,7 +8,6 @@ use std::{cell::RefCell, collections::HashSet, time::Duration};
 
 pub struct Inspector {
     pub split: adw::OverlaySplitView,
-    pub toggle: gtk::ToggleButton,
     body: adw::Bin,
     pages: gtk::Stack,
     properties: adw::Bin,
@@ -45,13 +44,7 @@ fn control(icon: &str, tip: &str, action: &str) -> gtk::Button {
 }
 
 impl Inspector {
-    pub fn new(tabs: &adw::TabView, enabled: bool) -> Self {
-        let toggle = gtk::ToggleButton::builder()
-            .icon_name("sidebar-show-right-symbolic")
-            .tooltip_text("Preview Pane (F8)")
-            .active(enabled)
-            .focus_on_click(false)
-            .build();
+    pub fn new(tabs: &adw::TabView) -> Self {
         let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
         sidebar.add_css_class("harbor-inspector");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -137,7 +130,6 @@ impl Inspector {
             .build();
         Self {
             split,
-            toggle,
             body,
             pages,
             properties,
@@ -196,7 +188,7 @@ impl Inspector {
         true
     }
 
-    pub fn update(&self, view: &View, dir: &gio::File) {
+    pub fn update(&self, view: &View, dir: &gio::File, enabled: bool) {
         if let Some(p) = self.inspected.borrow_mut().as_mut()
             && p.view.upgrade().as_ref() == Some(&view.widget())
             && p.dir.equal(dir)
@@ -210,9 +202,7 @@ impl Inspector {
             }
         }
         self.close_properties();
-        let Some((file, info, index, count)) =
-            view.single_item().filter(|_| self.toggle.is_active())
-        else {
+        let Some((file, info, index, count)) = enabled.then(|| view.single_item()).flatten() else {
             self.key.take();
             self.position.set_label("");
             self.split.set_show_sidebar(false);
@@ -243,7 +233,7 @@ impl Inspector {
             let (Some(body), Some(split)) = (body.upgrade(), split.upgrade()) else {
                 return;
             };
-            let panel = Panel::new(&file, &info);
+            let panel = Panel::new(&info);
             body.set_child(Some(&panel.root));
             split.set_show_sidebar(true);
             panel.render(&file, &info).await;
@@ -260,23 +250,22 @@ impl Drop for Inspector {
 }
 
 struct Panel {
-    root: gtk::Box,
+    root: gtk::ScrolledWindow,
     stage: adw::Bin,
-    rows: gtk::Box,
+    content: gtk::Box,
+    menu: gtk::PopoverMenu,
     mime: glib::GString,
 }
 
 impl Panel {
-    fn new(file: &gio::File, info: &gio::FileInfo) -> Self {
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    fn new(info: &gio::FileInfo) -> Self {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.add_css_class("inspector-content");
-        let scroll = gtk::ScrolledWindow::builder()
+        let root = gtk::ScrolledWindow::builder()
             .child(&content)
             .vexpand(true)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
-        root.append(&scroll);
         let mime = info
             .content_type()
             .unwrap_or_else(|| "application/octet-stream".into());
@@ -303,10 +292,31 @@ impl Panel {
             .max_width_chars(24)
             .xalign(0.)
             .selectable(true)
-            .css_classes(["title-2"])
-            .margin_top(18)
+            .css_classes(["title-3"])
+            .hexpand(true)
             .build();
-        content.append(&title);
+        let heading = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        heading.set_margin_top(14);
+        heading.append(&title);
+        let actions = gio::Menu::new();
+        actions.append(Some("Open"), Some("win.open"));
+        actions.append(Some("Properties"), Some("win.properties"));
+        if mime.starts_with("image/") {
+            let colors = gio::MenuItem::new(None, None);
+            colors.set_attribute_value("custom", Some(&"colors".to_variant()));
+            actions.append_item(&colors);
+        }
+        let popover = gtk::PopoverMenu::from_model(Some(&actions));
+        let menu = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .tooltip_text("Preview Options")
+            .popover(&popover)
+            .css_classes(["flat", "circular"])
+            .valign(gtk::Align::Center)
+            .build();
+        menu.set_focus_on_click(false);
+        heading.append(&menu);
+        content.append(&heading);
         let mut description = gio::content_type_get_description(&mime).to_string();
         if info.file_type() == gio::FileType::Directory {
             description = "Folder".into();
@@ -325,55 +335,18 @@ impl Panel {
             .css_classes(["dim-label"])
             .build();
         content.append(&subtitle);
-        let rows = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(11)
-            .margin_top(18)
-            .css_classes(["inspector-details"])
-            .build();
-        content.append(&rows);
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        buttons.add_css_class("inspector-actions");
-        let open = gtk::Button::builder()
-            .label("Open")
-            .action_name("win.open")
-            .hexpand(true)
-            .css_classes(["suggested-action", "pill"])
-            .build();
-        let props = gtk::Button::builder()
-            .label("Properties")
-            .action_name("win.properties")
-            .hexpand(true)
-            .css_classes(["pill"])
-            .build();
-        buttons.append(&open);
-        buttons.append(&props);
-        root.append(&buttons);
-        let panel = Self {
+        Self {
             root,
             stage,
-            rows,
+            content,
+            menu: popover,
             mime,
-        };
-        if let Some(parent) = file.parent() {
-            panel.field(
-                "Location",
-                &crate::state::name(&parent),
-                Some(&parent.parse_name()),
-            );
         }
-        if info.has_attribute("time::modified")
-            && let Ok(time) =
-                glib::DateTime::from_unix_local(info.attribute_uint64("time::modified") as i64)
-            && let Ok(when) = time.format("%e %b %Y, %H:%M")
-        {
-            panel.field("Modified", when.trim(), None);
-        }
-        panel
     }
 
-    fn field(&self, key: &str, value: &str, tooltip: Option<&str>) {
+    fn field(&self, key: &str, value: &str) {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        line.set_margin_top(12);
         let name = gtk::Label::builder()
             .label(key)
             .xalign(0.)
@@ -381,7 +354,7 @@ impl Panel {
             .build();
         let value = gtk::Label::builder()
             .label(value)
-            .tooltip_text(tooltip.unwrap_or(value))
+            .tooltip_text(value)
             .xalign(1.)
             .hexpand(true)
             .selectable(true)
@@ -389,17 +362,17 @@ impl Panel {
             .build();
         line.append(&name);
         line.append(&value);
-        self.rows.append(&line);
+        self.content.append(&line);
     }
 
-    fn fallback(&self, info: &gio::FileInfo, caption: Option<&str>) {
+    fn fallback(&self, file: &gio::File, info: &gio::FileInfo, caption: Option<&str>) {
         let item = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
             .valign(gtk::Align::Center)
             .halign(gtk::Align::Center)
             .build();
-        item.append(&summary_icon(info));
+        item.append(&summary_icon(file, info));
         if let Some(text) = caption {
             item.append(
                 &gtk::Label::builder()
@@ -413,11 +386,11 @@ impl Panel {
 
     async fn render(&self, file: &gio::File, info: &gio::FileInfo) {
         if !file.has_uri_scheme("file") {
-            self.fallback(info, Some("Press Space to preview"));
+            self.fallback(file, info, Some("Press Space to preview"));
             return;
         }
         if info.file_type() == gio::FileType::Directory {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             if let Ok(dir) = file
                 .enumerate_children_future(
                     "standard::name",
@@ -432,33 +405,32 @@ impl Panel {
                 } else {
                     children.len().to_string()
                 };
-                self.field("Items", &count, None);
+                self.field("Items", &count);
             }
             return;
         }
         if info.file_type() != gio::FileType::Regular || info.boolean("standard::is-symlink") {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             return;
         }
         let mime = self.mime.as_str();
         let Some(path) = file.path() else {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             return;
         };
         let picture = mime.starts_with("image/");
         let media =
             mime.starts_with("video/") || mime.starts_with("audio/") || mime == "application/ogg";
-        let mut palette = None;
         if picture {
             if info.attribute_uint64("standard::size") > 128 * 1024 * 1024 {
-                self.fallback(info, Some("Press Space to preview"));
+                self.fallback(file, info, Some("Press Space to preview"));
                 return;
             }
             let Ok(image) = super::preview_image(file).await else {
-                self.fallback(info, Some("Preview unavailable"));
+                self.fallback(file, info, Some("Preview unavailable"));
                 return;
             };
-            let pic = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&image));
+            let pic = PreviewSize::Pane.picture(&gtk::gdk::Texture::for_pixbuf(&image));
             pic.set_can_shrink(true);
             pic.set_content_fit(gtk::ContentFit::Contain);
             let portrait = image.height() > image.width();
@@ -472,13 +444,15 @@ impl Panel {
             } else {
                 self.stage.set_child(Some(&pic));
             }
-            palette = super::palette::swatches(&image);
+            if let Some(colors) = super::palette::swatches(&image) {
+                self.menu.add_child(&colors, "colors");
+            }
         } else if media
             || mime == "application/pdf"
             || super::is_text(mime)
             || crate::view::office_document(mime)
         {
-            match preview_content(file).await {
+            match preview_content(file, PreviewSize::Pane).await {
                 Ok(widget) => {
                     if widget.is::<gtk::ScrolledWindow>() {
                         self.stage.set_height_request(262);
@@ -488,7 +462,7 @@ impl Panel {
                     self.stage.set_child(Some(&widget));
                 }
                 Err(_) => {
-                    self.fallback(info, Some("Preview unavailable"));
+                    self.fallback(file, info, Some("Preview unavailable"));
                     return;
                 }
             }
@@ -497,32 +471,14 @@ impl Panel {
         {
             self.stage.set_child(Some(&entries));
         } else {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
         }
-        let mut shown = 0;
-        for (key, value) in metadata(path, mime).await {
-            if matches!(
-                key,
-                "Dimensions"
-                    | "Pages"
-                    | "Author"
-                    | "Camera"
-                    | "Date taken"
-                    | "Duration"
-                    | "Artist"
-                    | "Album"
-                    | "Frame rate"
-                    | "Words"
-            ) {
-                self.field(key, &value, None);
-                shown += 1;
-                if shown == 4 {
-                    break;
-                }
-            }
-        }
-        if let Some(palette) = palette {
-            self.rows.append(&palette);
+        if let Some((key, value)) = metadata(path, mime)
+            .await
+            .into_iter()
+            .find(|(key, _)| matches!(*key, "Dimensions" | "Pages" | "Duration" | "Words"))
+        {
+            self.field(key, &value);
         }
     }
 }

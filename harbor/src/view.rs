@@ -4,12 +4,13 @@ mod cut;
 pub(crate) use content::{matches as text_matches, office_document, office_preview};
 pub(crate) use cut::mark_cut;
 mod drop;
+mod empty;
 #[cfg(test)]
 mod motion;
 mod thumbnails;
 use adw::prelude::AnimationExt;
 pub use drop::{DropAction, dispatch_drop, drop_actions, resolve_drop};
-use gtk::{gdk, gdk_pixbuf, gio, glib, pango, prelude::*};
+use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     collections::{HashSet, VecDeque},
@@ -107,8 +108,8 @@ fn wildcard(pattern: &[char], text: &str) -> bool {
 pub const COLUMNS: &[(&str, &str, i32)] = &[
     // The name column expands into the remaining width and all are resizable.
     ("name", "Name", 158),
-    ("size", "Size", 85),
-    ("type", "Type", 115),
+    ("size", "Size", 96),
+    ("type", "Type", 142),
     ("modified", "Modified", 130),
     ("created", "Created", 185),
     ("accessed", "Accessed", 185),
@@ -284,28 +285,6 @@ fn folder_count(file: gio::File, label: &gtk::Label, hidden: bool) {
     });
 }
 
-fn load_image(icon: &gtk::Image, file: gio::File, size: i32) {
-    let weak = icon.downgrade();
-    glib::spawn_future_local(async move {
-        if weak.upgrade().is_none() {
-            return;
-        }
-        let Ok(input) = file.read_future(glib::Priority::LOW).await else {
-            return;
-        };
-        if weak.upgrade().is_none() {
-            return;
-        }
-        if let Ok(pixbuf) =
-            gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&input, size, size, true).await
-            && let Some(icon) = weak.upgrade()
-        {
-            let image = pixbuf.apply_embedded_orientation().unwrap_or(pixbuf);
-            icon.set_paintable(Some(&gdk::Texture::for_pixbuf(&image)));
-        }
-    });
-}
-
 struct Entry {
     extensions: std::cell::OnceCell<Rc<crate::extensions::Info>>,
     file: gio::File,
@@ -406,7 +385,7 @@ impl Entry {
         let icon = gtk::Image::new();
         icon.set_pixel_size(size);
         icon.set_size_request(size, size);
-        if let Some(gicon) = self.info.icon() {
+        if let Some(gicon) = crate::places::file_icon(&self.file, &self.info) {
             icon.set_from_gicon(&gicon);
         } else {
             icon.set_icon_name(Some(if self.folder {
@@ -420,8 +399,11 @@ impl Entry {
             .attribute_string("metadata::custom-icon")
             .filter(|uri| uri.starts_with("file:///"))
             .map(|uri| gio::File::for_uri(&uri));
-        if custom.is_none() && !options.preview(self.info.attribute_uint64("standard::size") as i64)
-        {
+        if let Some(file) = custom {
+            thumbnails::load(&icon, file, size, thumbnails::Frame::Icon);
+            return icon;
+        }
+        if !options.preview(self.info.attribute_uint64("standard::size") as i64) {
             return icon;
         }
         let cached = self
@@ -429,7 +411,7 @@ impl Entry {
             .attribute_byte_string("thumbnail::path")
             .filter(|_| self.info.boolean("thumbnail::is-valid"))
             .map(gio::File::for_path);
-        let source = custom.or(cached).or_else(|| {
+        let source = cached.or_else(|| {
             let mime = self.info.content_type()?;
             (self.file.is_native()
                 && self.info.file_type() == gio::FileType::Regular
@@ -440,7 +422,8 @@ impl Entry {
             .then(|| self.file.clone())
         });
         if let Some(file) = source {
-            load_image(&icon, file, size);
+            let mime = self.info.content_type().unwrap_or_default();
+            thumbnails::load(&icon, file, size, thumbnails::Frame::for_mime(&mime));
         } else if self.file.is_native()
             && self.info.file_type() == gio::FileType::Regular
             && !self.info.boolean("standard::is-symlink")
@@ -473,7 +456,11 @@ impl Entry {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let text = self.detail_text(key, options.detailed_dates);
         let label = gtk::Label::new(Some(&text));
-        label.add_css_class("dim-label");
+        label.add_css_class(if key == "type" {
+            "file-type"
+        } else {
+            "file-detail"
+        });
         label.set_ellipsize(pango::EllipsizeMode::End);
         label.set_xalign(0.);
         label.set_hexpand(true);
@@ -499,7 +486,8 @@ impl Entry {
         let size = if list {
             (zoom * 2 / 5).clamp(20, 64)
         } else {
-            zoom
+            // Leave an inset inside the zoom slot for the filename and focus ring.
+            zoom * 9 / 10
         };
         let row = gtk::Box::new(
             if list {
@@ -507,12 +495,12 @@ impl Entry {
             } else {
                 gtk::Orientation::Vertical
             },
-            if list { 12 } else { 6 },
+            if list { 12 } else { 9 },
         );
-        row.set_margin_top(if list { 0 } else { 5 });
-        row.set_margin_bottom(if list { 0 } else { 5 });
-        row.set_margin_start(8);
-        row.set_margin_end(8);
+        row.set_margin_top(if list { 0 } else { 4 });
+        row.set_margin_bottom(if list { 0 } else { 4 });
+        row.set_margin_start(if list { 8 } else { 4 });
+        row.set_margin_end(if list { 8 } else { 4 });
         row.set_tooltip_text(Some(&self.file.parse_name()));
         let image = self.image(size, options);
         let link = self.info.boolean("standard::is-symlink");
@@ -563,7 +551,7 @@ impl Entry {
             }
             row.append(&labels);
         } else {
-            let w = (zoom + 30).max(90);
+            let w = (zoom + 24).max(90);
             row.set_size_request(w, -1);
             name.set_ellipsize(pango::EllipsizeMode::End);
             name.set_wrap(true);
@@ -738,6 +726,7 @@ impl View {
             .build();
         root.set_child(Some(&scroll));
         let status = adw::StatusPage::new();
+        status.add_css_class("harbor-empty");
         status.set_can_target(false);
         status.set_visible(false);
         root.add_overlay(&status);
@@ -1079,6 +1068,16 @@ impl View {
         }
     }
 
+    pub fn focus_selection(&self) {
+        let selection = self.0.selection.selection();
+        if !selection.is_empty()
+            && let Some(widget) = self.0.scroll.child()
+        {
+            widget.grab_focus();
+            self.scroll_to(selection.minimum());
+        }
+    }
+
     fn scroll_to(&self, pos: u32) {
         if let Some(view) = self.0.scroll.child() {
             let flags = gtk::ListScrollFlags::FOCUS;
@@ -1355,7 +1354,6 @@ impl View {
             let widget: gtk::Widget = if list {
                 let list = gtk::ColumnView::new(Some(self.0.selection.clone()));
                 list.set_enable_rubberband(self.0.selection.is::<gtk::MultiSelection>());
-                list.set_show_row_separators(true);
                 list.set_single_click_activate(self.0.single_click.get());
                 let extra = crate::extensions::columns();
                 let extended: Vec<_> = extra
@@ -1780,24 +1778,17 @@ impl View {
         }
         let status = &self.0.status;
         if self.0.selection.n_items() == 0 {
-            let (icon, title, description) = if let Some(err) = error {
-                (
-                    "dialog-error-symbolic",
-                    "Cannot Open Folder",
-                    Some(glib::markup_escape_text(err.message())),
-                )
-            } else if search || self.0.source.n_items() > 0 {
-                (
-                    "system-search-symbolic",
-                    "No Results",
-                    Some("Try a different search".into()),
-                )
+            if let Some(err) = error {
+                status.set_icon_name(Some("dialog-error-symbolic"));
+                status.set_title("Cannot Open Folder");
+                status.set_description(Some(&glib::markup_escape_text(err.message())));
             } else {
-                ("folder-symbolic", "No Files", None)
-            };
-            status.set_icon_name(Some(icon));
-            status.set_title(title);
-            status.set_description(description.as_deref());
+                empty::show(
+                    status,
+                    self.0.folder.borrow().as_ref(),
+                    search || self.0.source.n_items() > 0,
+                );
+            }
             status.set_visible(true);
         }
         self.changed();

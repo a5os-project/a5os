@@ -47,7 +47,9 @@ fn metadata(hit: &Hit) -> HashMap<String, glib::Variant> {
         ("name".into(), hit.info.display_name().to_variant()),
         ("description".into(), description.to_variant()),
     ]);
-    if let Some(icon) = hit.info.icon().and_then(|icon| icon.to_string()) {
+    if let Some(icon) =
+        crate::places::file_icon(&hit.file, &hit.info).and_then(|icon| icon.to_string())
+    {
         row.insert("gicon".into(), icon.to_variant());
     }
     row

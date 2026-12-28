@@ -67,10 +67,19 @@ wait_for("Landscapes","Research")
 time.sleep(.45)
 main = subprocess.check_output(["xdotool", "getactivewindow"])
 key("ctrl+2")
+key("74")  # Start with previews enabled, then check the default without them.
 command("mousemove","418","172","click","3")
 time.sleep(.4)
 snap("folder-menu")
-command("mousemove","372","715","click","1")
+# Properties is the final action. Resolve it after the menu has been
+# positioned so the test works at different window heights.
+def menu_items(node):
+    if node.get_role_name() == "menu item":
+        yield node
+    for i in range(node.get_child_count()):
+        yield from menu_items(node.get_child_at_index(i))
+
+assert list(menu_items(Atspi.get_desktop(0)))[-1].do_action(0)
 wait_for("Properties","Size","Contents","9 bytes","3 items","Permissions")
 assert main == subprocess.check_output(["xdotool","getactivewindow"])
 snap("folder-properties")

@@ -80,7 +80,50 @@ dialog.alert.short .response-area { padding: 8px 14px 14px; }
 dialog.alert.short .response-area > button { padding: 5px 10px; }
 window.filechooser headerbar { min-height: 44px; }
 window.filechooser headerbar button, filechooser entry { border-radius: 8px; }
-filechooser placessidebar row { min-height: 34px; border-radius: 8px; }
+filechooser placessidebar.sidebar {
+    background: var(--sidebar-bg-color, alpha(currentColor, .045));
+    color: var(--sidebar-fg-color, inherit);
+}
+filechooser placessidebar.sidebar list.navigation-sidebar > row {
+    min-width: 12.5em;
+    min-height: 34px;
+    border-radius: 8px;
+}
+filechooser placessidebar.sidebar list.navigation-sidebar > row:selected {
+    background: alpha(var(--accent-bg-color, #ed5b00), .12);
+    color: inherit;
+    font-weight: 600;
+}
+filechooser placessidebar.sidebar list.navigation-sidebar > row:selected image { color: var(--accent-color, currentColor); }
+filechooser pathbar .linked button {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+    min-height: 30px;
+    padding: 1px 8px;
+}
+filechooser pathbar .linked button:checked { font-weight: 600; }
+filechooser pathbar .linked button:hover { background: alpha(currentColor, .06); }
+filechooser columnview.view { padding: 8px; }
+filechooser columnview.view > header button {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: alpha(currentColor, .72);
+    font-size: .9em;
+    font-weight: 600;
+}
+filechooser columnview.view > header button:hover { background: alpha(currentColor, .06); }
+filechooser columnview.view > listview > row { min-height: 36px; }
+filechooser columnview.view > listview > row:focus-visible {
+    outline-color: var(--accent-color, #ed5b00);
+}
+filechooser columnview.view > listview > row:selected {
+    background: alpha(var(--accent-bg-color, #ed5b00), .16);
+    color: inherit;
+    border-radius: 8px;
+}
 window.filechooser headerbar button.suggested-action {
     background: #ff9566;
     color: #241a16;

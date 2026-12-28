@@ -4,21 +4,25 @@
 .harbor-path image.separator { opacity: .46; }
 .harbor-status { padding: 6px 16px; font-size: .9em; line-height: 1.35; }
 .harbor-sidebar-title { font-weight: 600; font-size: 1em; }
-.harbor-files { padding: 6px; }
+.harbor-files { padding: 8px; }
 gridview.harbor-files > child { border-radius: 12px; }
-.harbor-files image { -gtk-icon-shadow: 0 1px 2px alpha(black, .1); }
+columnview.harbor-files > listview > row:selected,
+columnview.harbor-files > listview > row:hover { border-radius: 8px; }
+list.navigation-sidebar > row { border-radius: 8px; }
+columnview.harbor-files .file-detail { font-feature-settings: "tnum"; font-size: .94em; }
+columnview.harbor-files .file-type { font-size: .9em; }
+.navigation-sidebar progressbar trough, .navigation-sidebar progressbar progress {
+    min-height: 4px;
+}
 .harbor-inspector { background-color: var(--window-bg-color); }
-.inspector-header { padding: 7px 10px; }
+.inspector-header { padding: 9px 14px; }
 .inspector-header button { min-width: 24px; min-height: 24px; padding: 4px; }
-.inspector-content { padding: 0 18px 16px; }
+.inspector-content { padding: 4px 22px 22px; }
 .inspector-stage {
     background-color: alpha(currentColor,.045);
     border-radius: 12px;
 }
 .inspector-stage textview { font-size: .88em; }
-.inspector-details { border-top: 1px solid alpha(currentColor,.10); padding-top: 16px; }
-.inspector-actions { padding: 12px 18px 16px; }
-.inspector-actions button { padding-left: 12px; padding-right: 12px; }
 .harbor-swatch { min-width: 20px; min-height: 0; padding: 0; border-radius: 7px; }
 .harbor-swatch:hover { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 

@@ -26,6 +26,62 @@ pub(crate) fn folders() -> impl Iterator<Item = (std::path::PathBuf, &'static st
     })
 }
 
+pub(crate) fn bookmark_symbol(dir: &gio::File) -> &'static str {
+    let Some(path) = dir.path() else {
+        return "folder-remote-symbolic";
+    };
+    if path == glib::home_dir() {
+        return "user-home-symbolic";
+    }
+    let basename = path.file_name().and_then(|name| name.to_str());
+    if let Some((_, _, symbol)) =
+        folders().find(|(p, name, _)| p == &path || basename == Some(name))
+    {
+        return symbol;
+    }
+    if basename == Some("Projects") {
+        "folder-projects-symbolic"
+    } else {
+        "folder-symbolic"
+    }
+}
+
+// GIO knows the XDG directories, but Projects has no XDG entry. Only
+// specialize the generic icon for ~/Projects. Keep provider icons intact.
+pub(crate) fn file_icon(file: &gio::File, info: &gio::FileInfo) -> Option<gio::Icon> {
+    let icon = info.icon()?;
+    if info.file_type() == gio::FileType::Directory
+        && file.basename().as_deref() == Some(std::path::Path::new("Projects"))
+        && file.equal(&crate::state::home().child("Projects"))
+        && let Some(themed) = icon.downcast_ref::<gio::ThemedIcon>()
+        && matches!(
+            themed.names().first().map(|name| name.as_str()),
+            Some("inode-directory" | "folder")
+        )
+    {
+        return Some(gio::ThemedIcon::from_names(&["folder-projects", "folder"]).upcast());
+    }
+    Some(icon)
+}
+
+pub(crate) fn place_row(name: &str, image: gtk::Image) -> gtk::Box {
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    body.set_margin_start(4);
+    body.set_margin_end(4);
+    body.set_height_request(32);
+    image.add_css_class("place-icon");
+    image.set_margin_end(6);
+    body.append(&image);
+    let label = gtk::Label::builder()
+        .label(name)
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    body.append(&label);
+    body
+}
+
 pub enum Event {
     Open(gio::File),
     Tab(gio::File),
@@ -49,7 +105,7 @@ struct State {
     window: glib::WeakRef<gtk::Window>,
     scroll: gtk::ScrolledWindow,
     list: gtk::ListBox,
-    targets: RefCell<Vec<Option<Target>>>,
+    targets: RefCell<Vec<Target>>,
     current: RefCell<Option<gio::File>>,
     handler: RefCell<Option<Handler>>,
     volumes: gio::VolumeMonitor,
@@ -120,12 +176,7 @@ impl Places {
         let weak = Rc::downgrade(state);
         state.list.connect_row_activated(move |_, row| {
             let Some(state) = weak.upgrade() else { return };
-            let target = state
-                .targets
-                .borrow()
-                .get(row.index() as usize)
-                .cloned()
-                .flatten();
+            let target = state.targets.borrow().get(row.index() as usize).cloned();
             let places = Self(state);
             match target {
                 Some(Target::Location(dir)) => places.open_place(dir, false),
@@ -205,7 +256,7 @@ impl Places {
             .targets
             .borrow()
             .iter()
-            .position(|t| matches!(t, Some(Target::Location(f)) if f.equal(dir)));
+            .position(|t| matches!(t, Target::Location(f) if f.equal(dir)));
         if let Some(row) = index.and_then(|i| self.0.list.row_at_index(i as i32)) {
             self.0.list.select_row(Some(&row));
         } else {
@@ -264,38 +315,14 @@ impl Places {
         row.add_controller(drop);
     }
 
-    fn heading(&self, text: &str) {
-        let heading = gtk::Label::builder()
-            .label(text)
-            .xalign(0.0)
-            .margin_top(11)
-            .margin_bottom(3)
-            .margin_start(6)
-            .css_classes(["caption-heading", "dim-label"])
-            .build();
-        let row = gtk::ListBoxRow::builder()
-            .child(&heading)
-            .activatable(false)
-            .selectable(false)
-            .focusable(false)
-            .build();
-        self.0.list.append(&row);
-        self.0.targets.borrow_mut().push(None);
+    fn group_start(&self, index: usize) {
+        if let Some(row) = self.0.list.row_at_index(index as i32) {
+            row.set_margin_top(10);
+        }
     }
 
     fn row(&self, name: &str, image: gio::Icon, target: Target, bookmark: bool) -> gtk::Box {
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 11);
-        body.set_margin_start(6);
-        body.set_margin_end(4);
-        body.set_height_request(32);
-        body.append(&gtk::Image::from_gicon(&image));
-        let label = gtk::Label::builder()
-            .label(name)
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        body.append(&label);
+        let body = place_row(name, gtk::Image::from_gicon(&image));
         let row = gtk::ListBoxRow::builder()
             .child(&body)
             .selectable(matches!(target, Target::Location(_)))
@@ -304,7 +331,7 @@ impl Places {
             self.actions(&row, &target, bookmark);
         }
         self.0.list.append(&row);
-        self.0.targets.borrow_mut().push(Some(target));
+        self.0.targets.borrow_mut().push(target);
         body
     }
 
@@ -552,32 +579,8 @@ impl Places {
             Target::Location(file.clone()),
             false,
         );
-        if let Some(image) = body.first_child().and_downcast::<gtk::Image>() {
-            image.set_pixel_size(20);
-            image.add_css_class("accent");
-        }
-        let labels = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .valign(gtk::Align::Center)
-            .margin_top(5)
-            .margin_bottom(5)
-            .hexpand(true)
-            .build();
-        if let Some(title) = body.last_child() {
-            body.remove(&title);
-            title.add_css_class("heading");
-            labels.append(&title);
-        }
-        labels.append(
-            &gtk::Label::builder()
-                .label("Servers and shares")
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-        body.append(&labels);
+        body.set_margin_end(0);
+        body.set_tooltip_text(Some("Browse servers and shared folders"));
         let actions = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let pop = gtk::Popover::builder()
             .child(&actions)
@@ -623,7 +626,7 @@ impl Places {
             gio::File::for_uri("trash:///"),
         );
         let entries = bookmarks::list();
-        let mut show_heading = true;
+        let folders_start = self.0.targets.borrow().len();
         for (path, name, symbol) in folders() {
             if path != glib::home_dir()
                 && path.is_dir()
@@ -631,16 +634,10 @@ impl Places {
                     .iter()
                     .any(|(uri, _)| gio::File::for_uri(uri).equal(&gio::File::for_path(&path)))
             {
-                if show_heading {
-                    self.heading("Folders");
-                    show_heading = false;
-                }
                 add(name, symbol, gio::File::for_path(path));
             }
         }
-        if !entries.is_empty() {
-            self.heading("Bookmarks");
-        }
+        let bookmarks_start = self.0.targets.borrow().len();
         for (uri, title) in entries {
             let dir = gio::File::for_uri(&uri);
             let name = if title.is_empty() {
@@ -650,29 +647,16 @@ impl Places {
             } else {
                 title
             };
-            let symbol = if !dir.is_native() {
-                "folder-remote-symbolic"
-            } else {
-                match dir
-                    .basename()
-                    .and_then(|b| b.to_str().map(str::to_owned))
-                    .as_deref()
-                {
-                    Some("Projects") => "folder-projects-symbolic",
-                    Some("Documents") => "folder-documents-symbolic",
-                    Some("Downloads") => "folder-download-symbolic",
-                    Some("Music") => "folder-music-symbolic",
-                    Some("Pictures") => "folder-pictures-symbolic",
-                    Some("Videos") => "folder-videos-symbolic",
-                    _ => "folder-symbolic",
-                }
-            };
+            let symbol = bookmark_symbol(&dir);
             self.row(&name, icon(symbol), Target::Location(dir), true);
         }
-        self.heading("Locations");
+        let locations_start = self.0.targets.borrow().len();
         let root = gio::File::for_path("/");
         let body = add("Computer", "drive-harddisk-symbolic", root.clone());
         storage(&body, &root);
+        for start in [folders_start, bookmarks_start, locations_start] {
+            self.group_start(start);
+        }
         for mount in self
             .0
             .volumes
@@ -739,4 +723,47 @@ fn storage(body: &gtk::Box, dir: &gio::File) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bookmarks_use_the_same_symbols_in_files_and_the_chooser() {
+        let home = crate::state::home();
+        assert_eq!(bookmark_symbol(&home), "user-home-symbolic");
+        assert_eq!(
+            bookmark_symbol(&gio::File::for_uri("sftp://host/Projects")),
+            "folder-remote-symbolic"
+        );
+        assert_eq!(
+            bookmark_symbol(&home.child("Work/Projects")),
+            "folder-projects-symbolic"
+        );
+        assert_eq!(
+            bookmark_symbol(&home.child("Work/Notes")),
+            "folder-symbolic"
+        );
+    }
+
+    #[test]
+    fn only_specialize_the_generic_projects_folder_at_home() {
+        let home = crate::state::home();
+        let projects = home.child("Projects");
+        let generic = gio::ThemedIcon::from_names(&["inode-directory", "folder"]);
+        let info = gio::FileInfo::new();
+        info.set_file_type(gio::FileType::Directory);
+        info.set_icon(&generic);
+        let expected = gio::ThemedIcon::from_names(&["folder-projects", "folder"]);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&expected)));
+        let nested = home.child("Work/Projects");
+        assert!(file_icon(&nested, &info).unwrap().equal(Some(&generic)));
+        info.set_file_type(gio::FileType::Regular);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&generic)));
+        info.set_file_type(gio::FileType::Directory);
+        let custom = gio::FileIcon::new(&home.child("art.svg"));
+        info.set_icon(&custom);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&custom)));
+    }
 }

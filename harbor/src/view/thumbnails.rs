@@ -1,7 +1,84 @@
 //! Optional GNOME desktop thumbnails. The factory uses the system thumbnailers
 //! and the freedesktop cache. Missing libraries or unsupported types leave the
 //! original file icon in place. No file path is interpolated into a command.
-use gtk::{gio, glib, prelude::*};
+use gtk::{gdk, gdk_pixbuf, gio, glib, graphene, gsk, prelude::*};
+
+pub(super) enum Frame {
+    Icon,
+    Media,
+    Page,
+}
+
+impl Frame {
+    pub(super) fn for_mime(mime: &str) -> Self {
+        if mime.starts_with("image/") || mime.starts_with("video/") {
+            Self::Media
+        } else {
+            Self::Page
+        }
+    }
+
+    // Clip the actual content, not the square GtkImage allocation. Keep whole
+    // pages visible and limit media cropping to a quarter of the long edge.
+    fn paintable(&self, texture: &gdk::Texture, size: f32) -> gdk::Paintable {
+        if matches!(self, Self::Icon) {
+            return texture.clone().upcast();
+        }
+        let w = texture.width() as f32;
+        let h = texture.height() as f32;
+        let mut scale = size / w.max(h);
+        if matches!(self, Self::Media) {
+            scale = (0.75 * size / w.min(h)).clamp(scale, scale * 4. / 3.);
+        }
+        let centered = |width: f32, height: f32| {
+            graphene::Rect::new((size - width) / 2., (size - height) / 2., width, height)
+        };
+        let content = centered(w * scale, h * scale);
+        let bounds = centered(content.width().min(size), content.height().min(size));
+        let snapshot = gtk::Snapshot::new();
+        let clip = gsk::RoundedRect::from_rect(bounds, size * 0.11);
+        snapshot.push_rounded_clip(&clip);
+        snapshot.append_texture(texture, &content);
+        snapshot.pop();
+        snapshot.append_border(
+            &clip,
+            &[1.; 4],
+            &[gdk::RGBA::new(0.13, 0.13, 0.18, 0.16); 4],
+        );
+        snapshot
+            .to_paintable(Some(&graphene::Size::new(size, size)))
+            .unwrap()
+    }
+}
+
+pub(super) fn load(icon: &gtk::Image, file: gio::File, size: i32, frame: Frame) {
+    let weak = icon.downgrade();
+    glib::spawn_future_local(async move {
+        if weak.upgrade().is_none() {
+            return;
+        }
+        let Ok(input) = file.read_future(glib::Priority::LOW).await else {
+            return;
+        };
+        let Some(scale) = weak.upgrade().map(|icon| icon.scale_factor()) else {
+            return;
+        };
+        // Decode enough pixels for both HiDPI and the modest center crop.
+        let pixels = if matches!(frame, Frame::Media) {
+            size * scale * 4 / 3
+        } else {
+            size * scale
+        };
+        if let Ok(pixbuf) =
+            gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&input, pixels, pixels, true).await
+            && let Some(icon) = weak.upgrade()
+        {
+            let image = pixbuf.apply_embedded_orientation().unwrap_or(pixbuf);
+            let texture = gdk::Texture::for_pixbuf(&image);
+            icon.set_paintable(Some(&frame.paintable(&texture, size as f32)));
+        }
+    });
+}
 
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 mod native {
@@ -183,11 +260,12 @@ pub(super) fn enqueue(icon: &gtk::Image, file: &gio::File, size: i32, mime: &str
                 size,
                 mtime,
             } = job;
+            let frame = Frame::for_mime(&mime);
             let result = gio::spawn_blocking(move || factory.render(&uri, &mime, mtime)).await;
             if let Ok(Some(path)) = result
                 && let Some(icon) = icon.upgrade()
             {
-                super::load_image(&icon, gio::File::for_path(path), size);
+                load(&icon, gio::File::for_path(path), size, frame);
             }
         }
         ACTIVE.set(ACTIVE.get() - 1);

@@ -79,6 +79,14 @@ pub(super) fn swatches(image: &Pixbuf) -> Option<gtk::Box> {
             .action_name("win.copy-color")
             .action_target(&hex.to_variant())
             .build();
+        chip.connect_clicked(|button| {
+            if let Some(menu) = button
+                .ancestor(gtk::Popover::static_type())
+                .and_downcast::<gtk::Popover>()
+            {
+                menu.popdown();
+            }
+        });
         row.append(&chip);
     }
     Some(row)

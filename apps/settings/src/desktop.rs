@@ -38,7 +38,7 @@ fn mode(
     path: &'static str,
 ) -> gtk::ToggleButton {
     let button = choice(prefs, "color-scheme", value);
-    button.add_css_class("style-card");
+    button.add_css_class("style-preview");
     let content = gtk::Box::new(gtk::Orientation::Vertical, 9);
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Cover)

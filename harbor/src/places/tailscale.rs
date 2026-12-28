@@ -185,11 +185,11 @@ impl Peer {
     pub(super) fn describe(&self, row: &gtk::ListBoxRow) {
         let status = if self.online { "Online" } else { "Offline" };
         row.set_tooltip_text(Some(&format!(
-            "{} · {status}\n{}\nOpen via SFTP",
+            "{} · {status}\nTailscale · {}\nOpen via SFTP",
             self.name, self.ip
         )));
         row.update_property(&[gtk::accessible::Property::Description(&format!(
-            "{status}, {}, open via SFTP",
+            "Tailscale, {status}, {}, open via SFTP",
             self.ip
         ))]);
     }
@@ -217,7 +217,6 @@ impl Places {
         if network.is_empty() {
             return;
         }
-        self.heading("Tailscale");
         let expanded = self.0.show_offline.get();
         let first = network.partition_point(|p| p.online);
         for (i, peer) in network.iter().enumerate() {
@@ -259,6 +258,7 @@ impl Places {
                 }
             }
         }
+        self.group_start(start);
     }
 
     pub(super) fn toggle_offline(&self, row: &gtk::ListBoxRow) {

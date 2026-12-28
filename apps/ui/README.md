@@ -72,8 +72,11 @@ The [active window](../../artwork/previews/windows.png) uses a deeper shadow
 than the window behind it. Leave tiled and maximized edges to the compositor.
 Keep [confirmation actions](../../artwork/previews/confirm.png) explicit and
 give [errors](../../artwork/previews/error.png) one way to dismiss the message.
-The desktop handles the [file chooser](../../artwork/previews/chooser.png)
-and permission requests. The [permission test](../../artwork/previews/permission.png)
+The [Open](../../artwork/previews/chooser.png) and
+[Save](../../artwork/previews/save.png) dialogs use the desktop portal.
+Run `bash tests/file-portal.sh` from the project root and repeat with
+`--dark` to check both themes with native and sandboxed clients.
+The desktop handles permission requests. The [permission test](../../artwork/previews/permission.png)
 uses a Shell dialog with simulated actions and never shares the screen.
 
 ## App icons
@@ -101,6 +104,20 @@ additional desktop and toolkit names to those glyphs. Run
 lookups and render the whole set. The generator expands strokes into filled
 paths with GSK so GTK 4 can recolor them. After building, run
 `bash tests/apps-wayland.sh` for a pixel check of the packaged symbols.
+
+### Folders and file types
+
+The [folder family](../../harbor/docs/grid.png) shares a terracotta tab,
+a cream paper edge and an apricot pocket with the [Files launcher](../data/org.a5os.Files.svg).
+Reserve the sunrise for the launcher. Reuse the sidebar symbol on each
+special folder. For actions such as New Folder, put only the plus sign on
+the pocket.
+
+[File icons](../../harbor/docs/file-types.png) use light paper with a
+colored fold and a matching symbol. Keep the shape recognizable at 16 px.
+For instance, PDFs have a red ribbon, archives have a zipper and spreadsheets
+have four cells. Empty and unknown files use a blank sheet. The icon tests
+compare the shapes below the fold at 16, 20, 24, 32, 48 and 80 px.
 
 ## Verification
 

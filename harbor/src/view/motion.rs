@@ -64,12 +64,37 @@ fn navigation_keeps_focus_and_honors_reduced_motion() {
     assert!(!animating());
     assert_eq!(view.widget().opacity(), 1.);
 
+    // The same status page serves an empty folder, a failed search, Trash
+    // and real errors. No image or hint should leak into the next state.
+    let status = &view.0.status;
+    assert_eq!(status.title(), "This Folder Is Empty");
+    let empty = status.paintable().unwrap();
+    view.load(&folder, "absent", false, false, false);
+    wait_for(|| !view.0.spinner.is_spinning());
+    assert_eq!(status.title(), "No Results");
+    let search = status.paintable().unwrap();
+    assert_ne!(empty, search);
+    assert!(status.description().is_some());
+    view.start(Some(gio::File::for_uri("trash:///")), false);
+    view.finish(None, false);
+    assert_eq!(status.title(), "Trash Is Empty");
+    let trash = status.paintable().unwrap();
+    assert_ne!(trash, empty);
+    assert_ne!(trash, search);
+    assert!(status.description().is_none_or(|s| s.is_empty()));
+    view.load(&folder.child("missing"), "", false, false, false);
+    wait_for(|| !view.0.spinner.is_spinning());
+    assert_eq!(status.title(), "Cannot Open Folder");
+    assert!(status.paintable().is_none());
+    assert_eq!(status.icon_name().as_deref(), Some("dialog-error-symbolic"));
+
     // A folder can share an archive suffix. Keep the row types in display
     // order even when a pending search is superseded by navigation.
     std::fs::create_dir(tmp.path().join("folder.zip")).unwrap();
     std::fs::write(tmp.path().join("other.zip"), "").unwrap();
     view.load(&folder, "other", false, false, false);
     load();
+    assert!(!status.is_visible());
     view.select_all();
     let rows = view
         .selected_rows()
