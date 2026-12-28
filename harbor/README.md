@@ -36,6 +36,8 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 
 Use the up arrow beside Back and Forward to visit the parent folder. Click the current folder name or press **Ctrl+L** to edit the path. Click a parent folder in the path to go there. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
 
+In the [Home grid](docs/grid.png), the marks on special folders match the sidebar. On A5OS, `~/Projects` gets a code symbol when it has the default folder icon. [File icons](docs/file-types.png) distinguish common formats even when thumbnails are off. To choose a custom icon for a local folder, open **Properties** and click its icon.
+
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
 
 ## Open a downloaded archive

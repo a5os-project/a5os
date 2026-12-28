@@ -446,7 +446,8 @@ impl Chooser {
                     } else {
                         title
                     };
-                    add(file, &name, "folder-symbolic");
+                    let symbol = places::bookmark_symbol(&file);
+                    add(file, &name, symbol);
                 }
             }
             add(

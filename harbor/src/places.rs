@@ -26,6 +26,44 @@ pub(crate) fn folders() -> impl Iterator<Item = (std::path::PathBuf, &'static st
     })
 }
 
+pub(crate) fn bookmark_symbol(dir: &gio::File) -> &'static str {
+    let Some(path) = dir.path() else {
+        return "folder-remote-symbolic";
+    };
+    if path == glib::home_dir() {
+        return "user-home-symbolic";
+    }
+    let basename = path.file_name().and_then(|name| name.to_str());
+    if let Some((_, _, symbol)) =
+        folders().find(|(p, name, _)| p == &path || basename == Some(name))
+    {
+        return symbol;
+    }
+    if basename == Some("Projects") {
+        "folder-projects-symbolic"
+    } else {
+        "folder-symbolic"
+    }
+}
+
+// GIO knows the XDG directories, but Projects has no XDG entry. Only
+// specialize the generic icon for ~/Projects. Keep provider icons intact.
+pub(crate) fn file_icon(file: &gio::File, info: &gio::FileInfo) -> Option<gio::Icon> {
+    let icon = info.icon()?;
+    if info.file_type() == gio::FileType::Directory
+        && file.basename().as_deref() == Some(std::path::Path::new("Projects"))
+        && file.equal(&crate::state::home().child("Projects"))
+        && let Some(themed) = icon.downcast_ref::<gio::ThemedIcon>()
+        && matches!(
+            themed.names().first().map(|name| name.as_str()),
+            Some("inode-directory" | "folder")
+        )
+    {
+        return Some(gio::ThemedIcon::from_names(&["folder-projects", "folder"]).upcast());
+    }
+    Some(icon)
+}
+
 pub enum Event {
     Open(gio::File),
     Tab(gio::File),
@@ -601,23 +639,7 @@ impl Places {
             } else {
                 title
             };
-            let symbol = if !dir.is_native() {
-                "folder-remote-symbolic"
-            } else {
-                match dir
-                    .basename()
-                    .and_then(|b| b.to_str().map(str::to_owned))
-                    .as_deref()
-                {
-                    Some("Projects") => "folder-projects-symbolic",
-                    Some("Documents") => "folder-documents-symbolic",
-                    Some("Downloads") => "folder-download-symbolic",
-                    Some("Music") => "folder-music-symbolic",
-                    Some("Pictures") => "folder-pictures-symbolic",
-                    Some("Videos") => "folder-videos-symbolic",
-                    _ => "folder-symbolic",
-                }
-            };
+            let symbol = bookmark_symbol(&dir);
             self.row(&name, icon(symbol), Target::Location(dir), true);
         }
         let locations_start = self.0.targets.borrow().len();
@@ -693,4 +715,47 @@ fn storage(body: &gtk::Box, dir: &gio::File) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bookmarks_use_the_same_symbols_in_files_and_the_chooser() {
+        let home = crate::state::home();
+        assert_eq!(bookmark_symbol(&home), "user-home-symbolic");
+        assert_eq!(
+            bookmark_symbol(&gio::File::for_uri("sftp://host/Projects")),
+            "folder-remote-symbolic"
+        );
+        assert_eq!(
+            bookmark_symbol(&home.child("Work/Projects")),
+            "folder-projects-symbolic"
+        );
+        assert_eq!(
+            bookmark_symbol(&home.child("Work/Notes")),
+            "folder-symbolic"
+        );
+    }
+
+    #[test]
+    fn only_specialize_the_generic_projects_folder_at_home() {
+        let home = crate::state::home();
+        let projects = home.child("Projects");
+        let generic = gio::ThemedIcon::from_names(&["inode-directory", "folder"]);
+        let info = gio::FileInfo::new();
+        info.set_file_type(gio::FileType::Directory);
+        info.set_icon(&generic);
+        let expected = gio::ThemedIcon::from_names(&["folder-projects", "folder"]);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&expected)));
+        let nested = home.child("Work/Projects");
+        assert!(file_icon(&nested, &info).unwrap().equal(Some(&generic)));
+        info.set_file_type(gio::FileType::Regular);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&generic)));
+        info.set_file_type(gio::FileType::Directory);
+        let custom = gio::FileIcon::new(&home.child("art.svg"));
+        info.set_icon(&custom);
+        assert!(file_icon(&projects, &info).unwrap().equal(Some(&custom)));
+    }
 }

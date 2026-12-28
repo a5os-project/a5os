@@ -212,45 +212,95 @@ def tile(icon, color):
             + group(icon.replace('#2e3436', '#fff'), 'translate(2.6 2.6) scale(.675)'))
 
 
+def places(root, icons):
+    # The paper peeks through the notch between the tab and the front pocket.
+    back = '<path fill="#cd5536" d="M1 12V4Q1 2 3 2H5.625Q6.375 2 6.875 2.5L8.5 4H11V12Z"/>'
+    paper = '<rect x="2" y="4" width="11" height="6.25" rx="1.25" fill="#ffebce"/>'
+    pocket = ('<path fill="#ffa36c" d="M1 7.5Q1 5.75 2.75 5.75H6.875Q7.625 5.75 8.25 5.125'
+              'L9 4.375Q9.625 3.75 10.5 3.75H13Q15 3.75 15 5.75V12Q15 14 13 14H3Q1 14 1 12Z"/>')
+    folder = back + paper + pocket
+    opened = (back + '<rect x="2" y="4" width="11.5" height="8" rx="1.25" fill="#ffebce"/>'
+              '<path fill="#ffa36c" d="M1 11.5 3 7.5Q3.5 6.5 4.75 6.5H14Q15.75 6.5 15 8.25'
+              'L13 12.75Q12.45 14 11 14H3Q1 14 1 12Z"/>')
+    for name in ('folder', 'inode-directory', 'system-file-manager'):
+        write(root, name, folder, 64)
+    for name in ('folder-open', 'folder-visiting'):
+        write(root, name, opened, 64)
+
+    # Some symbolic actions already include a folder. Use just the mark here.
+    marks = {'folder-new': 'list-add', 'folder-saved-search': 'system-search',
+             'folder-drag-accept': 'object-select'}
+    for name in icons:
+        if name in ('folder-open', 'folder-visiting'):
+            continue
+        if name.startswith('folder-') or name in ('user-home', 'user-desktop', 'user-bookmarks'):
+            mark = icons[marks.get(name, name)].replace('#2e3436', '#80381f')
+            if name == 'folder-drag-accept':
+                body = opened + group(mark, 'translate(5 7.5) scale(.36)')
+            else:
+                body = folder + group(mark, 'translate(4.8 6.5) scale(.4)')
+            write(root, name, body, 64)
+
+    for name in ('user-trash', 'user-trash-full'):
+        lid = ('M2.5 4H13.5M6.5 2H9.5' if name == 'user-trash' else 'M2 4.5L13 2M5.5 2 8.5 1.3')
+        bin_icon = ('<path fill="#99a5bc" d="M3 5.5H13L12.3 13Q12.1 15 10.3 15H5.7Q3.9 15 3.7 13Z"/>'
+                    '<path stroke="#e9eef8" stroke-linecap="round" stroke-width="1.1" d="M6.5 8v4M9.5 8v4"/>'
+                    f'<path stroke="#596680" stroke-linecap="round" stroke-width="1.5" d="{lid}"/>')
+        write(root, name, bin_icon, 64)
+    server = ('<rect x="1" y="2" width="14" height="5.5" rx="1.75" fill="#7288ad"/>'
+              '<rect x="1" y="8.5" width="14" height="5.5" rx="1.75" fill="#445776"/>'
+              '<circle cx="4" cy="4.75" r="1" fill="#b9ffdd"/>'
+              '<circle cx="4" cy="11.25" r="1" fill="#b9ffdd"/>')
+    write(root, 'network-server', server, 64)
+    write(root, 'network-workgroup', icons['network-workgroup'].replace('#2e3436', '#6583b6'), 64)
+    write(root, 'avatar-default', tile(icons['avatar-default'], '527fca'), 64)
+
+
 def files(root, icons):
-    folder = ('<path fill="#356fd1" d="M1 12V4Q1 2 3 2H6L8 4H13Q15 4 15 6V12Z"/>'
-              '<rect x="1" y="5" width="14" height="9" rx="1.6" fill="#66aeff"/>')
-    places = root / 'places'
-    plain = ('folder', 'folder-open', 'folder-drag-accept', 'folder-visiting', 'inode-directory')
-    for name in plain:
-        write(places, name, folder, 64)
-    for name, icon in icons.items():
-        if name.startswith('folder-') and name not in plain:
-            badge = group(icon.replace('#2e3436', '#153c86'), 'translate(4.5 6) scale(.44)')
-            write(places, name, folder + badge, 64)
-    for name in ('user-home', 'user-trash', 'user-trash-full', 'user-desktop', 'user-bookmarks',
-                 'network-server', 'network-workgroup', 'avatar-default'):
-        write(places, name, tile(icons[name], '527fca' if 'trash' not in name else '717e99'), 64)
+    places(root / 'places', icons)
+
+    # This sits over the original file icon, even in compact list rows.
+    link = ('<circle cx="8" cy="8" r="7" fill="#f3f6ff" stroke="#7186a9"/>'
+            '<path fill="none" stroke="#344870" stroke-linecap="round" stroke-linejoin="round" '
+            'stroke-width="1.8" d="M5 11 11 5M5 5H11V11"/>')
+    write(root / 'mimetypes', 'emblem-symbolic-link', link, 64)
 
     # Cover every advertised default MIME type as well as GIO's generic aliases.
     types = [
-        ('text-x-generic', '627492', 'text-x-generic text-x-generic-template text-x-preview text-plain text-x-log application-x-zerosize application-x-generic application-octet-stream unknown'),
-        ('document-edit', '8d75e6', 'text-markdown text-x-markdown'),
-        ('text-x-script', '43577c', 'text-x-script text-x-generic-script text-x-csrc text-x-chdr text-x-c++src text-x-c++hdr text-x-python text-rust text-x-rust text-x-go text-x-makefile text-css text-javascript application-javascript application-json application-toml application-yaml application-x-shellscript application-xml'),
-        ('web-browser', '487ed1', 'text-html application-xhtml+xml'),
-        ('application-x-executable', '535979', 'application-x-executable application-x-sharedlib application-x-desktop application-x-addon application-x-firmware'),
-        ('image-x-generic', '1d9a8b', 'image-x-generic image-png image-jpeg image-gif image-svg+xml image-webp image-bmp image-tiff image-avif image-heic image-heif'),
-        ('media-playback-start', 'ed604c', 'video-x-generic video-mp4 video-x-matroska video-webm video-quicktime video-x-msvideo video-vnd.avi video-mpeg video-ogg video-mp2t'),
-        ('audio-x-generic', '8559d1', 'audio-x-generic audio-mpeg audio-mp4 audio-flac audio-ogg audio-opus audio-x-wav audio-vnd.wave audio-x-m4a audio-x-vorbis+ogg audio-x-opus+ogg audio-aac'),
-        ('document-properties', 'e4494c', 'application-pdf'),
-        ('folder-download', '3275d5', 'application-x-bittorrent'),
-        ('package-x-generic', 'ce7934', 'package-x-generic application-x-archive application-zip application-x-7z-compressed application-vnd.rar application-x-rar application-x-tar application-x-compressed-tar application-gzip application-x-xz application-zstd application-x-bzip application-x-bzip2 application-x-bzip2-compressed-tar application-x-xz-compressed-tar application-x-zstd-compressed-tar application-x-lzip-compressed-tar application-x-lz4-compressed-tar application-x-lzma-compressed-tar application-x-tarz application-vnd.debian.binary-package application-x-deb application-vnd.snap'),
-        ('x-office-document', '3678d4', 'x-office-document x-office-document-template application-msword application-vnd.oasis.opendocument.text application-vnd.openxmlformats-officedocument.wordprocessingml.document'),
-        ('x-office-spreadsheet', '279575', 'x-office-spreadsheet x-office-spreadsheet-template text-csv application-vnd.ms-excel application-vnd.oasis.opendocument.spreadsheet application-vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-        ('x-office-presentation', 'ea7046', 'x-office-presentation x-office-presentation-template application-vnd.ms-powerpoint application-vnd.oasis.opendocument.presentation application-vnd.openxmlformats-officedocument.presentationml.presentation'),
-        ('font-x-generic', '7556bb', 'font-x-generic font-ttf font-otf'),
-        ('security-high', '24967d', 'application-certificate application-pgp-keys'),
-        ('insert-link', '4779b5', 'inode-symlink emblem-symbolic-link'),
+        ('lines', 'c3cddf', '425371', 'text-x-generic text-x-generic-template text-x-preview text-plain text-x-log application-x-zerosize application-x-generic application-octet-stream unknown'),
+        ('document-edit', 'c4bafb', '503b9c', 'text-markdown text-x-markdown'),
+        ('text-x-script', 'a9bfdc', '293e68', 'text-x-script text-x-generic-script text-x-csrc text-x-chdr text-x-c++src text-x-c++hdr text-x-python text-rust text-x-rust text-x-go text-x-makefile text-css text-javascript application-javascript application-json application-toml application-yaml application-x-shellscript application-xml'),
+        ('web-browser', '9bccff', '214f94', 'text-html application-xhtml+xml'),
+        ('application-x-executable', 'a8afca', '313755', 'application-x-executable application-x-sharedlib application-x-desktop application-x-addon application-x-firmware'),
+        ('image-x-generic', '83d3c4', '155f56', 'image-x-generic image-png image-jpeg image-gif image-svg+xml image-webp image-bmp image-tiff image-avif image-heic image-heif'),
+        ('folder-videos', 'ffac98', '982e21', 'video-x-generic video-mp4 video-x-matroska video-webm video-quicktime video-x-msvideo video-vnd.avi video-mpeg video-ogg video-mp2t'),
+        ('audio-x-generic', 'c5aafb', '542f99', 'audio-x-generic audio-mpeg audio-mp4 audio-flac audio-ogg audio-opus audio-x-wav audio-vnd.wave audio-x-m4a audio-x-vorbis+ogg audio-x-opus+ogg audio-aac'),
+        ('pdf', 'ffaba7', '961d28', 'application-pdf'),
+        ('folder-download', '9bccff', '214f94', 'application-x-bittorrent'),
+        ('zip', 'f4c278', '80421f', 'application-x-archive application-zip application-x-7z-compressed application-vnd.rar application-x-rar application-x-tar application-x-compressed-tar application-gzip application-x-xz application-zstd application-x-bzip application-x-bzip2 application-x-bzip2-compressed-tar application-x-xz-compressed-tar application-x-zstd-compressed-tar application-x-lzip-compressed-tar application-x-lz4-compressed-tar application-x-lzma-compressed-tar application-x-tarz'),
+        ('package-x-generic', 'f4c278', '80421f', 'package-x-generic application-vnd.debian.binary-package application-x-deb application-vnd.snap'),
+        ('lines', '9bccff', '214f94', 'x-office-document x-office-document-template application-msword application-vnd.oasis.opendocument.text application-vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        ('grid', '8dd6b6', '0d6249', 'x-office-spreadsheet x-office-spreadsheet-template text-csv application-vnd.ms-excel application-vnd.oasis.opendocument.spreadsheet application-vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+        ('x-office-presentation', 'ffb89a', '96391f', 'x-office-presentation x-office-presentation-template application-vnd.ms-powerpoint application-vnd.oasis.opendocument.presentation application-vnd.openxmlformats-officedocument.presentationml.presentation'),
+        ('font-x-generic', 'c5aafb', '542f99', 'font-x-generic font-ttf font-otf'),
+        ('security-high', '8dd6b6', '0d6249', 'application-certificate application-pgp-keys'),
+        ('insert-link', '9bccff', '214f94', 'inode-symlink'),
     ]
-    for glyph, color, names in types:
-        page = (f'<path fill="#{color}" d="M2 3Q2 1 4 1H10L14 5V13Q14 15 12 15H4Q2 15 2 13Z"/>'
-                '<path fill="#fff" opacity=".55" d="M10 1V5H14Z"/>')
-        icon = group(icons[glyph].replace('#2e3436', '#fff'), 'translate(4 5.25) scale(.5)')
+    # File marks sit directly on the sheet so text and PDF icons don't
+    # repeat a second, smaller document outline.
+    marks = {
+        'lines': shape('M2 3.5h12M2 8h12M2 12.5h7', width=2),
+        'pdf': shape('M1 11.5v-7h1.6a2 2 0 0 1 0 4H1M7 4.5v7h.75c4 0 4-7 0-7Z'
+                     'M12.5 11.5v-7H15M12.5 8h2.1', width=1.5),
+        'zip': shape('M6 9h4v5H6Z', 'M6 0h2v2H6ZM8 2h2v2H8ZM6 4h2v2H6ZM8 6h2v2H8Z', width=2),
+        'grid': shape('M2 2.5h12v11H2ZM2 8h12M7 2.5v11', width=2),
+    }
+    for glyph, paper, ink, names in types:
+        page = (f'<path fill="#{paper}" d="M2 3Q2 1 4 1H9.5L14 5.5V13Q14 15 12 15H4Q2 15 2 13Z"/>'
+                f'<path fill="#{ink}" opacity=".54" d="M9.5 1V4Q9.5 5.5 11 5.5H14Z"/>')
+        mark = marks[glyph] if glyph in marks else icons[glyph]
+        position = 'translate(3.35 4.8) scale(.58)' if glyph == 'pdf' else 'translate(4 5.5) scale(.5)'
+        icon = group(mark.replace('#2e3436', '#' + ink), position)
         for name in names.split():
             write(root / 'mimetypes', name, page + icon, 64)
 
@@ -278,9 +328,14 @@ def build(root):
         write(actions, name+'-symbolic-rtl', mirrored)
         write(actions, name+'-rtl-symbolic', mirrored)
     files(root, icons)
+    drive = ('<path fill="#b3c2db" d="M1 10 2.75 4Q3.1 2.5 4.75 2.5H11.25Q12.9 2.5 13.25 4L15 10Z"/>'
+             '<rect x="1" y="8" width="14" height="5.5" rx="2" fill="#556786"/>'
+             '<circle cx="12" cy="10.75" r="1" fill="#b9ffdd"/>')
     for name, icon in icons.items():
-        if not any((root / section / (name+'.svg')).exists()
-                   for section in ('places', 'mimetypes', 'apps')):
+        if name.startswith('drive-harddisk'):
+            write(root / 'devices', name, drive, 64)
+        elif not any((root / section / (name+'.svg')).exists()
+                     for section in ('places', 'mimetypes', 'apps')):
             color = '697b99'
             if name.startswith(('dialog-error', 'dialog-warning', 'software-update-urgent')):
                 color = 'e35849'

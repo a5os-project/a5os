@@ -365,14 +365,14 @@ impl Panel {
         self.content.append(&line);
     }
 
-    fn fallback(&self, info: &gio::FileInfo, caption: Option<&str>) {
+    fn fallback(&self, file: &gio::File, info: &gio::FileInfo, caption: Option<&str>) {
         let item = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
             .valign(gtk::Align::Center)
             .halign(gtk::Align::Center)
             .build();
-        item.append(&summary_icon(info));
+        item.append(&summary_icon(file, info));
         if let Some(text) = caption {
             item.append(
                 &gtk::Label::builder()
@@ -386,11 +386,11 @@ impl Panel {
 
     async fn render(&self, file: &gio::File, info: &gio::FileInfo) {
         if !file.has_uri_scheme("file") {
-            self.fallback(info, Some("Press Space to preview"));
+            self.fallback(file, info, Some("Press Space to preview"));
             return;
         }
         if info.file_type() == gio::FileType::Directory {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             if let Ok(dir) = file
                 .enumerate_children_future(
                     "standard::name",
@@ -410,12 +410,12 @@ impl Panel {
             return;
         }
         if info.file_type() != gio::FileType::Regular || info.boolean("standard::is-symlink") {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             return;
         }
         let mime = self.mime.as_str();
         let Some(path) = file.path() else {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
             return;
         };
         let picture = mime.starts_with("image/");
@@ -423,11 +423,11 @@ impl Panel {
             mime.starts_with("video/") || mime.starts_with("audio/") || mime == "application/ogg";
         if picture {
             if info.attribute_uint64("standard::size") > 128 * 1024 * 1024 {
-                self.fallback(info, Some("Press Space to preview"));
+                self.fallback(file, info, Some("Press Space to preview"));
                 return;
             }
             let Ok(image) = super::preview_image(file).await else {
-                self.fallback(info, Some("Preview unavailable"));
+                self.fallback(file, info, Some("Preview unavailable"));
                 return;
             };
             let pic = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&image));
@@ -462,7 +462,7 @@ impl Panel {
                     self.stage.set_child(Some(&widget));
                 }
                 Err(_) => {
-                    self.fallback(info, Some("Preview unavailable"));
+                    self.fallback(file, info, Some("Preview unavailable"));
                     return;
                 }
             }
@@ -471,7 +471,7 @@ impl Panel {
         {
             self.stage.set_child(Some(&entries));
         } else {
-            self.fallback(info, None);
+            self.fallback(file, info, None);
         }
         if let Some((key, value)) = metadata(path, mime)
             .await

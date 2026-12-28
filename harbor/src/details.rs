@@ -115,9 +115,9 @@ pub(crate) fn app_icon(app: &gio::AppInfo) -> Option<gio::Icon> {
     Some(icon)
 }
 
-fn summary_icon(info: &gio::FileInfo) -> gtk::Image {
+fn summary_icon(file: &gio::File, info: &gio::FileInfo) -> gtk::Image {
     let image = gtk::Image::new();
-    if let Some(icon) = info.icon() {
+    if let Some(icon) = crate::places::file_icon(file, info) {
         image.set_from_gicon(&icon);
     }
     image.set_pixel_size(72);
@@ -390,7 +390,7 @@ const CUSTOM_ICON: &str = "metadata::custom-icon";
 fn property_icon(win: &gtk::Window, file: &gio::File, info: &gio::FileInfo) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     line.set_halign(gtk::Align::Center);
-    let image = summary_icon(info);
+    let image = summary_icon(file, info);
     if !file.is_native() || info.boolean("standard::is-symlink") {
         line.append(&image);
         return line;
@@ -418,7 +418,7 @@ fn property_icon(win: &gtk::Window, file: &gio::File, info: &gio::FileInfo) -> g
     line.append(&reset);
     let current = file.clone();
     let weak = win.downgrade();
-    let original = info.icon();
+    let original = crate::places::file_icon(file, info);
     let target = image.clone();
     reset.connect_clicked(move |btn| {
         let Some(win) = weak.upgrade() else { return };
@@ -1476,7 +1476,7 @@ async fn preview_content(file: &gio::File) -> anyhow::Result<gtk::Widget> {
     }
     let body = panel();
     body.set_valign(gtk::Align::Center);
-    body.append(&summary_icon(&info));
+    body.append(&summary_icon(file, &info));
     body.append(
         &gtk::Label::builder()
             .label(info.display_name())

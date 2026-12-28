@@ -46,6 +46,32 @@ def references():
     return names
 
 
+def check_file_icons(theme, root):
+    folders = ('folder', 'folder-open', 'folder-drag-accept', 'folder-new', 'folder-documents',
+               'folder-download', 'folder-music', 'folder-pictures', 'folder-projects',
+               'folder-videos', 'folder-publicshare', 'folder-templates', 'folder-remote',
+               'folder-bookmarks', 'folder-saved-search', 'user-home', 'user-desktop')
+    files = ('text-plain', 'text-x-script', 'application-pdf', 'application-zip',
+             'package-x-generic', 'image-jpeg', 'audio-mpeg', 'video-mp4', 'emblem-symbolic-link')
+
+    def pixels(name, size):
+        icon = theme.lookup_icon(name, None, size, 1, Gtk.TextDirection.LTR, 0)
+        path = Path(icon.get_file().get_path()).resolve()
+        assert path.is_relative_to(root) and path.name == name + '.svg', (name, path)
+        image = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), size, size, True)
+        return image.get_pixels()
+
+    # Real sidebar, chooser, list and grid sizes. Catch accidental fallback
+    # to the same unmarked folder and badges that disappear when scaled down.
+    for size in (16, 20, 24, 32, 48, 80):
+        for names in (folders, files):
+            assert len({pixels(name, size) for name in names}) == len(names), (names, size)
+        assert pixels('inode-directory', size) == pixels('folder', size)
+        assert pixels('folder-visiting', size) == pixels('folder-open', size)
+        assert pixels('user-trash', size) != pixels('user-trash-full', size)
+    assert len({pixels(name + '-symbolic', 16) for name in folders}) == len(folders)
+
+
 with TemporaryDirectory() as tmp:
     root = Path(tmp) / 'A5OS-Test'
     shutil.copytree(share / 'icons/A5OS', root, symlinks=True)
@@ -55,6 +81,7 @@ with TemporaryDirectory() as tmp:
     assert 'Inherits=hicolor' in (root / 'index.theme').read_text().splitlines()
     theme.set_search_path([tmp, '/usr/share/icons'])
     theme.set_theme_name(root.name)
+    check_file_icons(theme, root)
     required = references()
     for name in sorted(required):
         icon = theme.lookup_icon(name, None, 24, 1, Gtk.TextDirection.LTR, 0)

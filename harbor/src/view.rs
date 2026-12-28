@@ -406,7 +406,7 @@ impl Entry {
         let icon = gtk::Image::new();
         icon.set_pixel_size(size);
         icon.set_size_request(size, size);
-        if let Some(gicon) = self.info.icon() {
+        if let Some(gicon) = crate::places::file_icon(&self.file, &self.info) {
             icon.set_from_gicon(&gicon);
         } else {
             icon.set_icon_name(Some(if self.folder {

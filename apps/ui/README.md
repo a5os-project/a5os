@@ -105,6 +105,16 @@ lookups and render the whole set. The generator expands strokes into filled
 paths with GSK so GTK 4 can recolor them. After building, run
 `bash tests/apps-wayland.sh` for a pixel check of the packaged symbols.
 
+### Folders and file types
+
+The [folder family](../../harbor/docs/grid.png) shares a terracotta tab,
+a cream paper edge and an apricot pocket with the [Files launcher](../data/org.a5os.Files.svg).
+Reserve the sunrise for the launcher. Reuse the sidebar symbol on each
+special folder. For actions such as New Folder, put only the plus sign on
+the pocket. [File types](../../harbor/docs/file-types.png) use a folded
+sheet with a contrasting mark that remains visible without a thumbnail.
+The icon tests compare the rendered variants at 16, 20, 24, 32, 48 and 80 px.
+
 ## Verification
 
 Run from the A5OS root with the workspace toolchain, GTK development
