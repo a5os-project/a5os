@@ -1,36 +1,165 @@
+mod cells;
+
 use crate::process::{self, Group, Mode, OwnerName, Row, Target};
 use adw::prelude::*;
 use gtk::{
     Orientation::{Horizontal, Vertical},
     accessible::Property,
-    gio, glib, pango,
+    gio, glib,
 };
 use std::{
     cell::{Cell, RefCell},
-    collections::HashSet,
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
     rc::Rc,
 };
 
-#[derive(Clone, Copy, PartialEq)]
-enum Sort {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Column {
     Name,
+    Owner,
+    Pid,
     Cpu,
     Memory,
+    Read,
+    Write,
+    Receive,
+    Send,
+    Actions,
+}
+
+use Column::*;
+const COLUMNS: [(Column, &str, i32); 10] = [
+    (Name, "Name", 146),
+    (Owner, "Owner", 82),
+    (Pid, "PID", 80),
+    (Cpu, "CPU", 80),
+    (Memory, "Memory", 110),
+    (Read, "Read", 116),
+    (Write, "Write", 116),
+    (Receive, "Receive", 116),
+    (Send, "Send", 116),
+    (Actions, "", 90),
+];
+
+impl Column {
+    fn value(self, row: &Row) -> Option<f64> {
+        match self {
+            Cpu => Some(row.cpu),
+            Memory => Some(row.rss as f64),
+            Read => row.read_bps,
+            Write => row.write_bps,
+            Receive => row.rx_bps,
+            Send => row.tx_bps,
+            _ => None,
+        }
+    }
+
+    fn compare(self, a: &Row, b: &Row, descending: bool) -> Ordering {
+        let order = match self {
+            Name => a
+                .owner
+                .name
+                .chars()
+                .flat_map(char::to_lowercase)
+                .cmp(b.owner.name.chars().flat_map(char::to_lowercase)),
+            Owner => a.user.cmp(&b.user),
+            Pid => match (&a.target, &b.target) {
+                (Some(a), Some(b)) => a.pid.cmp(&b.pid),
+                (Some(_), None) => return Ordering::Less,
+                (None, Some(_)) => return Ordering::Greater,
+                _ => Ordering::Equal,
+            },
+            Cpu => a.cpu.total_cmp(&b.cpu).then(a.rss.cmp(&b.rss)),
+            Memory => a.rss.cmp(&b.rss),
+            _ => match (self.value(a), self.value(b)) {
+                (Some(a), Some(b)) => a.total_cmp(&b),
+                (None, Some(_)) => return Ordering::Greater,
+                (Some(_), None) => return Ordering::Less,
+                _ => Ordering::Equal,
+            },
+        };
+        (if descending { order.reverse() } else { order })
+            .then_with(|| a.owner.name.cmp(&b.owner.name))
+            .then_with(|| a.owner.uid.cmp(&b.owner.uid))
+            .then_with(|| {
+                a.target
+                    .as_ref()
+                    .map(|t| t.pid)
+                    .cmp(&b.target.as_ref().map(|t| t.pid))
+            })
+    }
+}
+
+struct Entry {
+    row: Rc<Row>,
+    search: String,
+    children: Vec<Entry>,
+}
+
+impl From<Group> for Entry {
+    fn from(group: Group) -> Self {
+        Self {
+            row: Rc::new(group.summary),
+            search: group.search,
+            children: group
+                .children
+                .into_iter()
+                .map(|row| Self {
+                    search: row.owner.name.to_lowercase(),
+                    row: Rc::new(row),
+                    children: Vec::new(),
+                })
+                .collect(),
+        }
+    }
 }
 
 struct Item {
-    row: Row,
+    row: Rc<Row>,
     expanded: bool,
     child: bool,
     group: bool,
 }
 
-// Keep the list positions stable across samples. Removing every item on a
-// refresh invalidates GTK's scroll anchor and can jump to the end of the list.
+impl Item {
+    fn matches(&self, row: &Row) -> bool {
+        self.row.target == row.target && (row.target.is_some() || self.row.owner == row.owner)
+    }
+}
+
+// Reuse positions across samples so GTK can keep its scroll anchor. Only
+// bound cells register renderers, and filtering reuses the sampled rows.
 type Render = Rc<dyn Fn(&Item)>;
 struct Slot {
     data: Item,
-    render: Option<Render>,
+    cells: Vec<(Column, Render)>,
+}
+
+impl Slot {
+    fn update(&mut self, data: Item, changed_peaks: &[bool; 6]) {
+        let old = std::mem::replace(&mut self.data, data);
+        if self.cells.is_empty() {
+            return;
+        }
+        let item = &self.data;
+        let same_row = old.matches(&item.row) && old.row.owner == item.row.owner;
+        for (key, render) in &self.cells {
+            // Labels, icons and accessible action names rarely change in place.
+            let changed = match key {
+                Name => !same_row || old.child != item.child || old.expanded != item.expanded,
+                Actions | Owner => !same_row,
+                Pid => old.row.id != item.row.id,
+                _ => {
+                    changed_peaks[*key as usize - Cpu as usize]
+                        || key.value(&old.row) != key.value(&item.row)
+                }
+            };
+            if changed {
+                render(item);
+            }
+        }
+    }
 }
 
 pub struct Table {
@@ -40,28 +169,16 @@ pub struct Table {
     total: Cell<usize>,
     pub pending: Cell<bool>,
     mode: Cell<Mode>,
-    headers: gtk::Box,
     empty: gtk::Label,
     store: gio::ListStore,
-    groups: RefCell<Vec<Group>>,
+    selection: gtk::SingleSelection,
+    list: gtk::ColumnView,
+    columns: Vec<gtk::ColumnViewColumn>,
+    checks: Vec<gtk::CheckButton>,
+    groups: RefCell<Vec<Entry>>,
     expanded: RefCell<HashSet<OwnerName>>,
-    sort: Cell<(Sort, bool)>,
-}
-
-// The same widths apply to the headers and recycled row widgets.
-fn columns() -> (gtk::Box, [gtk::Label; 5]) {
-    let line = gtk::Box::new(Horizontal, 0);
-    line.add_css_class("process-row");
-    let labels = [0, 8, 9, 10, 12].map(|width| {
-        gtk::Label::builder()
-            .width_chars(width)
-            .hexpand(width == 0)
-            .xalign(if width == 0 { 0. } else { 1. })
-            .ellipsize(pango::EllipsizeMode::End)
-            .single_line_mode(true)
-            .build()
-    });
-    (line, labels)
+    icons: RefCell<HashMap<String, gio::Icon>>,
+    peaks: Cell<[f64; 6]>,
 }
 
 impl Table {
@@ -73,8 +190,6 @@ impl Table {
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search name or PID")
             .hexpand(true)
-            .width_request(235)
-            .search_delay(80)
             .build();
         search.update_property(&[Property::Label("Search by process name or PID")]);
         toolbar.append(&search);
@@ -86,6 +201,64 @@ impl Table {
         body.set_css_classes(&["a5os-card", "processes"]);
         view.append(&body);
         let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let selection = gtk::SingleSelection::builder()
+            .autoselect(false)
+            .can_unselect(true)
+            .model(&store)
+            .build();
+        let list = gtk::ColumnView::new(Some(selection.clone()));
+        list.set_reorderable(false);
+        let popover = gtk::Popover::new();
+        let menu = gtk::Box::new(Vertical, 4);
+        menu.add_css_class("column-options");
+        popover.set_child(Some(&menu));
+        let button = gtk::MenuButton::builder()
+            .icon_name("view-dual-symbolic")
+            .tooltip_text("Choose Columns")
+            .css_classes(["flat", "a5os-icon-button"])
+            .popover(&popover)
+            .build();
+        button.update_property(&[Property::Label("Choose Columns")]);
+        toolbar.append(&button);
+        let columns = COLUMNS
+            .map(|(key, title, width)| {
+                let column = gtk::ColumnViewColumn::builder()
+                    .title(title)
+                    .fixed_width(width)
+                    .expand(key == Name)
+                    .resizable(key != Actions)
+                    .build();
+                if key != Actions {
+                    column.set_sorter(Some(&gtk::CustomSorter::new(move |a, b| {
+                        let a = a
+                            .downcast_ref::<glib::BoxedAnyObject>()
+                            .unwrap()
+                            .borrow::<Slot>();
+                        let b = b
+                            .downcast_ref::<glib::BoxedAnyObject>()
+                            .unwrap()
+                            .borrow::<Slot>();
+                        key.compare(&a.data.row, &b.data.row, false).into()
+                    })));
+                }
+                list.append_column(&column);
+                column
+            })
+            .to_vec();
+        let checks = COLUMNS
+            .map(|(key, title, _)| {
+                let check = gtk::CheckButton::with_label(title);
+                check.set_active(!matches!(key, Read | Write | Receive | Send));
+                if !matches!(key, Name | Actions) {
+                    menu.append(&check);
+                }
+                check
+            })
+            .to_vec();
+        let reset = gtk::Button::with_label("Reset Columns");
+        menu.append(&gtk::Separator::new(Horizontal));
+        menu.append(&reset);
+        list.sort_by_column(Some(&columns[Cpu as usize]), gtk::SortType::Descending);
         let empty = gtk::Label::builder()
             .label("Reading processes…")
             .vexpand(true)
@@ -98,73 +271,66 @@ impl Table {
             total: Cell::new(0),
             pending: Cell::new(true),
             mode: Cell::new(Mode::Processes),
-            headers: gtk::Box::new(Vertical, 0),
             empty,
             store,
+            selection,
+            list,
+            columns,
+            checks,
             groups: RefCell::default(),
             expanded: RefCell::default(),
-            sort: Cell::new((Sort::Cpu, true)),
+            icons: RefCell::default(),
+            peaks: Cell::default(),
         });
-        this.headers.append(&this.headers());
-        body.append(&this.headers);
-        body.append(&gtk::Separator::new(Horizontal));
-        let factory = gtk::SignalListItemFactory::new();
-        factory.connect_setup(glib::clone!(
-            #[weak]
-            window,
-            move |_, obj| {
-                setup_row(obj.downcast_ref().unwrap(), &window);
-            }
-        ));
-        factory.connect_unbind(|_, obj| {
-            let item = obj.downcast_ref::<gtk::ListItem>().unwrap();
-            if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() {
-                obj.borrow_mut::<Slot>().render = None;
-            }
-        });
-        let list = gtk::ListView::new(
-            Some(gtk::NoSelection::new(Some(this.store.clone()))),
-            Some(factory),
-        );
-        list.set_single_click_activate(true);
-        list.connect_activate(glib::clone!(
+        for (key, _, _) in COLUMNS {
+            this.columns[key as usize].set_factory(Some(&cells::factory(key, &this, window)));
+            this.checks[key as usize].connect_toggled(glib::clone!(
+                #[weak]
+                this,
+                move |_| this.configure()
+            ));
+        }
+        this.configure();
+        reset.connect_clicked(glib::clone!(
             #[weak]
             this,
-            move |_, index| {
-                let Some(obj) = this
-                    .store
-                    .item(index)
-                    .and_downcast::<glib::BoxedAnyObject>()
-                else {
-                    return;
-                };
-                let slot = obj.borrow::<Slot>();
-                let item = &slot.data;
-                if !item.group {
-                    return;
+            move |_| {
+                for (key, _, width) in COLUMNS {
+                    this.columns[key as usize].set_fixed_width(width);
+                    this.checks[key as usize]
+                        .set_active(!matches!(key, Read | Write | Receive | Send));
                 }
-                let owner = &item.row.owner;
-                if item.expanded {
-                    this.expanded.borrow_mut().remove(owner);
-                } else {
-                    this.expanded.borrow_mut().insert(owner.clone());
-                }
-                drop(slot);
-                this.refresh();
             }
         ));
-        // Keep ListView directly in the scroller so GTK only binds nearby rows.
+        this.list.sorter().unwrap().connect_changed(glib::clone!(
+            #[weak]
+            this,
+            move |_, _| this.sort()
+        ));
+        this.list.connect_activate(glib::clone!(
+            #[weak]
+            this,
+            #[weak]
+            window,
+            move |_, index| {
+                let Some(row) = this.row(index) else { return };
+                if let Some(target) = &row.target {
+                    crate::inspector::show(&window, target.clone());
+                } else if this.mode.get() != Mode::History {
+                    this.toggle(&row.owner);
+                }
+            }
+        ));
         let scroll = gtk::ScrolledWindow::builder()
             .vexpand(true)
             .min_content_height(156)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&list)
+            .child(&this.list)
             .build();
         let content = gtk::Overlay::new();
         content.set_child(Some(&scroll));
         content.add_overlay(&this.empty);
         body.append(&content);
-        this.search.connect_search_changed(glib::clone!(
+        this.search.connect_changed(glib::clone!(
             #[weak]
             this,
             move |_| {
@@ -173,87 +339,74 @@ impl Table {
             }
         ));
         this.search.connect_stop_search(|entry| entry.set_text(""));
+        // Avoid indexing desktop files during startup on the graphs page.
+        let started = Cell::new(false);
+        this.view.connect_map(glib::clone!(
+            #[weak]
+            this,
+            move |_| {
+                if !started.replace(true) {
+                    cells::load_icons(&this);
+                }
+            }
+        ));
         this
     }
 
-    fn headers(self: &Rc<Self>) -> gtk::Box {
-        let (header, [name, user, id, cpu, memory]) = columns();
-        header.add_css_class("titles");
-        user.set_label("Owner");
-        let history = self.mode.get() == Mode::History;
-        id.set_label(if history { "" } else { "PID" });
-        let buttons = [
-            ("Name", Sort::Name, name),
-            (if history { "Time" } else { "CPU" }, Sort::Cpu, cpu),
-            (
-                if history { "Peak RSS" } else { "Memory" },
-                Sort::Memory,
-                memory,
-            ),
-        ];
-        let update = Rc::new({
-            let buttons = buttons.clone();
-            move |(column, descending)| {
-                for (title, key, label) in &buttons {
-                    let arrow = if *key != column {
-                        ""
-                    } else if descending {
-                        " ↓"
-                    } else {
-                        " ↑"
-                    };
-                    label.set_label(&format!("{title}{arrow}"));
-                }
-            }
-        });
-        update(self.sort.get());
-        for (title, key, label) in buttons {
-            let button = gtk::Button::builder()
-                .child(&label)
-                .css_classes(["flat"])
-                .tooltip_text(format!("Sort by {title}"))
-                .build();
-            button.connect_clicked(glib::clone!(
-                #[weak(rename_to=this)]
-                self,
-                #[strong]
-                update,
-                move |_| {
-                    let (column, down) = this.sort.get();
-                    this.sort.set((
-                        key,
-                        if key == column {
-                            !down
-                        } else {
-                            key != Sort::Name
-                        },
-                    ));
-                    update(this.sort.get());
-                    this.refresh();
-                }
-            ));
-            header.append(&button);
-            if key == Sort::Name {
-                header.append(&user);
-                header.append(&id);
-            }
-        }
-        let space = gtk::Box::new(Horizontal, 0);
-        space.set_width_request(78);
-        header.append(&space);
-        header
+    fn row(&self, index: u32) -> Option<Rc<Row>> {
+        let obj = self
+            .store
+            .item(index)
+            .and_downcast::<glib::BoxedAnyObject>()?;
+        Some(obj.borrow::<Slot>().data.row.clone())
     }
 
-    pub fn switch(self: &Rc<Self>, mode: Mode) {
+    fn toggle(&self, owner: &OwnerName) {
+        if !self.expanded.borrow_mut().remove(owner) {
+            self.expanded.borrow_mut().insert(owner.clone());
+        }
+        self.refresh();
+    }
+
+    fn configure(&self) {
+        let history = self.mode.get() == Mode::History;
+        for (key, title, _) in COLUMNS {
+            let column = &self.columns[key as usize];
+            let check = &self.checks[key as usize];
+            let title = match (history, key) {
+                (true, Cpu) => "Time",
+                (true, Memory) => "Peak RSS",
+                _ => title,
+            };
+            column.set_title(Some(title));
+            check.set_label(Some(title));
+            let available = !history || matches!(key, Name | Owner | Cpu | Memory);
+            check.set_visible(available);
+            column.set_visible(available && check.is_active());
+        }
+        if let Some(column) = self.sorter().primary_sort_column()
+            && !column.is_visible()
+        {
+            self.list.sort_by_column(None, gtk::SortType::Ascending);
+            self.list
+                .sort_by_column(Some(&self.columns[Name as usize]), gtk::SortType::Ascending);
+        }
+    }
+
+    fn sorter(&self) -> gtk::ColumnViewSorter {
+        self.list.sorter().and_downcast().unwrap()
+    }
+
+    pub fn switch(&self, mode: Mode) {
         if self.mode.replace(mode) == mode {
             return;
         }
         self.pending.set(true);
         self.total.set(0);
-        self.count.set_label("");
         self.groups.borrow_mut().clear();
         self.expanded.borrow_mut().clear();
         self.search.set_text("");
+        self.count.set_label("");
         self.search.set_placeholder_text(Some(match mode {
             Mode::History => "Search name",
             Mode::Users => "Search user or process",
@@ -262,11 +415,10 @@ impl Table {
         self.store.remove_all();
         self.empty.set_label("Reading processes…");
         self.empty.set_visible(true);
-        self.headers.remove(&self.headers.first_child().unwrap());
-        self.headers.append(&self.headers());
+        self.configure();
     }
 
-    pub fn load(&self, mut groups: Vec<Group>, count: usize) {
+    pub fn load(&self, groups: Vec<Group>, count: usize) {
         self.pending.set(false);
         self.total.set(if self.mode.get() == Mode::Users {
             groups.len()
@@ -283,47 +435,41 @@ impl Table {
                 .iter()
                 .any(|g| !g.children.is_empty() && g.summary.owner == *owner)
         });
-        groups.sort_unstable_by(|a, b| {
-            a.search
-                .cmp(&b.search)
-                .then(a.summary.owner.uid.cmp(&b.summary.owner.uid))
-        });
-        self.groups.replace(groups);
+        self.groups
+            .replace(groups.into_iter().map(Entry::from).collect());
+        self.sort();
+    }
+
+    // Sort once per sample or header change. Typing and expanding only filter.
+    fn sort(&self) {
+        let sorter = self.sorter();
+        let Some(primary) = sorter.primary_sort_column() else {
+            self.refresh();
+            return;
+        };
+        let key = COLUMNS[self.columns.iter().position(|col| *col == primary).unwrap()].0;
+        let descending = sorter.primary_sort_order() == gtk::SortType::Descending;
+        let compare = |a: &Entry, b: &Entry| key.compare(&a.row, &b.row, descending);
+        let mut groups = self.groups.borrow_mut();
+        groups.sort_unstable_by(compare);
+        for group in groups.iter_mut() {
+            group.children.sort_unstable_by(compare);
+        }
+        drop(groups);
         self.refresh();
     }
 
     fn refresh(&self) {
         let query = self.search.text().trim().to_lowercase();
-        let (sort, descending) = self.sort.get();
         let groups = self.groups.borrow();
-        let mut matched: Vec<_> = groups
-            .iter()
-            .filter(|g| {
-                g.search.contains(&query)
-                    || g.summary.target.is_some() && g.summary.id == query
-                    || g.children
-                        .iter()
-                        .any(|r| r.id == query || r.owner.name.to_lowercase().contains(&query))
-            })
-            .collect();
-        matched.sort_by(|a, b| {
-            let order = match sort {
-                Sort::Cpu => a
-                    .summary
-                    .cpu
-                    .total_cmp(&b.summary.cpu)
-                    .then(a.summary.rss.cmp(&b.summary.rss)),
-                Sort::Memory => a.summary.rss.cmp(&b.summary.rss),
-                Sort::Name => a.search.cmp(&b.search),
-            };
-            if descending { order.reverse() } else { order }
-        });
         let expanded = self.expanded.borrow();
-        let mut items = Vec::new();
+        let mut items = Vec::with_capacity(groups.len());
         let mut hits = 0;
-        for group in matched {
-            let open = expanded.contains(&group.summary.owner);
-            let whole = group.search.contains(&query) || group.summary.target.is_some();
+        for group in groups.iter() {
+            let open = expanded.contains(&group.row.owner);
+            let whole = query.is_empty()
+                || group.search.contains(&query)
+                || group.row.target.is_some() && group.row.id == query;
             if whole {
                 hits += if self.mode.get() == Mode::Processes {
                     group.children.len().max(1)
@@ -331,7 +477,7 @@ impl Table {
                     1
                 };
                 items.push(Item {
-                    row: group.summary.clone(),
+                    row: group.row.clone(),
                     expanded: open,
                     child: false,
                     group: !group.children.is_empty(),
@@ -341,17 +487,14 @@ impl Table {
                 }
             }
             for child in &group.children {
-                if group.search.contains(&query)
-                    || child.id == query
-                    || child.owner.name.to_lowercase().contains(&query)
-                {
+                if whole || child.row.id == query || child.search.contains(&query) {
                     if !whole {
                         hits += 1;
                     }
                     items.push(Item {
-                        row: child.clone(),
+                        row: child.row.clone(),
                         expanded: false,
-                        child: true,
+                        child: whole,
                         group: false,
                     });
                 }
@@ -373,6 +516,19 @@ impl Table {
         };
         self.count.set_label(&count);
         self.empty.set_visible(items.is_empty());
+        let mut peaks = [0f64; 6];
+        for item in &items {
+            for (peak, (key, _, _)) in peaks.iter_mut().zip(&COLUMNS[Cpu as usize..]) {
+                *peak = peak.max(key.value(&item.row).unwrap_or_default());
+            }
+        }
+        let previous = self.peaks.replace(peaks);
+        let changed_peaks = std::array::from_fn(|i| peaks[i] != previous[i]);
+        let selected = self.selection.selected();
+        let next = self
+            .row(selected)
+            .and_then(|row| items.iter().position(|item| item.matches(&row)))
+            .map_or(gtk::INVALID_LIST_POSITION, |i| i as u32);
         let kept = self.store.n_items().min(items.len() as u32);
         let mut items = items.into_iter();
         for index in 0..kept {
@@ -381,115 +537,33 @@ impl Table {
                 .item(index)
                 .and_downcast::<glib::BoxedAnyObject>()
                 .unwrap();
-            let mut slot = obj.borrow_mut::<Slot>();
-            slot.data = items.next().unwrap();
-            if let Some(render) = &slot.render {
-                render(&slot.data);
-            }
+            obj.borrow_mut::<Slot>()
+                .update(items.next().unwrap(), &changed_peaks);
         }
         let added: Vec<_> = items
-            .map(|data| glib::BoxedAnyObject::new(Slot { data, render: None }))
+            .map(|data| {
+                glib::BoxedAnyObject::new(Slot {
+                    data,
+                    cells: Vec::new(),
+                })
+            })
             .collect();
         if !added.is_empty() || kept != self.store.n_items() {
             self.store.splice(kept, self.store.n_items() - kept, &added);
         }
-    }
-}
-
-fn setup_row(item: &gtk::ListItem, window: &adw::ApplicationWindow) {
-    let (line, [name, user, id, cpu, memory]) = columns();
-    let arrow = gtk::Image::new();
-    arrow.set_width_request(24);
-    line.append(&arrow);
-    for label in [&name, &user, &id, &cpu, &memory] {
-        line.append(label);
-    }
-    let threads = a5os_ui::button("view-list-bullet-symbolic", "View Threads");
-    threads.set_margin_start(10);
-    threads.connect_clicked(glib::clone!(
-        #[weak]
-        window,
-        #[weak]
-        item,
-        move |_| {
-            if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>()
-                && let Some(target) = obj.borrow::<Slot>().data.row.target.clone()
+        if next != selected {
+            self.selection.set_selected(next);
+            if next != gtk::INVALID_LIST_POSITION
+                && self
+                    .list
+                    .state_flags()
+                    .contains(gtk::StateFlags::FOCUS_WITHIN)
             {
-                crate::threads::show(&window, target);
+                self.list
+                    .scroll_to(next, None, gtk::ListScrollFlags::FOCUS, None);
             }
         }
-    ));
-    line.append(&threads);
-    let end = a5os_ui::button("process-stop-symbolic", "End Process…");
-    line.append(&end);
-    item.set_child(Some(&line));
-    end.connect_clicked(glib::clone!(
-        #[weak]
-        window,
-        #[weak]
-        item,
-        move |_| {
-            if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>()
-                && let Some(target) = &obj.borrow::<Slot>().data.row.target
-                && target.allowed()
-            {
-                confirm(&window, target.clone());
-            }
-        }
-    ));
-    let weak = item.downgrade();
-    let render: Render = Rc::new(move |data| {
-        let Some(item) = weak.upgrade() else {
-            return;
-        };
-        let row = &data.row;
-        let group = data.group;
-        item.set_activatable(group);
-        if group {
-            arrow.set_icon_name(Some(if data.expanded {
-                "pan-down-symbolic"
-            } else {
-                "pan-end-symbolic"
-            }));
-            name.add_css_class("group");
-        } else {
-            arrow.clear();
-            name.remove_css_class("group");
-        }
-        name.set_margin_start(if data.child { 24 } else { 0 });
-        name.set_label(&row.owner.name);
-        name.set_tooltip_text(Some(&row.owner.name));
-        user.set_label(&row.user);
-        id.set_label(&row.id);
-        cpu.set_label(&row.cpu_text);
-        memory.set_label(&row.memory);
-        threads.set_sensitive(row.target.is_some());
-        threads.set_opacity(if row.target.is_some() { 0.8 } else { 0. });
-        threads.set_can_target(row.target.is_some());
-        if let Some(target) = &row.target {
-            threads.update_property(&[Property::Label(&format!(
-                "View threads for {}, PID {}",
-                target.owner.name, target.pid
-            ))]);
-        }
-        let can_end = row.target.as_ref().is_some_and(Target::allowed);
-        if can_end {
-            end.update_property(&[Property::Label(&format!(
-                "End {}, PID {}",
-                row.owner.name, row.id
-            ))]);
-        }
-        end.set_sensitive(can_end);
-        end.set_opacity(if can_end { 0.75 } else { 0. });
-        end.set_can_target(can_end);
-    });
-    item.connect_item_notify(move |item| {
-        if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() {
-            let mut slot = obj.borrow_mut::<Slot>();
-            render(&slot.data);
-            slot.render = Some(render.clone());
-        }
-    });
+    }
 }
 
 fn confirm(window: &adw::ApplicationWindow, target: Target) {
@@ -528,4 +602,65 @@ fn confirm(window: &adw::ApplicationWindow, target: Target) {
         ),
     );
     dialog.present(Some(window));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(pid: u32) -> Row {
+        let owner = OwnerName {
+            uid: 42,
+            name: "worker".into(),
+        };
+        Row {
+            target: Some(Target {
+                owner: owner.clone(),
+                pid,
+                start: 5,
+            }),
+            owner,
+            user: "You".into(),
+            id: pid.to_string(),
+            cpu: 0.,
+            rss: 0,
+            cpu_text: "0.0%".into(),
+            memory: "0 B".into(),
+            read_bps: None,
+            write_bps: None,
+            rx_bps: None,
+            tx_bps: None,
+        }
+    }
+
+    #[test]
+    fn unavailable_rates_follow_idle_and_active_in_either_direction() {
+        let unknown = sample(10);
+        let mut idle = sample(11);
+        idle.rx_bps = Some(0.);
+        let mut active = sample(12);
+        active.rx_bps = Some(1024.);
+        for down in [false, true] {
+            let mut rows = [&unknown, &idle, &active];
+            rows.sort_by(|a, b| Receive.compare(a, b, down));
+            assert_eq!(rows[0].rx_bps, Some(if down { 1024. } else { 0. }));
+            assert_eq!(rows[2].rx_bps, None);
+        }
+    }
+
+    #[test]
+    fn numeric_pid_sort_and_selection_follow_the_task_not_the_slot() {
+        let item = Item {
+            row: Rc::new(sample(9)),
+            child: false,
+            expanded: false,
+            group: false,
+        };
+        assert_eq!(Pid.compare(&item.row, &sample(10), false), Ordering::Less);
+        let mut next = sample(9);
+        next.cpu = 10.;
+        assert!(item.matches(&next));
+        next.target.as_mut().unwrap().start += 1;
+        assert!(!item.matches(&next));
+    }
 }
