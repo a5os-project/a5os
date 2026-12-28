@@ -4,11 +4,13 @@ A5OS uses APT for the desktop, Files, Lumen, Screen Capture, desktop apps, sign-
 Ubuntu continues to supply the base system and security updates. The A5OS
 transformation leaves Ubuntu's sources in place.
 
-**Status** · The project builds and verifies a local signed archive. This
-checkout includes no production signing key, default subscription or public
-APT endpoint. The GitHub source repository and an APT archive have different
-formats. Use [the source installation](../README.md#install-a5os) until a
-trusted publisher provides an archive URL and key.
+**Status** · The archive commands operate locally. The separate
+[GitHub Pages testing archive](https://andershfranzen.github.io/a5os/)
+can serve an earlier build than `main`. Check its version and expiry before
+testing in a disposable VM. A source installation subscribes to no channel.
+Use [the source installation](../README.md#install-a5os) for the current
+development tree. See the [archive migration plan](repositories.md#move-the-archive-first)
+before moving the GitHub repository.
 
 ## Choose the right updater
 

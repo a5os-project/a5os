@@ -79,9 +79,11 @@ sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-f
   cargo rustc pkg-config libpam0g-dev libglib2.0-bin gtk-update-icon-cache libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
   python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner gnupg gpgv
 
-git clone https://github.com/andershfranzen/a5os.git
+git clone --single-branch https://github.com/andershfranzen/a5os.git
 cd a5os
 ```
+
+This gets the full history of `main`, including Files and the other native apps. It skips the separate GitHub Pages branch that holds the testing archive.
 
 ### 3. Build and review the plan
 
@@ -574,7 +576,7 @@ For a complete rollback, restore your original VM snapshot. Removing the desktop
 
 ## Development
 
-Follow the [development workflow](docs/development.md) to iterate without reinstalling your workstation. Use Rust for new components whenever possible, with C or C++ for platform constraints and a small JavaScript layer for GNOME Shell.
+Use the [repository guide](docs/repositories.md) to find the right place for an app, dependency or packaging change. Follow the [development workflow](docs/development.md) to iterate without reinstalling your workstation. Use Rust for new components whenever possible, with C or C++ for platform constraints and a small JavaScript layer for GNOME Shell.
 
 ```sh
 make quick

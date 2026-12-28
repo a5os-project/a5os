@@ -1,0 +1,28 @@
+name: Report a bug
+description: Report a problem with A5OS, a bundled app, installation or updates.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports are public. Remove personal data and secrets from logs and screenshots.
+        For a bug in Flow itself, use [Flow's tracker](https://github.com/andershfranzen/flow-torrent/issues).
+        Report A5OS packaging and default handler problems here.
+  - type: input
+    id: component
+    attributes:
+      label: Affected app or component
+      placeholder: Files, Settings, Dock, installer, updates…
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: A5OS build and Ubuntu version
+      description: Include the installed package version or source commit if known. Mention whether you installed from source or updated through APT.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What happened?
+      description: Include steps, the expected result and the actual result. For installation or disk issues, describe what you observed without repeating destructive steps.
+    validations:
+      required: true
