@@ -2,6 +2,7 @@ mod application;
 mod network;
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fs::{self, File},
     io::{self, Read},
@@ -65,7 +66,11 @@ fn stat(text: &str, uid: u32, page_size: u64) -> Option<Process> {
         target: Target {
             owner: OwnerName {
                 uid,
-                name: name.replace(char::is_control, " "),
+                name: if name.contains(char::is_control) {
+                    name.replace(char::is_control, " ")
+                } else {
+                    name.to_owned()
+                },
             },
             pid: pid.parse().ok()?,
             start,
@@ -80,11 +85,34 @@ fn stat(text: &str, uid: u32, page_size: u64) -> Option<Process> {
 }
 
 pub(crate) fn read(path: &Path, page_size: u64) -> Option<Process> {
-    let mut file = File::open(path.join("stat")).ok()?;
+    read_stat(&path.join("stat"), page_size, &mut [0; 4096])
+}
+
+fn read_stat(path: &Path, page_size: u64, buf: &mut [u8]) -> Option<Process> {
+    let mut file = File::open(path).ok()?;
     let uid = file.metadata().ok()?.uid();
-    let mut bytes = Vec::with_capacity(512);
+    // Linux emits one short record. Only fields through 24 are needed, and
+    // stat rejects an incomplete prefix. Keep the UID tied to the same fd.
+    let len = file.read(buf).ok()?;
+    stat(&String::from_utf8_lossy(&buf[..len]), uid, page_size)
+}
+
+// procfs reports zero file sizes. Read the usual single record directly
+// into the caller's scratch space, with a fallback for long cgroup paths.
+fn record<'a>(
+    path: &Path,
+    buf: &'a mut [u8],
+    complete: impl FnOnce(&[u8]) -> bool,
+) -> Option<Cow<'a, str>> {
+    let mut file = File::open(path).ok()?;
+    let len = file.read(buf).ok()?;
+    let data = &buf[..len];
+    if len < buf.len() && data.ends_with(b"\n") && complete(data) {
+        return std::str::from_utf8(data).ok().map(Cow::Borrowed);
+    }
+    let mut bytes = data.to_owned();
     file.read_to_end(&mut bytes).ok()?;
-    stat(&String::from_utf8_lossy(&bytes), uid, page_size)
+    String::from_utf8(bytes).ok().map(Cow::Owned)
 }
 
 #[derive(Default)]
@@ -317,11 +345,17 @@ impl Group {
 }
 
 impl Row {
-    fn new(owner: OwnerName, target: Option<Target>, cpu: f64, rss: u64, id: String) -> Self {
-        // SAFETY: getuid takes no arguments.
+    fn new(
+        owner: OwnerName,
+        target: Option<Target>,
+        cpu: f64,
+        rss: u64,
+        id: String,
+        current_uid: u32,
+    ) -> Self {
         let user = match owner.uid {
             0 => "System".into(),
-            uid if uid == unsafe { libc::getuid() } => "You".into(),
+            uid if uid == current_uid => "You".into(),
             uid => uid.to_string(),
         };
         Self {
@@ -336,8 +370,16 @@ impl Row {
             write_bps: None,
             rx_bps: None,
             tx_bps: None,
-            cpu_text: format!("{cpu:.1}%"),
-            memory: crate::metrics::bytes(rss as f64),
+            cpu_text: if cpu == 0. {
+                "0.0%".into()
+            } else {
+                format!("{cpu:.1}%")
+            },
+            memory: if rss == 0 {
+                "0 B".into()
+            } else {
+                crate::metrics::bytes(rss as f64)
+            },
         }
     }
 }
@@ -363,23 +405,30 @@ impl Processes {
         // SAFETY: geteuid reads the current effective UID.
         let uid = unsafe { libc::geteuid() };
         let disk = self.extras.disk && mode != Mode::History;
+        let mut buf = [0; 4096];
         let processes = fs::read_dir(root)?.flatten().filter_map(|entry| {
-            let pid = entry.file_name().to_str()?.parse::<u32>().ok()?;
-            let path = entry.path();
-            let mut process = read(&path, page_size as u64)?;
+            let mut path = entry.path();
+            let pid = path.file_name()?.to_str()?.parse::<u32>().ok()?;
+            path.push("stat");
+            let mut process = read_stat(&path, page_size as u64, &mut buf)?;
             if process.target.pid != pid {
                 return None;
             }
-            if let Ok(text) = fs::read_to_string(path.join("cgroup")) {
+            path.set_file_name("cgroup");
+            if let Some(text) = record(&path, &mut buf, |data| data.starts_with(b"0::/")) {
                 process.cgroup = application::cgroup(&text).to_owned();
             }
             // /proc/PID/io is normally owner-readable only. Avoid a guaranteed
             // failed open for every kernel thread and other user's process.
-            if disk
-                && (uid == 0 || process.target.owner.uid == uid)
-                && let Ok(text) = fs::read_to_string(path.join("io"))
-            {
-                process.disk = Counters::disk(&text);
+            if disk && (uid == 0 || process.target.owner.uid == uid) {
+                path.set_file_name("io");
+                if let Some(text) = record(&path, &mut buf, |data| {
+                    data.split_inclusive(|&c| c == b'\n')
+                        .next_back()
+                        .is_some_and(|last| last.starts_with(b"cancelled_write_bytes:"))
+                }) {
+                    process.disk = Counters::disk(&text);
+                }
             }
             Some(process)
         });
@@ -402,17 +451,32 @@ impl Processes {
             .replace(now)
             .map_or(0., |last| (now - last).as_secs_f64());
         let previous = std::mem::take(&mut self.previous);
-        let processes: Vec<_> = processes.collect();
-        self.previous.reserve(processes.len());
-        let apps = application::identify(&processes);
+        let mut snapshot = Vec::with_capacity(previous.len());
+        snapshot.extend(processes);
+        self.previous.reserve(snapshot.len());
+        let apps = application::identify(&snapshot);
         if self.extras.network {
-            self.network.index(&processes, mode);
+            self.network.index(&snapshot, mode);
         } else {
             self.network = network::Network::default();
         }
-        let mut groups = HashMap::<OwnerName, Vec<Row>>::new();
-        let mut current = HashMap::<OwnerName, (u64, u64)>::new();
-        let mut details = Vec::new();
+        // Aggregate history and process rows with one lookup per task.
+        #[derive(Default)]
+        struct Usage {
+            ticks: u64,
+            rss: u64,
+            rows: Vec<Row>,
+        }
+        let mut users = HashMap::<u32, Vec<Row>>::new();
+        let mut current =
+            HashMap::<OwnerName, Usage>::with_capacity(self.history.len().min(snapshot.len()));
+        let mut details = Vec::with_capacity(if mode == Mode::Details {
+            snapshot.len()
+        } else {
+            0
+        });
+        // SAFETY: getuid takes no arguments.
+        let current_uid = unsafe { libc::getuid() };
         for (
             Process {
                 target,
@@ -422,7 +486,7 @@ impl Processes {
                 ..
             },
             app,
-        ) in processes.into_iter().zip(apps)
+        ) in snapshot.into_iter().zip(apps)
         {
             let key = (target.pid, target.start, target.owner.uid);
             self.previous.insert(key, (ticks, disk));
@@ -431,48 +495,60 @@ impl Processes {
             let cpu = total
                 .filter(|&n| n > 0)
                 .map_or(0., |n| 100. * elapsed.min(n) as f64 / n as f64);
-            let usage = current.entry(app.clone()).or_default();
-            usage.0 += elapsed;
-            usage.1 += rss;
+            let entry = current.entry(app);
+            let search = (mode == Mode::Details)
+                .then(|| application::search(&target.owner.name, &entry.key().name));
+            let usage = entry.or_default();
+            usage.ticks = usage.ticks.saturating_add(elapsed);
+            usage.rss = usage.rss.saturating_add(rss);
             if mode == Mode::History {
                 continue;
             }
             let id = target.pid.to_string();
-            let mut row = Row::new(target.owner.clone(), Some(target), cpu, rss, id);
+            let mut row = Row::new(
+                target.owner.clone(),
+                Some(target),
+                cpu,
+                rss,
+                id,
+                current_uid,
+            );
             if let Some((_, last)) = old {
                 (row.read_bps, row.write_bps) = disk.rates(*last, seconds);
             }
-            match mode {
-                Mode::Details => details.push(Group {
-                    search: application::search(&row.owner.name, &app.name),
+            if let Some(search) = search {
+                details.push(Group {
+                    search,
                     summary: row,
-                    children: vec![],
-                }),
-                Mode::Users => {
-                    let name = match row.user.as_str() {
-                        "System" | "You" => row.user.clone(),
-                        _ => format!("User {}", row.owner.uid),
-                    };
-                    groups
-                        .entry(OwnerName {
-                            uid: row.owner.uid,
-                            name,
-                        })
-                        .or_default()
-                        .push(row);
+                    children: Vec::new(),
+                });
+            } else if mode == Mode::Users {
+                users.entry(row.owner.uid).or_default().push(row);
+            } else {
+                // Most processes are singletons. A first push would reserve
+                // four large Rows for every app until the snapshot finishes.
+                if usage.rows.is_empty() {
+                    usage.rows.reserve_exact(1);
                 }
-                _ => groups.entry(app).or_default().push(row),
+                usage.rows.push(row);
             }
+        }
+        let mut groups = Vec::new();
+        if mode == Mode::Processes {
+            groups.reserve(current.len());
         }
         // Keep only in-memory observations from active process views. Cap the
         // number of distinct owner/name pairs even on long-running desktops.
-        for (owner, (ticks, rss)) in current {
-            if self.history.len() >= 4096 && !self.history.contains_key(&owner) {
-                continue;
+        for (owner, usage) in current {
+            if let Some(record) = self.history.get_mut(&owner) {
+                record.0 = record.0.saturating_add(usage.ticks);
+                record.1 = record.1.max(usage.rss);
+            } else if self.history.len() < 4096 {
+                self.history.insert(owner.clone(), (usage.ticks, usage.rss));
             }
-            let record = self.history.entry(owner).or_default();
-            record.0 = record.0.saturating_add(ticks);
-            record.1 = record.1.max(rss);
+            if mode == Mode::Processes {
+                groups.push(Group::summarize(owner, usage.rows, mode, current_uid));
+            }
         }
         if mode == Mode::Details {
             return (details, self.previous.len());
@@ -485,7 +561,9 @@ impl Processes {
                 .iter()
                 .map(|(owner, &(ticks, peak))| {
                     let seconds = ticks as f64 / hz;
-                    let mut summary = Row::new(owner.clone(), None, seconds, peak, String::new());
+                    let mut summary =
+                        Row::new(owner.clone(), None, 0., peak, String::new(), current_uid);
+                    summary.cpu = seconds;
                     summary.cpu_text = format!("{seconds:.2} s");
                     Group {
                         summary,
@@ -496,38 +574,54 @@ impl Processes {
                 .collect();
             return (history, self.history.len());
         }
-        let groups = groups
-            .into_iter()
-            .map(|(owner, mut children)| {
-                let mut search = owner.name.to_lowercase();
-                let summary = if children.len() == 1 && mode != Mode::Users {
-                    let mut row = children.pop().unwrap();
-                    search = application::search(&owner.name, &row.owner.name);
-                    row.owner = owner;
-                    row
-                } else {
-                    children.sort_unstable_by_key(|r| r.target.as_ref().unwrap().pid);
-                    let mut summary = Row::new(
-                        owner,
-                        None,
-                        children.iter().map(|r| r.cpu).sum(),
-                        children.iter().map(|r| r.rss).sum(),
-                        format!("× {}", children.len()),
-                    );
-                    // A missing measurement must not turn a partial sum into
-                    // a misleading idle or low-activity reading.
-                    summary.read_bps = children.iter().map(|r| r.read_bps).sum();
-                    summary.write_bps = children.iter().map(|r| r.write_bps).sum();
-                    summary
-                };
-                Group {
-                    summary,
-                    children,
-                    search,
-                }
-            })
-            .collect();
+        for (uid, rows) in users {
+            let name = match rows[0].user.as_str() {
+                "System" | "You" => rows[0].user.clone(),
+                _ => format!("User {uid}"),
+            };
+            groups.push(Group::summarize(
+                OwnerName { uid, name },
+                rows,
+                mode,
+                current_uid,
+            ));
+        }
         (groups, self.previous.len())
+    }
+}
+
+impl Group {
+    fn summarize(owner: OwnerName, mut children: Vec<Row>, mode: Mode, current_uid: u32) -> Self {
+        if children.len() == 1 && mode != Mode::Users {
+            let mut summary = children.pop().unwrap();
+            let search = application::search(&owner.name, &summary.owner.name);
+            summary.owner = owner;
+            // Do not retain capacity for several rows on every singleton.
+            return Self {
+                summary,
+                search,
+                children: Vec::new(),
+            };
+        }
+        children.sort_unstable_by_key(|r| r.target.as_ref().unwrap().pid);
+        let search = owner.name.to_lowercase();
+        let mut summary = Row::new(
+            owner,
+            None,
+            children.iter().map(|r| r.cpu).sum(),
+            children.iter().map(|r| r.rss).sum(),
+            format!("× {}", children.len()),
+            current_uid,
+        );
+        // A missing measurement must not turn a partial sum into
+        // a misleading idle or low-activity reading.
+        summary.read_bps = children.iter().map(|r| r.read_bps).sum();
+        summary.write_bps = children.iter().map(|r| r.write_bps).sum();
+        Self {
+            summary,
+            children,
+            search,
+        }
     }
 }
 
@@ -547,6 +641,40 @@ mod tests {
         p.target.owner.name = name.to_owned();
         p.cgroup = path.to_owned();
         p
+    }
+
+    #[test]
+    fn process_scan_handles_long_cgroups_and_updated_membership() {
+        let root = std::env::temp_dir().join(gtk::glib::uuid_string_random());
+        let child = root.join("42");
+        fs::create_dir_all(&child).unwrap();
+        fs::write(
+            child.join("stat"),
+            "42 (worker) S 1 0 0 0 0 0 0 0 0 0 10 3 0 0 0 0 0 0 2 0 8\n",
+        )
+        .unwrap();
+        let mut sampler = Processes::default();
+        for (cgroup, expected) in [
+            (
+                format!("0::/{}app-gnome-First-42.scope\n", "sub/".repeat(1200)),
+                "First",
+            ),
+            (
+                "1:name=systemd:/system.slice/old.service\n0::/system.slice/next.service\n".into(),
+                "next",
+            ),
+            ("0::/".into(), "worker"),
+        ] {
+            fs::write(child.join("cgroup"), cgroup).unwrap();
+            let (groups, count) = sampler.sample(&root, None, Mode::Processes).unwrap();
+            assert_eq!(count, 1);
+            assert_eq!(groups[0].summary.owner.name, expected);
+            assert_eq!(
+                groups[0].summary.target.as_ref().unwrap().owner.name,
+                "worker"
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -576,6 +704,7 @@ mod tests {
         assert_eq!(group.children[1].id, "42");
         assert!(group.summary.target.is_none());
         let player = groups.iter().find(|g| g.summary.id == "44").unwrap();
+        assert_eq!(player.children.capacity(), 0);
         assert!(player.search.contains("web worker"));
         assert!(player.search.contains("org.example.player"));
         assert_eq!(
@@ -619,9 +748,10 @@ mod tests {
         let current = read(Path::new("/proc/self"), 1).unwrap().target;
         let mut stale = current.clone();
         stale.start += 1;
-        let row = |t: Target| Row::new(t.owner.clone(), Some(t), 0., 0, String::new());
+        let uid = current.owner.uid;
+        let row = |t: Target| Row::new(t.owner.clone(), Some(t), 0., 0, String::new(), uid);
         let mut group = Group {
-            summary: Row::new(current.owner.clone(), None, 0., 0, String::new()),
+            summary: Row::new(current.owner.clone(), None, 0., 0, String::new(), uid),
             children: vec![row(current), row(stale)],
             search: String::new(),
         };

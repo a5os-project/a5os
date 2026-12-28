@@ -71,3 +71,30 @@ fn measure_fixture() {
     );
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+#[ignore = "Reads live proc counters for local timing, prints only aggregate timings"]
+fn measure_live() {
+    for disk in [false, true] {
+        let mut sampler = Processes::default();
+        sampler.extras.disk = disk;
+        let mut times = Vec::new();
+        for _ in 0..31 {
+            let start = Instant::now();
+            let (_, count) = sampler
+                .sample(Path::new("/proc"), Some(500), Mode::Processes)
+                .unwrap();
+            let time = start.elapsed();
+            if times.is_empty() {
+                println!("{count} live tasks, disk={disk} first sample={time:?}");
+            }
+            times.push(time);
+        }
+        times.remove(0);
+        times.sort();
+        println!(
+            "30 warm samples, median={:?} p95={:?}",
+            times[15], times[28]
+        );
+    }
+}

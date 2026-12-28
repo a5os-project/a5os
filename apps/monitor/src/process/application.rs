@@ -83,7 +83,9 @@ fn launcher(name: &str) -> bool {
 }
 
 pub(super) fn identify(processes: &[Process]) -> Vec<OwnerName> {
-    let by_pid: HashMap<_, _> = processes.iter().map(|p| (p.target.pid, p)).collect();
+    // Only shared-session descendants need parent traversal. Scopes and
+    // services identify themselves, even after reparenting.
+    let mut by_pid = None;
     processes
         .iter()
         .map(|p| {
@@ -102,11 +104,19 @@ pub(super) fn identify(processes: &[Process]) -> Vec<OwnerName> {
                     // a login shell or session manager. Bound malformed parent chains.
                     let mut root = p;
                     for _ in 0..32 {
-                        let Some(&parent) = by_pid.get(&root.parent) else {
+                        if root.parent <= 2 {
+                            break;
+                        }
+                        let parents = by_pid.get_or_insert_with(|| {
+                            processes
+                                .iter()
+                                .map(|p| (p.target.pid, p))
+                                .collect::<HashMap<_, _>>()
+                        });
+                        let Some(&parent) = parents.get(&root.parent) else {
                             break;
                         };
-                        if parent.target.pid <= 2
-                            || parent.target.start > root.target.start
+                        if parent.target.start > root.target.start
                             || parent.target.owner.uid != uid
                             || parent.cgroup != p.cgroup
                             || launcher(&parent.target.owner.name)
