@@ -4,9 +4,7 @@ mod ui;
 use anyhow::{Result, bail, ensure};
 use backend::{Disk, Profile};
 use std::io::{self, IsTerminal};
-use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 use zeroize::Zeroizing;
 
 const CONFIRM: usize = 10;
@@ -209,44 +207,6 @@ impl Wizard {
     }
 }
 
-fn progress(terminal: &mut ui::Terminal) -> Result<()> {
-    // Display only known states. No raw installation output is copied to tty1.
-    loop {
-        let response = Command::new("curl")
-            .args([
-                "-fsS",
-                "--max-time",
-                "2",
-                "--unix-socket",
-                "/run/subiquity/socket",
-                "http://localhost/meta/status",
-            ])
-            .output()?;
-        let status =
-            serde_json::from_slice::<serde_json::Value>(&response.stdout).unwrap_or_default();
-        let phase = match status["state"].as_str() {
-            Some("ERROR" | "EXITED") => {
-                bail!("Installation stopped. Check the installer logs before retrying.")
-            }
-            Some("RUNNING") => "Installing the system and configuring the desktop",
-            Some("UU_RUNNING") => "Applying security updates",
-            Some("LATE_COMMANDS") => "Finishing account setup",
-            Some("DONE") => "Installation complete. Remove the installer after power off.",
-            _ => "Preparing the disk and checking the installation source",
-        };
-        ensure!(
-            Command::new("systemctl")
-                .args(["is-active", "--quiet", "a5os-engine.service"])
-                .status()?
-                .success()
-                || Path::new("/run/a5os-installer/finished").is_file(),
-            "The installation engine stopped."
-        );
-        terminal.status(phase)?;
-        std::thread::sleep(Duration::from_secs(2));
-    }
-}
-
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let real = match args.as_slice() {
@@ -256,7 +216,6 @@ fn main() -> Result<()> {
             backend::guard()?;
             true
         }
-        [arg] if arg == "--finish" => return backend::finish(),
         _ => bail!("Run a5os-installer without arguments for a safe preview."),
     };
     ensure!(
@@ -289,9 +248,21 @@ fn main() -> Result<()> {
         &wizard.profile(),
         &wizard.answers[PASSWORD],
         &wizard.answers[CONFIRM],
+        |phase| {
+            // A console resize or write error must not interrupt disk setup.
+            let _ = terminal.status(phase);
+        },
     )?;
     drop(wizard);
-    progress(&mut terminal)
+    let _ = terminal.status("Installation complete. Remove the installer after power off.");
+    ensure!(
+        Command::new("systemctl")
+            .arg("poweroff")
+            .status()?
+            .success(),
+        "Installation complete. Power off manually."
+    );
+    Ok(())
 }
 
 #[cfg(test)]

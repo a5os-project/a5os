@@ -136,7 +136,7 @@ mod tests {
         ] {
             assert!(!candidate(id));
         }
-        assert!(candidate("chromium_chromium.desktop"));
+        assert!(candidate("org.chromium.Chromium.desktop"));
     }
     #[test]
     fn focus_does_not_move_targets() {

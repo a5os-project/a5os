@@ -1,18 +1,16 @@
-//! Only this module can arm the ISO's one-shot installation engine.
+//! Only the interactive wizard can enter the installation backend.
+mod engine;
 use anyhow::{Result, anyhow, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha_crypt::{Algorithm, Params, PasswordHasher, ShaCrypt};
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::fs::{self, DirBuilder};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::process::Command;
 
 const RUNTIME: &str = "/run/a5os-installer";
-const CONFIG: &str = "/autoinstall.yaml";
-const PASSWORD: &str = "/run/a5os-installer/password";
-const READY: &str = "/run/a5os-installer/confirmed";
+const IMAGE: &str = "/cdrom/casper/a5os.squashfs";
 const GIB: u64 = 1 << 30;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -21,6 +19,7 @@ pub struct Disk {
     model: String,
     size: u64,
     serial: String,
+    sequence: u64,
 }
 
 impl Disk {
@@ -30,6 +29,7 @@ impl Disk {
             model: "Preview SSD".into(),
             size: 512 * GIB,
             serial: "A5OS-DEMO0001".into(),
+            sequence: 1,
         }
     }
 
@@ -106,8 +106,15 @@ fn inventory(data: &str, identify: impl Fn(&str) -> Result<String>) -> Result<Ve
         if !device.eligible() {
             continue;
         }
-        // Subiquity matches ID_SERIAL, not the shortened lsblk serial, as a glob.
+        // The kernel disk sequence also changes on removal and reattachment.
         let properties = identify(&device.path)?;
+        let Some(sequence) = properties
+            .lines()
+            .find_map(|s| s.strip_prefix("DISKSEQ="))
+            .and_then(|v| v.parse().ok())
+        else {
+            continue;
+        };
         let Some(serial) = properties
             .lines()
             .find_map(|s| s.strip_prefix("ID_SERIAL="))
@@ -134,6 +141,7 @@ fn inventory(data: &str, identify: impl Fn(&str) -> Result<String>) -> Result<Ve
             size: device.size,
             model,
             serial: serial.into(),
+            sequence,
         });
     }
     Ok(disks)
@@ -162,7 +170,7 @@ fn catalog_ok(catalog: &Value) -> bool {
     catalog["version"] == 2
         && item["default"] == true
         && item["id"] == "a5os"
-        && item["type"] == "fsimage-layered"
+        && item["type"] == "fsimage"
         && item["path"] == "a5os.squashfs"
         && item["variant"] == "desktop"
         && item["variations"].is_null()
@@ -174,14 +182,11 @@ fn boot_ok(cmdline: &str) -> bool {
     [
         "boot=casper",
         "a5os.install=1",
-        "autoinstall",
         "systemd.unit=a5os-installer.target",
     ]
     .iter()
     .all(|flag| flags.contains(flag))
-        && !flags
-            .iter()
-            .any(|f| f.starts_with("subiquity.autoinstallpath"))
+        && !flags.iter().any(|f| f.contains("autoinstall"))
 }
 
 fn media() -> Result<()> {
@@ -197,9 +202,11 @@ fn media() -> Result<()> {
     }
     ensure!(
         fs::read_to_string("/cdrom/.disk/a5os-installer")?.trim() == "A5OS"
-            && Path::new("/cdrom/casper/a5os.squashfs").is_file()
-            && Path::new("/snap/subiquity/current/usr/bin/subiquity-server").is_file(),
-        "Expected A5OS media with the Subiquity server."
+            && Path::new(IMAGE).is_file()
+            && Path::new("/cdrom/casper/a5os.squashfs.sha256").is_file()
+            && Path::new("/sys/firmware/efi").is_dir()
+            && engine::snap_free(Path::new("/")),
+        "Expected a Snap-free A5OS installer booted in UEFI mode."
     );
     let catalog =
         serde_yaml_ng::from_str(&fs::read_to_string("/cdrom/casper/install-sources.yaml")?)?;
@@ -212,13 +219,7 @@ fn media() -> Result<()> {
 
 pub fn guard() -> Result<()> {
     media()?;
-    for path in [
-        CONFIG,
-        RUNTIME,
-        "/cdrom/autoinstall.yaml",
-        "/run/subiquity/socket",
-        "/run/subiquity/cloud.autoinstall.yaml",
-    ] {
+    for path in ["/autoinstall.yaml", RUNTIME, "/cdrom/autoinstall.yaml"] {
         ensure!(
             matches!(fs::symlink_metadata(path), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
             "Existing installation state detected. Boot clean media."
@@ -236,46 +237,6 @@ pub struct Profile {
     pub host: String,
 }
 
-fn plan(disk: &Disk, account: &Profile) -> Value {
-    // Subiquity copies autoinstall answers to the target logs. Keep even the
-    // hash out of that file. The late command unlocks the newly created user.
-    let mut config = json!({
-        "version": 1, "refresh-installer": {"update": false},
-        "source": {"id": "a5os", "search_drivers": false},
-        "locale": account.locale, "keyboard": {"layout": account.layout},
-        "timezone": account.zone,
-        "identity": {"hostname": account.host, "username": account.login,
-                     "realname": account.name, "password": "!"},
-        "storage": {"layout": {"name": "direct", "match": {
-            "path": disk.path, "serial": disk.serial}}},
-        "late-commands": [
-            ["curtin", "in-target", "--target=/target", "--", "/usr/bin/python3", "-I",
-             "/usr/share/a5os/cleanup.py", "image", account.locale],
-            ["curtin", "in-target", "--target=/target", "--", "/usr/lib/a5os-greeter/select", "--apply"],
-            ["/usr/lib/a5os-installer/wizard", "--finish"],
-            ["curtin", "in-target", "--target=/target", "--", "systemctl", "enable", "a5os-boot-label.service"]
-        ],
-        "shutdown": "poweroff"
-    });
-    if account.locale.starts_with("zh_") {
-        config["packages"] = json!([
-            "ibus-libpinyin",
-            "ibus-table-cangjie-big",
-            "ibus-table-cangjie3",
-            "ibus-table-cangjie5"
-        ]);
-    }
-    config
-}
-
-fn private_file(path: &str) -> Result<File> {
-    Ok(OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(path)?)
-}
-
 fn approve(disk: &Disk, phrase: &str, available: &[Disk]) -> Result<()> {
     ensure!(
         phrase == disk.phrase() && available.contains(disk),
@@ -284,23 +245,19 @@ fn approve(disk: &Disk, phrase: &str, available: &[Disk]) -> Result<()> {
     Ok(())
 }
 
-pub fn install(disk: &Disk, user: &Profile, password: &str, phrase: &str) -> Result<()> {
+pub fn install(
+    disk: &Disk,
+    user: &Profile,
+    password: &str,
+    phrase: &str,
+    status: impl FnMut(&str),
+) -> Result<()> {
     guard()?;
     ensure!(password.len() >= 12, "Password missing or too short.");
-    let hash = password_hash(password)?;
     approve(disk, phrase, &disks()?)?;
+    let hash = password_hash(password)?;
     DirBuilder::new().mode(0o700).create(RUNTIME)?;
-    writeln!(private_file(PASSWORD)?, "{}:{}", user.login, hash.as_str())?;
-    serde_yaml_ng::to_writer(private_file(CONFIG)?, &plan(disk, user))?;
-    private_file(READY)?;
-    ensure!(
-        Command::new("systemctl")
-            .args(["start", "a5os-engine.service"])
-            .status()?
-            .success(),
-        "Could not start the installation engine."
-    );
-    Ok(())
+    engine::deploy(disk, user, hash.as_str(), status)
 }
 
 fn password_hash(password: &str) -> Result<sha_crypt::PasswordHash> {
@@ -313,31 +270,6 @@ fn password_hash(password: &str) -> Result<sha_crypt::PasswordHash> {
     Ok(hash)
 }
 
-pub fn finish() -> Result<()> {
-    media()?;
-    ensure!(
-        Path::new(READY).is_file()
-            && Path::new("/target/usr/bin/harbor").is_file()
-            && Path::new("/target/etc/shadow").is_file()
-            && Command::new("mountpoint")
-                .args(["-q", "/target"])
-                .status()?
-                .success(),
-        "No mounted A5OS target."
-    );
-    ensure!(
-        Command::new("chroot")
-            .args(["/target", "/usr/sbin/chpasswd", "--encrypted"])
-            .stdin(File::open(PASSWORD)?)
-            .status()?
-            .success(),
-        "Account setup failed."
-    );
-    fs::remove_file(PASSWORD)?;
-    private_file("/run/a5os-installer/finished")?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,7 +280,7 @@ mod tests {
 
     fn scan(d: Value, id: &str) -> Vec<Disk> {
         inventory(&json!({"blockdevices":[d]}).to_string(), |_| {
-            Ok(format!("ID_SERIAL_SHORT=test\nID_SERIAL={id}"))
+            Ok(format!("DISKSEQ=45\nID_SERIAL={id}"))
         })
         .unwrap()
     }
@@ -387,6 +319,11 @@ mod tests {
         assert!(approve(&d, "ERASE /dev/vda", std::slice::from_ref(&d)).is_ok());
         assert!(approve(&d, "ERASE /dev/vdb", std::slice::from_ref(&d)).is_err());
         assert!(approve(&d, &d.phrase(), &[]).is_err());
+        let reattached = Disk {
+            sequence: 2,
+            ..d.clone()
+        };
+        assert!(approve(&d, &d.phrase(), &[reattached]).is_err());
         let other = Disk {
             serial: "changed".into(),
             ..d.clone()
@@ -396,74 +333,18 @@ mod tests {
 
     #[test]
     fn boot_and_source_guards() {
-        let flags = "boot=casper a5os.install=1 autoinstall systemd.unit=a5os-installer.target";
+        let flags = "boot=casper a5os.install=1 systemd.unit=a5os-installer.target";
         assert!(boot_ok(flags));
         assert!(!boot_ok("quiet splash"));
-        assert!(!boot_ok(&flags.replace("autoinstall", "")));
-        assert!(!boot_ok(&format!(
-            "{flags} subiquity.autoinstallpath=/tmp/plan"
-        )));
-        let mut cat = json!({"version":2,"sources":[{"id":"a5os","type":"fsimage-layered",
+        assert!(!boot_ok(&flags.replace("a5os.install=1", "")));
+        assert!(!boot_ok(&format!("{flags} autoinstall")));
+        let mut cat = json!({"version":2,"sources":[{"id":"a5os","type":"fsimage",
           "default":true,"variant":"desktop","path":"a5os.squashfs","preinstalled_langs":[]}]});
         assert!(catalog_ok(&cat));
         cat["sources"][0]["variations"] = json!({"other":{}});
         assert!(!catalog_ok(&cat));
         cat["sources"] = json!([{}, {}]);
         assert!(!catalog_ok(&cat));
-    }
-
-    #[test]
-    fn plan_pins_disk_and_contains_no_credentials() {
-        let mut profile = Profile {
-            locale: "en_US.UTF-8".into(),
-            layout: "us".into(),
-            zone: "UTC".into(),
-            login: "example".into(),
-            host: "a5os".into(),
-            name: "Example".into(),
-        };
-        let p = plan(&Disk::demo(), &profile);
-        profile.locale = "zh_TW.UTF-8".into();
-        let zh = plan(&Disk::demo(), &profile);
-        assert_eq!(zh["packages"][0], "ibus-libpinyin");
-        assert_eq!(zh["late-commands"][0][8], profile.locale);
-        let yaml = serde_yaml_ng::to_string(&p).unwrap();
-        assert_eq!(p, serde_yaml_ng::from_str::<Value>(&yaml).unwrap());
-        assert_eq!(p["identity"]["password"], "!");
-        assert_eq!(p["source"]["id"], "a5os");
-        assert!(p.get("packages").is_none());
-        assert_eq!(
-            p["late-commands"][0],
-            json!([
-                "curtin",
-                "in-target",
-                "--target=/target",
-                "--",
-                "/usr/bin/python3",
-                "-I",
-                "/usr/share/a5os/cleanup.py",
-                "image",
-                "en_US.UTF-8"
-            ])
-        );
-        assert_eq!(
-            p["late-commands"][1],
-            json!([
-                "curtin",
-                "in-target",
-                "--target=/target",
-                "--",
-                "/usr/lib/a5os-greeter/select",
-                "--apply"
-            ])
-        );
-        assert_eq!(p["late-commands"][2][1], "--finish");
-        assert_eq!(p["late-commands"][3][6], "a5os-boot-label.service");
-        assert_eq!(
-            p["storage"]["layout"]["match"],
-            json!({"path":"/dev/vda","serial":"A5OS-DEMO0001"})
-        );
-        assert!(!yaml.contains("$6$"));
     }
 
     #[test]

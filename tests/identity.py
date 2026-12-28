@@ -43,8 +43,9 @@ class Identity(unittest.TestCase):
             'snapd-prompting@canonical.com', 'dock@a5os', 'custom@local',
             'ding@rastersoft.com', 'tiling-assistant@ubuntu.com']}))
         updated = helper['session'](mode)
+        self.assertIn('snapd-prompting@canonical.com', helper['session'](mode, prompting=True)['enabledExtensions'])
         self.assertEqual(updated['enabledExtensions'], [
-            'dock@a5os', 'snapd-prompting@canonical.com', 'custom@local',
+            'dock@a5os', 'custom@local',
             'screen-capture@a5os', 'terminal@a5os',
             'panel@a5os', 'controls@a5os', 'calendar@a5os',
             'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',

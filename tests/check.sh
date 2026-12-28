@@ -5,11 +5,11 @@ umask 022
 cd "$(dirname "$0")/.."
 bash -n p2-setup.sh
 /usr/bin/python3 -I tests/icons.py
-/usr/bin/python3 -I tests/browser-snapshots.py packages/a5os-desktop/usr/share/a5os/browser.py
+/usr/bin/python3 -I tests/browser-snapshots.py
 /usr/bin/python3 -I tests/cleanup.py packages/a5os-desktop/usr/share/a5os/cleanup.py
 /usr/bin/python3 -I tests/release-packages.py
 /usr/bin/python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
-shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,systemd/system-generators/a5os-issue}
+shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,a5os/agent-chromium,systemd/system-generators/a5os-issue}
 desktop-file-validate packages/a5os-desktop/usr/share/ubuntu/applications/{gnome-ubuntu-panel,display-im7.q16}.desktop
 bash tests/dracut-nvidia.sh
 gjs -m tests/greeter.js
@@ -29,7 +29,7 @@ desktop-file-validate packages/a5os-desktop/usr/share/a5os/org.gnome.Evolution-a
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 /usr/bin/python3 -I tests/user-dirs.py packages/a5os-desktop/usr/share/a5os/user-dirs.py
 shellcheck packages/xdg-desktop-portal-gnome/build-deb tests/file-portal.sh
-shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks,monitor}/tests/ui.sh tests/launch.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks,monitor}/tests/ui.sh tests/launch.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture tests/flatpak-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
@@ -56,7 +56,7 @@ cd "$tmp"
 bash tests/sculta-default.sh
 depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
 [[ $(dpkg-deb -f dist/a5os-desktop_*_all.deb Provides) == x-terminal-emulator ]]
-for tool in ghostty fonts-jetbrains-mono starship xdg-terminal-exec build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
+for tool in flatpak gnome-software-plugin-flatpak gnome-firmware ghostty fonts-jetbrains-mono starship xdg-terminal-exec build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
   [[ ", $depends, " == *", $tool, "* ]]
 done
 cp dist/SHA256SUMS first
@@ -103,7 +103,7 @@ if dpkg-query -W -f='${db:Status-Status}' a5os-desktop 2>/dev/null | grep -Fxq i
   # so APT can keep the desktop while resolving the greeter's runtime.
   login_packages+=(./dist/a5os-{desktop,apps,harbor,lumen,screen-capture}_*.deb)
 fi
-LC_ALL=C apt-get -s --no-install-recommends --no-remove install "${login_packages[@]}" > login-plan
+LC_ALL=C apt-get -s --no-install-recommends --no-remove install "${login_packages[@]}" gnome-firmware gnome-software-plugin-flatpak > login-plan
 mapfile -t runtime < <(awk '/^Inst / && $2 !~ /^(a5os-|xdg-desktop-portal-gnome$)/ {print $2}' login-plan)
 if (( ${#runtime[@]} )); then (cd login-deps && apt-get download "${runtime[@]}"); fi
 # Copy only the directories dpkg updates. Other shared data stays read-only.
@@ -139,7 +139,6 @@ if [[ -d deps/usr/share/fonts ]]; then
   cp -R deps/usr/share/fonts/. share/fonts/
 fi
 # Give dpkg private copies of the Ubuntu Firefox transitional package's files.
-# Only the Snap side of the browser transaction needs a fixture.
 mkdir -p share/doc share/lintian/overrides
 cp -R /usr/share/doc/plymouth-theme-spinner share/doc/
 for package in gnome-text-editor loupe papers papers-common nautilus nautilus-data nautilus-sendto ubuntu-desktop ubuntu-desktop-minimal xdg-desktop-portal-gnome ptyxis flow-torrent a5os-sculta sculta a5os-greeter; do
@@ -196,6 +195,24 @@ if [[ -d /usr/share/a5os/stock ]]; then cp -R /usr/share/a5os share/; fi
 cp -R /usr/share/icons/hicolor share/icons/
 # dpkg needs writable binary paths. Keep the workstation /usr/bin read-only.
 cp -R --reflink=auto /usr/bin private-bin
+# Substitute a tiny snapd package in the private database. Its purge cannot
+# run real maintainer scripts, touch host data or require a running daemon.
+mkdir empty-snapd
+rm -f db/info/snapd.* private-bin/snap
+/usr/bin/python3 -I - <<'PY'
+from pathlib import Path
+status = Path('db/status')
+records = [r for r in status.read_text().strip().split('\n\n') if not r.startswith('Package: snapd\n')]
+records.append("""Package: snapd
+Status: install ok installed
+Architecture: amd64
+Version: 999
+Maintainer: Test <test@a5os.invalid>
+Description: Offline Snap fixture""")
+status.write_text('\n\n'.join(records) + '\n\n')
+PY
+echo /usr/bin/snap >db/info/snapd.list
+install -m755 tests/snap-fixture private-bin/snap
 # The rootless overlay cannot create dpkg backup links to lower-layer binaries.
 mkdir private-libexec
 cp /usr/libexec/xdg-desktop-portal-gnome private-libexec/
@@ -211,7 +228,7 @@ if [[ -x deps/usr/bin/ghostty ]]; then
   cp deps/usr/share/applications/com.mitchellh.ghostty.desktop share/applications/
   cp deps/usr/share/man/man1/ghostty.1.gz share/man/man1/
 fi
-for dir in aclocal bash-completion devhelp fish gir-1.0 info perl5 vala zsh nautilus apport bug thumbnailers xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
+for dir in swcatalog aclocal bash-completion devhelp fish gir-1.0 info perl5 vala zsh nautilus apport bug thumbnailers xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
   if [[ -d /usr/share/$dir ]]; then cp -R "/usr/share/$dir" share/; fi
 done
 for path in /usr/share/*; do
@@ -247,7 +264,7 @@ podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/d
   --volume /var/lib/apt/lists:/var/lib/apt/lists:ro \
   --tmpfs /var/lib/apt/lists/auxfiles \
   --volume "$tmp/apparmor.d:/etc/apparmor.d" --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
-  --volume "$tmp/tests/snap-fixture:/usr/lib/snapd/snapd:ro" --tmpfs /snap --tmpfs /var/lib/snapd \
+  --volume "$tmp/empty-snapd:/usr/lib/snapd:ro" --tmpfs /var/backups --tmpfs /var/lib/flatpak \
   --tmpfs /var/lib/greetd --tmpfs /var/lib/systemd --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
   --rootfs "$tmp/root" /bin/bash -eu -o pipefail <<'SANDBOX'
@@ -279,6 +296,7 @@ restore_terminal
 if compgen -G '/test/login-deps/*.deb' >/dev/null; then
   dpkg --install /test/login-deps/*.deb
 fi
+install -m755 /test/tests/flatpak-fixture /usr/bin/flatpak
 systemd-sysusers greetd.conf
 apt-mark auto ptyxis
 # Restore the Ubuntu baseline only inside the disposable offline container.
@@ -292,7 +310,8 @@ if compgen -G '/test/recovery/ubuntu-desktop_*.deb' >/dev/null; then
   dpkg --install /test/recovery/*.deb
 fi
 ding=/usr/share/gnome-shell/extensions/ding@rastersoft.com
-find "$stock" "$ding" -type f -exec sha256sum {} + > /tmp/stock-checksums
+snap_extensions=(/usr/share/gnome-shell/extensions/snapd-{prompting,search-provider}@canonical.com)
+find "$stock" "$ding" "${snap_extensions[@]}" -type f -exec sha256sum {} + > /tmp/stock-checksums
 sha256sum "$mode_file" /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override >> /tmp/stock-checksums
 sha256sum /usr/bin/gnome-control-center /usr/share/wayland-sessions/ubuntu.desktop /usr/share/gnome-background-properties/*-wallpapers.xml >> /tmp/stock-checksums
 before=$(gsettings get "$dock" click-action)
@@ -311,10 +330,12 @@ if ! dpkg-query -W -f='${db:Status-Status}' ubuntu-insights 2>/dev/null | grep -
   dpkg --install /tmp/insights.deb
 fi
 touch /tmp/fail-snapshot
-if ./a5os apply </dev/null; then exit 1; fi
+if ./a5os apply <<<'REMOVE SNAP'; then exit 1; fi
 test -e /tmp/snapshot-attempted
 test ! -e /tmp/firefox-removed
-test ! -e /tmp/firefox-forgotten
+test -x /usr/bin/snap
+test ! -L /etc/apt/preferences.d/a5os-no-snap.pref
+grep -Fq 'snapd-prompting@canonical.com' "$mode_file"
 [[ $(dpkg-query -W -f='${db:Status-Status}' ubuntu-insights) == installed ]]
 [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true) == "$firefox_before" ]]
 # A missing Ghostty launcher must stop the switch before removing Ptyxis.
@@ -330,10 +351,37 @@ apt-mark manual ptyxis
 test -x /usr/bin/ptyxis
 apt-mark auto ptyxis
 rm /tmp/fail-snapshot
-./a5os apply </dev/null
+./a5os apply <<<'REMOVE SNAP'
 (cd / && sha256sum --check /test/textures.sha256)
 test -e /tmp/firefox-removed
-test -e /tmp/firefox-forgotten
+test ! -e /usr/bin/snap
+for extension in "${snap_extensions[@]}"; do test ! -e "$extension"; done
+test -s /var/backups/a5os-snap-*/12.tar
+test -s /var/backups/a5os-snap-*/42.tar
+test -L /etc/apt/preferences.d/a5os-no-snap.pref
+apt-cache policy snapd | grep -F 'Candidate: (none)'
+test -x /usr/bin/gnome-software
+test -x /usr/bin/gnome-firmware
+test -x /usr/lib/a5os/agent-chromium
+mkdir -m700 /tmp/browser-home
+HOME=/tmp/browser-home XDG_DATA_DIRS=/usr/share/ubuntu:/var/lib/flatpak/exports/share:/usr/share \
+    /usr/bin/python3 -I - <<'PY'
+import runpy
+from gi.repository import Gio
+
+browser = runpy.run_path('/usr/share/a5os/browser.py')
+shell = Gio.Settings.new('org.gnome.shell')
+key = 'favorite-apps'
+browser['associations'](personal=True)
+assert shell.get_user_value(key) is None
+assert 'org.chromium.Chromium.desktop' in shell.get_strv(key)
+shell.set_strv(key, ['custom.desktop', 'firefox_firefox.desktop', 'chromium_chromium.desktop',
+                     'snap-store_snap-store.desktop', 'firmware-updater_firmware-updater.desktop'])
+for _ in range(2):
+    browser['associations'](personal=True)
+    assert shell.get_strv(key) == ['custom.desktop', 'org.chromium.Chromium.desktop',
+                                  'org.gnome.Software.desktop', 'org.gnome.Firmware.desktop']
+PY
 /usr/lib/a5os-greeter/select --verify
 test "$(cat /etc/X11/default-display-manager)" = /usr/sbin/greetd
 test "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/greetd.service
@@ -388,7 +436,7 @@ test -x /usr/libexec/xdg-desktop-portal-gnome
 /usr/bin/python3 -I /usr/share/a5os/cleanup.py image C
 apt-get check
 apt-get -s dist-upgrade >/tmp/dist-upgrade
-if grep -E '^Inst nautilus |^Remv (ubuntu-session|gnome-shell|a5os-desktop) ' /tmp/dist-upgrade; then exit 1; fi
+if grep -E '^Inst (nautilus|snapd) |^Remv (ubuntu-session|gnome-shell|a5os-desktop) ' /tmp/dist-upgrade; then exit 1; fi
 test -s "$replacement/extension.js"
 test -s /usr/share/gnome-shell/extensions/greeter@a5os/gdm.css
 test -s /usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf
@@ -445,7 +493,7 @@ test -x /usr/bin/gnome-control-center
 grep -Fq 'exec /usr/bin/a5os-settings "$@"' /usr/bin/gnome-control-center
 test ! -e /usr/share/a5os/settings/system/about/cc-about-page.ui
 test ! -e /usr/share/a5os/settings/ubuntu/cc-ubuntu-panel.ui
-if grep -E "web-search-provider@|snapd-search-provider@" "$mode_file"; then exit 1; fi
+if grep -E "web-search-provider@|snapd-search-provider@|snapd-prompting@" "$mode_file"; then exit 1; fi
 app=/usr/share/a5os/welcome
 test -f /usr/lib/systemd/user/gnome-session.target.wants/a5os-welcome.service
 desktop-file-validate /usr/share/applications/org.a5os.Welcome.desktop
@@ -505,7 +553,7 @@ done
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
 [[ $(readlink -f "$link") == "$original" ]]
 [[ ! -L /etc/xdg/fastfetch/config.jsonc ]]
-[[ ! -L $entry ]]
+[[ ! -L $entry && ! -L /etc/apt/preferences.d/a5os-no-snap.pref ]]
 cmp /test/alarm.desktop "/etc/xdg/autostart/$alarm"
 [[ ! -e $app && ! -e /usr/share/applications/org.a5os.Welcome.desktop ]]
 [[ ! -e /usr/bin/a5os-agent && ! -L /usr/bin/agent-worktree ]]

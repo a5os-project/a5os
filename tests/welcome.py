@@ -209,6 +209,7 @@ class TestWelcome(unittest.TestCase):
         for name, command in [
             ('Displays', ['/usr/bin/a5os-settings', 'display']),
             ('Network', ['/usr/bin/a5os-settings', 'network']),
+            ('Firmware', ['/usr/bin/gnome-firmware']),
             ('Software Updater', ['/usr/bin/a5os-settings', 'updates']),
             ('My account', ['/usr/bin/a5os-settings', 'system', 'users']),
             ('Online Accounts', ['/usr/bin/gnome-online-accounts-gtk']),

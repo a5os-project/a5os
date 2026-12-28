@@ -1,4 +1,7 @@
 interest-noawait /usr/share/gnome-shell/extensions/ding@rastersoft.com
+interest-noawait /usr/share/gnome-shell/extensions/snapd-search-provider@canonical.com
+interest-noawait /usr/share/gnome-shell/extensions/snapd-prompting@canonical.com
+interest-noawait /usr/bin/snap
 interest-noawait /usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com
 interest-noawait /usr/share/gnome-shell/modes/ubuntu.json
 interest-noawait /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override

@@ -144,12 +144,12 @@ limits and usage even when the host still has free RAM.
 
 Bind a development server to loopback. After it starts, run
 `agent-browser http://127.0.0.1:3000/`. Chromium runs headless with sandboxing
-enabled and a temporary profile below `~/snap/chromium/common/p2-agents`.
+enabled and a temporary profile below `~/.var/app/org.chromium.Chromium/cache/a5os-agents`.
 The command prints the PNG path under `~/Agents/screenshots`. It discards the
 profile on exit. A screenshot cannot verify interactive behavior. Exercise
 the affected controls in a dedicated test profile and inspect the results.
 Keep personal profiles, sign-ins, clipboard contents and the physical display
-out of tests. The browser command requires the Chromium Snap installed by
+out of tests. The browser command requires the system Chromium Flatpak installed by
 the A5OS transformation.
 
 For interactions, save a trusted Python file such as `check.py`:
@@ -170,7 +170,7 @@ or test failure. Avoid using personal accounts or secrets in this profile.
 ## When a job fails
 
 * If a job runs out of memory, check `agent-status NAME` and `agent-doctor`
-  before retrying. Reduce build parallelism first. Snap can place Chromium
+  before retrying. Reduce build parallelism first. Flatpak can place Chromium
   in a separate systemd scope, so check overall memory pressure too.
 * If commands differ between shells, compare `type -a COMMAND` with
   `agent-job bash -c 'type -a COMMAND'`. Install project dependencies from

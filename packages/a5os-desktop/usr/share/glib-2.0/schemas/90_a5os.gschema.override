@@ -97,7 +97,7 @@ picture-uri='file:///usr/share/backgrounds/a5os/horizon-day.jpg'
 picture-uri-dark='file:///usr/share/backgrounds/a5os/horizon-dusk.jpg'
 
 [org.gnome.shell:ubuntu]
-favorite-apps=['chromium_chromium.desktop', 'io.github.andershfranzen.Harbor.desktop', 'org.a5os.Editor.desktop', 'com.mitchellh.ghostty.desktop']
+favorite-apps=['org.chromium.Chromium.desktop', 'io.github.andershfranzen.Harbor.desktop', 'org.a5os.Editor.desktop', 'com.mitchellh.ghostty.desktop']
 
 [org.gnome.shell.extensions.ding:ubuntu]
 show-trash=false

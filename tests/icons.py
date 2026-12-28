@@ -15,8 +15,8 @@ share = desktop / 'usr/share'
 
 
 def references():
-    names = {'com.mitchellh.ghostty', 'flow', 'chromium_chromium', 'snap-store_snap-store',
-             'firmware-updater_firmware-updater', 'desktop-security-center_desktop-security-center',
+    names = {'com.mitchellh.ghostty', 'flow', 'org.chromium.Chromium', 'org.gnome.Software',
+             'org.gnome.Firmware',
              'org.gnome.Calculator', 'org.gnome.DiskUtility', 'folder', 'folder-download',
              'user-home', 'battery-level-60-charging-symbolic', 'network-wireless-disabled-symbolic'}
     sources = [share / 'gnome-shell/extensions', share / 'a5os', Path('harbor/src'),

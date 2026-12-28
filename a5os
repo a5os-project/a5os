@@ -21,7 +21,8 @@ Usage: ./a5os build
 build   Create the .deb files and SHA256SUMS in dist/.
 plan    Review changes, check NVIDIA graphics and simulate APT with current indexes.
         Add --defaults to print the full desktop settings override.
-apply   Install packages, set Ghostty, Chromium and Flow defaults and remove stock Ptyxis and Firefox.
+apply   Install packages, set Ghostty, Flathub Chromium and Flow defaults and remove stock Ptyxis.
+        Export Snap backups and remove Snap after explicit confirmation.
         Replace Ubuntu Dock, configure greetd for next boot and install recommended NVIDIA drivers.
 verify  Check package versions, installed files and Ubuntu session defaults.
 version Show the current build version or advance VERSION before building.
@@ -31,7 +32,7 @@ updates Show installed A5OS packages and simulate their available upgrades.
 
 A5OS includes the desktop, development tools and rootless containers by default.
 Only apply and channel --apply change the system. Apply purges optional packages
-listed by plan. Its temporary Firefox snapshot is deleted after migration.
+listed by plan. Snap exports remain in /var/backups.
 Run as your desktop user to update your browser associations and dock pins.
 HELP
 }
@@ -106,6 +107,7 @@ verify() {
   /usr/bin/python3 -I /usr/share/a5os/cleanup.py verify
   /usr/bin/python3 -I /usr/share/a5os/terminal.py verify
   /usr/bin/python3 -I /usr/share/a5os/browser.py verify
+  /usr/bin/python3 -I /usr/share/a5os/snap_migration.py verify
   [[ -x /usr/bin/flow && -x /usr/bin/a5os-agent ]] || die 'Flow or the agent tools are missing'
   /usr/bin/python3 -I /usr/share/a5os/flow.py verify
   changed=$(dpkg --verify flow-torrent) || die 'Cannot verify Flow package'
@@ -150,7 +152,7 @@ build_desktop() {
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
   chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
-  chmod 755 "$tree/usr/lib/a5os/settings" "$tree/usr/lib/systemd/system-generators/a5os-issue"
+  chmod 755 "$tree/usr/lib/a5os/agent-chromium" "$tree/usr/lib/a5os/settings" "$tree/usr/lib/systemd/system-generators/a5os-issue"
   install -m755 "$input/postinst" "$input/prerm" "$tree/DEBIAN/"
   install -m644 "$input/triggers" "$tree/DEBIAN/"
   # Keep the two-step plugin's keyboard and encrypted-drive prompt artwork
@@ -240,9 +242,10 @@ if [[ $action == plan ]]; then
   cat <<'SUMMARY'
 
 Before applying
-  Back up Firefox data separately. Chromium becomes the default browser.
-  A5OS removes Firefox (deb and Snap) and deletes its temporary snapshot
-  after successful migration. Ghostty replaces stock Ptyxis and its dock pins.
+  Install system-wide Flathub Chromium and GNOME Software with Flatpak.
+  Close Snap apps and back up data separately. Migration affects every account.
+  Snapshots are exported before removal. Profiles do not transfer to Flatpak.
+  Ghostty replaces stock Ptyxis and its dock pins.
   Manually installed terminals stay installed.
   Package removal and boot changes affect the whole computer.
 
@@ -264,20 +267,19 @@ Boot
   A5OS selects greetd at next boot and retains an installed GDM for recovery.
   Register the A5OS splash at priority 120 and request an initramfs update.
 SUMMARY
-  if [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null) == installed ]]; then
-    dpkg --no-act --log=/dev/null --remove firefox
-  fi
+  /usr/bin/python3 -I "$src/packages/a5os-desktop/usr/share/a5os/snap_migration.py" plan
   /usr/bin/python3 -I "$src/packages/a5os-desktop/usr/share/a5os/boot-label.py" plan
   printf '\nAPT simulation only. No system changes.\n'
   apt-get -s --no-remove install "${files[@]}"
 else
   echo "Ghostty becomes the default terminal. Automatically installed Ptyxis will be removed."
-  echo "Chromium becomes the default. Firefox deb and Snap will be removed. Back up Firefox data separately. The temporary Snap backup is deleted on success."
+  echo "Flathub Chromium becomes the default. Close Snap apps and back up data before confirming Snap removal."
   admin=()
   if (( EUID != 0 )); then admin=(sudo); fi
   "${admin[@]}" apt-get --no-remove install "${files[@]}"
   /usr/bin/python3 -I /usr/share/a5os/flow.py apply
   /usr/bin/python3 -I /usr/share/a5os/browser.py apply
+  "${admin[@]}" /usr/bin/python3 -I /usr/share/a5os/snap_migration.py apply
   /usr/bin/python3 -I /usr/share/a5os/terminal.py apply
   /usr/bin/python3 -I /usr/share/a5os/cleanup.py apply
   verify

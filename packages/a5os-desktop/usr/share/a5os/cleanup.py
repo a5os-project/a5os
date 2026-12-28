@@ -20,7 +20,7 @@ OPTIONAL = FILES + (
 APPS = (
     'gnome-text-editor', 'loupe', 'papers', 'papers-common', 'showtime', 'file-roller',
     'gnome-calendar', 'gnome-snapshot', 'deja-dup', 'shotwell', 'shotwell-common',
-    'simple-scan', 'usb-creator-gtk', 'usb-creator-common', 'thunderbird',
+    'simple-scan', 'usb-creator-gtk', 'usb-creator-common',
     'transmission-gtk', 'transmission-common',
     'gnome-terminal', 'gnome-terminal-data',
     'remmina-plugin-rdp', 'remmina-plugin-secret', 'remmina-plugin-vnc',
@@ -32,10 +32,9 @@ APPS = (
     'libreoffice-style-yaru', 'libreoffice-style-elementary', 'libreoffice-style-colibre',
     'libreoffice-uiconfig-calc', 'libreoffice-uiconfig-impress', 'libreoffice-uiconfig-draw',
     'libreoffice-uiconfig-math', 'libreoffice-uiconfig-writer', 'libreoffice-uiconfig-common',
-    'sysprof', 'obconf', 'gnome-software-plugin-flatpak',
-    'gnome-software-plugin-deb', 'gnome-software', 'gnome-software-common',
+    'sysprof', 'obconf',
 )
-SHARED = ('libflatpak0', 'libvte-2.91-gtk4-0')
+SHARED = ('libvte-2.91-gtk4-0',)
 CHINESE = (
     'ibus-libpinyin-common', 'ibus-table-cangjie-big', 'ibus-table-cangjie3',
     'ibus-table-cangjie5', 'libpinyin15', 'libpinyin-data',
@@ -222,7 +221,8 @@ def main(args):
     if plan_ptyxis and cache['ptyxis'].selected_state == apt_pkg.SELSTATE_HOLD:
         sys.exit('Ptyxis is held. Review the hold before transforming this machine.')
     if args[0] == 'apt':
-        for name in (*APPS, 'ptyxis'):
+        for name in (*APPS, 'ptyxis', 'snapd', 'firefox', 'thunderbird', 'chromium-browser',
+                     'gnome-software-plugin-snap'):
             if (name in cache and cache[name].version_list and name not in apps
                     and cache[name].current_state in (apt_pkg.CURSTATE_CONFIG_FILES, apt_pkg.CURSTATE_NOT_INSTALLED)):
                 exclude.append(name + '-')

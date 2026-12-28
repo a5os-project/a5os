@@ -1,0 +1,11 @@
+#!/bin/sh
+# Playwright uses fd 3 and 4 for its private pipe. Carry it across the
+# sandbox on stdin/stdout, without exposing a debugging port.
+set -eu
+for arg in "$@"; do
+    if [ "$arg" = --remote-debugging-pipe ]; then
+        exec /usr/bin/flatpak run --system --nofilesystem=home --command=sh org.chromium.Chromium//stable \
+            -c 'exec /app/bin/chromium "$@" 3<&0 4>&1 </dev/null >&2' chromium "$@" <&3 >&4
+    fi
+done
+exec /usr/bin/flatpak run --system --nofilesystem=home org.chromium.Chromium//stable "$@"

@@ -3,7 +3,6 @@ set -euo pipefail
 script_file=$(realpath "${BASH_SOURCE[0]}")
 cd "$HOME"
 # Standalone Ubuntu Desktop installer. Run with bash as your regular user.
-# P2_X_POLICY=0 uses a window shortcut without changing Chromium policy.
 # P2_EXTRAS=0 omits the optional GNOME extensions.
 arch=$(dpkg --print-architecture)
 . /etc/os-release
@@ -13,10 +12,15 @@ export PATH="$HOME/.local/bin:$HOME/.local/agy/bin:$HOME/.agy/bin:$PATH"
 fetch() {
   curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$1" -o "$2"
 }
+install_flatpak() {
+  sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || return 1
+  flatpak info --system "$1" stable >/dev/null 2>&1 || sudo flatpak install --system -y flathub "$1//stable"
+}
 install_app() {
   local asset url digest
   case "$1" in
-    discord|spotify) snap list "$1" >/dev/null 2>&1 || sudo snap install "$1" ;;
+    discord) install_flatpak com.discordapp.Discord ;;
+    spotify) install_flatpak com.spotify.Client ;;
     claude-desktop)
       fetch https://downloads.claude.ai/claude-desktop/key.asc "$tmp/key.asc" &&
       sudo install -m644 "$tmp/key.asc" /usr/share/keyrings/claude-desktop-archive-keyring.asc &&
@@ -63,7 +67,7 @@ install_app() {
       fetch "$url" "$tmp/$1.sh" && bash "$tmp/$1.sh" && "$1" --version ;;
   esac
 }
-desktop_packages=(file xdg-utils snapd gnome-shell-extension-manager python3-gi curl jq)
+desktop_packages=(file xdg-utils flatpak gnome-shell-extension-manager python3-gi curl jq)
 dock_id=dash-to-dock@micxgx.gmail.com
 if [[ -x /usr/bin/a5os-dock && -f /usr/share/gnome-shell/extensions/dock@a5os/metadata.json ]]; then
   dock_id=dock@a5os
@@ -93,9 +97,10 @@ JS
   echo '#panel { background-color: rgba(20, 20, 22, 0.88); }' > "$dir/stylesheet.css"
 }
 setup_browser() {
-  local id=chromium_chromium.desktop mime
-  snap list chromium >/dev/null 2>&1 || sudo snap install chromium || return 1
-  [[ -f /var/lib/snapd/desktop/applications/$id ]] || return 1
+  local id=org.chromium.Chromium.desktop mime
+  install_flatpak org.chromium.Chromium || return 1
+  [[ -f /var/lib/flatpak/exports/share/applications/$id ]] || return 1
+  export XDG_DATA_DIRS="/var/lib/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
   xdg-settings set default-web-browser "$id" || return 1
   for mime in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do
     xdg-mime default "$id" "$mime" || return 1
@@ -138,11 +143,11 @@ dock() {
 import sys
 from pathlib import Path
 from gi.repository import Gio, GLib
-roots = [Path(p)/'applications' for p in [GLib.get_user_data_dir(), *GLib.get_system_data_dirs(), '/var/lib/snapd/desktop']]
+roots = [Path(p)/'applications' for p in [GLib.get_user_data_dir(), *GLib.get_system_data_dirs(), '/var/lib/flatpak/exports/share']]
 groups = [
-    ('chromium_chromium.desktop', 'chromium.desktop'),
-    ('discord_discord.desktop', 'discord.desktop'),
-    ('spotify_spotify.desktop', 'spotify.desktop'),
+    ('org.chromium.Chromium.desktop', 'chromium.desktop'),
+    ('com.discordapp.Discord.desktop', 'discord.desktop'),
+    ('com.spotify.Client.desktop', 'spotify.desktop'),
     ('t3code.desktop', 't3code-nightly.desktop'),
     ('p2-x.desktop',),
     ('org.gnome.Nautilus.desktop',),
@@ -209,8 +214,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 PY
 }
 x_app() {
-  local data="${XDG_DATA_HOME:-$HOME/.local/share}" policy=/var/snap/chromium/current/policies/managed
-  local icon=chromium_chromium
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local icon=org.chromium.Chromium
   mkdir -p "$data/applications" "$data/icons" "$lib"
   if fetch 'https://abs.twimg.com/responsive-web/client-web/icon-ios.77d25eba.png' "$run/x.png" &&
       [[ $(file -b --mime-type "$run/x.png") == image/png ]]; then
@@ -221,12 +226,12 @@ x_app() {
 #!/usr/bin/env bash
 # Prefer Chromium's installed app ID when its desktop entry is available.
 shopt -s nullglob
-for f in "${XDG_DATA_HOME:-$HOME/.local/share}/applications/"chrome-*.desktop "$HOME"/snap/chromium/{common,current}/.local/share/applications/chrome-*.desktop; do
+for f in "${XDG_DATA_HOME:-$HOME/.local/share}/applications/"chrome-*.desktop "$HOME"/.var/app/org.chromium.Chromium/data/applications/chrome-*.desktop; do
   if grep -qx 'Name=X' "$f" && [[ ${f##*/} =~ ^chrome-([a-p]{32})-Default.desktop$ ]]; then
-    exec /snap/bin/chromium --app-id="${BASH_REMATCH[1]}"
+    exec flatpak run --system org.chromium.Chromium//stable --app-id="${BASH_REMATCH[1]}"
   fi
 done
-exec /snap/bin/chromium --app=https://x.com/
+exec flatpak run --system org.chromium.Chromium//stable --app=https://x.com/
 LAUNCH
   chmod 755 "$lib/x-launch"
   cat > "$data/applications/p2-x.desktop" <<LAUNCH
@@ -249,19 +254,7 @@ if 'p2-x.desktop' not in pins:
     shell['favorite-apps']=pins
 Gio.Settings.sync()
 PY
-  if [[ ${P2_X_POLICY:-1} == 0 ]]; then echo 'X pinned in Chromium app-window mode only.'; return 0; fi
-  if [[ ! -d /var/snap/chromium/current ]]; then echo 'Chromium snap unavailable for PWA policy'; return 1; fi
-  local f
-  for f in "$policy"/*.json; do
-    [[ -f $f && ${f##*/} != p2-x.json ]] || continue
-    if grep -q WebAppInstallForceList "$f"; then
-      echo 'Existing Chromium app policy preserved. X pinned in app-window mode only.'
-      return 0
-    fi
-  done
-  echo '{"WebAppInstallForceList":[{"url":"https://x.com/","default_launch_container":"window","fallback_app_name":"X","create_desktop_shortcut":false}]}' > "$run/p2-x.json"
-  sudo install -Dm644 "$run/p2-x.json" "$policy/p2-x.json" || return 1
-  echo 'X policy installed for Chromium Snap. Reopen Chromium online to finish installing X.'
+  echo 'X pinned as a Chromium app window.'
 }
 extra_extensions() (
   local major uuid path pk schema
@@ -379,7 +372,7 @@ pause_step() {
 }
 open_app() {
   local title=$1 id=$2 file dir
-  for dir in "$appsdir" /usr/share/applications /var/lib/snapd/desktop/applications; do
+  for dir in "$appsdir" /usr/share/applications /var/lib/flatpak/exports/share/applications; do
     file="$dir/$id.desktop"
     if [[ -f $file ]]; then
       if ask "Open $title for sign-in?"; then
@@ -421,8 +414,8 @@ cli agy login --status
 open_app 'ChatGPT / Codex' chatgpt
 open_app 'Claude Desktop' com.anthropic.Claude
 open_app 'T3 Code Nightly' t3code
-open_app Discord discord_discord
-open_app Spotify spotify_spotify
+open_app Discord com.discordapp.Discord
+open_app Spotify com.spotify.Client
 open_app X p2-x
 echo 'Guide complete. Reopen Workstation Sign-ins to finish deferred accounts.'
 pause_step
@@ -463,14 +456,9 @@ setup_tailscale() (
 check() {
   local failed=0
   dock verify || failed=1
-  timeout -k 2 6 snap list chromium || failed=1
-  if [[ -f /var/snap/chromium/current/policies/managed/p2-x.json ]]; then
-    echo 'X policy present. Confirm registration in Chromium at chrome://apps.'
-  else
-    echo 'X launcher only or external Chromium policy.'
-  fi
+  flatpak info --system --show-ref org.chromium.Chromium stable || failed=1
   gsettings get org.gnome.shell favorite-apps | grep -F p2-x.desktop || failed=1
-  [[ $(xdg-settings get default-web-browser) == chromium_chromium.desktop ]] || failed=1
+  [[ $(xdg-settings get default-web-browser) == org.chromium.Chromium.desktop ]] || failed=1
   gnome-extensions list --active | grep -Fx "$style_id" || failed=1
   tailscale version || failed=1
   systemctl is-active tailscaled || failed=1
@@ -486,7 +474,10 @@ check() {
   for tool in gcc g++ git cmake ninja clang python3 pipx node npm claude agy; do
     "$tool" --version | sed -n '1p' || failed=1
   done
-  if [[ $arch == amd64 ]]; then timeout -k 2 6 snap list discord spotify || failed=1; fi
+  if [[ $arch == amd64 ]]; then
+    flatpak info --system --show-ref com.discordapp.Discord stable || failed=1
+    flatpak info --system --show-ref com.spotify.Client stable || failed=1
+  fi
   podman info --format '{{.Host.Security.Rootless}}' | grep -Fx true || failed=1
   dpkg-query -W claude-desktop chatgpt || failed=1
   if read -r pkg < "$HOME/.local/state/p2-setup/t3-package"; then
@@ -721,7 +712,7 @@ case $action in
       echo 'Stop active agent workspaces before updating.'; exit 1
     fi
     case ${1:-} in
-      playwright) "$pw/pip" install --upgrade playwright; if [[ ! -x /snap/bin/chromium ]]; then "$pw/playwright" install chromium; fi ;;
+      playwright) "$pw/pip" install --upgrade playwright; "$pw/playwright" install chromium ;;
       claude) claude update ;;
       codex)
         if [[ $(readlink -f "$(command -v codex)") == "$HOME/.local/lib/node_modules/@openai/codex/"* ]]; then
@@ -745,28 +736,14 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 test = sys.argv[1:] in (['--test'], ['--display-test'])
 headless = sys.argv[1:] == ['--test']
-snap = Path('/snap/bin/chromium')
-profiles = Path.home()/'snap/chromium/common/p2-agents'
-if snap.exists():
-    profiles.mkdir(mode=0o700,parents=True,exist_ok=True)
-with sync_playwright() as pw, tempfile.TemporaryDirectory(dir=profiles if snap.exists() else None) as tmp:
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     transient = test or os.environ.get('AGENT_ONESHOT') == '1'
     profile = tmp if transient else os.environ['AGENT_PROFILE']
-    if snap.exists() and not transient:
-        name = os.environ['AGENT_WORKSPACE']
-        if not name or Path(name).name != name or name in ('.','..'):
-            raise ValueError('Invalid agent workspace')
-        profile = str(profiles/name)
     env = os.environ.copy()
     env.pop('WAYLAND_DISPLAY',None)
     env['XDG_SESSION_TYPE']='x11'
-    # Snap needs the user systemd bus for process tracking. Keep the virtual X display.
-    bus = Path(env.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))/'bus'
-    if snap.exists() and bus.is_socket():
-        env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
     ctx = pw.chromium.launch_persistent_context(profile, headless=headless, env=env,
         args=[] if headless else ["--ozone-platform=x11"],
-        executable_path=str(snap) if snap.exists() else None,
         chromium_sandbox=True, viewport=dict(width=1600, height=900))
     try:
         page = ctx.pages[0]
@@ -898,7 +875,7 @@ Use these defaults for authorized development work. Follow the user's requests a
 - For concurrent tasks in the same repository, use an existing dedicated worktree or run `agent-worktree NAME` from the repository. Work in the path it prints. Choose a unique short name. A new worktree starts at HEAD and excludes uncommitted edits. Never discard changes, switch someone else's branch or remove someone else's worktree.
 - For CPU or I/O intensive builds and test suites, use `agent-job COMMAND [ARGS...]`. It runs in the current directory with lower priority and shared resource limits. For a long command that needs to prevent sleep, use `agent-job agent-run COMMAND [ARGS...]`. Keep ordinary interactive work responsive.
 - For a persistent terminal, run `agent-start NAME --detach` or `agent-desktop NAME --detach` for a dedicated virtual display. Use only your own named session. Run commands with `tmux -L p2-NAME send-keys -t work 'COMMAND' Enter` and inspect results with `tmux -L p2-NAME capture-pane -pt work`. Check with `agent-list` or `agent-status`. A human can reconnect with `agent-attach NAME`. Stop your own finished session with `agent-stop NAME`. Sessions survive terminal closure, not reboot.
-- For frontend changes, run the app on localhost, exercise the affected interactions and inspect screenshots before declaring success. Use `agent-browser URL` for screenshots on an isolated virtual display. It prints a PNG path under ~/Agents/screenshots. Use ~/.local/share/p2/playwright/bin/python for interaction tests. When using Ubuntu's Chromium Snap, use /snap/bin/chromium, sandboxing enabled and a fresh profile under ~/snap/chromium/common/p2-agents. Never reuse the human's browser profile, desktop, clipboard or personal sign-ins for development tests.
+- For frontend changes, run the app on localhost, exercise the affected interactions and inspect screenshots before declaring success. Use `agent-browser URL` for screenshots on an isolated virtual display. It prints a PNG path under ~/Agents/screenshots. Use ~/.local/share/p2/playwright/bin/python for interaction tests. Keep the Chromium sandbox enabled and use a fresh profile. Never reuse the human's browser profile, desktop, clipboard or personal sign-ins for development tests.
 - Run relevant tests, lint and builds. Inspect the final diff. Report what passed and what remains unverified. Keep services on loopback by default. Prefer rootless Podman for isolated builds. Do not expose secrets or change permissions to get around a failed check.
 - Clean up the temporary processes, files and containers you created once they are no longer needed. Preserve useful artifacts and outstanding changes. Use `agent-clean` for a read-only disk report and `agent-doctor` for workstation diagnostics. Helpers normally live in ~/.local/bin. If a helper is unavailable, use an appropriate project-local equivalent and note any limitations.
 GUIDE
@@ -909,8 +886,7 @@ GUIDE
   done
 }
 agents() {
-  apt_install "${agents_pkgs[@]}" nodejs npm snapd
-  if [[ ! -x /snap/bin/chromium ]]; then sudo snap install chromium; fi
+  apt_install "${agents_pkgs[@]}" nodejs npm
   if ! command -v codex >/dev/null; then
     npm install --global --prefix "$HOME/.local" @openai/codex
   fi
@@ -919,7 +895,7 @@ agents() {
   local v=$HOME/.local/share/p2/playwright
   if [[ ! -x $v/bin/python ]]; then python3 -m venv "$v"; fi
   "$v/bin/pip" install playwright
-  if [[ ! -x /snap/bin/chromium ]]; then "$v/bin/playwright" install chromium; fi
+  "$v/bin/playwright" install chromium
   "$v/bin/python" "$lib/browser.py" --test
 }
 doctor() {
@@ -938,11 +914,10 @@ perform_step() {
       apt_install flatpak
       sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
       flatpak remotes --system --columns=name | grep -Fx flathub ;;
-    browser) apt_install snapd xdg-utils; setup_browser ;;
+    browser) apt_install flatpak xdg-utils; setup_browser ;;
     x|x-shortcut)
-      apt_install snapd curl file python3-gi
-      snap list chromium >/dev/null 2>&1 || sudo snap install chromium
-      if [[ $step == x-shortcut ]]; then export P2_X_POLICY=0; else export P2_X_POLICY=1; fi
+      apt_install flatpak curl file python3-gi
+      install_flatpak org.chromium.Chromium
       x_app ;;
     extras) apt_install curl jq python3-gi gnome-shell-extension-manager; extra_extensions ;;
     tailscale)
@@ -951,7 +926,7 @@ perform_step() {
         apt_install gnome-shell-extension-appindicator
       fi
       setup_tailscale ;;
-    discord|spotify) apt_install snapd; install_app "$step" ;;
+    discord|spotify) apt_install flatpak; install_app "$step" ;;
     t3-nightly|claude-desktop|chatgpt|claude|agy)
       apt_install curl jq
       install_app "$step" ;;
@@ -1027,7 +1002,7 @@ sections = {
         (
             "agents",
             "Agent workspaces",
-            "Codex CLI, global instructions, tmux, resource controls, Playwright and isolated displays. Includes Chromium Snap.",
+            "Codex CLI, global instructions, tmux, resource controls, Playwright and isolated displays. Includes Playwright Chromium.",
         ),
         (
             "claude",
@@ -1080,12 +1055,12 @@ sections = {
             "Claude Desktop",
             "Add the official Anthropic APT repository and install Claude Desktop.",
         ),
-        ("discord", "Discord", "Install Discord from the Snap Store."),
-        ("spotify", "Spotify", "Install Spotify from the Snap Store."),
+        ("discord", "Discord", "Install Discord from Flathub."),
+        ("spotify", "Spotify", "Install Spotify from Flathub."),
         (
             "x",
             "X web app",
-            "Install Chromium, pin X and add a machine-wide web app policy. Press X to switch to a user-only shortcut.",
+            "Pin X as a Chromium Flatpak app window for this account.",
         ),
         (
             "accounts",
@@ -1115,20 +1090,19 @@ extras = {
     ),
     "x-shortcut": (
         "X shortcut",
-        "Install Chromium and pin X for this user without adding a machine-wide policy.",
+        "Pin X for this user in the Chromium Flatpak.",
     ),
 }
 titles = {**catalog, **extras}
 order = [k for k in catalog if k not in ("dock", "accounts")] + ["dock", "accounts"]
-defaults = set(order) - {"flatpak"}
+defaults = set(order)
 if os.getenv("P2_EXTRAS") == "0":
     defaults.discard("extras")
-policy = os.getenv("P2_X_POLICY", "1") != "0"
 local = {"files", "dock", "accounts", "workstation_instructions", "preview", "doctor"}
 
 
 def plan(selected):
-    return [("x-shortcut" if k == "x" and not policy else k) for k in order if k in selected]
+    return [k for k in order if k in selected]
 
 
 def duration(t):
@@ -1271,7 +1245,6 @@ BACK = (27, c.KEY_BACKSPACE, 127)
 
 
 def interface(win):
-    global policy
     try:
         c.curs_set(0)
     except c.error:
@@ -1477,7 +1450,7 @@ def interface(win):
             rows = h - 14
             for j, index in enumerate(visible(idx, len(items), rows)):
                 k, title, _ = items[index]
-                tag = ("Policy" if policy else "Shortcut") if k == "x" else ""
+                tag = "Shortcut" if k == "x" else ""
                 row(
                     7 + j,
                     (" [x]  " if k in selected else " [ ]  ") + title,
@@ -1488,8 +1461,7 @@ def interface(win):
             k = items[idx][0]
             block(
                 h - 7,
-                titles[k if k != "x" or policy else "x-shortcut"][1]
-                + (" X switches mode." if k == "x" and not policy else ""),
+                titles[k][1],
                 accent,
                 3,
             )
@@ -1513,8 +1485,6 @@ def interface(win):
                 idx = 0
             elif ch == 32:
                 selected.symmetric_difference_update([k])
-            elif ch == ord("x") and k == "x":
-                policy = not policy
             elif ch == ord("a"):
                 selected = set(order)
             elif ch == ord("n"):
@@ -1545,9 +1515,7 @@ def interface(win):
             block(h - 8, titles[steps[idx]][1], accent, 3)
             put(
                 h - 5,
-                "X adds a machine-wide Chromium policy."
-                if "x" in steps
-                else "Only listed components and their dependencies will run.",
+                "Only listed components and their dependencies will run.",
                 alert,
             )
             put(h - 3, "I  Install    Up/Down  Inspect    Esc  Edit    Q  Quit", bold)
@@ -1635,7 +1603,7 @@ def main():
   bash p2-setup.sh [--verbose] components  Run directly without review
 
   install       Default workstation setup
-  flatpak       Optional Flatpak CLI and system-wide Flathub
+  flatpak       Flatpak CLI and system-wide Flathub
   desktop       Desktop bundle including Chromium, X and favorites
   apps          App bundle including CLIs, Tailscale and favorites
   instructions  Refresh agent instructions
@@ -1644,7 +1612,7 @@ def main():
   login         Open the sign-in guide
 
 Example   bash p2-setup.sh t3-nightly discord
-Defaults  P2_X_POLICY=0 uses a shortcut. P2_EXTRAS=0 omits extra extensions.
+Defaults  P2_EXTRAS=0 omits extra extensions.
 Logs      ~/.local/state/p2-setup/run-*/   (quiet mode only)""")
         return 0
     if args == ["--list"]:
@@ -1652,7 +1620,7 @@ Logs      ~/.local/state/p2-setup/run-*/   (quiet mode only)""")
             print(group)
             for k, name, _ in items:
                 print(f"  {'gnome' if k == 'desktop' else k:<18} {name}")
-        print("  x-shortcut         X without a new policy")
+        print("  x-shortcut         X app window")
         return 0
     if os.getuid() == 0:
         sys.exit("Run as your desktop user. The installer invokes sudo when needed.")

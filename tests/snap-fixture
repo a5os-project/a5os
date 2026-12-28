@@ -1,47 +1,39 @@
 #!/bin/sh
-# The offline test container has no snapd. Record the order of browser operations.
+# The private dpkg root contains only this executable for the snapd package.
 set -eu
-saved_firefox() {
-    echo 'Set Snap Age Version Rev Size Notes'
-    echo '42 firefox 2026-12-27T16:53:00+01:00 1 1 12MB -'
-}
+old() { echo '12 firefox 2026-01-10T12:00:00+01:00 1 1 42MB auto'; }
+new() { echo '42 firefox 2026-12-27T16:53:00+01:00 1 1 12MB -'; }
 case "$*" in
     list)
-        echo 'Name Version Rev Tracking Publisher Notes'
-        if [ -e /snap/bin/chromium ]; then echo 'chromium 1 1 stable test -'; fi
-        if [ ! -e /tmp/firefox-removed ]; then echo 'firefox 1 1 stable test -'; fi ;;
-    'install chromium')
-        mkdir -p /snap/bin /var/lib/snapd/desktop/applications
-        ln -s /usr/bin/true /snap/bin/chromium
-        cat >/var/lib/snapd/desktop/applications/chromium_chromium.desktop <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=Chromium
-Exec=/snap/bin/chromium %U
-MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
-DESKTOP
-        ;;
-    'saved --abs-time firefox')
+        if [ ! -e /tmp/firefox-removed ]; then
+            echo 'Name Version Rev Tracking Publisher Notes'
+            echo 'firefox 1 1 stable test -'
+        else
+            echo "No snaps are installed yet. Try 'snap install hello-world'." >&2
+        fi ;;
+    'saved --abs-time')
         echo 'Set Snap Age Version Rev Size Notes'
-        echo '12 firefox 2026-01-10T12:00:00+01:00 1 1 42MB auto' ;;
+        old
+        if [ -f /tmp/firefox-saved ]; then new; fi ;;
     'save --abs-time firefox')
-        test -x /snap/bin/chromium
+        test -f /var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop
         touch /tmp/snapshot-attempted
         test ! -e /tmp/fail-snapshot
         touch /tmp/firefox-saved
-        saved_firefox ;;
-    'check-snapshot 42 firefox')
+        echo 'Set Snap Age Version Rev Size Notes'
+        new ;;
+    'check-snapshot 42'|'check-snapshot 12')
         test -e /tmp/firefox-saved
-        touch /tmp/firefox-checked ;;
+        touch "/tmp/checked-$2" ;;
+    'export-snapshot '*)
+        test -f "/tmp/checked-$2"
+        echo fixture >/tmp/fixture.zip
+        echo '{"format":1,"files":["fixture.zip"]}' >/tmp/export.json
+        tar -cf "$3" -C /tmp fixture.zip export.json
+        touch "/tmp/exported-$2" ;;
     'remove --purge firefox')
-        test -e /tmp/firefox-checked
+        test -e /tmp/exported-12
+        test -e /tmp/exported-42
         touch /tmp/firefox-removed ;;
-    'saved --abs-time --id=42')
-        test -e /tmp/firefox-removed
-        saved_firefox ;;
-    'forget 42 firefox')
-        test -e /tmp/firefox-removed
-        test ! -e /tmp/firefox-forgotten
-        touch /tmp/firefox-forgotten ;;
     *) exit 1 ;;
 esac

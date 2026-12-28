@@ -62,7 +62,7 @@ ffmpeg -v error -f lavfi -i color=c=orange:s=640x360:r=24 -t 25 -threads 2 -c:v 
 if ! env -i HARBOR_DISABLE_TAILSCALE=1 HOME="$tmp/home" USER="$(id -un)" PATH="$tmp/usr/bin:/usr/bin:/bin" LANG=C.UTF-8 \
   XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \
   XDG_STATE_HOME="$tmp/state" XDG_DATA_HOME="$tmp/data" XDG_CURRENT_DESKTOP=ubuntu:GNOME \
-  XDG_DATA_DIRS="$share/ubuntu:$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share:/var/lib/snapd/desktop" \
+  XDG_DATA_DIRS="$share/ubuntu:$share:/usr/share/ubuntu:/usr/share/gnome:/usr/share:/var/lib/flatpak/exports/share" \
   XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$share/glib-2.0/schemas" \
   GDK_BACKEND=wayland GSK_RENDERER=cairo WAYLAND_DISPLAY=lumen-test \
   LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" tmp="$tmp" A5OS_SHELL_BENCH="${A5OS_SHELL_BENCH:-0}" \

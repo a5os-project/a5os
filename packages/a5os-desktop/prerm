@@ -14,6 +14,11 @@ if [ "$1" = remove ]; then
         rmdir --ignore-fail-on-non-empty /etc/xdg/xdg-ubuntu/autostart /etc/xdg/xdg-ubuntu
     fi
 
+    preference=/etc/apt/preferences.d/a5os-no-snap.pref
+    if [ "$(readlink "$preference" || true)" = /usr/share/a5os/no-snap.pref ]; then
+        rm "$preference"
+    fi
+
     config=/etc/xdg/fastfetch/config.jsonc
     if [ "$(readlink "$config" || true)" = /usr/share/fastfetch/presets/a5os.jsonc ]; then
         rm "$config"

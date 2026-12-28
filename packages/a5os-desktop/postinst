@@ -28,6 +28,8 @@ if [ "$1" = configure ]; then
         "$themes/a5os/a5os.plymouth" 120
     dpkg-trigger --no-await update-initramfs
 
+    /usr/bin/python3 -I /usr/share/a5os/snap_migration.py protect
+
     config=/etc/xdg/fastfetch/config.jsonc
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then
         mkdir -p /etc/xdg/fastfetch
