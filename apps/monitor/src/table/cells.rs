@@ -202,6 +202,7 @@ fn value_cell(item: &gtk::ListItem, key: Column, table: &Rc<Table>) -> Render {
         match key {
             Cpu => "cpu",
             Memory => "ram",
+            Vram => "gpu",
             Read | Write => "disk",
             _ => "network",
         },
@@ -224,6 +225,11 @@ fn value_cell(item: &gtk::ListItem, key: Column, table: &Rc<Table>) -> Render {
             match key {
                 Cpu => label.set_label(&data.row.cpu_text),
                 Memory => label.set_label(&data.row.memory),
+                Vram => label.set_label(
+                    &value
+                        .map(crate::metrics::bytes)
+                        .unwrap_or_else(|| "—".into()),
+                ),
                 _ => {
                     if let Some(v) = value {
                         label.set_label(&format!("{}/s", crate::metrics::bytes(v)));

@@ -170,6 +170,12 @@ def shortcuts(keys, log):
     log.seek(0, 2)
     chord(keys, 't', ctrl)
     wait_for(lambda: 'A5OS-Monitor focused' in log.read(), 'Super+Ctrl+T did not open System Monitor')
+    keys.send(ctrl, True)
+    keys.tap(ord('m'))
+    keys.send(ctrl, False)
+    wait_for(lambda: 'A5OS-Mini pinned true' in log.read(), 'Mini Monitor did not stay on top')
+    chord(keys, 'w')
+    time.sleep(.3)
     chord(keys, 'w')
     time.sleep(.35)
     keys.tap(0x1008ff1d)  # XF86Calculator

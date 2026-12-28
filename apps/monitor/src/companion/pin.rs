@@ -1,8 +1,7 @@
 //! GTK 4 has no cross-desktop request for "Always on Top". Use the X11
-//! window manager protocol when available, and explain the desktop control
-//! elsewhere. Never fight the compositor by repeatedly raising the window.
+//! protocol or ask the A5OS Wayland extension to pin this window.
 use adw::prelude::*;
-use gtk::{accessible::Property, gdk, glib};
+use gtk::{accessible::Property, gdk, gio, glib};
 use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
 
 pub(super) fn install(window: &adw::ApplicationWindow, header: &adw::HeaderBar) {
@@ -15,8 +14,9 @@ pub(super) fn install(window: &adw::ApplicationWindow, header: &adw::HeaderBar) 
                 c"_NET_WM_STATE_ABOVE".as_ptr(),
             ) != 0
         };
+    let wayland = display.type_().name() == "GdkWaylandDisplay";
+    let help = a5os_ui::menu_button("view-pin-symbolic", "How to Keep on Top");
     if !supported {
-        let help = a5os_ui::menu_button("view-pin-symbolic", "How to Keep on Top");
         let text = gtk::Label::builder()
             .label("Your desktop controls window stacking. Right-click the title bar or press Alt+Space and choose “Always on Top” if available.")
             .wrap(true).max_width_chars(32)
@@ -25,7 +25,10 @@ pub(super) fn install(window: &adw::ApplicationWindow, header: &adw::HeaderBar) 
         popover.set_child(Some(&text));
         help.set_popover(Some(&popover));
         header.pack_start(&help);
-        return;
+        if !wayland {
+            return;
+        }
+        help.set_visible(false);
     }
     let pin = gtk::ToggleButton::builder()
         .icon_name("view-pin-symbolic")
@@ -34,6 +37,16 @@ pub(super) fn install(window: &adw::ApplicationWindow, header: &adw::HeaderBar) 
         .build();
     pin.update_property(&[Property::Label("Always on Top")]);
     header.pack_start(&pin);
+    if wayland {
+        pin.set_active(true);
+        pin.connect_clicked(glib::clone!(
+            #[weak]
+            help,
+            move |button| request_wayland(button, &help)
+        ));
+        window.connect_map(move |_| request_wayland(&pin, &help));
+        return;
+    }
     pin.connect_clicked(glib::clone!(
         #[weak]
         window,
@@ -41,6 +54,48 @@ pub(super) fn install(window: &adw::ApplicationWindow, header: &adw::HeaderBar) 
     ));
     pin.set_active(true);
     window.connect_map(move |window| request(window, pin.is_active()));
+}
+
+fn request_wayland(pin: &gtk::ToggleButton, help: &gtk::MenuButton) {
+    pin.set_sensitive(false);
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        pin,
+        #[weak]
+        help,
+        async move {
+            if let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await {
+                // The first map can precede Shell receiving the GTK surface metadata.
+                for delay in [0, 60, 180] {
+                    if delay != 0 {
+                        glib::timeout_future(std::time::Duration::from_millis(delay)).await;
+                    }
+                    if !pin.is_mapped() {
+                        return;
+                    }
+                    let result = bus
+                        .call_future(
+                            Some("org.gnome.Shell"),
+                            "/org/a5os/MiniMonitor",
+                            "org.a5os.MiniMonitor",
+                            "SetAbove",
+                            Some(&(pin.is_active(),).to_variant()),
+                            None,
+                            gio::DBusCallFlags::NO_AUTO_START,
+                            500,
+                        )
+                        .await;
+                    let Ok(reply) = result else { break };
+                    if reply.get::<(bool,)>() == Some((true,)) {
+                        pin.set_sensitive(true);
+                        return;
+                    }
+                }
+            }
+            pin.set_visible(false);
+            help.set_visible(true);
+        }
+    ));
 }
 
 // Xlib XClientMessageEvent. The XEvent union is 24 longs on both ABIs.

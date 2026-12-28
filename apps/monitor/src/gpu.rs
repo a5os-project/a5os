@@ -1,4 +1,4 @@
-//! Device-wide utilization only. Never launch vendor tools or walk process
+//! Device sensors and optional per-process NVIDIA allocations. Never launch vendor tools or walk process
 //! file descriptors for engine metrics.
 mod nvml;
 
@@ -145,19 +145,11 @@ impl Gpu {
         Self { model, cards, nvml }
     }
 
-    #[allow(dead_code)]
-    pub fn source(&self) -> &'static str {
-        match (self.nvml.is_some(), self.cards.is_empty()) {
-            (true, true) => "NVIDIA",
-            (true, false) => "NVIDIA and DRM",
-            (false, _) => "DRM",
-        }
-    }
-
-    // Retain the utilization-only API for callers without a details panel.
-    #[allow(dead_code)]
-    pub fn busiest(&self) -> Option<u32> {
-        self.sample().map(|sample| sample.usage)
+    pub fn allocations(&self) -> std::collections::HashMap<u32, u64> {
+        self.nvml
+            .as_ref()
+            .map(Nvml::allocations)
+            .unwrap_or_default()
     }
 
     pub fn sample(&self) -> Option<Sample> {
@@ -206,7 +198,7 @@ mod tests {
         fs::write(sensor.join("temp1_label"), "edge\n").unwrap();
         fs::write(sensor.join("temp1_input"), "47500").unwrap();
         let gpu = Gpu::from_drm(&root);
-        assert_eq!(gpu.source(), "DRM");
+        assert!(gpu.allocations().is_empty());
         let sample = gpu.sample().unwrap();
         assert_eq!(sample.model, "card1");
         assert_eq!(sample.usage, 83);
@@ -223,7 +215,7 @@ mod tests {
         assert_eq!(sample.shared, None);
         assert_eq!(sample.vram, None);
         fs::write(first.join("gpu_busy_percent"), "bad").unwrap();
-        assert!(gpu.busiest().is_none());
+        assert!(gpu.sample().is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }

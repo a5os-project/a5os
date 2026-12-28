@@ -33,7 +33,13 @@ fn measure_fixture() {
         )
         .unwrap();
     }
-    let mut sampler = Processes::default();
+    let mut sampler = Processes {
+        extras: Extras {
+            disk: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
     let mut times = Vec::new();
     for _ in 0..31 {
         let start = std::time::Instant::now();

@@ -3,7 +3,7 @@ pub use cores::core_kind;
 
 use crate::{
     gpu::Gpu,
-    process::{Group, Mode, Processes},
+    process::{Extras, Group, Mode, Processes},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -480,7 +480,12 @@ fn graphics(gpu: crate::gpu::Sample) -> Reading {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, mode: Option<Mode>) -> Snapshot {
+    pub fn suspend(&mut self) {
+        // Keep the accumulated history, but exclude time spent paused or hidden.
+        self.processes.suspend();
+    }
+
+    pub fn sample(&mut self, mode: Option<Mode>, extras: Extras) -> Snapshot {
         let now = Instant::now();
         let stat = fs::read_to_string("/proc/stat").unwrap_or_default();
         let current = cpu(&stat);
@@ -494,7 +499,8 @@ impl Sampler {
         }
         // A directory count is enough for Performance. Avoid opening and
         // formatting a stat file for every PID when the table is hidden.
-        let processes = if let Some(mode) = mode {
+        self.processes.extras = extras;
+        let mut processes = if let Some(mode) = mode {
             Some(
                 self.processes
                     .sample(Path::new("/proc"), delta.map(|d| d.0), mode)
@@ -545,6 +551,17 @@ impl Sampler {
         );
         let device = self.gpu.get_or_insert_with(Gpu::detect);
         let gpu = device.sample().map(graphics);
+        if extras.vram
+            && mode != Some(Mode::History)
+            && let Some((groups, _)) = &mut processes
+        {
+            let allocations = device.allocations();
+            if !allocations.is_empty() {
+                for group in groups {
+                    group.attribute_vram(&allocations);
+                }
+            }
+        }
         Snapshot {
             readings: [cpu, memory, disk, network, gpu],
             processes,

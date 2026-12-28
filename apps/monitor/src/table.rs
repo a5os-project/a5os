@@ -21,6 +21,7 @@ enum Column {
     Pid,
     Cpu,
     Memory,
+    Vram,
     Read,
     Write,
     Receive,
@@ -29,12 +30,13 @@ enum Column {
 }
 
 use Column::*;
-const COLUMNS: [(Column, &str, i32); 10] = [
+const COLUMNS: [(Column, &str, i32); 11] = [
     (Name, "Name", 146),
     (Owner, "Owner", 82),
     (Pid, "PID", 80),
     (Cpu, "CPU", 80),
     (Memory, "Memory", 110),
+    (Vram, "GPU memory", 124),
     (Read, "Read", 116),
     (Write, "Write", 116),
     (Receive, "Receive", 116),
@@ -42,11 +44,14 @@ const COLUMNS: [(Column, &str, i32); 10] = [
     (Actions, "", 90),
 ];
 
+const METRICS: usize = Actions as usize - Cpu as usize;
+
 impl Column {
     fn value(self, row: &Row) -> Option<f64> {
         match self {
             Cpu => Some(row.cpu),
             Memory => Some(row.rss as f64),
+            Vram => row.vram.map(|bytes| bytes as f64),
             Read => row.read_bps,
             Write => row.write_bps,
             Receive => row.rx_bps,
@@ -137,7 +142,7 @@ struct Slot {
 }
 
 impl Slot {
-    fn update(&mut self, data: Item, changed_peaks: &[bool; 6]) {
+    fn update(&mut self, data: Item, changed_peaks: &[bool; METRICS]) {
         let old = std::mem::replace(&mut self.data, data);
         if self.cells.is_empty() {
             return;
@@ -178,7 +183,7 @@ pub struct Table {
     groups: RefCell<Vec<Entry>>,
     expanded: RefCell<HashSet<OwnerName>>,
     icons: RefCell<HashMap<String, gio::Icon>>,
-    peaks: Cell<[f64; 6]>,
+    peaks: Cell<[f64; METRICS]>,
 }
 
 impl Table {
@@ -248,7 +253,7 @@ impl Table {
         let checks = COLUMNS
             .map(|(key, title, _)| {
                 let check = gtk::CheckButton::with_label(title);
-                check.set_active(!matches!(key, Read | Write | Receive | Send));
+                check.set_active(!matches!(key, Vram | Read | Write | Receive | Send));
                 if !matches!(key, Name | Actions) {
                     menu.append(&check);
                 }
@@ -298,7 +303,7 @@ impl Table {
                 for (key, _, width) in COLUMNS {
                     this.columns[key as usize].set_fixed_width(width);
                     this.checks[key as usize]
-                        .set_active(!matches!(key, Read | Write | Receive | Send));
+                        .set_active(!matches!(key, Vram | Read | Write | Receive | Send));
                 }
             }
         ));
@@ -366,6 +371,15 @@ impl Table {
             self.expanded.borrow_mut().insert(owner.clone());
         }
         self.refresh();
+    }
+
+    pub fn extras(&self) -> process::Extras {
+        let shown = |key: Column| self.columns[key as usize].is_visible();
+        process::Extras {
+            vram: shown(Vram),
+            disk: shown(Read) || shown(Write),
+            network: shown(Receive) || shown(Send),
+        }
     }
 
     fn configure(&self) {
@@ -516,7 +530,7 @@ impl Table {
         };
         self.count.set_label(&count);
         self.empty.set_visible(items.is_empty());
-        let mut peaks = [0f64; 6];
+        let mut peaks = [0f64; METRICS];
         for item in &items {
             for (peak, (key, _, _)) in peaks.iter_mut().zip(&COLUMNS[Cpu as usize..]) {
                 *peak = peak.max(key.value(&item.row).unwrap_or_default());
@@ -626,6 +640,7 @@ mod tests {
             rss: 0,
             cpu_text: "0.0%".into(),
             memory: "0 B".into(),
+            vram: None,
             read_bps: None,
             write_bps: None,
             rx_bps: None,

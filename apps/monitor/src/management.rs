@@ -1,4 +1,5 @@
 //! On-demand startup entries and systemd service controls. No background polling.
+mod details;
 use adw::prelude::*;
 use gtk::{
     Orientation::{Horizontal, Vertical},
@@ -151,7 +152,7 @@ pub enum Page {
 #[derive(Clone)]
 enum Action {
     Startup(Entry),
-    Unit(gio::BusType, String, bool),
+    Unit(gio::BusType, String, bool, String),
 }
 
 struct Item {
@@ -210,7 +211,7 @@ async fn services(bus: gio::BusType) -> Result<Vec<Item>, String> {
         items.push(Item {
             name: id.clone(),
             detail: format!("{} · {}", field(4), field(1)),
-            action: Action::Unit(bus, id, state == "active"),
+            action: Action::Unit(bus, id, state == "active", field(6)),
         });
     }
     items.sort_unstable_by(|a, b| a.name.cmp(&b.name));
@@ -312,21 +313,36 @@ impl Management {
         let this = self.clone();
         glib::spawn_future_local(async move {
             let result = if this.page == Page::Startup {
-                gio::spawn_blocking(|| {
+                let entries = gio::spawn_blocking(|| {
                     startup(&glib::user_config_dir(), &glib::system_config_dirs())
                 })
                 .await
-                .map_err(|_| "Couldn’t read startup apps".to_owned())
-                .map(|entries| {
-                    entries
-                        .into_iter()
-                        .map(|e| Item {
-                            name: e.name.clone(),
-                            detail: if e.enabled { "Enabled" } else { "Disabled" }.into(),
-                            action: Action::Startup(e),
-                        })
-                        .collect()
-                })
+                .map_err(|_| "Couldn’t read startup apps".to_owned());
+                match entries {
+                    Err(e) => Err(e),
+                    Ok(entries) => {
+                        let times = glib::future_with_timeout(
+                            std::time::Duration::from_millis(150),
+                            details::timings(&entries),
+                        )
+                        .await
+                        .unwrap_or_default();
+                        let mut items: Vec<_> = entries
+                            .into_iter()
+                            .map(|e| Item {
+                                name: e.name.clone(),
+                                detail: if e.enabled { "Enabled" } else { "Disabled" }.into(),
+                                action: Action::Startup(e),
+                            })
+                            .collect();
+                        for (index, time) in times {
+                            items[index]
+                                .detail
+                                .push_str(&format!(" · Last activation {time}"));
+                        }
+                        Ok(items)
+                    }
+                }
             } else {
                 services(if this.scope.selected() == 0 {
                     gio::BusType::Session
@@ -369,6 +385,17 @@ impl Management {
                 .title_lines(1)
                 .subtitle_lines(2)
                 .build();
+            if let Action::Unit(bus, id, _, path) = item.action.clone() {
+                let info =
+                    a5os_ui::button("dialog-information-symbolic", "Service details and logs");
+                info.set_valign(gtk::Align::Center);
+                info.connect_clicked(glib::clone!(
+                    #[weak(rename_to=this)]
+                    self,
+                    move |_| details::show(&this.view, bus, id.clone(), path.clone())
+                ));
+                row.add_suffix(&info);
+            }
             let actions: &[&str] = match &item.action {
                 Action::Startup(e) => {
                     if e.enabled {
@@ -377,8 +404,8 @@ impl Management {
                         &["Enable"]
                     }
                 }
-                Action::Unit(_, _, true) => &["Restart", "Stop"],
-                Action::Unit(_, _, false) => &["Start"],
+                Action::Unit(_, _, true, _) => &["Restart", "Stop"],
+                Action::Unit(_, _, false, _) => &["Start"],
             };
             for &verb in actions {
                 let button = gtk::Button::builder()
@@ -410,7 +437,7 @@ impl Management {
     fn confirm(self: &Rc<Self>, name: &str, verb: &'static str, action: Action) {
         let body = match action {
             Action::Startup(_) => "This changes startup for your account only.",
-            Action::Unit(gio::BusType::System, _, _) => {
+            Action::Unit(gio::BusType::System, _, _, _) => {
                 "This can interrupt work for everyone on this computer."
             }
             _ => "This can interrupt your current session.",
@@ -437,7 +464,7 @@ impl Management {
                             Action::Startup(entry) => {
                                 gio::spawn_blocking(move || entry.toggle()).await.unwrap()
                             }
-                            Action::Unit(bus, id, _) => {
+                            Action::Unit(bus, id, _, _) => {
                                 let method = match verb {
                                     "Stop" => "StopUnit",
                                     "Restart" => "RestartUnit",

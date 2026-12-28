@@ -12,6 +12,12 @@ export default class ShellObserver extends Extension {
             }
         }, this);
         global.display.connectObject('notify::focus-window', () => {
+            const focused = global.display.focus_window;
+            if (focused?.get_gtk_application_id() === 'org.a5os.Monitor' && focused.get_title() === 'Mini Monitor') {
+                const report = () => print(`A5OS-Mini pinned ${focused.is_above()}`);
+                focused.connectObject('notify::above', report, this);
+                report();
+            }
             if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Monitor')
                 print('A5OS-Monitor focused');
             if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Editor')

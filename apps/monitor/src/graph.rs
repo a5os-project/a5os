@@ -10,11 +10,23 @@ use std::{
     rc::Rc,
 };
 
-const HISTORY: usize = 60;
+const WINDOWS: [usize; 4] = [60, 300, 900, 3600];
+const HISTORY: usize = WINDOWS[3];
+
+fn duration(n: usize) -> String {
+    match n {
+        1 => "1 second".into(),
+        2..=59 => format!("{n} seconds"),
+        3600 => "1 hour".into(),
+        _ if n.is_multiple_of(60) => format!("{} min", n / 60),
+        _ => format!("{} min {} s", n / 60, n % 60),
+    }
+}
 
 struct History {
     samples: VecDeque<f64>,
     percent: bool,
+    range: usize,
 }
 
 impl History {
@@ -25,12 +37,21 @@ impl History {
         self.samples.push_back(value);
     }
 
+    fn visible(&self) -> impl ExactSizeIterator<Item = &f64> + DoubleEndedIterator {
+        self.samples
+            .range(self.samples.len().saturating_sub(self.range)..)
+    }
+
+    fn peak(&self) -> f64 {
+        self.visible().copied().fold(0., f64::max)
+    }
+
     fn ceiling(&self) -> f64 {
         if self.percent {
             100.
         } else {
             // Powers of two keep the scale stable as the current rate changes.
-            let peak = self.samples.iter().copied().fold(1024., f64::max);
+            let peak = self.peak().max(1024.);
             2f64.powf(peak.log2().ceil())
         }
     }
@@ -44,10 +65,11 @@ impl History {
     }
 
     fn sample_at(&self, x: f64, width: i32) -> Option<(usize, f64)> {
-        let last = self.samples.len().checked_sub(1)?;
+        let last = self.visible().len().checked_sub(1)?;
         let fraction = ((x - 5.) / f64::from((width - 10).max(1))).clamp(0., 1.);
         let index = (fraction * last as f64).round() as usize;
-        Some((last - index, self.samples[index]))
+        let age = last - index;
+        Some((age, self.samples[self.samples.len() - 1 - age]))
     }
 
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: i32, h: i32, mini: bool) {
@@ -79,16 +101,44 @@ impl History {
         };
         let max = self.ceiling();
         let y = |v: &f64| height * (1. - (v / max).clamp(0., 1.));
-        let step = width / self.samples.len().saturating_sub(1).max(1) as f64;
-        if self.samples.len() > 1 {
-            let mut prev = y(&self.samples[0]);
+        let count = self.visible().len();
+        if count > 1 {
+            let start = self.samples.len() - count;
+            let step = width / (count - 1) as f64;
+            let mut prev = y(&self.samples[start]);
             cr.move_to(0., prev);
-            for (i, sample) in self.samples.iter().enumerate().skip(1) {
-                let x = i as f64 * step;
-                let next = y(sample);
-                // Keep every sample and never overshoot a measured peak.
-                cr.curve_to(x - step * 0.62, prev, x - step * 0.38, next, x, next);
-                prev = next;
+            // Bound Cairo work by the display resolution even for an hour
+            // of data. Keep both extremes in temporal order for each pixel.
+            let stride = (count - 1).div_ceil(width as usize);
+            for i in (1..count).step_by(stride) {
+                let end = (i + stride).min(count);
+                let mut low = i;
+                let mut high = i;
+                for k in i + 1..end {
+                    if self.samples[start + k] < self.samples[start + low] {
+                        low = k;
+                    }
+                    if self.samples[start + k] > self.samples[start + high] {
+                        high = k;
+                    }
+                }
+                let mut point = |index: usize| {
+                    let x = index as f64 * step;
+                    let next = y(&self.samples[start + index]);
+                    if stride == 1 {
+                        cr.curve_to(x - step * 0.62, prev, x - step * 0.38, next, x, next);
+                    } else {
+                        cr.line_to(x, next);
+                    }
+                    prev = next;
+                };
+                point(low.min(high));
+                if low != high {
+                    point(low.max(high));
+                }
+                if end == count && low.max(high) != count - 1 {
+                    point(count - 1);
+                }
             }
             cr.set_line_width(if mini { 1.6 } else { 2.35 });
             ink(1.);
@@ -205,16 +255,11 @@ impl ChartLabels {
     fn update(&self, chart: &History) {
         if let Some(value) = chart.samples.back() {
             self.value.set_label(&chart.format(*value));
-            let peak = chart.samples.iter().copied().fold(0., f64::max);
+            let peak = chart.peak();
             self.peak
                 .set_label(&format!("Peak  {}", chart.format(peak)));
             self.scale.set_label(&chart.format(chart.ceiling()));
-            let n = chart.samples.len();
-            self.span.set_label(&if n == 1 {
-                "1 second".into()
-            } else {
-                format!("{n} seconds")
-            });
+            self.span.set_label(&duration(chart.visible().len()));
         } else {
             self.value.set_label("—");
             self.peak.set_label("");
@@ -231,7 +276,7 @@ struct Breakdown {
 }
 
 impl Breakdown {
-    fn update(&mut self, series: Vec<(String, f64)>, percent: bool) -> bool {
+    fn update(&mut self, series: Vec<(String, f64)>, percent: bool, range: usize) -> bool {
         let changed = !self.keys.iter().eq(series.iter().map(|(key, _)| key));
         if changed {
             self.keys = series.iter().map(|(key, _)| key.clone()).collect();
@@ -241,8 +286,9 @@ impl Breakdown {
             self.series
                 .entry(key)
                 .or_insert_with(|| History {
-                    samples: VecDeque::with_capacity(HISTORY),
+                    samples: VecDeque::with_capacity(WINDOWS[0]),
                     percent,
+                    range,
                 })
                 .push(value);
         }
@@ -272,7 +318,6 @@ impl Processors {
         toggle: gtk::ToggleButton,
     ) -> Rc<Self> {
         let grid = gtk::Grid::builder()
-            .visible(false)
             .column_spacing(10)
             .row_spacing(7)
             .column_homogeneous(true)
@@ -313,7 +358,12 @@ impl Processors {
                 let item = gtk::Box::new(Vertical, 3);
 
                 let percent = label("", "metric-title");
-                item.append(&ends(&label(key, "caption"), &percent));
+                let caption = key
+                    .strip_prefix("CPU ")
+                    .and_then(|id| id.parse().ok())
+                    .and_then(crate::metrics::core_kind)
+                    .map_or_else(|| key.clone(), |kind| format!("{key} · {kind}"));
+                item.append(&ends(&label(&caption, "caption"), &percent));
                 let chart = gtk::DrawingArea::builder()
                     .content_height(23)
                     .vexpand(true)
@@ -349,9 +399,46 @@ impl Processors {
         for (key, percent, chart) in cells.iter() {
             if let Some(value) = data.series[key].samples.back() {
                 percent.set_label(&format!("{value:.0}%"));
+                if *value >= 80. {
+                    percent.add_css_class("cpu");
+                } else {
+                    percent.remove_css_class("cpu");
+                }
             }
             chart.queue_draw();
         }
+    }
+}
+
+// Keep the newest measurements for hidden pages, without allocating or
+// updating their GTK labels on every sample. Repaint on map even if paused.
+struct Details {
+    stats: Fields,
+    hardware: Fields,
+    pending: Option<Reading>,
+}
+
+impl Details {
+    fn present(&mut self, model: &gtk::Label) {
+        let Some(sample) = self.pending.take() else {
+            return;
+        };
+        if model.label().as_str() != sample.model {
+            model.set_label(&sample.model);
+            model.set_tooltip_text((!sample.model.is_empty()).then_some(&sample.model));
+        }
+        model.set_visible(!sample.model.is_empty());
+        self.stats.show(&sample.stats);
+        self.hardware.show(&sample.hardware);
+    }
+
+    fn clear(&mut self, model: &gtk::Label) {
+        self.pending = None;
+        model.set_label("");
+        model.set_visible(false);
+        model.set_tooltip_text(None);
+        self.stats.show(&[]);
+        self.hardware.show(&[]);
     }
 }
 
@@ -368,20 +455,21 @@ pub struct Graph {
     choose: gtk::DropDown,
     all: &'static str,
     processors: Option<Rc<Processors>>,
-    stats: Fields,
-    hardware: Fields,
+    details: Rc<RefCell<Details>>,
 }
 
 impl Graph {
     pub fn new(title: &str, class: &str, description: &str, percent: bool) -> Self {
         let history = Rc::new(RefCell::new(History {
-            samples: VecDeque::with_capacity(HISTORY),
+            samples: VecDeque::with_capacity(WINDOWS[0]),
             percent,
+            range: WINDOWS[0],
         }));
         let breakdown = Rc::new(RefCell::new(Breakdown::default()));
         let all = match class {
             "cpu" => "All processors",
             "disk" => "All disks",
+            "gpu" => "GPU utilization",
             _ => "All interfaces",
         };
         let choose = gtk::DropDown::from_strings(&[all]);
@@ -478,10 +566,10 @@ impl Graph {
             let Some((age, value)) = chart.sample_at(x.into(), plot.width()) else {
                 return false;
             };
-            let when = match age {
-                0 => "Latest".into(),
-                1 => "1 second earlier".into(),
-                n => format!("{n} seconds earlier"),
+            let when = if age == 0 {
+                "Latest".into()
+            } else {
+                format!("{} earlier", duration(age))
             };
             tooltip.set_text(Some(&format!("{when} · {}", chart.format(value))));
             true
@@ -509,7 +597,14 @@ impl Graph {
         zero.set_valign(gtk::Align::End);
         axis.append(&zero);
         body.append(&axis);
-        chart_box.append(&body);
+        let plots = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(110)
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
+        plots.add_named(&body, Some("chart"));
+        chart_box.append(&plots);
         let processors = (class == "cpu").then(|| {
             let toggle = gtk::ToggleButton::builder()
                 .icon_name("view-grid-symbolic")
@@ -522,20 +617,14 @@ impl Graph {
             )]);
             let processors = Processors::new(breakdown.clone(), choose.clone(), toggle.clone());
             header.append(&toggle);
-            chart_box.append(&processors.grid);
-            toggle
-                .bind_property("active", &processors.grid, "visible")
-                .sync_create()
-                .build();
-            toggle
-                .bind_property("active", &body, "visible")
-                .invert_boolean()
-                .sync_create()
-                .build();
+            plots.add_named(&processors.grid, Some("grid"));
             toggle.connect_toggled(glib::clone!(
                 #[weak]
                 choose,
+                #[weak]
+                plots,
                 move |button| {
+                    plots.set_visible_child_name(if button.is_active() { "grid" } else { "chart" });
                     if button.is_active() {
                         choose.set_selected(0);
                     }
@@ -544,6 +633,43 @@ impl Graph {
             ));
             processors
         });
+        let range = gtk::DropDown::from_strings(&["1 min", "5 min", "15 min", "1 hour"]);
+        range.add_css_class("flat");
+        range.set_tooltip_text(Some(
+            "History length · Keeps samples while System Monitor is open",
+        ));
+        range.update_property(&[gtk::accessible::Property::Label("History length")]);
+        let total = history.clone();
+        let data = breakdown.clone();
+        let current = labels.clone();
+        let selector = choose.clone();
+        let area = plot.downgrade();
+        let spark = mini.downgrade();
+        let tiles = processors.as_ref().map(Rc::downgrade);
+        range.connect_selected_notify(move |choice| {
+            let Some(&size) = WINDOWS.get(choice.selected() as usize) else {
+                return;
+            };
+            total.borrow_mut().range = size;
+            for series in data.borrow_mut().series.values_mut() {
+                series.range = size;
+            }
+            current.update(
+                data.borrow()
+                    .selected(selector.selected())
+                    .unwrap_or(&total.borrow()),
+            );
+            if let Some(area) = area.upgrade() {
+                area.queue_draw();
+            }
+            if let Some(area) = spark.upgrade() {
+                area.queue_draw();
+            }
+            if let Some(grid) = tiles.as_ref().and_then(std::rc::Weak::upgrade) {
+                grid.refresh();
+            }
+        });
+        value.append(&range);
         chart_box.append(&ends(&labels.span, &label("Latest", "caption")));
         let fields = gtk::Box::new(Horizontal, 16);
         fields.set_homogeneous(true);
@@ -565,6 +691,34 @@ impl Graph {
             .hexpand(true)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
+        let details = Rc::new(RefCell::new(Details {
+            stats,
+            hardware,
+            pending: None,
+        }));
+        view.connect_map(glib::clone!(
+            #[strong]
+            details,
+            #[weak]
+            model,
+            #[strong]
+            labels,
+            #[strong]
+            history,
+            #[strong]
+            choose,
+            #[strong]
+            breakdown,
+            move |_| {
+                details.borrow_mut().present(&model);
+                labels.update(
+                    breakdown
+                        .borrow()
+                        .selected(choose.selected())
+                        .unwrap_or(&history.borrow()),
+                );
+            }
+        ));
         Self {
             card,
             view,
@@ -578,33 +732,28 @@ impl Graph {
             breakdown,
             all,
             processors,
-            stats,
-            hardware,
+            details,
         }
     }
 
     pub fn update(&mut self, reading: Option<Reading>) {
-        if let Some(sample) = reading {
-            let summary = if sample.detail.is_empty() {
-                sample.text
-            } else {
-                format!("{} · {}", sample.text, sample.detail)
-            };
+        if let Some(mut sample) = reading {
+            let mut summary = std::mem::take(&mut sample.text);
+            if !sample.detail.is_empty() {
+                summary.push_str(" · ");
+                summary.push_str(&sample.detail);
+            }
             self.summary.set_label(&summary);
-            self.model.set_label(&sample.model);
-            self.model.set_visible(!sample.model.is_empty());
-            self.model
-                .set_tooltip_text((!sample.model.is_empty()).then_some(&sample.model));
-            self.stats.show(&sample.stats);
-            self.hardware.show(&sample.hardware);
             self.history.borrow_mut().push(sample.value);
-            self.update_series(sample.series);
+            self.update_series(std::mem::take(&mut sample.series));
+            let mut details = self.details.borrow_mut();
+            details.pending = Some(sample);
+            if self.view.is_mapped() {
+                details.present(&self.model);
+            }
         } else {
             self.summary.set_label("Unavailable");
-            self.model.set_label("");
-            self.model.set_tooltip_text(None);
-            self.stats.show(&[]);
-            self.hardware.show(&[]);
+            self.details.borrow_mut().clear(&self.model);
             self.history.borrow_mut().samples.clear();
             self.update_series(vec![]);
         }
@@ -617,7 +766,8 @@ impl Graph {
 
     fn update_series(&self, series: Vec<(String, f64)>) {
         let percent = self.history.borrow().percent;
-        let changed = self.breakdown.borrow_mut().update(series, percent);
+        let range = self.history.borrow().range;
+        let changed = self.breakdown.borrow_mut().update(series, percent, range);
         let data = self.breakdown.borrow();
         if changed {
             let previous = self
@@ -633,12 +783,16 @@ impl Graph {
                 .position(|key| Some(*key) == previous.as_deref())
                 .unwrap_or(0);
             self.choose.set_selected(index as u32);
-            self.choose.set_visible(keys.len() > 2 || index != 0);
+            self.choose.set_visible(
+                keys.len() > 2 || index != 0 || (self.all == "GPU utilization" && keys.len() > 1),
+            );
         }
-        self.labels.update(
-            data.selected(self.choose.selected())
-                .unwrap_or(&self.history.borrow()),
-        );
+        if self.view.is_mapped() {
+            self.labels.update(
+                data.selected(self.choose.selected())
+                    .unwrap_or(&self.history.borrow()),
+            );
+        }
     }
 }
 
@@ -648,16 +802,22 @@ mod tests {
     #[test]
     fn bounded_histories_follow_devices_instead_of_positions() {
         let mut data = Breakdown::default();
-        for n in 0..65 {
-            data.update(vec![("a".into(), 2.), ("b".into(), n as f64)], false);
+        for n in 0..HISTORY + 5 {
+            data.update(vec![("a".into(), 2.), ("b".into(), n as f64)], false, 60);
         }
         let history = data.selected(2).unwrap();
         assert_eq!(history.samples.len(), HISTORY);
         assert_eq!(history.samples.front(), Some(&5.));
-        assert_eq!(history.sample_at(0., 120), Some((59, 5.)));
-        assert_eq!(history.sample_at(120., 120), Some((0, 64.)));
-        assert!(data.update(vec![("b".into(), 2345.)], false));
+        assert_eq!(history.sample_at(0., 120), Some((59, 3545.)));
+        assert_eq!(history.sample_at(120., 120), Some((0, 3604.)));
+        assert!(data.update(vec![("b".into(), 2345.)], false, 60));
         assert_eq!(data.selected(1).unwrap().ceiling(), 4096.);
+        let chart = data.series.get_mut("b").unwrap();
+        chart.range = 300;
+        assert_eq!(chart.sample_at(0., 120), Some((299, 3306.)));
+        chart.range = HISTORY;
+        assert_eq!(chart.sample_at(0., 120), Some((3599, 6.)));
+        assert_eq!(duration(chart.visible().len()), "1 hour");
         assert!(!data.series.contains_key("a"));
         assert!(data.selected(0).is_none());
     }

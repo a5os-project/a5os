@@ -274,7 +274,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 | [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
 | [Calculator](apps/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
 | [Disks](apps/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
-| [System Monitor](apps/monitor/README.md) | Use the CPU grid to inspect each logical processor. Press **Ctrl+F** to find a process and open its thread list. **Ctrl+P** pauses the main graphs. |
+| [System Monitor](apps/monitor/README.md) | Press **Ctrl+F** to find a process and inspect its threads. Use **Ctrl+M** to keep Mini Monitor on top or **Ctrl+I** to see what’s using memory or blocking sleep. |
 | [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
 
 The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.

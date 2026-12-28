@@ -1,9 +1,33 @@
 //! Optional NVML bindings. An older driver can still provide basic utilization.
 use super::Sample;
 use libloading::Library;
+use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
 
 type Device = *mut c_void;
+type Processes = unsafe extern "C" fn(Device, *mut u32, *mut ProcessInfo) -> i32;
+
+// nvmlProcessInfo_t for the v3 graphics and compute queries.
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct ProcessInfo {
+    pid: u32,
+    used_gpu_memory: u64,
+    gpu_instance_id: u32,
+    compute_instance_id: u32,
+}
+
+// A graphics process may also have a compute context on the same GPU.
+// Both lists report its full allocation on that device.
+fn merge_allocations(device: &mut HashMap<u32, u64>, records: &[ProcessInfo]) {
+    for record in records {
+        if record.used_gpu_memory != u64::MAX {
+            let bytes = device.entry(record.pid).or_default();
+            *bytes = (*bytes).max(record.used_gpu_memory);
+        }
+    }
+}
+
 type Engine = unsafe extern "C" fn(Device, *mut u32, *mut u32) -> i32;
 
 #[repr(C)]
@@ -41,6 +65,8 @@ pub(super) struct Nvml {
     temperature: Option<unsafe extern "C" fn(Device, u32, *mut u32) -> i32>,
     encode: Option<Engine>,
     decode: Option<Engine>,
+    graphics: Option<Processes>,
+    compute: Option<Processes>,
     shutdown: unsafe extern "C" fn() -> i32,
     _library: Library,
 }
@@ -71,10 +97,51 @@ impl Nvml {
                 temperature: lib.get(b"nvmlDeviceGetTemperature").ok().map(|s| *s),
                 encode: lib.get(b"nvmlDeviceGetEncoderUtilization").ok().map(|s| *s),
                 decode: lib.get(b"nvmlDeviceGetDecoderUtilization").ok().map(|s| *s),
+                graphics: lib
+                    .get(b"nvmlDeviceGetGraphicsRunningProcesses_v3")
+                    .ok()
+                    .map(|s| *s),
+                compute: lib
+                    .get(b"nvmlDeviceGetComputeRunningProcesses_v3")
+                    .ok()
+                    .map(|s| *s),
                 shutdown,
                 _library: lib,
             })
         }
+    }
+
+    pub(super) fn allocations(&self) -> HashMap<u32, u64> {
+        let mut totals = HashMap::<u32, u64>::new();
+        let mut count = 0;
+        // SAFETY: handles are borrowed from the live session. Each v3 query
+        // receives the capacity in records and an array of matching C structs.
+        unsafe {
+            if (self.count)(&mut count) != 0 {
+                return totals;
+            }
+            let mut records = [ProcessInfo::default(); 512];
+            let mut per_device = HashMap::new();
+            for index in 0..count {
+                let mut device = std::ptr::null_mut();
+                if (self.device)(index, &mut device) != 0 || device.is_null() {
+                    continue;
+                }
+                for query in [self.graphics, self.compute].into_iter().flatten() {
+                    let mut n = records.len() as u32;
+                    if query(device, &mut n, records.as_mut_ptr()) == 0
+                        && let Some(entries) = records.get(..n as usize)
+                    {
+                        merge_allocations(&mut per_device, entries);
+                    }
+                }
+                for (pid, bytes) in per_device.drain() {
+                    let total = totals.entry(pid).or_default();
+                    *total = total.saturating_add(bytes);
+                }
+            }
+        }
+        totals
     }
 
     pub(super) fn busiest(&self, minimum: u32, cached_name: &str) -> Option<Sample> {
@@ -156,5 +223,22 @@ impl Drop for Nvml {
         unsafe {
             (self.shutdown)();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn overlapping_graphics_and_compute_records_count_once() {
+        let mut device = HashMap::new();
+        let entry = |pid, used_gpu_memory| ProcessInfo {
+            pid,
+            used_gpu_memory,
+            ..Default::default()
+        };
+        merge_allocations(&mut device, &[entry(1, 400), entry(2, u64::MAX)]);
+        merge_allocations(&mut device, &[entry(1, 380), entry(3, 0)]);
+        assert_eq!(device, HashMap::from([(1, 400), (3, 0)]));
     }
 }

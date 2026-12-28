@@ -365,9 +365,13 @@ Leave internal artwork filenames alone unless all references move together.
   The [Wi-Fi fixture](apps/settings/tests/wifi.sh) runs separately. Never
   run a live update, pair devices or store real passwords in tests.
 - Run [System Monitor checks](apps/monitor/README.md) with disposable test
-  processes. Keep process ownership, pidfd identity checks and confirmation
-  before SIGTERM. Test CPU hotplug, thread identity and dialog closure.
-  Keep thread inspection read-only. Use the private systemd fixture and
+  processes. Keep ownership checks, pidfd signaling and confirmation for
+  process controls. Recheck thread membership before scheduling changes.
+  Test CPU hotplug, thread identity, minimization and dialog closure.
+  Keep thread inspection read-only. Share the main sampler with Mini Monitor
+  and check pinning in the private Wayland session. Measure release builds
+  with `agent-job bash apps/monitor/tests/speed.sh`. Keep optional column
+  probes off while hidden. Use the private systemd fixture and
   temporary autostart entries for management actions. Review captures
   for private process names before sharing.
 - Check Calculator with exact decimal input, invalid expressions and a

@@ -8,12 +8,18 @@ narrow window. Use the sidebar button at the top left to reopen it.
 
 1. On **CPU**, click the grid button beside **All processors**. Each tile
    represents one logical processor. Select a tile for its full graph.
-   Use the selector to return to the whole machine.
+   Use the selector to return to the whole machine. On supported CPUs,
+   **P** and **E** distinguish performance and efficiency cores.
 2. Press **Ctrl+F** and type the application name or an exact process ID.
    Expand a group or open **Details** for a flat list of processes.
 3. Click the list button on the process row to open **Threads**. Search
-   by thread name or ID. The busiest threads appear first. Escape clears
-   a search, then closes the dialog.
+   by thread name or ID. Select a thread to follow its CPU history,
+   priority and allowed CPUs. Escape clears the search, then closes
+   the dialog.
+4. Double-click an individual process or press **Enter** to inspect its
+   memory and CPU history, open files and active TCP or UDP connections.
+   Use **Overview** to find its executable in Files. The inspector reads
+   only the selected detail page and stops when closed or minimized.
 
 A software thread can move between logical processors. The CPU grid shows
 where the work runs. Threads shows which part of a process used the CPU.
@@ -25,43 +31,76 @@ the same work accounts for about 5% of the total.
 
 | Key | View | What it shows |
 | --- | --- | --- |
-| Ctrl+1 | Processes | Groups by kernel name and owner. Linux may shorten names. Select Name, CPU or Memory to sort. |
+| Ctrl+1 | Processes | Groups by app and owner using desktop scopes, services and parent processes. Expand an app to see its helpers. |
 | Ctrl+2 | Performance | CPU, memory, disk, network and supported GPUs. Hover over a graph to read a sample. |
 | Ctrl+3 | App History | Observed CPU time and peak resident memory by name and owner. History accumulates while process views are open, keeps up to 4,096 entries and clears on exit. |
-| Ctrl+4 | Startup Apps | Choose which XDG applications start when you sign in. Confirmed changes apply to your account at the next sign-in. System entries use a private override. |
+| Ctrl+4 | Startup Apps | Choose which XDG applications start when you sign in. Confirmed changes apply to your account at the next sign-in. System entries use a private override. Activation times appear when systemd can match the entry. |
 | Ctrl+5 | Users | Resource usage by process owner. Expand an owner to inspect individual processes. |
 | Ctrl+6 | Details | One row per process, including its PID, owner, CPU and memory. |
-| Ctrl+7 | Services | Search loaded user or system services. Confirm a start, stop or restart through systemd. Refresh to see the latest state. |
+| Ctrl+7 | Services | Search loaded user or system services. Check dependencies, activation time, the last result and recent logs. Confirm a start, stop or restart through systemd. |
 
-**Ctrl+P** pauses and resumes the main graphs and table. **Ctrl+F** focuses
-the current search or opens Processes from a graph. **Ctrl+W** closes the
-window. There is no background service.
+**Ctrl+F** focuses the current search or opens Processes from a graph.
+**Ctrl+P** pauses the main graphs, process table and Mini Monitor. A newly
+opened process view still gets a first snapshot. The inspector stays live
+so you can follow a thread while the main table stays still.
 
-The monitor samples approximately once per second and retains 60 readings
-in memory. The time axis grows as measurements arrive. Disk and Network
-show aggregate rates, with a selector for individual devices when available.
-The statistics below the chart cover the whole machine.
+- **Ctrl+M** opens Mini Monitor. Minimize the main window to keep only
+  the CPU, memory, GPU and network readings in view. Both windows share
+  one sampler. Use the pin button on A5OS Wayland or compatible X11
+  desktops. Other desktops show instructions for their window menu.
+- **Ctrl+I** opens Resource Insights. Refresh to check the largest memory
+  users, CPU throttling counters and apps blocking or delaying sleep.
+- **Ctrl+W** closes the current window. Closing the main window also
+  closes Mini Monitor. No background service runs after exit.
 
-- Physical memory in use is MemTotal minus MemAvailable. Process memory is
-  resident size, so shared pages can count more than once in a group.
-- Disk includes whole devices with a sysfs device link. Network includes
-  non-loopback interfaces, including virtual interfaces. Both graphs scale
-  to recent throughput. Percentage charts use 0–100%.
-- GPU shows the busiest supported device. The monitor reads DRM
-  `gpu_busy_percent` and optionally uses the NVIDIA driver's existing
-  `libnvidia-ml.so.1`. GPU stays hidden without a reading.
-- End Process sends SIGTERM to one owned process after confirmation.
-  Cancel is the default. The monitor opens a pidfd and rechecks the start
-  time, name and ownership before signaling through that descriptor.
-  Thread inspection is read-only and stops when the dialog closes.
+## Read the numbers
+
+Select **1 min**, **5 min**, **15 min** or **1 hour** on a chart. The
+time axis grows as readings arrive, up to 3,600 samples per series at
+roughly one per second. Charts keep only observed samples in memory.
+Hover to inspect one reading. Disk and Network can focus on one device.
+The statistics below those charts describe the whole machine.
+
+In Processes or Details, select a column heading to sort, drag its edge
+to resize or use **Choose Columns** to add measurements. Bars compare
+values with the highest visible reading in that column. A dash means
+there is no reliable reading. Optional measurements run only with their
+columns enabled. Rates need two consecutive samples.
+
+- **Memory** is resident size. Shared pages can count more than once.
+  Machine memory in use is MemTotal minus MemAvailable.
+- **Read and Write** use Linux process I/O counters when permitted.
+  A group rate requires readings for every member.
+- **Receive and Send** require existing systemd IP accounting and an
+  exact match between the row and a stable system unit. Most desktop
+  apps lack this data. The inspector can still show active connections.
+- **GPU memory** sums the allocations reported for matching processes
+  by supported NVIDIA drivers. A process using graphics and compute on
+  the same GPU counts once. The Performance graph follows the busiest
+  supported GPU through DRM or the installed NVIDIA library. Temperature,
+  memory and video engine readings depend on the driver.
+
+## Process controls
+
+Select **Overview → Process Controls** on a process you own to suspend
+or resume it, change priority or CPU affinity, or end its process tree.
+Increasing the nice value lowers priority. Restoring priority may require
+extra permission. Scheduling changes apply to current threads and can
+partially succeed. Individual thread inspection stays read-only.
+
+End Process and End Process Tree request a normal shutdown with SIGTERM.
+Cancel is the default. The monitor checks ownership and process identity
+and uses a pidfd for each signal. Tree actions include only confirmed
+processes that still belong to that tree. Save your work first.
 
 ## Checks
 
 From the repository root, run as an ordinary user.
 
 ```sh
-cargo test --locked -j2 --manifest-path apps/Cargo.toml -p a5os-monitor
-MONITOR_HISTORY_SECONDS=61 bash apps/monitor/tests/ui.sh
+agent-job cargo test --locked --release -j2 --manifest-path apps/Cargo.toml -p a5os-monitor -- --include-ignored
+MONITOR_HISTORY_SECONDS=61 agent-job bash apps/monitor/tests/ui.sh
+agent-job bash apps/monitor/tests/speed.sh
 ```
 
 Unit tests cover counter resets, CPU hotplug, thread identity, process
@@ -70,3 +109,10 @@ uses Xvfb, a private D-Bus service manager, temporary startup entries and
 two named test processes. Inspect the grid, thread search, cancellation,
 empty and compact captures under `dist/monitor/`. Review screenshots for
 private names before sharing.
+
+Set `MONITOR_CAPTURE_GPU=1` for the extra GPU capture on a supported host.
+The speed test uses Xvfb at 1× and Cairo. It measures the first painted
+header, a 20-second live CPU view and keystroke-to-row latency. Repeat
+under similar system load and compare the same renderer. Verify native
+Wayland pinning with `agent-job bash tests/apps-wayland.sh` after building
+the package set.

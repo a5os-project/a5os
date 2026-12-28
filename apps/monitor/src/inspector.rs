@@ -266,6 +266,11 @@ pub(crate) fn open(window: &adw::ApplicationWindow, target: Target, initial: &st
         wake,
         move |_| wake.notify()
     ));
+    let on_suspend = window.connect_suspended_notify(glib::clone!(
+        #[strong]
+        wake,
+        move |_| wake.notify()
+    ));
     let weak = dialog.downgrade();
     let host = window.downgrade();
     let job = glib::spawn_future_local(async move {
@@ -275,8 +280,10 @@ pub(crate) fn open(window: &adw::ApplicationWindow, target: Target, initial: &st
             let Some(window) = host.upgrade() else {
                 break;
             };
-            if window.visible_dialog() != weak.upgrade() {
+            if window.is_suspended() || window.visible_dialog() != weak.upgrade() {
                 drop(window);
+                // Discard the CPU baseline so hidden time isn't reported on resume.
+                sampler = sample::Sampler::default();
                 wake.arm().future().await;
                 continue;
             }
@@ -339,14 +346,16 @@ pub(crate) fn open(window: &adw::ApplicationWindow, target: Target, initial: &st
             let _ = glib::future_with_timeout(delay, signal.future()).await;
         }
     });
-    let handler = RefCell::new(Some(on_change));
+    let handlers = RefCell::new(Some([on_change, on_suspend]));
     dialog.connect_closed(glib::clone!(
         #[weak]
         window,
         move |_| {
             job.abort();
-            if let Some(id) = handler.take() {
-                window.disconnect(id);
+            if let Some(ids) = handlers.take() {
+                for id in ids {
+                    window.disconnect(id);
+                }
             }
         }
     ));

@@ -1,11 +1,11 @@
 window.monitor .a5os-page { padding-top: 12px; }
 window.monitor .resource { padding: 9px 12px; }
 window.monitor .metric-title { font-weight: 600; }
-window.monitor .details { padding: 20px 24px 24px; }
+window.monitor .details { padding: 15px 20px 20px; }
 window.monitor .model { color: var(--a5os-secondary); }
 window.monitor .caption { color: var(--a5os-secondary); font-size: .9em; }
 window.monitor .reading { font-size: 2.25em; font-weight: 650; letter-spacing: -0.8px; font-variant-numeric: tabular-nums; }
-window.monitor .chart, window.monitor .facts { padding: 18px 20px; }
+window.monitor .chart, window.monitor .facts { padding: 14px 18px; }
 window.monitor .facts .model { font-size: .96em; }
 window.monitor .resource .caption, window.monitor .property { font-variant-numeric: tabular-nums; }
 window.monitor .navigation-sidebar row.tools { margin-top: 16px; }
@@ -42,6 +42,7 @@ window.monitor .processes .heat trough,
 window.monitor .processes .heat progress { min-height: 26px; min-width: 0; border-radius: 6px; background: transparent; }
 window.monitor .processes .cpu progress { background-color: alpha(var(--a5os-tint),.24); }
 window.monitor .processes .ram progress { background-color: alpha(var(--a5os-teal, currentColor),.22); }
+window.monitor .processes .gpu progress { background-color: rgba(215, 91, 147, .21); }
 window.monitor .processes .disk progress { background-color: alpha(var(--a5os-blue, currentColor),.21); }
 window.monitor .processes .network progress { background-color: rgba(165, 104, 214, .18); }
 @media (prefers-contrast: more) {

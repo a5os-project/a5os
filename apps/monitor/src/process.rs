@@ -42,7 +42,7 @@ impl Target {
 
 pub(crate) struct Process {
     pub(crate) target: Target,
-    parent: u32,
+    pub(crate) parent: u32,
     cgroup: String,
     disk: Counters,
     ticks: u64,
@@ -237,8 +237,16 @@ impl Counters {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct Extras {
+    pub disk: bool,
+    pub network: bool,
+    pub vram: bool,
+}
+
 #[derive(Default)]
 pub struct Processes {
+    pub extras: Extras,
     previous: HashMap<(u32, u64, u32), (u64, Counters)>,
     last: Option<Instant>,
     network: network::Network,
@@ -250,6 +258,7 @@ pub struct Row {
     pub owner: OwnerName,
     pub target: Option<Target>,
     pub cpu: f64,
+    pub vram: Option<u64>,
     pub read_bps: Option<f64>,
     pub write_bps: Option<f64>,
     pub rx_bps: Option<f64>,
@@ -286,6 +295,27 @@ pub struct Group {
     pub search: String,
 }
 
+impl Group {
+    pub fn attribute_vram(&mut self, allocations: &HashMap<u32, u64>) {
+        let lookup = |row: &Row| {
+            let target = row.target.as_ref()?;
+            let bytes = *allocations.get(&target.pid)?;
+            target.is_current().then_some(bytes)
+        };
+        self.summary.vram = if self.children.is_empty() {
+            lookup(&self.summary)
+        } else {
+            self.children
+                .iter_mut()
+                .filter_map(|row| {
+                    row.vram = lookup(row);
+                    row.vram
+                })
+                .reduce(u64::saturating_add)
+        };
+    }
+}
+
 impl Row {
     fn new(owner: OwnerName, target: Option<Target>, cpu: f64, rss: u64, id: String) -> Self {
         // SAFETY: getuid takes no arguments.
@@ -301,6 +331,7 @@ impl Row {
             rss,
             user,
             id,
+            vram: None,
             read_bps: None,
             write_bps: None,
             rx_bps: None,
@@ -331,6 +362,7 @@ impl Processes {
         }
         // SAFETY: geteuid reads the current effective UID.
         let uid = unsafe { libc::geteuid() };
+        let disk = self.extras.disk && mode != Mode::History;
         let processes = fs::read_dir(root)?.flatten().filter_map(|entry| {
             let pid = entry.file_name().to_str()?.parse::<u32>().ok()?;
             let path = entry.path();
@@ -343,7 +375,7 @@ impl Processes {
             }
             // /proc/PID/io is normally owner-readable only. Avoid a guaranteed
             // failed open for every kernel thread and other user's process.
-            if mode != Mode::History
+            if disk
                 && (uid == 0 || process.target.owner.uid == uid)
                 && let Ok(text) = fs::read_to_string(path.join("io"))
             {
@@ -352,7 +384,7 @@ impl Processes {
             Some(process)
         });
         let (mut groups, count) = self.group(processes, total, mode);
-        if root == Path::new("/proc") && mode != Mode::History {
+        if self.extras.network && root == Path::new("/proc") && mode != Mode::History {
             self.network.populate(&mut groups, mode);
         }
         Ok((groups, count))
@@ -373,7 +405,11 @@ impl Processes {
         let processes: Vec<_> = processes.collect();
         self.previous.reserve(processes.len());
         let apps = application::identify(&processes);
-        self.network.index(&processes, mode);
+        if self.extras.network {
+            self.network.index(&processes, mode);
+        } else {
+            self.network = network::Network::default();
+        }
         let mut groups = HashMap::<OwnerName, Vec<Row>>::new();
         let mut current = HashMap::<OwnerName, (u64, u64)>::new();
         let mut details = Vec::new();
@@ -575,6 +611,26 @@ mod tests {
                 "Browser", "Browser", "Browser", "bash", "Other", "Service", "Older"
             ]
         );
+    }
+
+    #[test]
+    fn gpu_memory_requires_current_identity_and_ignores_unknown_members() {
+        let pid = std::process::id();
+        let current = read(Path::new("/proc/self"), 1).unwrap().target;
+        let mut stale = current.clone();
+        stale.start += 1;
+        let row = |t: Target| Row::new(t.owner.clone(), Some(t), 0., 0, String::new());
+        let mut group = Group {
+            summary: Row::new(current.owner.clone(), None, 0., 0, String::new()),
+            children: vec![row(current), row(stale)],
+            search: String::new(),
+        };
+        group.attribute_vram(&HashMap::from([(pid, 500)]));
+        assert_eq!(group.children[0].vram, Some(500));
+        assert_eq!(group.children[1].vram, None);
+        assert_eq!(group.summary.vram, Some(500));
+        group.attribute_vram(&HashMap::new());
+        assert_eq!(group.summary.vram, None);
     }
 
     #[test]

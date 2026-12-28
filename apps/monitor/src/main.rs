@@ -1,5 +1,8 @@
+mod companion;
+mod controls;
 mod gpu;
 mod graph;
+mod inspector;
 mod management;
 mod metrics;
 mod process;
@@ -17,6 +20,14 @@ use std::{
 };
 
 fn main() -> glib::ExitCode {
+    // Cairo-only sessions don't need GDK to initialize GL and Vulkan drivers.
+    // Leave accelerated desktops and explicit backend choices untouched.
+    if std::env::var("GSK_RENDERER").as_deref() == Ok("cairo")
+        && std::env::var_os("GDK_DISABLE").is_none()
+    {
+        // SAFETY: single-threaded startup, before initializing GTK or any workers.
+        unsafe { std::env::set_var("GDK_DISABLE", "gl,vulkan") };
+    }
     glib::set_application_name("System Monitor");
     let app = adw::Application::builder()
         .application_id("org.a5os.Monitor")
@@ -77,9 +88,9 @@ fn show(app: &adw::Application) {
     palette(&style);
     style.connect_dark_notify(palette);
     let split = adw::OverlaySplitView::builder()
-        .min_sidebar_width(244.)
-        .max_sidebar_width(284.)
-        .sidebar_width_fraction(0.25)
+        .min_sidebar_width(210.)
+        .max_sidebar_width(244.)
+        .sidebar_width_fraction(0.215)
         .build();
     let sidebar = adw::ToolbarView::new();
     sidebar.add_css_class("a5os-sidebar");
@@ -132,6 +143,8 @@ fn show(app: &adw::Application) {
     status.set_css_classes(&["a5os-muted", "a5os-caption"]);
     header.pack_end(&pause);
     header.pack_end(&status);
+    let companion = companion::Companion::new(&window, &header);
+    companion.bind_pause(&pause);
     toolbar.add_top_bar(&header);
     let pages = gtk::Stack::builder()
         .hhomogeneous(false)
@@ -224,6 +237,7 @@ fn show(app: &adw::Application) {
             }
         }
     };
+    companion.connect_mini_visible(wake.clone());
     list.connect_row_selected(glib::clone!(
         #[weak]
         pages,
@@ -382,18 +396,23 @@ fn show(app: &adw::Application) {
         while let Some(suspended) = weak.upgrade().map(|w| w.is_suspended()) {
             let wait = gio::Cancellable::new();
             waiting.set(Some(wait.clone()));
-            let mode = selection.get();
+            let mode = if suspended { None } else { selection.get() };
             let pending = mode.is_some() && table.get().is_some_and(|t| t.pending.get());
             // A new table still needs its first snapshot when paused.
-            if suspended || (pause.is_active() && !pending) {
+            if (suspended && !companion.mini_visible()) || (pause.is_active() && !pending) {
+                sampler.suspend();
                 wait.await;
                 next_graph = Instant::now();
                 continue;
             }
 
             let start = Instant::now();
+            let extras = mode
+                .and_then(|_| table.get())
+                .map(|t| t.extras())
+                .unwrap_or_default();
             let (next, sample) = gio::spawn_blocking(move || {
-                let sample = sampler.sample(mode);
+                let sample = sampler.sample(mode, extras);
                 (sampler, sample)
             })
             .await
@@ -409,6 +428,7 @@ fn show(app: &adw::Application) {
             // Extra table scans must not advance the one-second chart history.
             // GLib truncates timer durations to whole milliseconds.
             if !pause.is_active() && next_graph.saturating_duration_since(start).as_millis() == 0 {
+                companion.update(&sample.readings);
                 let gpu = sample.readings[4].is_some();
                 if !gpu && graphs[4].card.is_selected() {
                     list.select_row(Some(&graphs[0].card));
