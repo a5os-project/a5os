@@ -36,6 +36,37 @@ impl Tab {
         !self.query.borrow().is_empty() || self.filters.get() != (0, 0)
     }
 }
+
+pub(crate) fn breadcrumb_scroll(crumbs: &gtk::Box) -> gtk::ScrolledWindow {
+    let viewport = gtk::Viewport::builder()
+        .child(crumbs)
+        .hscroll_policy(gtk::ScrollablePolicy::Natural)
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&viewport)
+        .hexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    // The viewport finishes configuring its adjustment during allocation.
+    // Reveal the current folder once that layout has settled.
+    scroll.hadjustment().connect_changed(glib::clone!(
+        #[weak]
+        viewport,
+        move |_| {
+            let viewport = viewport.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(viewport) = viewport.upgrade()
+                    && let Some(current) = viewport.child().and_then(|c| c.last_child())
+                {
+                    viewport.scroll_to(&current, None);
+                }
+            });
+        }
+    ));
+    scroll
+}
+
 pub(crate) fn breadcrumbs(
     crumbs: &gtk::Box,
     dir: &gio::File,
@@ -342,35 +373,10 @@ impl Browser {
         let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         path.add_css_class("harbor-path");
         path.set_halign(gtk::Align::Center);
-        let viewport = gtk::Viewport::builder()
-            .child(&crumbs)
-            .hscroll_policy(gtk::ScrollablePolicy::Natural)
-            .build();
-        let scroll = gtk::ScrolledWindow::builder()
-            .child(&viewport)
-            .min_content_width(90)
-            .max_content_width(640)
-            .propagate_natural_width(true)
-            .hexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        // The viewport finishes configuring its adjustment during allocation.
-        // Reveal the current folder once that layout has settled.
-        scroll.hadjustment().connect_changed(glib::clone!(
-            #[weak]
-            viewport,
-            move |_| {
-                let viewport = viewport.downgrade();
-                glib::idle_add_local_once(move || {
-                    if let Some(viewport) = viewport.upgrade()
-                        && let Some(current) = viewport.child().and_then(|c| c.last_child())
-                    {
-                        viewport.scroll_to(&current, None);
-                    }
-                });
-            }
-        ));
+        let scroll = breadcrumb_scroll(&crumbs);
+        scroll.set_min_content_width(90);
+        scroll.set_max_content_width(640);
+        scroll.set_propagate_natural_width(true);
         path.append(&scroll);
         let edit = button(
             "document-edit-symbolic",

@@ -108,6 +108,10 @@ result = choose("OpenFile", "Select Folder", {**current, "directory": V("b", Tru
 key("ctrl+Return")
 assert response(result)["uris"] == [folder.as_uri()]
 
+result = choose("OpenFile", "Navigate Folders", {**current, "directory": V("b", True)})
+key("alt+Up", "alt+Left", "alt+Right", "ctrl+Return")
+assert response(result)["uris"] == [folder.parent.as_uri()]
+
 result = choose("SaveFiles", "Save Attachments", {
     **current, "files": V("aay", [b"Tickets.pdf\0", b"Travel.txt\0"])})
 key("ctrl+Return")

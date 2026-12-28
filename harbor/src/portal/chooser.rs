@@ -30,6 +30,7 @@ pub(super) struct Chooser {
     view: View,
     crumbs: gtk::Box,
     back: gtk::Button,
+    forward: gtk::Button,
     up: gtk::Button,
     location: gtk::Entry,
     name: gtk::Entry,
@@ -116,18 +117,12 @@ impl Chooser {
         path.add_css_class("harbor-path");
         let sidebar = button("sidebar-show-symbolic", "Toggle Sidebar (F9)");
         let back = button("go-previous-symbolic", "Back (Alt+Left)");
+        let forward = button("go-next-symbolic", "Forward (Alt+Right)");
         let up = button("go-up-symbolic", "Parent Folder (Alt+Up)");
         let edit = button("document-edit-symbolic", "Edit Location (Ctrl+L)");
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let scroll = gtk::ScrolledWindow::builder()
-            .child(&crumbs)
-            .hexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        scroll
-            .hadjustment()
-            .connect_changed(|a| a.set_value(a.upper() - a.page_size()));
+        let scroll = window::breadcrumb_scroll(&crumbs);
+        edit.add_css_class("path-edit");
         let location = gtk::Entry::builder()
             .hexpand(true)
             .placeholder_text("Location")
@@ -140,6 +135,7 @@ impl Chooser {
             .build();
         path.append(&sidebar);
         path.append(&back);
+        path.append(&forward);
         path.append(&up);
         path.append(&scroll);
         path.append(&location);
@@ -188,6 +184,7 @@ impl Chooser {
             view,
             crumbs,
             back,
+            forward,
             up,
             location,
             name,
@@ -245,6 +242,11 @@ impl Chooser {
             #[weak]
             this,
             move |_| this.step(false)
+        ));
+        self.forward.connect_clicked(glib::clone!(
+            #[weak]
+            this,
+            move |_| this.step(true)
         ));
         self.up.connect_clicked(glib::clone!(
             #[weak]
@@ -427,7 +429,7 @@ impl Chooser {
                 if this.targets.borrow().iter().any(|f| f.equal(&file)) {
                     return;
                 }
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 row.set_height_request(32);
                 row.set_margin_start(6);
                 row.append(&gtk::Image::from_icon_name(icon));
@@ -516,6 +518,8 @@ impl Chooser {
         self.up.set_sensitive(dir.parent().is_some());
         self.back
             .set_sensitive(!self.history.borrow().back.is_empty());
+        self.forward
+            .set_sensitive(!self.history.borrow().forward.is_empty());
         window::breadcrumbs(&self.crumbs, &dir, |btn, file| {
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
