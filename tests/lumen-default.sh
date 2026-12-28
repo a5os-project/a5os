@@ -94,7 +94,8 @@ assert 'State: ACTIVE' in info
 active = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True).splitlines()
 assert 'dock@a5os' in active and 'terminal@a5os' in active, active
 assert not {'dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com',
-            'snapd-search-provider@canonical.com', 'web-search-provider@ubuntu.com'}.intersection(active), active
+            'snapd-search-provider@canonical.com', 'snapd-prompting@canonical.com',
+            'web-search-provider@ubuntu.com'}.intersection(active), active
 assert not Gio.Settings.new('org.gnome.shell.extensions.dash-to-dock').get_boolean('show-show-apps-button')
 assert not Gio.Settings.new('org.gnome.shell.keybindings').get_strv('toggle-application-view')
 print('A5OS Dock is active alongside Lumen without Show Apps.')

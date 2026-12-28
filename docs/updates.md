@@ -1,8 +1,8 @@
 # A5OS updates
 
 A5OS uses APT for the desktop, Files, Lumen, Screen Capture, desktop apps, sign-in, Flow and Sculta.
-Ubuntu continues to supply the base system and security updates. Snapd updates
-Chromium. The A5OS transformation leaves Ubuntu's sources in place.
+Ubuntu continues to supply the base system and security updates. GNOME Software updates
+Flathub apps, including Chromium. You can also run `flatpak update --system`. The A5OS transformation leaves Ubuntu's sources in place.
 
 **Status** · The project builds and verifies a local signed archive. This
 checkout includes no production signing key, default subscription or public
@@ -90,6 +90,21 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
+Starting with 0.17, the desktop requires Flatpak, GNOME Software and its
+Flatpak plugin, and GNOME Firmware. APT alone leaves existing Snap data and
+applications in place. Run `./a5os plan` and then `./a5os apply` from the
+matching source as the desktop user to provision Chromium and complete the
+[confirmed migration](../README.md#moving-from-snap). No maintainer script
+contacts Flathub or deletes Snap data.
+
+The [Flathub repository definition](../packages/a5os-desktop/usr/share/a5os/flathub.flatpakrepo)
+comes from https://dl.flathub.org/repo/flathub.flatpakrepo and includes the
+public signing key `6E5C 05D9 79C7 6DAF 93C0 8135 4184 DD4D 907A 7CAE`.
+Review upstream key renewals before expiry. Validate the fingerprint and
+signed metadata in a clean installation before updating the definition.
+Record app and runtime commits separately when preparing offline images.
+The A5OS APT archive contains no Flatpak payloads.
+
 Starting with 0.16, the desktop selects Harbor for file requests through
 the desktop portal. Upgrade Files and the desktop together. Sign out and
 back in to load the new broker configuration and Shell components.
@@ -155,8 +170,8 @@ following as your desktop account. Review the first command before proceeding.
 ```
 
 The standard transformation performs these steps automatically. Back up
-Firefox separately before migrating. A successful migration removes its
-temporary snapshot. Backups created earlier remain available.
+important data separately before the Snap migration. Keep the exported
+snapshot sets under `/var/backups` private.
 
 Starting with 0.9.0, update `a5os-desktop` and `a5os-lumen` together.
 The former supplies the GNOME 51 bridge and removes the packaged Dash to Dock.

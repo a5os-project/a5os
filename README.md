@@ -41,9 +41,9 @@ Press **Super** to launch an app, switch to your third workspace with **Super+3*
 ## Install A5OS
 
 > [!WARNING]
-> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, removes Nautilus and Desktop Icons, selects A5OS sign-in with greetd for the next boot, changes boot defaults, sets Ghostty as the default terminal, installs Chromium Snap, sets Flow as the default BitTorrent client and **removes Firefox**. On supported NVIDIA systems it can also install proprietary graphics drivers. Back up browser data separately. **A successful migration deletes its temporary Firefox backup.** Review the [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
+> **Start with a disposable Ubuntu Desktop 26.10 VM and take a snapshot.** Applying A5OS changes the system for all users. It replaces Ubuntu Dock, removes Nautilus and Desktop Icons, selects greetd for the next boot, changes boot defaults and sets Ghostty, Flathub Chromium and Flow as defaults. On supported NVIDIA systems it can install proprietary graphics drivers. **Confirming Snap removal uninstalls every Snap for every account.** Back up browser profiles, mail and other important data separately. Review the [migration](#moving-from-snap) and [package cleanup](#package-cleanup) before applying. Completed steps remain in place if a later step fails.
 
-Use the standard **Ubuntu** session with GNOME 51, a running snapd, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow, Sculta and GNOME portal packages target this architecture.
+Use the standard **Ubuntu** session with GNOME 51, a network connection, sudo access and Ubuntu’s **main** and **universe** repositories enabled. For NVIDIA graphics, enable Ubuntu’s **restricted** component before refreshing package indexes. The transformation checks for Ubuntu 26.10 (`stonking`) and `ubuntu-session`. The current build requires **amd64** because the pinned Flow, Sculta and GNOME portal packages target this architecture.
 
 ### 1. What gets installed
 
@@ -51,7 +51,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 
 | Area | Included by default |
 | --- | --- |
-| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Calculator, Disks, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
+| Desktop | A5OS Welcome, Files, Lumen, Settings, Preview, Editor, Player, Calculator, Disks, Screen Capture, Flow, A5OS Dock, Ghostty, Chromium, Flatpak, GNOME Software, GNOME Firmware, Fastfetch, wallpapers, icons, fonts, login and boot artwork |
 | Development | Git, Git LFS, GitHub CLI, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -64,7 +64,7 @@ Open Terminal as your regular desktop user. The build uses the checked-in Cargo 
 sudo apt-get update
 sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-file-utils \
   cargo rustc pkg-config libpam0g-dev libglib2.0-bin gtk-update-icon-cache libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
-  python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner snapd gnupg gpgv
+  python3-apt python3-gi ubuntu-drivers-common plymouth-theme-spinner gnupg gpgv
 
 git clone https://github.com/andershfranzen/a5os.git
 cd a5os
@@ -80,25 +80,35 @@ cd a5os
 
 Review the removal list, browser changes and APT simulation. Use `./a5os plan --defaults` to include the full desktop settings override. Allow extra disk space for the development tools. APT shows the download size and disk space required before you confirm installation. The plan reads the current package indexes and uses `ubuntu-drivers-common` to check graphics hardware. It leaves installed packages and user settings alone.
 
+#### Moving from Snap
+
+A5OS uses APT for the OS and its native apps. Open **Software** to install and update Flatpaks from Flathub. Use **Firmware** for device updates. **Settings → Updates** covers APT packages. You can also update system Flatpaks with `flatpak update --system`.
+
+On a machine with Snap, review `snap list` and `sudo snap saved` before applying. Choose replacements for any apps you need. A5OS installs stable Chromium for the whole machine, checks its exported launcher and verifies HTTP, HTTPS, HTML and XHTML defaults for new accounts. It updates browser associations and matching dock pins for the user who launched the transformation.
+
+The [migration helper](packages/a5os-desktop/usr/share/a5os/snap_migration.py) shows the installed snaps and affected Debian packages. Type **REMOVE SNAP** only if you want to proceed. It takes a snapshot of the installed snaps, checks it and all existing sets, and exports them to a private directory under `/var/backups/a5os-snap-*`. Allow space for both the snapshot and the exports. A failed backup stops removal. Snapshots can exclude files. Profiles and other app data do not transfer to Flatpak automatically.
+
+After removal, A5OS blocks automatic reinstallation of `snapd` through an APT preference and moves Ubuntu’s bundled Snap extensions out of GNOME Shell’s search path. Ubuntu GNOME, audio and printing packages still require Snap client libraries. These supply no daemon or applications. Reboot to refresh the session and pick up Flatpak launchers.
+
 #### Package cleanup
 
 `./a5os plan` lists installed packages targeted for cleanup. `./a5os apply` purges those packages and their system configuration after setting up the desktop. Package removal affects every account. Review the list before applying it.
 
-For the optional desktop apps and duplicate viewers below, A5OS uses APT’s automatic installation flag. It keeps manually installed apps and packages they require. Check `apt-mark showmanual` if you are unsure how Ubuntu recorded an app. To keep an automatic app, mark it manual before applying, for example with `sudo apt-mark manual libreoffice-writer`. The separate Firefox migration, initial setup and system cleanup rules still apply. Existing Thunderbird Snap installations stay in place.
+For the optional desktop apps and duplicate viewers below, A5OS uses APT’s automatic installation flag. It keeps manually installed apps and packages they require. Check `apt-mark showmanual` if you are unsure how Ubuntu recorded an app. To keep an automatic app, mark it manual before applying, for example with `sudo apt-mark manual libreoffice-writer`. The separate Snap migration, initial setup and system cleanup rules still apply.
 
 | Omitted by default | What stays |
 | --- | --- |
-| LibreOffice, Transmission, Thunderbird’s transitional package, Remmina, Rhythmbox, Shotwell, Calendar, Camera, Document Scanner, Backups and Startup Disk Creator | Flow, Calculator, Disks, Clocks and other core utilities |
+| LibreOffice, Transmission, Remmina, Rhythmbox, Shotwell, Calendar, Camera, Document Scanner, Backups and Startup Disk Creator | Flow, Calculator, Disks, Clocks and other core utilities |
 | GNOME Text Editor, Loupe, Papers, Showtime and File Roller | Editor, Preview, Player and Files |
 | Stock Ptyxis and GNOME Terminal | Ghostty and manually installed terminals |
-| GNOME Software, its shared data and Debian and Flatpak plugins | Ubuntu App Center and any existing Flatpak CLI |
+| Snap applications, Ubuntu App Center and snapd | GNOME Software, its Flatpak plugin, Flathub, GNOME Firmware and fwupd |
 | Ubuntu Insights | GNOME Shell dependencies, security updates and required system libraries |
 | LLVM 22 headers, static libraries, IR interpreter, command-line tools and clang-tools-22 | Clang, clangd, Rust, the linker tools and shared libLLVM |
 | Nautilus, its data and Send To utility, ubuntu-desktop and ubuntu-desktop-minimal | Files, Harbor file dialogs and the A5OS session base with GNOME Shell, ubuntu-session and the Ubuntu release upgrader |
 | GNOME Initial Setup | A5OS Welcome and the existing desktop account |
 | Sysprof and Openbox Configuration Manager | Openbox and ImageMagick for isolated agent sessions |
 | Offline Node.js, GNOME and Ubuntu help content | Node.js and the Help viewer |
-| Automatically installed, unused Flatpak and GTK4 VTE libraries | Shared libraries with an installed consumer or manual install flag |
+| Automatically installed, unused GTK4 VTE library | Shared libraries with an installed consumer or manual install flag |
 | Unused Pinyin and Cangjie input packages | IBus, fonts, keyboard layouts and Chinese input when selected |
 
 The [cleanup helper](packages/a5os-desktop/usr/share/a5os/cleanup.py) checks the system and invoking account's locale, GNOME input sources and installed Pinyin engine. It does not inspect other users' home directories. On shared machines, check everyone's input needs. A held package or dependency conflict stops cleanup. A5OS never runs a general autoremove.
@@ -116,7 +126,7 @@ If Ubuntu has no recommendation or the GPU is unsupported, A5OS warns you and le
 
 ### 4. Apply and sign back in
 
-Close Firefox in every session. Run the following **without prefixing the script with sudo**. It requests privileges for system changes and sets browser, torrent and magnet associations for the account that launched it.
+Close all Snap apps in every session. Run the following **without prefixing the script with sudo**. It requests privileges for system changes and sets browser, torrent and magnet associations for the account that launched it.
 
 ```sh
 ./a5os apply
@@ -144,8 +154,8 @@ fastfetch
 
 - APT installs A5OS and its dependencies with `--no-remove`. The script rejects downgrades of the desktop, Files and Lumen and keeps a newer installed Flow. The [agent tools](#agent-tools) include system-wide limits.
 - Ghostty comes from Ubuntu Universe. **Ctrl+Alt+T**, the dock, Files’ **Open in Terminal** and Welcome use Ghostty by default. The [terminal helper](packages/a5os-desktop/usr/share/a5os/terminal.py) checks Ghostty and the Ubuntu terminal selection, then replaces stock Ptyxis pins for the invoking user and removes automatically installed Ptyxis. A manually installed Ptyxis keeps its pins. Explicit XDG terminal preferences and manual alternatives for other installed terminals take precedence. Ptyxis profiles stay on disk.
-- The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) checks Chromium’s launcher and its HTTP, HTTPS, HTML and XHTML defaults for new profiles. It also updates the invoking user’s browser associations and replaces Firefox dock pins. Other users keep their personal settings.
-- If Firefox Snap is installed, A5OS saves and validates a temporary snapshot before removing either Firefox package. It uses `snap remove --purge firefox` to avoid a second copy, verifies Chromium and Firefox removal, then forgets only the newly created Firefox snapshot. A failure before cleanup leaves the backup available. Existing backups stay intact. Browser profiles do not migrate to Chromium.
+- The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) enables the system Flathub remote using the bundled repository definition and installs Chromium. A conflicting or disabled remote needs administrator review.
+- [Snap removal](#moving-from-snap) requires separate confirmation on an existing Snap installation. A clean target needs no Snap runtime.
 - The [desktop package](packages/a5os-desktop/) installs GNOME defaults for the Ubuntu session and GDM. Existing personal settings can override them. A fresh account shows the full baseline.
 - The [dock helper](packages/a5os-desktop/usr/share/a5os/dock.py) moves Ubuntu Dock out of GNOME’s extension paths with `dpkg-divert`. Ubuntu bundles it with other required extensions. The originals stay under `/usr/share/a5os/stock` for offline restoration. Package triggers handle Ubuntu updates.
 - Plymouth registers the A5OS theme at priority 120 and requests an initramfs update. A previous manual theme choice takes precedence.
@@ -416,7 +426,7 @@ A5OS uses **Inter 11** for the interface, documents and login screen, with Inter
 
 In A5OS apps, the focused window casts a slightly deeper shadow. Context menus align shortcut hints along the edge, and dialogs use the same spacing and rounded buttons. The desktop still handles permission requests and file access.
 
-**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits the web and Snap search providers and hides the two stock wallpaper catalogs without deleting any pictures.
+**Settings → About** shows the A5OS wordmark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. A5OS Tiling replaces Ubuntu Tiling Assistant in the session. Lumen hides the duplicate Chromium X app when the existing P2 launcher opens it. ImageMagick stays available on the command line. The session omits web search, Snap search and Snap prompts and hides the two stock wallpaper catalogs without deleting any pictures.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. Ubuntu remains the distribution ID in `/etc/os-release`, system diagnostics and package sources. The transformation relabels a matching active UEFI entry from Ubuntu to A5OS only when the mounted EFI partition, GRUB filesystem and standard shim path match. It keeps the entry number, loader and boot order. Run `sudo /usr/bin/python3 -I /usr/share/a5os/boot-label.py restore` before uninstalling to reverse that label. Custom and unsupported entries stay untouched.
 
@@ -496,16 +506,17 @@ Before removing the desktop defaults, reinstall Nautilus if you want Ubuntu Desk
 Removing `a5os-desktop` restores the Ubuntu Dock and Desktop Icons files, unregisters the Plymouth theme and requests an initramfs update. APT also removes the legacy `a5os-workstation` package if present. Installed applications, graphics drivers, dependencies, personal preferences, browser and torrent associations and any separately configured APT channel may remain. Sign out and back in or reboot.
 
 <details>
-<summary><strong>Restore a separately saved Firefox Snap snapshot</strong></summary>
+<summary><strong>Recover a Snap backup</strong></summary>
 
-A successful migration deletes its own temporary backup. If you have an earlier snapshot or one retained after a failure, find its set number and reinstall the Snap.
+Keep the exported archives private. The `sets.json` file in the backup directory maps the original set numbers to app names and revisions. Use a separate Ubuntu system with snapd, reinstall the relevant apps and close them. Import the desired archive and use the **new** set number printed during import. For example, to restore Firefox data on that recovery system, substitute the actual file and set number.
 
 ```sh
+sudo snap import-snapshot /path/to/42.tar
 sudo snap saved
-sudo snap install firefox
+sudo snap restore NEW_ID firefox
 ```
 
-Keep Firefox closed. Replace `ID` with the saved set number and run `sudo snap restore ID firefox`. Choose your preferred browser again in Settings. Restore any data from a non-Snap profile using your separate backup.
+For a complete rollback, restore your original VM snapshot. Removing the desktop package releases the managed APT preference and leaves the Flatpak installation and backups intact.
 
 </details>
 
@@ -515,7 +526,7 @@ Keep Firefox closed. Replace `ID` with the saved set number and run `sudo snap r
 - **Missing wallpaper, dock or shortcut** · Verify you selected the Ubuntu session at login. After a dock upgrade, sign out and back in and check `gnome-extensions info dock@a5os`. If you see a second dock, disable any personal Dash to Dock extension. Compare a fresh account with your usual account before changing personal settings.
 - **Unexpected boot splash** · Run `update-alternatives --query default.plymouth`. Check the selected theme and the kernel’s `splash` option.
 - **NVIDIA driver warning** · Check that Ubuntu’s **restricted** component is enabled, refresh the indexes with `sudo apt-get update` and review `./a5os plan`. After a driver installation, complete any Secure Boot enrollment and reboot before checking `./a5os verify` and `nvidia-smi`.
-- **Browser step failed** · Check `snap list`, `sudo snap saved`, free space and network access. Close Firefox, resolve the reported error and rerun `apply`.
+- **Browser or Snap migration failed** · Check `flatpak remotes --system --show-disabled`, free space, network access and any reported package conflicts. If snapd is still installed, check `snap list` and `sudo snap saved`. Close Snap apps before retrying.
 - **Verification reports a different version** · Compare `./a5os version` with `apt-cache policy a5os-desktop`. Use the source revision matching the installed build.
 
 </details>
@@ -583,7 +594,7 @@ bash tests/apps-default.sh
 | [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
-The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, x11-utils, Openbox, ImageMagick, dbus-daemon, xdg-utils, bubblewrap and working FUSE for the agent and graphical tests. It may download missing agent utilities, `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
+The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, x11-utils, Openbox, ImageMagick, dbus-daemon, xdg-utils, bubblewrap and working FUSE for the agent and graphical tests. It may download missing agent utilities, `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates Flatpak provisioning and Snap migration. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
 
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>
@@ -591,7 +602,7 @@ The integration suite expects the [desktop and development dependencies](package
 - The desktop screenshots come from an isolated GNOME 51 session. The desktop unlock preview uses a simulated account and verifier. The boot captures use Ubuntu’s kernel and Plymouth in QEMU. The disk unlock prompt is a rendering test with an empty field and no attached encrypted volume.
 - Regenerate artwork with `python3 artwork/horizon.py`, `python3 artwork/coast.py` and `python3 artwork/boot.py`. These use NumPy, Pillow, PyGObject, GdkPixbuf and its SVG loader. The build copies six prompt graphics and the copyright notice from `plymouth-theme-spinner`. Use the same spinner version for comparable checksums.
 - [GNOME defaults](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) ship separately from personal state. The native Files package supplies the executable and launcher. `a5os-desktop` supplies the folder association, FileManager1 activation, dock pin and search defaults.
-- The optional [P2 installer](p2-setup.sh) can change personal settings, download vendor software and set machine-wide policy. Inspect `bash p2-setup.sh --list` and preview selected components with `bash p2-setup.sh --dry-run files accounts`. Keep it out of unattended image builds.
+- The optional [P2 installer](p2-setup.sh) can change personal settings, download vendor software and configure system services. It uses Flatpak for Chromium, Discord and Spotify. Inspect `bash p2-setup.sh --list` and preview selected components with `bash p2-setup.sh --dry-run files accounts`. Keep it out of unattended image builds.
 
 </details>
 
@@ -615,4 +626,4 @@ Run `make installer-preview` in a terminal to try the keyboard-driven wizard. Th
 
 [![A5OS console installer preview](artwork/previews/installer.png)](installer/README.md)
 
-The next step toward install media is to validate an official Ubuntu base and record its digest, package sources and resolved versions. Distribution also needs a production archive, maintainer details and a review of licenses and branding. An automated install should trust the signed archive and install `a5os-desktop` with all its dependencies. Direct package installation bypasses the script’s release, browser, cleanup and GPU checks. Follow the [target image instructions](installer/README.md#desktop-package-selection) before compression. Handle the Chromium seed, Firefox removal and Ptyxis removal explicitly and run NVIDIA detection on the installed target. Validate the console installer and installed systems across UEFI, Secure Boot, storage, networking and updates.
+The next step toward install media is to validate an official Ubuntu base and record its digest, package sources and resolved versions. Distribution also needs a production archive, maintainer details and a review of licenses and branding. An automated install should trust the signed archive and install `a5os-desktop` with all its dependencies. Direct package installation bypasses the script’s release, browser, cleanup and GPU checks. Follow the [target image instructions](installer/README.md#desktop-package-selection) before compression. Provision the system Chromium Flatpak and its runtime before compression, exclude Snap from both roots, handle Ptyxis removal and run NVIDIA detection on the installed target. Validate the console installer and installed systems across UEFI, Secure Boot, storage, networking and updates.

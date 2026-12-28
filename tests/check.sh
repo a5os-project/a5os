@@ -9,7 +9,7 @@ bash -n p2-setup.sh
 /usr/bin/python3 -I tests/cleanup.py packages/a5os-desktop/usr/share/a5os/cleanup.py
 /usr/bin/python3 -I tests/release-packages.py
 /usr/bin/python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
-shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,systemd/system-generators/a5os-issue}
+shellcheck packages/a5os-desktop/usr/lib/{a5os/settings,a5os/agent-chromium,systemd/system-generators/a5os-issue}
 desktop-file-validate packages/a5os-desktop/usr/share/ubuntu/applications/{gnome-ubuntu-panel,display-im7.q16}.desktop
 bash tests/dracut-nvidia.sh
 gjs -m tests/greeter.js
@@ -139,7 +139,6 @@ if [[ -d deps/usr/share/fonts ]]; then
   cp -R deps/usr/share/fonts/. share/fonts/
 fi
 # Give dpkg private copies of the Ubuntu Firefox transitional package's files.
-# Only the Snap side of the browser transaction needs a fixture.
 mkdir -p share/doc share/lintian/overrides
 cp -R /usr/share/doc/plymouth-theme-spinner share/doc/
 for package in gnome-text-editor loupe papers papers-common nautilus nautilus-data nautilus-sendto ubuntu-desktop ubuntu-desktop-minimal xdg-desktop-portal-gnome ptyxis flow-torrent a5os-sculta sculta a5os-greeter; do
@@ -198,6 +197,7 @@ cp -R /usr/share/icons/hicolor share/icons/
 cp -R --reflink=auto /usr/bin private-bin
 # Substitute a tiny snapd package in the private database. Its purge cannot
 # run real maintainer scripts, touch host data or require a running daemon.
+mkdir empty-snapd
 rm -f db/info/snapd.* private-bin/snap
 /usr/bin/python3 -I - <<'PY'
 from pathlib import Path
@@ -264,7 +264,7 @@ podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/d
   --volume /var/lib/apt/lists:/var/lib/apt/lists:ro \
   --tmpfs /var/lib/apt/lists/auxfiles \
   --volume "$tmp/apparmor.d:/etc/apparmor.d" --volume "$tmp/alternatives:/etc/alternatives" --tmpfs /tmp:rw,mode=1777 --tmpfs /boot --tmpfs /etc/xdg \
-  --tmpfs /usr/lib/snapd --tmpfs /var/backups --tmpfs /var/lib/flatpak \
+  --volume "$tmp/empty-snapd:/usr/lib/snapd:ro" --tmpfs /var/backups --tmpfs /var/lib/flatpak \
   --tmpfs /var/lib/greetd --tmpfs /var/lib/systemd --tmpfs /root/.cache --tmpfs /var/log --tmpfs /var/cache/man --tmpfs /var/cache/debconf --tmpfs /var/cache/apt --tmpfs /var/lib/update-notifier \
   --volume "$tmp:/test:ro" --workdir /test --env TMPDIR=/tmp --env DEBIAN_FRONTEND=noninteractive \
   --rootfs "$tmp/root" /bin/bash -eu -o pipefail <<'SANDBOX'
@@ -310,7 +310,8 @@ if compgen -G '/test/recovery/ubuntu-desktop_*.deb' >/dev/null; then
   dpkg --install /test/recovery/*.deb
 fi
 ding=/usr/share/gnome-shell/extensions/ding@rastersoft.com
-find "$stock" "$ding" -type f -exec sha256sum {} + > /tmp/stock-checksums
+snap_extensions=(/usr/share/gnome-shell/extensions/snapd-{prompting,search-provider}@canonical.com)
+find "$stock" "$ding" "${snap_extensions[@]}" -type f -exec sha256sum {} + > /tmp/stock-checksums
 sha256sum "$mode_file" /usr/share/glib-2.0/schemas/10_ubuntu-dock.gschema.override >> /tmp/stock-checksums
 sha256sum /usr/bin/gnome-control-center /usr/share/wayland-sessions/ubuntu.desktop /usr/share/gnome-background-properties/*-wallpapers.xml >> /tmp/stock-checksums
 before=$(gsettings get "$dock" click-action)
@@ -333,6 +334,8 @@ if ./a5os apply <<<'REMOVE SNAP'; then exit 1; fi
 test -e /tmp/snapshot-attempted
 test ! -e /tmp/firefox-removed
 test -x /usr/bin/snap
+test ! -L /etc/apt/preferences.d/a5os-no-snap.pref
+grep -Fq 'snapd-prompting@canonical.com' "$mode_file"
 [[ $(dpkg-query -W -f='${db:Status-Status}' ubuntu-insights) == installed ]]
 [[ $(dpkg-query -W -f='${db:Status-Status}' firefox 2>/dev/null || true) == "$firefox_before" ]]
 # A missing Ghostty launcher must stop the switch before removing Ptyxis.
@@ -352,12 +355,33 @@ rm /tmp/fail-snapshot
 (cd / && sha256sum --check /test/textures.sha256)
 test -e /tmp/firefox-removed
 test ! -e /usr/bin/snap
+for extension in "${snap_extensions[@]}"; do test ! -e "$extension"; done
 test -s /var/backups/a5os-snap-*/12.tar
 test -s /var/backups/a5os-snap-*/42.tar
 test -L /etc/apt/preferences.d/a5os-no-snap.pref
 apt-cache policy snapd | grep -F 'Candidate: (none)'
 test -x /usr/bin/gnome-software
 test -x /usr/bin/gnome-firmware
+test -x /usr/lib/a5os/agent-chromium
+mkdir -m700 /tmp/browser-home
+HOME=/tmp/browser-home XDG_DATA_DIRS=/usr/share/ubuntu:/var/lib/flatpak/exports/share:/usr/share \
+    /usr/bin/python3 -I - <<'PY'
+import runpy
+from gi.repository import Gio
+
+browser = runpy.run_path('/usr/share/a5os/browser.py')
+shell = Gio.Settings.new('org.gnome.shell')
+key = 'favorite-apps'
+browser['associations'](personal=True)
+assert shell.get_user_value(key) is None
+assert 'org.chromium.Chromium.desktop' in shell.get_strv(key)
+shell.set_strv(key, ['custom.desktop', 'firefox_firefox.desktop', 'chromium_chromium.desktop',
+                     'snap-store_snap-store.desktop', 'firmware-updater_firmware-updater.desktop'])
+for _ in range(2):
+    browser['associations'](personal=True)
+    assert shell.get_strv(key) == ['custom.desktop', 'org.chromium.Chromium.desktop',
+                                  'org.gnome.Software.desktop', 'org.gnome.Firmware.desktop']
+PY
 /usr/lib/a5os-greeter/select --verify
 test "$(cat /etc/X11/default-display-manager)" = /usr/sbin/greetd
 test "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/greetd.service
@@ -412,7 +436,7 @@ test -x /usr/libexec/xdg-desktop-portal-gnome
 /usr/bin/python3 -I /usr/share/a5os/cleanup.py image C
 apt-get check
 apt-get -s dist-upgrade >/tmp/dist-upgrade
-if grep -E '^Inst nautilus |^Remv (ubuntu-session|gnome-shell|a5os-desktop) ' /tmp/dist-upgrade; then exit 1; fi
+if grep -E '^Inst (nautilus|snapd) |^Remv (ubuntu-session|gnome-shell|a5os-desktop) ' /tmp/dist-upgrade; then exit 1; fi
 test -s "$replacement/extension.js"
 test -s /usr/share/gnome-shell/extensions/greeter@a5os/gdm.css
 test -s /usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf

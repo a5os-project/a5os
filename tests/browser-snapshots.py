@@ -60,7 +60,9 @@ class SnapMigration(unittest.TestCase):
         elif 'remove' in cmd:
             self.assertEqual(cmd, ['/usr/bin/snap', 'remove', '--purge', 'firefox', 'chromium'])
             self.commands.append('remove')
-            self.inventory = ''
+            self.inventory = 'No snaps are installed yet.'
+            if self.fail == 'new snapshot':
+                self.saved += OLD.replace('12 firefox', '45 firefox')
         else:
             self.assertEqual(cmd, ['/usr/bin/dpkg', '--purge', 'snapd'])
             self.commands.append('purge')
@@ -105,6 +107,25 @@ class SnapMigration(unittest.TestCase):
         with patch.dict(migrate.__globals__, snap=unittest.mock.Mock(side_effect=AssertionError)):
             migrate([])
         self.confirm.assert_not_called()
+
+    def test_silent_inventory_and_concurrent_snapshot_stop_purge(self):
+        self.inventory = ''
+        with self.assertRaises(SystemExit):
+            migrate(['snapd'])
+        self.confirm.assert_not_called()
+        self.inventory = LIST
+        self.fail = 'new snapshot'
+        with self.assertRaises(SystemExit):
+            migrate(['snapd'])
+        self.assertNotIn('purge', self.commands)
+
+    def test_preserve_administrator_preference(self):
+        root = migrate.__globals__['BACKUPS']
+        pref = root / 'a5os-no-snap.pref'
+        pref.write_text('local policy')
+        with patch.dict(migrate.__globals__, SNAP=root / 'snap', DAEMON=root / 'snapd', PREFERENCE=pref):
+            migration['protect']()
+            self.assertEqual(pref.read_text(), 'local policy')
 
 
 class Chromium(unittest.TestCase):

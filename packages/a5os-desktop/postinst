@@ -28,11 +28,7 @@ if [ "$1" = configure ]; then
         "$themes/a5os/a5os.plymouth" 120
     dpkg-trigger --no-await update-initramfs
 
-    preference=/etc/apt/preferences.d/a5os-no-snap.pref
-    if [ ! -e "$preference" ] && [ ! -L "$preference" ]; then
-        mkdir -p /etc/apt/preferences.d
-        ln -s /usr/share/a5os/no-snap.pref "$preference"
-    fi
+    /usr/bin/python3 -I /usr/share/a5os/snap_migration.py protect
 
     config=/etc/xdg/fastfetch/config.jsonc
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then

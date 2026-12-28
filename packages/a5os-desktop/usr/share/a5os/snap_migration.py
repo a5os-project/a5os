@@ -12,6 +12,8 @@ import apt_pkg
 
 BACKUPS = Path('/var/backups')
 SNAP = '/usr/bin/snap'
+DAEMON = '/usr/lib/snapd/snapd'
+PREFERENCE = Path('/etc/apt/preferences.d/a5os-no-snap.pref')
 # Never remove a native browser or mail client from a third-party APT source.
 TRANSITIONS = ('firefox', 'thunderbird', 'chromium-browser', 'chromium-browser-l10n',
                'chromium-chromedriver')
@@ -37,7 +39,11 @@ def packages():
             sys.exit(f'Repair the partial installation of {name} first.')
         if name in TRANSITIONS:
             depends = pkg.current_ver.depends_list
-            required = 'chromium-browser' if name in TRANSITIONS[3:] else 'snapd'
+            required = 'snapd'
+            if name in ('chromium-browser-l10n', 'chromium-chromedriver'):
+                if 'chromium-browser' not in result:
+                    continue
+                required = 'chromium-browser'
             if not any(len(group) == 1 and group[0].target_pkg.name == required
                        for kind in ('PreDepends', 'Depends') for group in depends.get(kind, [])):
                 continue
@@ -48,16 +54,19 @@ def packages():
 
 
 def snap(*args):
-    return subprocess.check_output([SNAP, *args], text=True, env=dict(os.environ, LC_ALL='C'))
+    # The empty inventory notice goes to stderr. Silence is never proof that
+    # it is safe to remove the daemon.
+    return subprocess.check_output([SNAP, *args], text=True, env=dict(os.environ, LC_ALL='C'),
+                                   stderr=subprocess.STDOUT if args == ('list',) else None)
 
 
 def inventory():
     output = snap('list')
-    rows = [line.split() for line in output.splitlines() if line.strip()]
-    # snap list writes the empty-store notice to stderr.
-    if not rows:
+    if output.strip() in ('No snaps are installed yet.',
+                          "No snaps are installed yet. Try 'snap install hello-world'."):
         return {}
-    if (rows[0][:3] != ['Name', 'Version', 'Rev'] or len(rows) < 2
+    rows = [line.split() for line in output.splitlines() if line.strip()]
+    if (len(rows) < 2 or rows[0][:3] != ['Name', 'Version', 'Rev']
             or any(len(row) < 3 or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', row[0])
                    for row in rows[1:])):
         sys.exit('Cannot identify the installed snaps.')
@@ -113,6 +122,7 @@ def backup(installed):
         os.sync()
     if snapshots(snap('saved', '--abs-time')) != sets or inventory() != installed:
         sys.exit('Installed snaps or saved sets changed. Review and retry.')
+    return sets
 
 
 def migrate(names):
@@ -130,17 +140,30 @@ def migrate(names):
         sys.exit('Snap removal cancelled.')
     subprocess.run(['/usr/bin/python3', '-I', '/usr/share/a5os/browser.py', 'verify'], check=True)
     if 'snapd' in names:
-        backup(installed)
+        exported = backup(installed)
         # Let snapd order applications before their bases. Remove snapd itself last.
         for group in ([s for s in installed if s != 'snapd'], ['snapd'] if 'snapd' in installed else []):
             if group:
                 subprocess.run([SNAP, 'remove', '--purge', *group], check=True)
         if inventory():
             sys.exit('Snaps remain installed. Keeping snapd.')
+        if snapshots(snap('saved', '--abs-time')) != exported:
+            sys.exit('Saved snapshots changed during removal. Keeping snapd.')
     subprocess.run(['/usr/bin/dpkg', '--purge', *names], check=True)
 
 
+def protect():
+    # A package-only upgrade or a cancelled migration must still allow snapd
+    # security updates. Leave any administrator preference in place.
+    if any(os.path.lexists(path) for path in (SNAP, DAEMON, PREFERENCE)):
+        return
+    PREFERENCE.parent.mkdir(parents=True, exist_ok=True)
+    PREFERENCE.symlink_to('/usr/share/a5os/no-snap.pref')
+
+
 def main(action):
+    if action == 'protect':
+        return protect()
     names = packages()
     if action == 'plan':
         if names:
@@ -149,11 +172,13 @@ def main(action):
                 print('Remove all installed snaps after exporting snapshots to /var/backups.')
     elif action == 'apply':
         migrate(names)
+        protect()
     elif action == 'verify':
-        if names or Path(SNAP).exists() or Path('/usr/lib/snapd/snapd').exists():
-            sys.exit('Snap is still present. Review ./a5os plan and complete the migration.')
+        remaining = names + [path for path in (SNAP, DAEMON) if os.path.lexists(path)]
+        if remaining:
+            sys.exit(f"Snap components still present: {', '.join(remaining)}. Review ./a5os plan.")
     else:
-        sys.exit('Usage: snap_migration.py plan | apply | verify')
+        sys.exit('Usage: snap_migration.py plan | apply | verify | protect')
 
 
 if __name__ == '__main__':

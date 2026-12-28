@@ -8,6 +8,8 @@ case "$*" in
         if [ ! -e /tmp/firefox-removed ]; then
             echo 'Name Version Rev Tracking Publisher Notes'
             echo 'firefox 1 1 stable test -'
+        else
+            echo "No snaps are installed yet. Try 'snap install hello-world'." >&2
         fi ;;
     'saved --abs-time')
         echo 'Set Snap Age Version Rev Size Notes'

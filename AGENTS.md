@@ -92,7 +92,7 @@ install it on the machine editing it.
 
 - Use isolated tests or a snapshot of a disposable Ubuntu Desktop VM for
   system changes. `./a5os apply` can install packages, change the boot splash,
-  replace the dock, set browser associations, remove Firefox and install
+  replace the dock, set browser associations, remove Snap applications and install
   NVIDIA drivers and kernel modules on supported hardware.
   `./a5os channel ... --apply` changes the system's APT configuration.
 - Never run package maintainer scripts directly for a smoke test. They act
@@ -172,7 +172,7 @@ telemetry.
 | Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
 | First run | [`welcome.py`](packages/a5os-desktop/usr/share/a5os/welcome/welcome.py), adjacent `style.css`, `org.a5os.Welcome.desktop` and the [systemd user unit](packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service) |
-| Console installer | [Rust wizard, media guards and Subiquity integration](installer/README.md) |
+| Console installer | [Rust wizard, media guards and offline UEFI deployment](installer/README.md) |
 | Sign-in | [Rust greeter, greetd configuration and isolated tests](display-manager/README.md) |
 | GNOME and GDM | [`90_a5os.gschema.override`](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) and [`check-defaults.py`](check-defaults.py) |
 | Lifecycle | [`postinst`](packages/a5os-desktop/postinst), [`prerm`](packages/a5os-desktop/prerm), [`triggers`](packages/a5os-desktop/triggers) and [`dock.py`](packages/a5os-desktop/usr/share/a5os/dock.py) |
@@ -267,8 +267,9 @@ Leave internal artwork filenames alone unless all references move together.
   auto-hide. Keep the shared dock schema and the original diagnostic data.
 - Keep the Wayland session ID and underlying Ubuntu metadata intact. Divert
   only the stock wallpaper catalogs. Test console notices and custom sessions
-  with [the identity fixtures](tests/identity.py). The web and Snap store
-  search providers stay outside the session. Preserve Snap permission prompts.
+  with [the identity fixtures](tests/identity.py). Keep web search, Snap search and
+  Snap permission prompts outside the migrated session. Preserve permission
+  prompts while an existing Snap installation awaits migration.
 - [The firmware helper](packages/a5os-desktop/usr/share/a5os/boot-label.py)
   handles only a matching active local Ubuntu shim on GPT. Never write firmware
   from package scripts, image builds or tests. The installer enables a service
@@ -436,29 +437,24 @@ Leave internal artwork filenames alone unless all references move together.
   Verify the new terminal and desktop entry before switching a user's dock pins
   or removing Ptyxis. Restore a terminal provider before testing package removal.
   Exercise the [terminal fixtures](tests/terminal.py) and Welcome terminal actions.
-- The transformation checks Chromium Snap, its launcher and the HTTP,
-  HTTPS, HTML and XHTML defaults for a fresh account before removal of
-  Firefox. It updates browser associations and Firefox favorites for the
-  invoking non-root user. Other users' personal choices remain theirs.
-- Preserve the Firefox Snap snapshot check before removing either Firefox
-  package when the Snap exists. Verify the new set before removal. Suppress
-  the automatic second backup and forget only the identified temporary
-  Firefox set after browser verification. Preserve prior sets and retain
-  the temporary backup on failure. See [the fixtures](tests/browser-snapshots.py).
-  APT uses `--no-remove` for installation. The separate browser operation
-  uses targeted removals on a running target. Standalone Debian installation
-  does not provision the Snap or remove Firefox. Package removal does not
-  reverse the browser migration.
+- Verify the system Chromium Flatpak, Flathub origin, exported launcher and
+  HTTP, HTTPS, HTML and XHTML defaults before removing Snap. Change personal
+  associations and matching pins only for the invoking desktop user.
+- Preserve explicit confirmation, verified snapshots and private exports of
+  all prior and current sets before removing Snap applications and snapd.
+  Keep the [migration tests](tests/browser-snapshots.py) and the rootless
+  transaction offline. Never provision Flatpaks or remove Snap from Debian
+  maintainer scripts. Preserve administrator APT preferences on removal.
 - Keep the [cleanup list](packages/a5os-desktop/usr/share/a5os/cleanup.py)
   explicit. Exclude absent recommendations from APT. Preview exact dpkg
   removals and fail on holds, partial installs or dependency conflicts.
-  Keep App Center, Clang, clangd, shared runtimes and IBus. Respect selected
+  Keep GNOME Software, Flatpak, Clang, clangd, shared runtimes and IBus. Respect selected
   Chinese input and provide the installer language packages offline.
   Never purge software or Snap backups in package maintainer scripts.
   See [target preparation](installer/README.md#desktop-package-selection).
 - A5OS Welcome replaces GNOME Initial Setup. Check that the Welcome service
   and a local account exist before removing the stock wizard. Installer
-  images use the account created by Subiquity. Preserve
+  images use the account created by the Rust installer. Preserve
   the live-session and system-account guards. Closing it saves the page
   in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
   Skip and Finish record `done`. A manual launch remains available.
@@ -538,7 +534,7 @@ packages. The integration test expects the combined desktop and development
 dependencies locally. It may download `libmpv2`, `gnome-online-accounts-gtk` and dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, Ghostty, its layer shell library and Ptyxis before the offline phase. Keep the host package database
 read-only.
 
-The Snap fixture simulates snapd. A private GNOME session exercises the GUI
+The package fixtures simulate Flatpak and snapd. A private GNOME session exercises the GUI
 without a real login. Neither proves physical device compatibility, Secure
 Boot, a real encrypted-volume unlock or live Snap migration. For changes to
 those flows, use a throwaway VM or authorized test hardware and state what
@@ -591,8 +587,8 @@ desktop. Run `make installer-preview` with fictional details for UI work.
 Keep the boot guards, stable disk identity checks and typed confirmation.
 The actual initial layout erases one whole disk without encryption. Use only
 disposable virtual disks for integration and test cancellation before writing. Provision
-Chromium and omit Firefox on the installed target, or arrange the browser
-step on a booted target with snapd. Run NVIDIA detection on the installed
+the Chromium Flatpak and runtimes on the installed target. Keep both roots
+free of Snap. Run `bash installer/tests/vm.sh` for the two-disk UEFI fixture. Run NVIDIA detection on the installed
 system so the build machine’s hardware cannot select its driver.
 Check first boot, second-user login, networking, storage, UEFI, Secure Boot,
 upgrades and removal. Revalidate

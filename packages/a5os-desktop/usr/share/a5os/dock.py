@@ -12,8 +12,10 @@ LOGIN = SHARE / 'wayland-sessions/ubuntu.desktop'
 CATALOGS = tuple(SHARE / 'gnome-background-properties' / name for name in (
     'ubuntu-wallpapers.xml', 'stonking-wallpapers.xml'))
 DING = 'ding@rastersoft.com'
+PROMPT = 'snapd-prompting@canonical.com'
+SEARCH = 'snapd-search-provider@canonical.com'
 OMITTED = (DING, 'tiling-assistant@ubuntu.com', 'web-search-provider@ubuntu.com',
-           'snapd-search-provider@canonical.com', 'snapd-prompting@canonical.com')
+           SEARCH)
 OLD = 'ubuntu-dock@ubuntu.com'
 PREVIOUS = 'dash-to-dock@micxgx.gmail.com'
 NEW = 'dock@a5os'
@@ -21,7 +23,7 @@ SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
                     'panel@a5os', 'controls@a5os', 'calendar@a5os',
                     'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',
                     'switcher@a5os', 'osd@a5os', 'power@a5os', 'system@a5os')
-STOCK = tuple(SHELL / 'extensions' / uuid for uuid in (OLD, DING))
+STOCK = tuple(SHELL / 'extensions' / uuid for uuid in (OLD, DING, SEARCH, PROMPT))
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'
 PACKAGE = 'a5os-desktop'
@@ -46,12 +48,13 @@ def prune(root):
             Path(directory).rmdir()
 
 
-def session(source):
+def session(source, prompting=False):
     mode = json.loads(source.read_text())
     extensions = mode['enabledExtensions']
+    omitted = OMITTED if prompting else (*OMITTED, PROMPT)
     # Upgrades and staged tests may start from an already transformed mode.
     mode['enabledExtensions'] = list(dict.fromkeys(
-        NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in OMITTED))
+        NEW if item in (OLD, PREVIOUS) else item for item in extensions if item not in omitted))
     for extension in SHELL_COMPONENTS:
         if extension not in mode['enabledExtensions']:
             mode['enabledExtensions'].append(extension)
@@ -83,13 +86,19 @@ def replace(path, text):
 
 
 def configure():
+    # Keep permission dialogs working during an APT-only upgrade or a
+    # cancelled migration. Removing /usr/bin/snap triggers configuration again.
+    prompting = Path('/usr/bin/snap').exists()
     # dpkg cannot divert a directory. Divert the bundled files individually
     # so Ubuntu can update them and the stock session can be restored offline.
     files = subprocess.check_output(['/usr/bin/dpkg-query', '-W', '-f=${db-fsys:Files}',
                                      'gnome-shell-ubuntu-extensions'], text=True)
     for line in files.splitlines():
         path = Path(line.strip())
-        if any(path.is_relative_to(root) for root in STOCK) and (path.is_file() or path.is_symlink()):
+        if prompting and path.is_relative_to(SHELL / 'extensions' / PROMPT):
+            if saved(path).is_file():
+                divert(path, remove=True)
+        elif any(path.is_relative_to(root) for root in STOCK) and (path.is_file() or path.is_symlink()):
             divert(path)
     for root in STOCK:
         prune(root)
@@ -99,7 +108,7 @@ def configure():
         # Parse before moving the original session definition.
         session(MODE)
         divert(MODE)
-    replace(MODE, json.dumps(session(saved(MODE)), indent=4) + '\n')
+    replace(MODE, json.dumps(session(saved(MODE), prompting), indent=4) + '\n')
     if not saved(LOGIN).exists():
         divert(LOGIN)
     replace(LOGIN, login_entry(saved(LOGIN)))
@@ -145,9 +154,10 @@ def verify():
     verify_components(SHELL / 'extensions')
     if not os.access('/usr/bin/a5os-dock', os.X_OK):
         sys.exit('A5OS Dock is missing.')
-    if (any(root.exists() for root in STOCK) or OVERRIDE.exists()
-            or json.loads(MODE.read_text()) != session(saved(MODE))):
-        sys.exit('Ubuntu Dock or Desktop Icons retirement is incomplete.')
+    prompting = Path('/usr/bin/snap').exists()
+    if (any(root.exists() for root in STOCK if not (prompting and root.name == PROMPT)) or OVERRIDE.exists()
+            or json.loads(MODE.read_text()) != session(saved(MODE), prompting)):
+        sys.exit('Ubuntu Shell extension retirement is incomplete.')
     if LOGIN.read_text() != login_entry(saved(LOGIN)) or any(path.exists() for path in CATALOGS):
         sys.exit('A5OS session or wallpaper catalog is incomplete.')
     print('A5OS Dock is the Ubuntu session dock.')
