@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+mod bluetooth;
 pub mod profiles;
 mod wifi;
 
@@ -63,9 +64,8 @@ enum Action {
         profiles: Rc<Vec<Path>>,
         secure: bool,
     },
-    Bluetooth(Path, bool),
+    Bluetooth(Rc<bluetooth::Device>),
     Discover(Path, bool),
-    Pair(Path),
 }
 
 #[derive(PartialEq)]
@@ -152,88 +152,6 @@ fn network(objects: &Objects) -> Vec<Row> {
     rows
 }
 
-fn bluetooth(objects: &Objects, scanning: Option<&Path>) -> Vec<Row> {
-    let mut rows = vec![];
-    for (id, interfaces) in objects {
-        let Some(adapter) = interfaces.get(ADAPTER) else {
-            continue;
-        };
-        let enabled = get::<bool>(adapter, "Powered");
-        rows.push(Row {
-            icon: "bluetooth-active-symbolic",
-            title: "Bluetooth".into(),
-            detail: if enabled { "Paired devices" } else { "Off" }.into(),
-            label: "",
-            action: Some(Action::Power(id.clone(), enabled)),
-        });
-        if !enabled {
-            continue;
-        }
-        let discovering = scanning == Some(id);
-        rows.push(Row {
-            icon: "system-search-symbolic",
-            title: if discovering {
-                "Looking for devices…"
-            } else {
-                "Pair a New Device"
-            }
-            .into(),
-            detail: if discovering {
-                "Select a device below"
-            } else {
-                "Put the device in pairing mode"
-            }
-            .into(),
-            label: if discovering { "Stop" } else { "Search" },
-            action: (scanning.is_none() || discovering)
-                .then(|| Action::Discover(id.clone(), discovering)),
-        });
-        let mut devices = objects
-            .iter()
-            .filter_map(|(path, i)| {
-                let props = i.get(BT_DEVICE)?;
-                let paired = get::<bool>(props, "Paired");
-                if props.get("Adapter")?.get::<Path>()?.ne(id) || (!paired && !discovering) {
-                    return None;
-                }
-                let connected = get::<bool>(props, "Connected");
-                Some(Row {
-                    icon: match get::<String>(props, "Icon").as_str() {
-                        "input-mouse" => "input-mouse-symbolic",
-                        "input-keyboard" => "input-keyboard-symbolic",
-                        "audio-headset" | "audio-headphones" => "audio-headphones-symbolic",
-                        _ => "bluetooth-symbolic",
-                    },
-                    title: display_name(&get::<String>(props, "Alias")),
-                    detail: if !paired {
-                        display_name(&get::<String>(props, "Address"))
-                    } else if connected {
-                        "Connected".into()
-                    } else {
-                        "Paired".into()
-                    },
-                    label: if !paired {
-                        "Pair"
-                    } else if connected {
-                        "Disconnect"
-                    } else {
-                        "Connect"
-                    },
-                    action: Some(if paired {
-                        Action::Bluetooth(path.clone(), connected)
-                    } else {
-                        Action::Pair(path.clone())
-                    }),
-                })
-            })
-            .collect::<Vec<_>>();
-        devices.sort_by(|a, b| a.title.cmp(&b.title));
-
-        rows.extend(devices);
-    }
-    rows
-}
-
 struct Panel {
     service: &'static str,
     bus: gio::DBusConnection,
@@ -241,6 +159,7 @@ struct Panel {
     shown: RefCell<Vec<(Row, adw::ActionRow)>>,
     changing: Cell<bool>,
     scanning: RefCell<Option<Path>>,
+    details: RefCell<Option<Rc<bluetooth::Details>>>,
     scan_timer: RefCell<Option<glib::SourceId>>,
     generation: Cell<u64>,
     queued: Cell<bool>,
@@ -264,7 +183,7 @@ impl Panel {
                 args.as_ref(),
                 None,
                 gio::DBusCallFlags::NONE,
-                if method == "Pair" { 120000 } else { 15000 },
+                15000,
             )
             .await
     }
@@ -315,11 +234,6 @@ impl Panel {
                     )));
                 }
             }
-            Action::Pair(device) => {
-                // BlueZ delegates PIN entry and confirmation to the session agent.
-                self.call(&device, BT_DEVICE, "Pair", None).await?;
-                self.stop_scan();
-            }
             Action::Power(object, on) => {
                 if on && self.service == BLUEZ {
                     self.stop_scan();
@@ -337,14 +251,11 @@ impl Panel {
                 )
                 .await?;
             }
-            Action::Bluetooth(object, connected) => {
-                self.call(
-                    &object,
-                    BT_DEVICE,
-                    if connected { "Disconnect" } else { "Connect" },
-                    None,
-                )
-                .await?;
+            Action::Bluetooth(device) => {
+                let details = self.details.borrow().clone();
+                if let Some(details) = details {
+                    details.change(self, &device).await;
+                }
             }
             Action::Scan(device) => {
                 self.call(
@@ -395,7 +306,7 @@ impl Panel {
                     &panel.group,
                     "Connection change failed",
                     if panel.service == BLUEZ {
-                        "Check pairing mode, the Bluetooth confirmation prompt and adapter power."
+                        "Check that Bluetooth is on and the adapter is available."
                     } else {
                         "Check that the device is available and you have permission to change this connection."
                     },
@@ -414,13 +325,16 @@ impl Panel {
             if panel.generation.get() != generation {
                 return;
             }
+            if let Some(details) = panel.details.borrow().as_ref() {
+                details.update(objects.as_ref());
+            }
             let mut rows = objects
                 .as_ref()
                 .map(|o| {
                     if panel.service == NM {
                         network(o)
                     } else {
-                        bluetooth(o, panel.scanning.borrow().as_ref())
+                        bluetooth::rows(o, panel.scanning.borrow().as_ref())
                     }
                 })
                 .unwrap_or_default();
@@ -460,10 +374,22 @@ impl Panel {
                 .use_markup(false)
                 .title_lines(1)
                 .build();
-            widget.add_prefix(&gtk::Image::from_icon_name(row.icon));
+            if matches!(row.action, Some(Action::Discover(_, true))) {
+                widget.add_prefix(&gtk::Spinner::builder().spinning(true).build());
+            } else {
+                widget.add_prefix(&gtk::Image::from_icon_name(row.icon));
+            }
             if let Some(action) = row.action.clone() {
                 let weak = Rc::downgrade(self);
-                if let Action::Power(_, on) = &action {
+                if let Action::Bluetooth(device) = action {
+                    widget.set_activatable(true);
+                    widget.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                    widget.connect_activated(move |_| {
+                        if let Some(panel) = weak.upgrade() {
+                            bluetooth::present(&panel, &device);
+                        }
+                    });
+                } else if let Action::Power(_, on) = &action {
                     let switch = gtk::Switch::builder()
                         .active(*on)
                         .valign(gtk::Align::Center)
@@ -515,7 +441,13 @@ impl Panel {
                         let interface = signal.parameters.child_get::<String>(0);
                         if !matches!(
                             interface.as_str(),
-                            NM | DEVICE | WIRED | WIFI | AP | ADAPTER | BT_DEVICE
+                            NM | DEVICE
+                                | WIRED
+                                | WIFI
+                                | AP
+                                | ADAPTER
+                                | BT_DEVICE
+                                | bluetooth::BATTERY
                         ) {
                             return;
                         }
@@ -567,6 +499,7 @@ pub fn connections(page: &adw::PreferencesPage) {
                 shown: RefCell::default(),
                 changing: Cell::new(false),
                 scanning: RefCell::default(),
+                details: RefCell::default(),
                 scan_timer: RefCell::default(),
                 generation: Cell::new(0),
                 queued: Cell::new(false),
@@ -587,7 +520,18 @@ pub fn connections(page: &adw::PreferencesPage) {
             page.connect_unmap(move |_| {
                 if let Some(panel) = weak.upgrade() {
                     panel.subscription.take();
-                    panel.stop_scan();
+                    if service == BLUEZ {
+                        // A split-view breakpoint briefly unmaps and reparents
+                        // the page. Only release discovery when actually leaving.
+                        glib::timeout_add_local_once(Duration::from_millis(150), move || {
+                            if !panel.group.is_mapped() {
+                                if let Some(details) = panel.details.take() {
+                                    details.close();
+                                }
+                                panel.stop_scan();
+                            }
+                        });
+                    }
                 }
             });
             page.connect_map(move |_| panel.watch());

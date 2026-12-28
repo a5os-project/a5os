@@ -114,12 +114,57 @@ fn bluetooth_only_shows_paired_devices_of_the_enabled_adapter() {
             ]),
         );
     }
-    let rows = bluetooth(&objects, None);
+    let rows = bluetooth::rows(&objects, None);
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[2].title, "/mouse");
-    assert_eq!(rows[2].label, "Disconnect");
-    let rows = bluetooth(&objects, Some(&path("/blue")));
+    assert_eq!(rows[2].detail, "Connected · Bluetooth device");
+    let rows = bluetooth::rows(&objects, Some(&path("/blue")));
     assert_eq!(rows.len(), 4);
     assert_eq!(rows[1].label, "Stop");
-    assert!(matches!(rows[3].action, Some(Action::Pair(_))));
+    assert_eq!(rows[2].title, "/unknown");
+    assert!(matches!(rows[2].action, Some(Action::Bluetooth(_))));
+    assert_eq!(rows[3].title, "/mouse");
+
+    objects
+        .get_mut(&path("/blue"))
+        .unwrap()
+        .get_mut(ADAPTER)
+        .unwrap()
+        .insert("Powered".into(), false.to_variant());
+    assert_eq!(bluetooth::rows(&objects, Some(&path("/blue"))).len(), 1);
+}
+
+#[test]
+fn bluetooth_keeps_duplicate_names_distinct_and_checks_battery_levels() {
+    let mut objects = Objects::new();
+    let adapter = path("/blue");
+    objects
+        .entry(adapter.clone())
+        .or_default()
+        .insert(ADAPTER.into(), props([("Powered", true.to_variant())]));
+    for (id, address, level) in [
+        ("/b", "02:00:00:00:00:02", 101u8),
+        ("/a", "02:00:00:00:00:01", 0u8),
+    ] {
+        let interfaces = objects.entry(path(id)).or_default();
+        interfaces.insert(
+            BT_DEVICE.into(),
+            props([
+                ("Adapter", adapter.to_variant()),
+                ("Alias", "Mouse\n".to_variant()),
+                ("Address", address.to_variant()),
+                ("Icon", "input-mouse".to_variant()),
+            ]),
+        );
+        interfaces.insert(
+            bluetooth::BATTERY.into(),
+            props([("Percentage", level.to_variant())]),
+        );
+    }
+    let rows = bluetooth::rows(&objects, Some(&adapter));
+    assert_eq!(rows[2].title, "Mouse�");
+    assert_eq!(rows[2].icon, "input-mouse-symbolic");
+    assert_eq!(rows[2].detail, "Nearby · 02:00:00:00:00:01 · 0% battery");
+    assert_eq!(rows[3].detail, "Nearby · 02:00:00:00:00:02");
+    assert!(rows[2].action != rows[3].action);
 }

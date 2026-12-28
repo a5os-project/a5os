@@ -58,13 +58,34 @@ class Displays(dbus.service.Object):
 
 class Bluetooth(dbus.service.Object):
     paired = False
+    connected = False
+    attempts = 0
+    agent = None
+
+    @method(bluez+".AgentManager1", in_signature="os", sender_keyword="sender")
+    def RegisterAgent(self, agent, capability, sender=None):
+        assert capability == "KeyboardDisplay" and Bluetooth.agent is None
+        Bluetooth.agent = (sender, agent)
+        record("RegisterAgent", Bluetooth.attempts + 1)
+
+    @method(bluez+".AgentManager1", in_signature="o", sender_keyword="sender")
+    def UnregisterAgent(self, agent, sender=None):
+        assert Bluetooth.agent == (sender, agent)
+        Bluetooth.agent = None
+        record("UnregisterAgent", Bluetooth.attempts)
 
     @method("org.freedesktop.DBus.ObjectManager", out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
-        return {"/adapter": {bluez+".Adapter1": {"Powered": True}},
-                "/headphones": {bluez+".Device1": {"Adapter": path("/adapter"),
-                 "Alias": "Studio Headphones", "Address": "00:00:00:00:00:00",
-                 "Paired": Bluetooth.paired, "Connected": False}}}
+        devices = {"/adapter": {bluez+".Adapter1": {"Powered": True}},
+                   "/mouse": {bluez+".Device1": {"Adapter": path("/adapter"),
+                              "Alias": "Travel Mouse", "Icon": "input-mouse",
+                              "Paired": True, "Connected": True},
+                              bluez+".Battery1": {"Percentage": dbus.Byte(84)}},
+                   "/headphones": {bluez+".Device1": {"Adapter": path("/adapter"),
+                                    "Alias": "Studio Headphones", "Icon": "audio-headphones",
+                                    "Address": "02:00:00:9A:74:EF", "Paired": Bluetooth.paired,
+                                    "Connected": Bluetooth.connected}}}
+        return devices
 
     @method(bluez+".Adapter1")
     def StartDiscovery(self):
@@ -72,12 +93,79 @@ class Bluetooth(dbus.service.Object):
 
     @method(bluez+".Adapter1")
     def StopDiscovery(self):
-        record("StopDiscovery")
+        record("StopDiscovery", Bluetooth.attempts)
+
+    @method(bluez+".Device1", async_callbacks=("success", "failure"), sender_keyword="sender")
+    def Pair(self, success, failure, sender=None):
+        assert self.__dbus_object_path__ == "/headphones"
+        assert Bluetooth.agent[0] == sender
+        Bluetooth.attempts += 1
+        attempt = Bluetooth.attempts
+        record("Pair", attempt)
+
+        def ask(method_name, signature, args, done, failed=failure):
+            bus.call_async(*Bluetooth.agent, bluez+".Agent1", method_name, signature,
+                           [path("/headphones"), *args], done, failed)
+
+        def finish(pin):
+            assert pin == "aB07"
+            Bluetooth.paired = True
+            success()
+
+        def passkey(value):
+            assert value == 1234
+            ask("RequestPinCode", "o", [], finish)
+
+        def confirmed():
+            record("Confirmed", attempt)
+            ask("RequestPasskey", "o", [], passkey)
+
+        def canceled(err):
+            assert err.get_dbus_name() == bluez+".Error.Canceled"
+            record("Prompt canceled", attempt)
+
+        def unrelated_rejected(err):
+            assert err.get_dbus_name() == bluez+".Error.Rejected"
+            record("Unrelated device rejected")
+            failure(dbus.exceptions.DBusException("Rejected", name=bluez+".Error.AuthenticationRejected"))
+
+        def sender_rejected(err):
+            assert err.get_dbus_name() == "org.freedesktop.DBus.Error.AccessDenied"
+            record("Unrelated sender rejected")
+            bus.call_async(*Bluetooth.agent, bluez+".Agent1", "RequestConfirmation", "ou",
+                           [path("/mouse"), 1], success, unrelated_rejected)
+
+        if attempt == 1:
+            self.pending = failure
+            ask("RequestConfirmation", "ou", [23456], confirmed, canceled)
+        elif attempt == 2:
+            self.pending = failure
+            ask("DisplayPasskey", "ouq", [345, 0], lambda: record("Passkey displayed"))
+        elif attempt == 3:
+            self.other = dbus.SessionBus(private=True)
+            self.other.call_async(*Bluetooth.agent, bluez+".Agent1", "RequestConfirmation", "ou",
+                                  [path("/headphones"), 1], success, sender_rejected)
+        else:
+            ask("RequestConfirmation", "ou", [23456], confirmed)
+
+    @method(bluez+".Device1", sender_keyword="sender")
+    def CancelPairing(self, sender=None):
+        assert self.pending and sender == Bluetooth.agent[0]
+        record("CancelPairing", Bluetooth.attempts)
+        self.pending(dbus.exceptions.DBusException("Canceled", name=bluez+".Error.AuthenticationCanceled"))
+        self.pending = None
 
     @method(bluez+".Device1")
-    def Pair(self):
-        Bluetooth.paired = True
-        record("Pair")
+    def Connect(self):
+        assert self.__dbus_object_path__ == "/headphones" and Bluetooth.paired
+        Bluetooth.connected = True
+        record("Connect headphones")
+
+    @method(bluez+".Device1")
+    def Disconnect(self):
+        assert self.__dbus_object_path__ == "/headphones" and Bluetooth.connected
+        Bluetooth.connected = False
+        record("Disconnect headphones")
 
 
 class Services(dbus.service.Object):
@@ -159,7 +247,7 @@ class Services(dbus.service.Object):
 
 
 objects.append(Displays(bus, "/org/gnome/Mutter/DisplayConfig"))
-for obj in ["/", "/adapter", "/headphones"]:
+for obj in ["/", "/org/bluez", "/adapter", "/headphones"]:
     objects.append(Bluetooth(bus, obj))
 for obj in ["/org/freedesktop/Accounts", "/user", "/guest", "/org/freedesktop/ColorManager",
             "/monitor", "/srgb", "/p3", "/org/freedesktop/NetworkManager",
