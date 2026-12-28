@@ -95,6 +95,7 @@ pub struct Gpu {
     pub model: String,
     cards: Vec<Drm>,
     nvml: Option<Nvml>,
+    nvml_pending: bool,
 }
 
 fn single_nvidia_model() -> Option<String> {
@@ -136,16 +137,31 @@ impl Gpu {
                 }
             }
         }
-        let nvml = if nvidia { Nvml::open() } else { None };
-        let model = if nvidia && cards.is_empty() {
-            single_nvidia_model().unwrap_or_default()
-        } else {
-            String::new()
-        };
-        Self { model, cards, nvml }
+        // NVML can map the full CUDA runtime. Discover the card cheaply and
+        // open the driver once, on a worker, when a GPU view actually needs it.
+        Self {
+            model: String::new(),
+            cards,
+            nvml: None,
+            nvml_pending: nvidia,
+        }
     }
 
-    pub fn allocations(&self) -> std::collections::HashMap<u32, u64> {
+    pub fn pending(&self) -> bool {
+        self.nvml_pending
+    }
+
+    pub fn activate(&mut self) {
+        if std::mem::take(&mut self.nvml_pending) {
+            self.nvml = Nvml::open();
+            if self.nvml.is_some() && self.cards.is_empty() {
+                self.model = single_nvidia_model().unwrap_or_default();
+            }
+        }
+    }
+
+    pub fn allocations(&mut self) -> std::collections::HashMap<u32, u64> {
+        self.activate();
         self.nvml
             .as_ref()
             .map(Nvml::allocations)
@@ -170,6 +186,19 @@ impl Gpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovering_nvidia_does_not_open_the_driver() {
+        let root = std::env::temp_dir().join(format!("a5os-monitor-nv-{}", std::process::id()));
+        let device = root.join("card1/device");
+        fs::create_dir_all(&device).unwrap();
+        fs::write(device.join("vendor"), "0x10de\n").unwrap();
+        let gpu = Gpu::from_drm(&root);
+        assert!(gpu.pending());
+        assert!(gpu.sample().is_none());
+        assert!(gpu.nvml.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn drm_keeps_sensors_with_the_busiest_valid_card() {
@@ -197,7 +226,7 @@ mod tests {
         fs::create_dir_all(&sensor).unwrap();
         fs::write(sensor.join("temp1_label"), "edge\n").unwrap();
         fs::write(sensor.join("temp1_input"), "47500").unwrap();
-        let gpu = Gpu::from_drm(&root);
+        let mut gpu = Gpu::from_drm(&root);
         assert!(gpu.allocations().is_empty());
         let sample = gpu.sample().unwrap();
         assert_eq!(sample.model, "card1");

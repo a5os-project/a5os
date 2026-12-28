@@ -250,6 +250,7 @@ mod tests {
                 0.,
                 0,
                 String::new(),
+                7,
             )
         };
         let last = observation(0, 3, (11, 5, 7));

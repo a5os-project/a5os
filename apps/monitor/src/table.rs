@@ -134,7 +134,7 @@ impl Item {
 }
 
 // Reuse positions across samples so GTK can keep its scroll anchor. Only
-// bound cells register renderers, and filtering reuses the sampled rows.
+// allocated cells register renderers, and filtering reuses the sampled rows.
 type Render = Rc<dyn Fn(&Item)>;
 struct Slot {
     data: Item,
@@ -153,11 +153,14 @@ impl Slot {
             // Labels, icons and accessible action names rarely change in place.
             let changed = match key {
                 Name => !same_row || old.child != item.child || old.expanded != item.expanded,
-                Actions | Owner => !same_row,
+                Actions => !same_row,
+                Owner => old.row.user != item.row.user,
                 Pid => old.row.id != item.row.id,
                 _ => {
-                    changed_peaks[*key as usize - Cpu as usize]
-                        || key.value(&old.row) != key.value(&item.row)
+                    let value = key.value(&item.row);
+                    key.value(&old.row) != value
+                        || (value.is_some_and(|v| v > 0.)
+                            && changed_peaks[*key as usize - Cpu as usize])
                 }
             };
             if changed {
@@ -165,6 +168,17 @@ impl Slot {
             }
         }
     }
+}
+
+// GTK animates the text caret even when the user is only watching live
+// readings. Keep keyboard search immediate without focusing an empty entry.
+pub(crate) fn type_to_search(page: &gtk::Box, search: &gtk::SearchEntry) {
+    page.set_focusable(true);
+    search.set_key_capture_widget(Some(page));
+    search.connect_search_started(|entry| {
+        entry.grab_focus();
+        entry.set_position(-1);
+    });
 }
 
 pub struct Table {
@@ -196,6 +210,7 @@ impl Table {
             .placeholder_text("Search name or PID")
             .hexpand(true)
             .build();
+        type_to_search(&view, &search);
         search.update_property(&[Property::Label("Search by process name or PID")]);
         toolbar.append(&search);
         toolbar.append(&count);
@@ -343,7 +358,14 @@ impl Table {
                 scroll.vadjustment().set_value(0.);
             }
         ));
-        this.search.connect_stop_search(|entry| entry.set_text(""));
+        this.search.connect_stop_search(glib::clone!(
+            #[weak]
+            this,
+            move |entry| {
+                entry.set_text("");
+                this.view.grab_focus();
+            }
+        ));
         // Avoid indexing desktop files during startup on the graphs page.
         let started = Cell::new(false);
         this.view.connect_map(glib::clone!(
@@ -646,6 +668,32 @@ mod tests {
             rx_bps: None,
             tx_bps: None,
         }
+    }
+
+    #[test]
+    fn peak_changes_only_redraw_nonempty_bars() {
+        let item = |cpu| {
+            let mut row = sample(10);
+            row.cpu = cpu;
+            Item {
+                row: Rc::new(row),
+                expanded: false,
+                child: false,
+                group: false,
+            }
+        };
+        let renders = Rc::new(Cell::new(0));
+        let count = renders.clone();
+        let mut slot = Slot {
+            data: item(0.),
+            cells: vec![(Cpu, Rc::new(move |_| count.set(count.get() + 1)))],
+        };
+        slot.update(item(0.), &[true; METRICS]);
+        assert_eq!(renders.get(), 0);
+        slot.update(item(1.), &[false; METRICS]);
+        slot.update(item(1.), &[true; METRICS]);
+        slot.update(item(0.), &[true; METRICS]);
+        assert_eq!(renders.get(), 3);
     }
 
     #[test]

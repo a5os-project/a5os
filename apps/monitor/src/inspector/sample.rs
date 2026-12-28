@@ -73,14 +73,8 @@ impl Sampler {
         let bytes = fs::read(root.join("stat")).ok()?;
         let stat = String::from_utf8_lossy(&bytes);
         // comm can contain whitespace, line breaks and closing parentheses.
-        let fields: Vec<_> = stat
-            .rsplit_once(')')?
-            .1
-            .split_ascii_whitespace()
-            .take(22)
-            .collect();
-        let number = |n: usize| fields.get(n - 3)?.parse::<u64>().ok();
-        let state = match *fields.first()? {
+        let mut fields = stat.rsplit_once(')')?.1.split_ascii_whitespace();
+        let state = match fields.next()? {
             "R" => "Running",
             "S" => "Sleeping",
             "D" => "Waiting",
@@ -99,7 +93,15 @@ impl Sampler {
         if hz <= 0 || page <= 0 {
             return None;
         }
-        let ticks = number(14)?.checked_add(number(15)?)?;
+        let user = fields.nth(10)?.parse::<u64>().ok()?; // field 14
+        let ticks = user.checked_add(fields.next()?.parse().ok()?)?;
+        let threads = fields.nth(4)?.parse().ok()?; // field 20
+        let start = fields.nth(1)?.parse::<u64>().ok()?; // field 22
+        let memory = fields
+            .nth(1)?
+            .parse::<u64>()
+            .ok()?
+            .checked_mul(page as u64)?; // field 24
         let now = Instant::now();
         let cpu = self.last.replace((now, ticks)).and_then(|(then, old)| {
             let elapsed = now.duration_since(then).as_secs_f64();
@@ -115,9 +117,9 @@ impl Sampler {
         Some(Summary {
             cpu,
             state,
-            threads: number(20)?,
-            memory: number(24)?.checked_mul(page as u64)?,
-            uptime: uptime((since_boot - number(22)? as f64 / hz as f64) as u64),
+            threads,
+            memory,
+            uptime: uptime((since_boot - start as f64 / hz as f64) as u64),
             exe: fs::read_link(root.join("exe"))
                 .ok()
                 .filter(|p| p.is_absolute()),
