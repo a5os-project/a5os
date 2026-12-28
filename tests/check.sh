@@ -50,7 +50,7 @@ cd "$tmp"
 bash tests/sculta-default.sh
 depends=$(dpkg-deb -f dist/a5os-desktop_*_all.deb Depends)
 [[ $(dpkg-deb -f dist/a5os-desktop_*_all.deb Provides) == x-terminal-emulator ]]
-for tool in ghostty fonts-jetbrains-mono starship xdg-terminal-exec build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah; do
+for tool in ghostty fonts-jetbrains-mono starship xdg-terminal-exec build-essential clangd nodejs cargo git-lfs postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
   [[ ", $depends, " == *", $tool, "* ]]
 done
 cp dist/SHA256SUMS first
@@ -86,7 +86,12 @@ mkdir login-deps recovery
 if dpkg-query -W -f='${db:Status-Status}' gdm3 2>/dev/null | grep -Fxq installed; then
   (cd recovery && apt-get download ubuntu-desktop-minimal ubuntu-desktop)
 fi
-login_packages=(./dist/a5os-{greeter,session-base}_*.deb ./dist/xdg-desktop-portal-gnome_*.deb)
+# Agent packages use dpkg triggers and alternatives. Configure them in the
+# full offline container alongside the greeter rather than the partial root.
+agent_deps=(x11-utils x11-xserver-utils xdg-dbus-proxy tigervnc-scraping-server tigervnc-viewer python3-pyatspi
+    python3-pil libsecret-1-dev mesa-utils vulkan-tools fonts-noto-core fonts-noto-mono
+    wget bc file bsdextrautils bind9-dnsutils time iw just tokei tig cloc yt-dlp node-corepack)
+login_packages=("${agent_deps[@]}" ./dist/a5os-{greeter,session-base}_*.deb ./dist/xdg-desktop-portal-gnome_*.deb)
 if dpkg-query -W -f='${db:Status-Status}' a5os-desktop 2>/dev/null | grep -Fxq installed; then
   # The installed desktop pins its session base. Simulate the matched upgrade
   # so APT can keep the desktop while resolving the greeter's runtime.
@@ -141,7 +146,9 @@ fi
 cp -R /etc/alternatives alternatives
 cp -R /etc/apparmor.d apparmor.d
 # Writable copies for desktop cleanup, boot generators and the VTE dependency.
-for dir in a5os a5os-greeter binfmt.d sysusers.d pam.d tmpfiles.d llvm-22 systemd/system-generators; do
+# Agent utility packages add headers, language modules and pkg-config files.
+cp -R /usr/include/x86_64-linux-gnu private-include
+for dir in python3/dist-packages x86_64-linux-gnu/{perl5,pkgconfig} a5os a5os-greeter binfmt.d sysusers.d pam.d tmpfiles.d llvm-22 systemd/system-generators; do
   mkdir -p "private-lib/$dir"
   if [[ -d /usr/lib/$dir ]]; then cp -R "/usr/lib/$dir/." "private-lib/$dir/"; fi
 done
@@ -197,7 +204,7 @@ if [[ -x deps/usr/bin/ghostty ]]; then
   cp deps/usr/share/applications/com.mitchellh.ghostty.desktop share/applications/
   cp deps/usr/share/man/man1/ghostty.1.gz share/man/man1/
 fi
-for dir in nautilus apport bug thumbnailers xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
+for dir in aclocal bash-completion devhelp fish gir-1.0 info perl5 vala zsh nautilus apport bug thumbnailers xdg-desktop-portal binfmts clang dconf doc-base gnome-initial-setup gnome-session help locale mime obconf pixmaps polkit-1 python3; do
   if [[ -d /usr/share/$dir ]]; then cp -R "/usr/share/$dir" share/; fi
 done
 for path in /usr/share/*; do
@@ -214,8 +221,12 @@ ln -s usr/bin usr/lib usr/lib64 usr/sbin root/
 podman run --rm -i --network=none --read-only --security-opt=mask=/sys/bus/pci/devices \
   --volume /usr:/usr:ro --volume "$tmp/etc:/etc" --volume /usr/share:/stock:ro \
   --volume "$tmp/private-bin:/usr/bin" --volume "$tmp/share:/usr/share" \
-  --volume /usr/sbin:/usr/sbin:O --volume /usr/libexec:/stock-libexec:ro --volume "$tmp/private-libexec:/usr/libexec" --volume /usr/lib:/usr/lib:O --volume "$tmp/environment.d:/usr/lib/environment.d" \
+  --volume /usr/include:/usr/include:O --volume /usr/sbin:/usr/sbin:O --volume /usr/libexec:/stock-libexec:ro --volume "$tmp/private-libexec:/usr/libexec" --volume /usr/lib:/usr/lib:O --volume "$tmp/environment.d:/usr/lib/environment.d" \
   --volume /usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:O \
+  --volume "$tmp/private-include:/usr/include/x86_64-linux-gnu" \
+  --volume "$tmp/private-lib/python3/dist-packages:/usr/lib/python3/dist-packages" \
+  --volume "$tmp/private-lib/x86_64-linux-gnu/perl5:/usr/lib/x86_64-linux-gnu/perl5" \
+  --volume "$tmp/private-lib/x86_64-linux-gnu/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig" \
   --volume "$tmp/private-nautilus:/usr/lib/x86_64-linux-gnu/nautilus" \
   --volume "$tmp/private-lib/a5os:/usr/lib/a5os" --volume "$tmp/private-lib/a5os-greeter:/usr/lib/a5os-greeter" \
   --volume "$tmp/private-lib/binfmt.d:/usr/lib/binfmt.d" --volume "$tmp/private-lib/sysusers.d:/usr/lib/sysusers.d" \
@@ -333,6 +344,11 @@ generator=/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-
 env -u FREETYPE_PROPERTIES "$generator" | grep -Fx 'FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"'
 FREETYPE_PROPERTIES=cff:no-stem-darkening=1 "$generator" | grep -Fx 'FREETYPE_PROPERTIES=cff:no-stem-darkening=1'
 test -x /usr/bin/agent-worktree
+test -x /usr/lib/a5os/agent-mcp
+test -x /usr/bin/agent-screen
+test -x /usr/bin/agent-view
+test -s /usr/share/a5os/playwright-test.py
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | /usr/bin/agent-mcp | grep -q screen_info
 test -f /usr/lib/systemd/system/multi-user.target.wants/a5os-agent-limits.service
 test -f /usr/lib/systemd/user/a5osagents.slice
 test -x /usr/bin/flow

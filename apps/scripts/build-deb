@@ -19,9 +19,10 @@ for name in Settings Preview Editor Player Calculator Disks; do
   install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
   grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
 done
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-agent-mcp" "$pkg/usr/lib/a5os/agent-mcp"
 desktop-file-validate "$share"/applications/*.desktop
 echo 'Source: a5os-apps' > "$tmp/debian/control"
-deps=$(cd "$tmp" && dpkg-shlibdeps -O "$pkg"/usr/bin/*)
+deps=$(cd "$tmp" && dpkg-shlibdeps -O "$pkg"/usr/bin/* "$pkg/usr/lib/a5os/agent-mcp")
 # libmpv is loaded dynamically. Preview invokes the document and OCR tools.
 cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: a5os-apps

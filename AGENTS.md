@@ -123,7 +123,9 @@ commands under `/usr/bin` explicitly when testing the system versions.
 | Work on a separate branch | `agent-worktree NAME` inside the owning repository |
 | Keep a terminal or isolated graphical session | `agent-start NAME --detach` or `agent-desktop NAME --detach` |
 | Inspect or resume your session | `agent-list`, `agent-status`, `agent-attach NAME` |
-| Capture a local web page | `agent-browser URL` with a loopback URL |
+| Capture or test a local web page | `agent-browser URL` with a loopback URL or `agent-playwright TEST.py` |
+| Inspect your own virtual desktop | `agent-screen NAME windows`, `agent-screen NAME screenshot` |
+| Read local usage and client setup | `agent-guide`, `agent-tools` |
 | Check storage, file watches and workstation health | `agent-clean` and `agent-doctor` |
 | Finish your session | `agent-stop NAME` |
 
@@ -139,6 +141,13 @@ Chromium with a fresh profile and prints a PNG path under `~/Agents/screenshots`
 Keep the Chromium sandbox enabled. A screenshot alone cannot verify an
 interaction. Exercise the affected controls, then inspect the output. Use
 the native GNOME tests for GTK and Shell behavior.
+
+The [MCP bridge](apps/agent/README.md) allocates one disposable desktop per
+stdio connection on first use. Check two connections and teardown when
+changing it. The human can use `agent-view NAME` locally. Keep input opt-in
+and the viewer on a private Unix socket with clipboard transfer disabled.
+Use `tests/agent-view.sh` through the agent defaults test on a second Xvfb
+display. Keep client installations and updates explicit and per account.
 
 The boot service runs `agent-limits.py` to raise low inotify and virtual
 memory map limits. Preserve higher existing values. Test changes with a

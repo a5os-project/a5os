@@ -2,9 +2,10 @@
 # No sudo, system-wide writes or existing tmux/display connections.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root=$PWD
 usr=$PWD/packages/a5os-desktop/usr
 bin=$usr/bin
-shellcheck "$bin/a5os-agent" tests/agent-defaults.sh
+shellcheck "$bin/a5os-agent" tests/agent-defaults.sh tests/agent-view.sh
 systemd-analyze verify "$usr/lib/systemd/system/a5os-agent-limits.service"
 systemd-analyze --user verify "$usr/lib/systemd/user/a5osagents.slice"
 tmp=$(mktemp -d)
@@ -18,7 +19,7 @@ cleanup() {
   rm -rf -- "$tmp"
 }
 trap cleanup EXIT
-for name in job run start desktop attach list stop status worktree browser doctor clean; do
+for name in job run start desktop attach list stop status worktree browser doctor clean guide tools screen mcp view playwright; do
   [[ $(readlink "$bin/agent-$name") == a5os-agent ]]
 done
 reject() {
@@ -28,6 +29,25 @@ reject "$bin/agent-start" '../bad'
 reject "$bin/agent-stop" 'invalid*'
 reject "$bin/agent-browser" 'file:///etc/hosts'
 reject "$bin/agent-worktree" '-bad'
+reject "$bin/agent-screen" missing screenshot
+reject "$bin/agent-screen" '../bad' click 50 50
+reject "$bin/agent-view" check --public
+reject "$bin/agent-tools" install codex latest
+reject "$bin/agent-tools" install unrelated 1.0.0
+reject "$bin/agent-playwright" does-not-exist.py
+"$bin/agent-guide" | grep 'agent-screen'
+mkdir -p "$tmp/fake"
+cat > "$tmp/fake/npm" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@"
+STUB
+chmod +x "$tmp/fake/npm"
+ln -s npm "$tmp/fake/cargo"
+PATH="$tmp/fake:/usr/bin:/bin" "$bin/agent-tools" install fnm 1.39.0 > "$tmp/install"
+grep -Fx '=1.39.0' "$tmp/install"
+PATH="$tmp/fake:/usr/bin:/bin" "$bin/agent-tools" install codex 1.2.3 > "$tmp/install"
+grep -Fx "$HOME/.local/share/a5os/agent-tools" "$tmp/install"
+grep -Fx '@openai/codex@1.2.3' "$tmp/install"
 # shellcheck disable=SC2016
 DISPLAY=:99 WAYLAND_DISPLAY=wayland-0 "$bin/agent-job" bash -c \
   '[[ ! -v DISPLAY && ! -v WAYLAND_DISPLAY && $1 == "\$HOME" ]]' test '$HOME'
@@ -73,6 +93,49 @@ for ((i=0; i<100; i++)); do
   sleep .1
 done
 grep -qx '1920 1080' "$HOME/geometry"
+screen=("$bin/agent-screen" check)
+DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 "${screen[@]}" info | grep -Fx '1920 1080'
+reject "${screen[@]}" open file:///etc/hosts
+reject "${screen[@]}" click 4 -9
+reject "${screen[@]}" scroll 1 1 4 1000
+reject "${screen[@]}" key 'Return exec'
+reject "${screen[@]}" launch
+# Desktop state, executable names and literal arguments must survive tmux.
+cat > "$tmp/check-app" <<'APP'
+#!/bin/bash
+set -eu
+[[ $XDG_STATE_HOME == "$HOME/Agents/workspaces/check/state" ]]
+[[ $HISTFILE == "$XDG_STATE_HOME/bash_history" && $TMPDIR == "$XDG_CACHE_HOME/tmp" ]]
+[[ $1 == '$(touch injected)' && $2 == 'two words' ]]
+command -v fd bat python > "$HOME/aliases"
+exec xmessage -title 'Agent test window' -default Done -buttons 'Done:0' 'Private desktop'
+APP
+chmod +x "$tmp/check-app"
+# shellcheck disable=SC2016
+"${screen[@]}" launch "$tmp/check-app" '$(touch injected)' 'two words'
+for ((i=0; i<50; i++)); do
+    if "${screen[@]}" windows | grep -Fx 'Agent test window'; then break; fi
+    sleep .1
+done
+"${screen[@]}" windows | grep -Fx 'Agent test window'
+test ! -e injected
+test "$(wc -l < "$HOME/aliases")" -eq 3
+"${screen[@]}" move 10 20
+"${screen[@]}" drag 10 20 30 40
+"${screen[@]}" click 100 200
+"${screen[@]}" scroll 100 200 5 1
+"${screen[@]}" type 'test words'
+"${screen[@]}" key Tab
+shot=$("${screen[@]}" screenshot)
+test "$(magick identify -format '%wx%h' "$shot")" = 1920x1080
+test "$(stat -c '%a' "$shot")" = 600
+if command -v X0tigervnc >/dev/null && command -v xtigervncviewer >/dev/null; then
+    xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' dbus-run-session -- \
+        timeout 25 bash "$root/tests/agent-view.sh" "$bin"
+fi
+# The caller's display must never be used after the private screen disappears.
+"${mux[@]}" set-environment -gu A5OS_SCREEN
+reject "${screen[@]}" screenshot
 "${mux[@]}" kill-server
 wait "$pid"
 unset pid
