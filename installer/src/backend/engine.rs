@@ -4,7 +4,7 @@ use super::{Disk, GIB, IMAGE, Profile, RUNTIME, disks, output};
 use anyhow::{Context, Result, ensure};
 use std::fs::{self, File};
 use std::io::Write;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{OpenOptionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use zeroize::Zeroizing;
@@ -36,13 +36,19 @@ pub(super) fn snap_free(root: &Path) -> bool {
 fn check_source(root: &Path, login: &str) -> Result<()> {
     ensure!(snap_free(root), "Desktop image contains Snap.");
     for path in [
+        "usr/bin/apt-get",
+        "usr/bin/bash",
         "usr/bin/harbor",
         "usr/bin/flatpak",
         "usr/bin/gnome-software",
         "usr/bin/gnome-firmware",
+        "usr/bin/python3",
+        "usr/bin/systemctl",
         "usr/lib/a5os-greeter/select",
+        "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
         "usr/share/a5os/cleanup.py",
         "usr/share/a5os/browser.py",
+        "usr/share/a5os/snap_migration.py",
         "usr/sbin/grub-install",
         "usr/sbin/update-initramfs",
         "usr/sbin/update-grub",
@@ -60,9 +66,28 @@ fn check_source(root: &Path, login: &str) -> Result<()> {
             "Desktop image is missing {path}."
         );
     }
-    let kernel = fs::read_dir(root.join("boot"))?
-        .any(|file| file.is_ok_and(|f| f.file_name().to_string_lossy().starts_with("vmlinuz-")));
-    ensure!(kernel, "No installed Ubuntu kernel.");
+    // Ubuntu's signed shim can be an absolute link via /etc/alternatives.
+    // Resolving that link here would check the live system instead.
+    root.join("usr/lib/shim/shimx64.efi.signed")
+        .symlink_metadata()
+        .context("Missing signed Ubuntu shim")?;
+    let boot = root.join("boot");
+    let mut kernel = false;
+    for file in fs::read_dir(&boot)? {
+        let file = file?;
+        if let Some(version) = file.file_name().to_string_lossy().strip_prefix("vmlinuz-")
+            && file.file_type()?.is_file()
+            && file.metadata()?.len() > 0
+            && boot
+                .join(format!("initrd.img-{version}"))
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() > 0)
+        {
+            kernel = true;
+            break;
+        }
+    }
+    ensure!(kernel, "Missing Ubuntu kernel or matching initramfs.");
     for database in ["etc/passwd", "etc/group"] {
         ensure!(
             !fs::read_to_string(root.join(database))?
@@ -349,7 +374,11 @@ pub(super) fn deploy(
     mut status: impl FnMut(&str),
 ) -> Result<()> {
     let mut engine = Engine {
-        log: File::create_new(format!("{RUNTIME}/install.log"))?,
+        log: File::options()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(format!("{RUNTIME}/install.log"))?,
         mounted: Vec::new(),
     };
     status("Verifying the desktop image");

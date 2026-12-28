@@ -71,13 +71,19 @@ udevadm trigger --action=add --subsystem-match=block
 udevadm settle
 
 /usr/lib/a5os-installer/wizard --install
-test -e /dev/vda2
-test ! -e /dev/vdc1
-mount /dev/vda2 /tmp
+test ! -e /run/a5os-installer
+for part in /dev/vd?1; do test ! -e "$part"; done
+echo A5OS_CANCEL_OK
+/usr/lib/a5os-installer/wizard --install
+set -- /dev/vd?2
+test "$#" = 1 && test -b "$1"
+udevadm info --query=property --name "${1%2}" | busybox grep -q "TEST-0001"
+mount "$1" /tmp
 busybox grep -q "^UUID=.* /boot/efi vfat" /tmp/etc/fstab
 busybox grep -q "^mira:" /tmp/etc/passwd
 busybox grep -q "^mira:[$]6[$]" /tmp/etc/shadow
 test -s /tmp/boot/grub/grub.cfg
+! busybox grep -q "test-password" /run/a5os-installer/install.log || exit 1
 umount /tmp
 echo A5OS_GUEST_OK
 ' || busybox cat /new/run/a5os-installer/install.log
@@ -97,7 +103,9 @@ echo 'root:x:0:0:root:/root:/bin/bash' >"$desktop/etc/passwd"
 printf '%s\n' 'root:x:0:' 'adm:x:4:' 'sudo:x:27:' >"$desktop/etc/group"
 echo 'root:!:19000:0:99999:7:::' >"$desktop/etc/shadow"
 touch "$desktop"/usr/bin/{harbor,flatpak,gnome-software,gnome-firmware} "$desktop"/usr/share/a5os/{cleanup,browser,snap_migration}.py \
-    "$desktop/boot/vmlinuz-fixture" "$desktop/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+    "$desktop/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+echo fixture >"$desktop/boot/vmlinuz-fixture"
+echo fixture >"$desktop/boot/initrd.img-fixture"
 for file in usr/bin/{python3,systemctl,apt-get} usr/sbin/{locale-gen,update-locale,update-initramfs} usr/lib/a5os-greeter/select; do
     printf '#!/bin/sh\nexit 0\n' >"$desktop/$file"
     chmod 755 "$desktop/$file"
@@ -131,11 +139,24 @@ python3 - "${vm[@]}" -kernel "$tmp/tools/boot/vmlinuz-$kernel" -initrd "$tmp/ini
     -drive if=virtio,readonly=on,format=raw,file="$tmp/live.iso" \
     -drive if=none,id=other,format=raw,file="$tmp/other" -device virtio-blk-pci,drive=other,serial=TEST-0002 <<'PY'
 import pexpect
+import re
 import sys
+import tty
 with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=60, encoding='utf8', codec_errors='replace') as guest:
+    tty.setraw(guest.child_fd)
     try:
         guest.expect('Install A5OS')
-        guest.send('\r\r\r\r\rmira\r\r\rtest-password\rtest-password\rERASE /dev/vda\r')
+        guest.send('\r\x03')
+        guest.expect('A5OS_CANCEL_OK')
+        guest.expect('Install A5OS')
+        guest.send('\r')
+        guest.expect('Disk 1 of 2')
+        disks = re.findall(r'(/dev/vd[a-z]) +40.0 GiB +#EST-000([12])', guest.before)
+        assert len(disks) == 2, guest.before[-1200:]
+        if disks[0][1] == '2':
+            guest.send('\x1b[B')
+        target = next(path for path, number in disks if number == '1')
+        guest.send(f'\r\r\r\rmira\r\r\rtest-password\rtest-password\rERASE {target}\r')
         guest.expect('A5OS_GUEST_OK')
         guest.expect(pexpect.EOF)
     except (pexpect.TIMEOUT, pexpect.EOF):
@@ -144,4 +165,4 @@ PY
 [[ $(stat -c %b "$tmp/other") == 0 ]]
 timeout 40 "${vm[@]}" >"$tmp/boot.log" || { tail -c 1000 "$tmp/boot.log"; exit 1; }
 grep -q A5OS_GRUB_OK "$tmp/boot.log"
-echo 'Verified two-disk UEFI deployment and boot to the GRUB fixture.'
+echo 'Verified cancellation, two-disk UEFI deployment and boot to the GRUB fixture.'

@@ -8,6 +8,10 @@ test -d "$root/usr" && test -d "$root/etc" && ! test "$root" -ef / &&
 for dir in usr/lib/a5os-installer usr/lib/systemd/system etc/systemd/system; do
     test "$(realpath -m "$root/$dir")" = "$root/$dir" || exit 1
 done
+for tool in bin/rsync bin/mount bin/umount bin/chroot bin/udevadm bin/lsblk bin/findmnt \
+            bin/sha256sum bin/du bin/sync sbin/blkid sbin/sfdisk sbin/mkfs.fat sbin/mkfs.ext4; do
+    test -x "$root/usr/$tool" || { echo "Missing live installer tool /usr/$tool" >&2; exit 1; }
+done
 for path in usr/bin/snap usr/lib/snapd/snapd var/lib/snapd/seed snap/bin; do
     if test -e "$root/$path" || test -L "$root/$path"; then
         echo 'Build the console root without Snap' >&2

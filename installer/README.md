@@ -23,7 +23,7 @@ field. Use Left, Right, Home, End and Delete to edit visible text. Backspace
 and Ctrl+U also work in masked fields. Ctrl+U clears the whole answer.
 Esc goes back and clears any passwords. Ctrl+C cancels before confirmation. Enter
 `ERASE /dev/vda` on the last **preview** page to finish the simulation. Preview
-never probes physical disks, writes configuration or starts Subiquity.
+never probes physical disks, mounts media or runs the deployment engine.
 
 The installer console uses the US keyboard. The chosen keyboard layout takes
 effect in the installed desktop. Input currently supports printable ASCII.
@@ -35,187 +35,169 @@ layout is unencrypted and replaces all partitions. Back up files first.
 Mounted disks, active swap, mapped volumes, USB, removable, hot-pluggable and
 read-only devices are excluded. A suitable internal disk needs at least 32 GiB
 and a stable udev ID_SERIAL without wildcard characters. The final prompt
-requires the exact device path. A second inventory must still match the path,
-size, model and serial. Subiquity receives both the exact path and serial.
-There is no automatic choice of a replacement disk.
+requires the exact device path. The installer rechecks the path, size, model,
+serial and kernel disk sequence immediately before partitioning. If a disk
+disappears or changes, installation stops.
 
 ## Integrate with Casper
 
-Use separate roots for the installer and the installed system. Keep Ubuntu's
-signed boot chain and kernel. Work in a disposable image builder. Do not copy
-this installer into an installed desktop or put any user data on the ISO.
+Use a disposable image builder with separate roots for the console and
+desktop. The [Rust deployment engine](src/backend/engine.rs) runs inside
+the wizard. Neither root needs Subiquity, Curtin, snapd or a Snap seed.
+Keep Ubuntu's signed amd64 kernel, boot chain and matching Casper initrd.
+Authenticate the Ubuntu base and the finished ISO separately. The checksum
+below detects a damaged payload on the medium.
 
-1. Prepare a console-only Ubuntu 26.10 Casper root with systemd, snapd,
-   util-linux, udev, kbd, console-setup, locales, tzdata, xkb-data, curl,
-   coreutils and the signed classic Subiquity snap and its base. Keep the
-   server, Curtin and offline installation pool. Omit GDM, Ubuntu desktop
-   bootstrap, automatic console login, SSH and any other install launchers.
-   Disable external cloud-init configuration on this ephemeral root, including
-   removable NoCloud seeds. Supply no autoinstall answers on the media.
+1. Prepare a console-only Ubuntu 26.10 Casper root with systemd, udev,
+   util-linux, fdisk, dosfstools, e2fsprogs, rsync, coreutils, kbd,
+   console-setup, locales, tzdata and xkb-data. Include loop, SquashFS,
+   overlay, ISO9660, FAT, ext4 and storage drivers. Disable external
+   cloud-init configuration, automatic login and SSH. Omit graphical
+   sessions, automatic partitioners and other installer launchers.
 2. Build the release executable above. Set `ROOT` to the absolute path of
-   this extracted installer root. Stage before compressing it. Use a fresh
-   build tree with trusted directories and preserve root ownership on the ISO.
+   this extracted installer root. Stage before compression. Use a fresh
+   build tree with trusted directories and preserve root ownership.
 
    ```sh
    touch "${ROOT:?}/.a5os-installer-root"
    ./stage.sh "$ROOT"
    ```
 
-   The helper consumes the staging marker, masks graphical login and the tty1
-   getty, and inhibits both snap-generated Subiquity services. The engine is
-   never enabled at boot. Its only start request comes after confirmation.
-   Do not rely on the kernel's `autoinstall` flag as a confirmation mechanism.
-3. Follow [desktop package selection](#desktop-package-selection) before compressing the target. Put the console root in `casper/filesystem.squashfs`. Place a separate
-   A5OS target in `casper/a5os.squashfs`, with the complete desktop packages,
-   signed Chromium seed, target-side hardware provisioning and no personal
-   account. Write the text `A5OS` to `.disk/a5os-installer`. Preserve the
-   original kernel metadata and use this single entry in
-   `casper/install-sources.yaml`. Substitute the actual uncompressed target
-   size in bytes and verify the kernel metapackage against the original ISO.
+   The helper rejects Snap payloads and missing tools, consumes the marker,
+   selects the installer target and masks graphical login and the tty1 getty.
+3. Put the console root in `casper/filesystem.squashfs`. Prepare the
+   [desktop root](#desktop-package-selection) separately. Compress the
+   **complete** desktop filesystem into `casper/a5os.squashfs`, preserving
+   owners, hard links and extended attributes. Use a single filesystem,
+   without an overlay delta. From the root of the ISO build tree run
+
+   ```sh
+   mkdir -p .disk
+   echo A5OS > .disk/a5os-installer
+   sha256sum casper/a5os.squashfs | cut -d' ' -f1 > casper/a5os.squashfs.sha256
+   ```
+
+   Write the following catalog to `casper/install-sources.yaml`.
 
    ```yaml
    version: 2
-   kernel:
-     default: linux-generic-hwe-26.04
    sources:
      - id: a5os
        default: true
        variant: desktop
-       type: fsimage-layered
+       type: fsimage
        path: a5os.squashfs
-       size: REPLACE_WITH_INTEGER
-       name: {en: A5OS}
-       description: {en: A5OS desktop and development tools}
-       locale_support: langpack
-       preinstalled_langs: []
    ```
 
-4. Boot the installer entry directly. Preserve the signed kernel and matching
-   Casper initrd paths. Use the same arguments for loopback boot. Remove
-   desktop and unattended fallback entries.
+4. Boot the wizard directly using the same parameters for loopback boot.
+   Remove unattended and desktop fallback entries.
 
    ```text
-   linux /casper/vmlinuz boot=casper layerfs-path=filesystem.squashfs a5os.install=1 autoinstall systemd.unit=a5os-installer.target quiet ---
+   linux /casper/vmlinuz boot=casper layerfs-path=filesystem.squashfs a5os.install=1 systemd.unit=a5os-installer.target quiet ---
    initrd /casper/initrd
    ```
 
-5. The wizard checks the kernel flags, root privileges, ephemeral overlay,
-   ISO9660 mount, RAM-backed runtime, media marker, source catalog and absence
-   of existing plans. Cancellation or a failed check leaves the engine idle.
-   Reboot to start over. After confirmation it writes a private plan to
-   `/autoinstall.yaml`, creates a readiness marker and starts a dedicated
-   Subiquity server unit. The console displays status from the local Unix
-   socket. Never interrupt a running disk installation.
+The wizard requires UEFI, root privileges, the installer boot flags, an
+ephemeral overlay, an ISO9660 mount, RAM-backed runtime, the media marker and
+the single source above. An `autoinstall` argument, an existing answer file
+or an earlier run's state blocks installation. Cancel before confirming to
+leave the disks untouched. Reboot to start over.
 
 ### Desktop package selection
 
 Build the target separately with all ten matching A5OS Debian packages.
-Include `a5os-session-base`, `a5os-greeter` and their dependencies. Omit
-gdm3 and the Ubuntu desktop metapackages from a fresh target. Ubuntu's
-gnome-shell recommends gdm3. When assembling a new root without GDM,
-pass `gdm3-` alongside the ten packages to suppress that recommendation.
-Never pass this removal request on a machine with GDM installed. Preserve
-GNOME's libgdm and introspection dependencies. The wizard checks the lock
-adapter and selects greetd inside the target before unlocking the new account.
-Keep greetd masked on the ephemeral console root only.
+Include the Ubuntu kernel, modules and matching initramfs, `shim-signed`,
+`grub-efi-amd64-signed`, GRUB tools, `update-initramfs`, systemd, sudo,
+passwd, APT, Python, locales, tzdata and the desktop's dependencies. Prepare
+a normal installed system with NetworkManager, a locked root account and
+no personal accounts, machine-specific identifiers or live-session services.
+Keep the installer out of this filesystem.
 
-Include the matching A5OS build of `xdg-desktop-portal-gnome` and Ubuntu's
-`xdg-desktop-portal-gtk`. The latter handles file selection. Keep the shared
-Ubuntu Shell extensions package. A5OS diverts Desktop Icons and omits it
-from the session. Exclude Nautilus, nautilus-data and nautilus-sendto from
-the target and offline package seed. Run `bash display-manager/tests/testing.sh`
-against the built set to check minimal, recommended and image dependencies.
-Use the target's APT indexes and dpkg state when generating exclusions via
-`/usr/bin/python3 -I /usr/share/a5os/cleanup.py apt`. Pass each output line as
-one additional argument to APT. Keep the session base's `packagekit-installer`
-provision and seed App Center so APT does not pull in a second desktop.
-Do not pre-create a Desktop directory in the account skeleton.
+Use the target's package indexes and dpkg state to generate exclusions with
+`/usr/bin/python3 -I /usr/share/a5os/cleanup.py apt` from the staged package.
+Pass each output line as an additional argument to APT alongside the ten
+packages and `gdm3-` in the empty target. Preserve GNOME's libgdm and
+introspection dependencies. Include the A5OS GNOME portal and Ubuntu GTK
+portal. Harbor handles file selection. Keep the shared Ubuntu Shell
+extensions package. Exclude Nautilus, Ubuntu desktop metapackages, Firefox,
+Thunderbird, Snap applications and snapd. Run
+`bash display-manager/tests/testing.sh` from the project root to verify
+minimal, recommended and image dependency resolution.
 
-Include `a5os-apps` and its runtime dependencies in the target, including
-libmpv, Poppler, ImageMagick, Tesseract and UDisks2. Check the packaged launchers
-and file associations on the first desktop login. Keep graphical apps out
-of the installer console root. Start with Ubuntu’s minimal desktop and omit
-the extended app set, including LibreOffice and Transmission. Omit Firefox
-and Thunderbird from both the package list and the signed Snap seed. Include Chromium
-and Ubuntu App Center. Never copy a workstation's Snap data or snapshots.
-The image cleanup checks for Ghostty and its launcher before removing Ptyxis.
-
-Before creating `a5os.squashfs`, use the following command **inside the
-disposable target chroot**. Keep the build host and installer root separate.
+Before compression, use the following commands as root **inside the
+disposable target** while it still has network access. The browser step
+installs the system Flathub remote, stable Chromium and its runtimes. Keep
+the entire system Flatpak installation, including its exported launchers.
 
 ```sh
 /usr/bin/python3 -I /usr/share/a5os/cleanup.py image C
+/usr/bin/python3 -I /usr/share/a5os/browser.py apply
+/usr/bin/python3 -I /usr/share/a5os/browser.py verify
+/usr/bin/python3 -I /usr/share/a5os/snap_migration.py verify
 /usr/bin/python3 -I /usr/share/a5os/check-harbor.py
 apt-get check
+apt-get --download-only --no-remove -y install ibus-libpinyin \
+    ibus-table-cangjie-big ibus-table-cangjie3 ibus-table-cangjie5
 ```
 
-This applies the same named package removals as the transformation without
-accessing user settings. In image mode, manual APT flags describe the build
-environment, so the helper removes named optional apps even when marked
-manual. Check that Editor, Preview, Player, Files, Ghostty, Flow, Calculator
-and Disks are present and that the duplicate GNOME editors, viewers and
-terminals are absent. Keep Clang, clangd, the LLVM shared library, Node.js
-and Openbox. Omit the extra LLVM and Clang tools, Sysprof, Node.js and desktop
-help content, and the Openbox configuration GUI. The helper also drops
-automatically installed Flatpak and GTK4 VTE libraries when unused.
+Keep the matching authenticated APT indexes and downloaded archives under
+`/var/cache/apt/archives` in the target. For a Chinese locale the engine
+installs the input packages and dependencies with `--no-download`. Test
+both Chinese and non-Chinese installations offline. Image cleanup removes
+the same named desktop duplicates as the transformation, even when marked
+manual in the builder. Keep A5OS Welcome and its session unit. The installer
+creates the first account before boot. Run hardware-specific driver detection
+only on the installed system.
 
-A5OS Welcome replaces GNOME Initial Setup. The helper checks for Welcome and
-its GNOME session unit before removing the old wizard. Image preparation
-allows an empty account database because the installer provisions the first
-local user before boot. Test that the account can sign in, Welcome opens once
-and Finish suppresses it on the next login. Never ship a target that relies
-on GNOME Initial Setup to create its first account.
+### Deployment and account creation
 
-Leave Pinyin and Cangjie out of the generic desktop.
-Provide `ibus-libpinyin`, `ibus-table-cangjie-big`, `ibus-table-cangjie3`,
-`ibus-table-cangjie5` and their dependencies in the signed offline pool.
-For a Chinese locale the Rust wizard requests them through Subiquity.
-Its first late command runs the cleanup helper via Curtin inside the mounted
-target with the selected locale. Test both Chinese and non-Chinese installs
-offline. Verify the default app store, keyboard input and Clang in the
-installed system. The plan tests alone do not verify a bootable image.
+After exact confirmation, the wizard verifies the desktop image digest,
+mounts it read-only, checks its contents and size and repeats disk discovery.
+The engine writes GPT with a 1 GiB FAT32 EFI System Partition and an
+unencrypted ext4 root using the remaining disk. It copies the full image with
+rsync, writes UUID-based mounts, configures the locale, keyboard, time zone
+and hostname, verifies the desktop and selects greetd in the target.
 
-### Account provisioning
+The installer service has private mount and network namespaces. The engine
+regenerates the initramfs and installs Ubuntu's signed shim and GRUB,
+including the removable boot path, without writing firmware variables.
+It enables `a5os-boot-label.service` for the first installed boot. The
+service relabels only a matching active Ubuntu firmware entry.
 
-The Rust wizard hashes the password with a random salt using Linux SHA512-crypt.
-The plaintext is masked and the input buffers are zeroed on drop. Subiquity
-keeps a copy of the installation plan in logs, so the plan specifies a locked
-password field. A root-only file in `/run/a5os-installer` contains the hash.
-The final Curtin command enables `a5os-boot-label.service` in the installed
-system. It checks the active firmware entry on first boot and relabels only
-a matching Ubuntu shim for the target's own EFI and GRUB filesystems. It
-preserves the boot path, entry number and order. Image assembly and the
-installer environment never run the label helper.
+The wizard creates a local administrator with a home directory and passes
+a salted SHA512-crypt hash directly to `chpasswd --encrypted` on standard
+input. The account stays locked until this last step succeeds. There is
+no automatic login or password file. Installation diagnostics stay in
+`/run/a5os-installer/install.log` on private live storage.
 
-The password command requires a mounted A5OS target, feeds the file to the target's
-`chpasswd --encrypted` on standard input and deletes it on success. No password
-or hash is passed in process arguments, the YAML plan or console output.
-
-Pin a tested Subiquity revision that creates users during postinstall before
-running late commands. See [the upstream installation sequence](https://github.com/canonical/subiquity/blob/b11cdcab7dfd79b87bec90da92933d9bfb949848/subiquity/server/controllers/install.py#L683-L795).
-A revision that defers identity creation to cloud-init is incompatible.
-Failure to set the password fails the late command. No automatic login is set.
+Keep power connected. After partitioning starts, a failure can leave a
+partially written disk. On success the wizard syncs and unmounts the target
+and requests power off. Remove the installation medium before booting again.
 
 ## Check a build
+
+Run from this directory.
 
 ```sh
 cargo fmt --check
 agent-job cargo clippy --locked --all-targets -- -D warnings
 agent-job cargo test --release --locked
-shellcheck stage.sh
+shellcheck stage.sh tests/vm.sh
+agent-job bash tests/vm.sh
 ```
 
-The tests cover filtering synthetic disks, changed devices, boot guards,
-source validation, account input, hidden passwords, typed confirmation and
-cancellation. Preview tests drive the built binary through a private
-pseudo-terminal using util-linux `script`, including typo recovery at 60 × 18
-and cancellation below the minimum size. None runs the installation engine.
+The unit and pseudo-terminal tests cover disk filtering, changed devices,
+boot guards, account input, hidden passwords, typed confirmation, small
+terminals and cancellation. The rootless VM test needs QEMU with KVM, OVMF,
+python3-pexpect, BusyBox, squashfs-tools, zstd, the partitioning utilities,
+rsync and Ubuntu's signed GRUB and shim files. It downloads cpio, genisoimage
+and the matching Ubuntu kernel into a temporary directory. It exercises
+cancellation, two disposable disks, filesystem deployment, account creation
+and a second UEFI boot to a GRUB fixture. Desktop configuration, locale
+generation, initramfs generation and the GRUB menu use test substitutes.
 
-Before distributing media, boot a disposable VM with only a blank virtual disk
-of at least 40 GiB and an explicit virtio serial. Check that the installer
-owns tty1, the upstream server and client remain inactive, cancelling leaves the
-disk untouched, and removing or changing the disk blocks installation. Repeat
-with two disks and verify the unselected disk remains unchanged. Complete an
-offline installation, detach the ISO and check login, Welcome, default apps,
-networking and updates. Validate UEFI and Secure Boot separately. Confirm
-installer logs contain no credentials.
+Before distributing media, boot a complete ISO in a disposable UEFI guest.
+Check tty1, disk replacement, checksum failure and cancellation before any
+write. Install offline, detach the ISO and check login, Welcome, default apps,
+Chromium, Software, firmware discovery, networking and updates. Validate
+Secure Boot on its own and check that installer logs contain no credentials.
