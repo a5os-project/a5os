@@ -1,0 +1,9 @@
+usr/bin/snap
+usr/lib/snapd/snapd
+usr/lib/systemd/system/snapd.service
+usr/lib/systemd/system/snapd.socket
+usr/lib/systemd/system/a5os-engine.service
+var/lib/snapd/seed
+var/lib/snapd/snaps
+snap/bin
+snap/subiquity

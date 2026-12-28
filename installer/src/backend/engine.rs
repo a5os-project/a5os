@@ -20,14 +20,7 @@ const INPUT: [&str; 4] = [
 ];
 
 pub(super) fn snap_free(root: &Path) -> bool {
-    [
-        "usr/bin/snap",
-        "usr/lib/snapd/snapd",
-        "var/lib/snapd/seed",
-        "snap/bin",
-    ]
-    .iter()
-    .all(|p| {
+    include_str!("../../snap-paths").lines().all(|p| {
         matches!(root.join(p).symlink_metadata(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound)
     })
@@ -420,9 +413,17 @@ mod tests {
         fs::create_dir(&tmp).unwrap();
         assert!(snap_free(&tmp));
         assert!(check_source(&tmp, "mira").is_err());
-        fs::create_dir_all(tmp.join("usr/bin")).unwrap();
-        symlink("../lib/snapd/snapd", tmp.join("usr/bin/snap")).unwrap();
-        assert!(!snap_free(&tmp));
+        for path in [
+            "usr/bin/snap",
+            "usr/lib/systemd/system/snapd.socket",
+            "var/lib/snapd/snaps",
+        ] {
+            let file = tmp.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            symlink("missing", &file).unwrap();
+            assert!(!snap_free(&tmp));
+            fs::remove_file(file).unwrap();
+        }
         fs::remove_dir_all(&tmp).unwrap();
     }
 }

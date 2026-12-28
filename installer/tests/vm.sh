@@ -44,6 +44,10 @@ chmod 755 "$live/bin/systemctl"
 ln -s /proc/mounts "$live/etc/mtab"
 mkdir -p "$live"/{cdrom,root}
 touch "$live/.a5os-installer-root"
+ln -s ../lib/snapd/snapd "$live/usr/bin/snap"
+if ./stage.sh "$live" 2>"$tmp/rejection"; then exit 1; fi
+grep -q 'Found /usr/bin/snap' "$tmp/rejection"
+rm "$live/usr/bin/snap"
 ./stage.sh "$live"
 for module in overlay isofs nls_iso8859-1 nls_utf8; do
     zstd -qd "$(modinfo -n "$module")" -o "$ram/$module.ko"

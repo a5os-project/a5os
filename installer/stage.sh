@@ -12,12 +12,12 @@ for tool in bin/rsync bin/mount bin/umount bin/chroot bin/udevadm bin/lsblk bin/
             bin/sha256sum bin/du bin/sync sbin/blkid sbin/sfdisk sbin/mkfs.fat sbin/mkfs.ext4; do
     test -x "$root/usr/$tool" || { echo "Missing live installer tool /usr/$tool" >&2; exit 1; }
 done
-for path in usr/bin/snap usr/lib/snapd/snapd var/lib/snapd/seed snap/bin; do
+while IFS= read -r path; do
     if test -e "$root/$path" || test -L "$root/$path"; then
-        echo 'Build the console root without Snap' >&2
+        echo "Build the console root without Snap. Found /$path" >&2
         exit 1
     fi
-done
+done < snap-paths
 install -Dm755 target/release/a5os-installer "$root/usr/lib/a5os-installer/wizard"
 install -Dm644 units/a5os-* -t "$root/usr/lib/systemd/system"
 install -d "$root/etc/systemd/system"
