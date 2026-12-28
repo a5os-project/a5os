@@ -57,8 +57,8 @@ grep -q 'Harbor archive' "$HOME/Projects/bundle/folder/hello.txt"
 folder-view)
 key ctrl+1
 go '~/Documents'
-xdotool mousemove 977 85 click 1; sleep .5; snap layout-menu
-xdotool mousemove 956 613 click 1; sleep .3
+xdotool mousemove 1000 88 click 1; sleep .5; snap layout-menu
+xdotool mousemove 956 625 click 1; sleep .3
 key ctrl+2; key ctrl+plus; snap custom-layout
 go '~/Projects'; snap shared-layout
 go '~/Documents'; snap restored-layout

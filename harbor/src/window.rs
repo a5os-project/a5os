@@ -98,8 +98,10 @@ pub(crate) fn breadcrumbs(
         btn.add_css_class("flat");
         if f.equal(dir) {
             btn.add_css_class("current");
+            btn.set_tooltip_text(Some(&format!("{}\nEdit Location (Ctrl+L)", f.parse_name())));
+        } else {
+            btn.set_tooltip_text(Some(&f.parse_name()));
         }
-        btn.set_tooltip_text(Some(&f.parse_name()));
         let label = gtk::Label::builder()
             .width_chars((name(&f).chars().count() as i32).min(24))
             .label(name(&f))
@@ -341,7 +343,6 @@ impl Browser {
                 .css_classes(["harbor-sidebar-title"])
                 .build(),
         ));
-        sh.pack_start(&button("tab-new-symbolic", "New Tab (Ctrl+T)", "new-tab"));
         sidebar.add_top_bar(&sh);
         sidebar.set_content(Some(&places.widget()));
         let body = adw::ToolbarView::new();
@@ -378,13 +379,6 @@ impl Browser {
         scroll.set_max_content_width(640);
         scroll.set_propagate_natural_width(true);
         path.append(&scroll);
-        let edit = button(
-            "document-edit-symbolic",
-            "Edit Location (Ctrl+L)",
-            "location",
-        );
-        edit.add_css_class("path-edit");
-        path.append(&edit);
         let compact_location = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
             .build();
@@ -483,8 +477,7 @@ impl Browser {
         }
         trash_bar.set_visible(false);
         body.add_top_bar(&trash_bar);
-        let inspector = details::Inspector::new(&tabs, s.preview_pane);
-        header.pack_end(&inspector.toggle);
+        let inspector = details::Inspector::new(&tabs);
         let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             630.,
@@ -494,12 +487,12 @@ impl Browser {
         compact.add_setter(&forward, "visible", Some(&false.to_value()));
         compact.add_setter(&reveal_content, "label", Some(&"".to_value()));
         compact.add_setter(&scroll, "visible", Some(&false.to_value()));
-        compact.add_setter(&edit, "visible", Some(&false.to_value()));
         compact.add_setter(&compact_edit, "visible", Some(&true.to_value()));
         let toast = adw::ToastOverlay::new();
         toast.set_child(Some(&inspector.split));
         body.set_content(Some(&toast));
         let status = gtk::Label::builder()
+            .visible(false)
             .css_classes(["harbor-status", "dim-label"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
@@ -553,12 +546,6 @@ impl Browser {
         });
         WINDOWS.with_borrow_mut(|windows| windows.push(Rc::downgrade(&b)));
         b.wire();
-        let weak = Rc::downgrade(&b);
-        b.inspector.toggle.connect_clicked(move |_| {
-            if let Some(b) = weak.upgrade() {
-                b.action("preview-pane");
-            }
-        });
         header.pack_end(&b.ops.get().unwrap().progress_button());
         b.wire_navigation(&strip);
         for file in files {
@@ -635,7 +622,8 @@ impl Browser {
             return false;
         }
         if let Some(t) = self.active() {
-            self.inspector.update(&t.view, &t.dir());
+            self.inspector
+                .update(&t.view, &t.dir(), self.settings.borrow().preview_pane);
         }
         true
     }
@@ -762,6 +750,10 @@ impl Browser {
             {
                 b.window.clipboard().set_text(hex);
                 b.notify(&format!("Copied {hex}"));
+                if let Some(tab) = b.active() {
+                    // Let the popover finish restoring focus to its button first.
+                    glib::idle_add_local_once(move || tab.view.focus_selection());
+                }
             }
         });
         self.window.add_action(&copy_color);
@@ -1479,6 +1471,10 @@ impl Browser {
         }
         breadcrumbs(&self.crumbs, &dir, |btn, f| {
             self.wire_path(btn, &f);
+            if f.equal(&dir) {
+                btn.set_action_name(Some("win.location"));
+                return;
+            }
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
                 if let Some(b) = weak.upgrade() {
@@ -1489,8 +1485,9 @@ impl Browser {
         self.status(&t);
     }
     fn status(&self, t: &Tab) {
-        self.inspector.update(&t.view, &t.dir());
-        let sel = t.view.selected();
+        self.inspector
+            .update(&t.view, &t.dir(), self.settings.borrow().preview_pane);
+        let selected = t.view.selection_count();
         let n = t.count.get();
         let searching = t.searching();
         let folder = self.compact_location.label();
@@ -1499,19 +1496,20 @@ impl Browser {
         } else {
             format!("In {folder}")
         });
-        self.reveal
-            .set_sensitive(searching && sel.len() == 1 && sel[0].parent().is_some());
-        let text = match sel.len() {
-            0 => format!("{n} item{}", if n == 1 { "" } else { "s" }),
-            1 => format!("{} selected", name(&sel[0])),
-            k => format!("{k} of {n} selected"),
-        };
-        if !sel.is_empty()
-            && let Some(bytes) = t.view.selected_size()
-        {
-            self.status
-                .set_text(&format!("{text}   ·   {}", glib::format_size(bytes)))
-        } else {
+        self.reveal.set_sensitive(
+            searching
+                && selected == 1
+                && t.view
+                    .selected_rows()
+                    .next()
+                    .is_some_and(|(file, _)| file.parent().is_some()),
+        );
+        self.status.set_visible(selected > 1);
+        if selected > 1 {
+            let mut text = format!("{selected} of {n} selected");
+            if let Some(bytes) = t.view.selected_size() {
+                text.push_str(&format!("   ·   {}", glib::format_size(bytes)));
+            }
             self.status.set_text(&text);
         }
     }
@@ -2278,9 +2276,8 @@ impl Browser {
                 self.settings.borrow_mut().preview_pane = enabled;
                 self.save();
                 for window in Self::windows() {
-                    window.inspector.toggle.set_active(enabled);
                     if let Some(tab) = window.active() {
-                        window.inspector.update(&tab.view, &tab.dir());
+                        window.inspector.update(&tab.view, &tab.dir(), enabled);
                     }
                     window.menus();
                 }

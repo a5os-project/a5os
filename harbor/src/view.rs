@@ -1079,6 +1079,16 @@ impl View {
         }
     }
 
+    pub fn focus_selection(&self) {
+        let selection = self.0.selection.selection();
+        if !selection.is_empty()
+            && let Some(widget) = self.0.scroll.child()
+        {
+            widget.grab_focus();
+            self.scroll_to(selection.minimum());
+        }
+    }
+
     fn scroll_to(&self, pos: u32) {
         if let Some(view) = self.0.scroll.child() {
             let flags = gtk::ListScrollFlags::FOCUS;
@@ -1355,7 +1365,6 @@ impl View {
             let widget: gtk::Widget = if list {
                 let list = gtk::ColumnView::new(Some(self.0.selection.clone()));
                 list.set_enable_rubberband(self.0.selection.is::<gtk::MultiSelection>());
-                list.set_show_row_separators(true);
                 list.set_single_click_activate(self.0.single_click.get());
                 let extra = crate::extensions::columns();
                 let extended: Vec<_> = extra

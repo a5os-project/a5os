@@ -119,10 +119,8 @@ impl Chooser {
         let back = button("go-previous-symbolic", "Back (Alt+Left)");
         let forward = button("go-next-symbolic", "Forward (Alt+Right)");
         let up = button("go-up-symbolic", "Parent Folder (Alt+Up)");
-        let edit = button("document-edit-symbolic", "Edit Location (Ctrl+L)");
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let scroll = window::breadcrumb_scroll(&crumbs);
-        edit.add_css_class("path-edit");
         let location = gtk::Entry::builder()
             .hexpand(true)
             .placeholder_text("Location")
@@ -139,7 +137,6 @@ impl Chooser {
         path.append(&up);
         path.append(&scroll);
         path.append(&location);
-        path.append(&edit);
         main.append(&path);
         let name = gtk::Entry::builder()
             .text(&options.name)
@@ -209,11 +206,6 @@ impl Chooser {
             #[weak]
             this,
             move |_| this.toggle_sidebar()
-        ));
-        edit.connect_clicked(glib::clone!(
-            #[weak]
-            this,
-            move |_| this.edit()
         ));
         this.wire();
         this
@@ -521,10 +513,15 @@ impl Chooser {
         self.forward
             .set_sensitive(!self.history.borrow().forward.is_empty());
         window::breadcrumbs(&self.crumbs, &dir, |btn, file| {
+            let current = file.equal(&dir);
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
                 if let Some(this) = weak.upgrade() {
-                    this.go(file.clone());
+                    if current {
+                        this.edit();
+                    } else {
+                        this.go(file.clone());
+                    }
                 }
             });
         });

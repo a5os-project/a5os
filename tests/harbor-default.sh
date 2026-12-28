@@ -87,12 +87,12 @@ import time
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 Atspi.init()
-def names(node, depth=0):
+def walk(node, depth=0):
     if node is None or depth>40:
         return
-    yield node.get_name()
+    yield node
     for i in range(node.get_child_count()):
-        yield from names(node.get_child_at_index(i),depth+1)
+        yield from walk(node.get_child_at_index(i),depth+1)
 for _ in range(60):
     time.sleep(.2)
     root=Atspi.get_desktop(0)
@@ -100,12 +100,16 @@ for _ in range(60):
         app=root.get_child_at_index(i)
         if app and (app.get_name() or '').lower() in ('files', 'harbor'):
             try:
-                visible = set(names(app))
+                nodes = list(walk(app))
+                visible = {node.get_name() for node in nodes}
+                selected = any(node.get_name() == 'Beacon.txt'
+                               and node.get_role_name() == 'table cell'
+                               and node.get_parent().get_state_set().contains(Atspi.StateType.SELECTED)
+                               for node in nodes)
             except GLib.Error:
                 continue
-            if ({'Documents — Files','Downloads — Files','Beacon.txt',
-                 'Properties','Size','Location','Permissions'} <= visible
-                    and any((label or '').startswith('Beacon.txt selected') for label in visible)):
+            if selected and {'Documents — Files','Downloads — Files',
+                             'Properties','Size','Location','Permissions'} <= visible:
                 assert 'Desktop' not in visible
                 raise SystemExit(0)
 print(visible if 'visible' in globals() else 'No accessible Files application')

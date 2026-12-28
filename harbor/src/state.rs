@@ -81,7 +81,7 @@ impl Default for Settings {
             descending: false,
             folders_first: true,
             sidebar: true,
-            preview_pane: true,
+            preview_pane: false,
             width: 1100,
             height: 720,
             stars: BTreeSet::new(),

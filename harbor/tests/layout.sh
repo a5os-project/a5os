@@ -109,6 +109,7 @@ def query(text):
     subprocess.run(["xdotool", "type", "--delay", "10", text], check=True)
 
 # Down during debounce must focus a fresh result without launching a file.
+key("74")  # Opt into preview for the result navigation checks.
 query("route")
 key("Down")
 find("label", "2 results in Documents")
@@ -138,7 +139,13 @@ find("label", "1 result in Documents")
 key("Down")
 key("ctrl+shift+r")
 find("frame", "Maps — Files")
-find("label", "Route south.txt selected   ·   6 bytes")
+row = find("table cell", "Route south.txt").get_parent()
+assert row.get_state_set().contains(Atspi.StateType.SELECTED)
+key("ctrl+a")
+find("label", "2 of 2 selected   ·   12 bytes")
+key("Home")
+time.sleep(.35)
+assert not any(" of 2 selected" in (n.get_name() or "") for n in walk(Atspi.get_desktop(0)))
 subprocess.run(["xdotool", "getactivewindow", "windowsize", "1100", "720"], check=True)
 time.sleep(.6)
 assert columns() == {"Size", "Type"}

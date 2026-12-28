@@ -49,7 +49,7 @@ struct State {
     window: glib::WeakRef<gtk::Window>,
     scroll: gtk::ScrolledWindow,
     list: gtk::ListBox,
-    targets: RefCell<Vec<Option<Target>>>,
+    targets: RefCell<Vec<Target>>,
     current: RefCell<Option<gio::File>>,
     handler: RefCell<Option<Handler>>,
     volumes: gio::VolumeMonitor,
@@ -120,12 +120,7 @@ impl Places {
         let weak = Rc::downgrade(state);
         state.list.connect_row_activated(move |_, row| {
             let Some(state) = weak.upgrade() else { return };
-            let target = state
-                .targets
-                .borrow()
-                .get(row.index() as usize)
-                .cloned()
-                .flatten();
+            let target = state.targets.borrow().get(row.index() as usize).cloned();
             let places = Self(state);
             match target {
                 Some(Target::Location(dir)) => places.open_place(dir, false),
@@ -205,7 +200,7 @@ impl Places {
             .targets
             .borrow()
             .iter()
-            .position(|t| matches!(t, Some(Target::Location(f)) if f.equal(dir)));
+            .position(|t| matches!(t, Target::Location(f) if f.equal(dir)));
         if let Some(row) = index.and_then(|i| self.0.list.row_at_index(i as i32)) {
             self.0.list.select_row(Some(&row));
         } else {
@@ -264,23 +259,10 @@ impl Places {
         row.add_controller(drop);
     }
 
-    fn heading(&self, text: &str) {
-        let heading = gtk::Label::builder()
-            .label(text)
-            .xalign(0.0)
-            .margin_top(14)
-            .margin_bottom(4)
-            .margin_start(6)
-            .css_classes(["caption-heading", "dim-label"])
-            .build();
-        let row = gtk::ListBoxRow::builder()
-            .child(&heading)
-            .activatable(false)
-            .selectable(false)
-            .focusable(false)
-            .build();
-        self.0.list.append(&row);
-        self.0.targets.borrow_mut().push(None);
+    fn group_start(&self, index: usize) {
+        if let Some(row) = self.0.list.row_at_index(index as i32) {
+            row.set_margin_top(12);
+        }
     }
 
     fn row(&self, name: &str, image: gio::Icon, target: Target, bookmark: bool) -> gtk::Box {
@@ -304,7 +286,7 @@ impl Places {
             self.actions(&row, &target, bookmark);
         }
         self.0.list.append(&row);
-        self.0.targets.borrow_mut().push(Some(target));
+        self.0.targets.borrow_mut().push(target);
         body
     }
 
@@ -598,7 +580,7 @@ impl Places {
             gio::File::for_uri("trash:///"),
         );
         let entries = bookmarks::list();
-        let mut show_heading = true;
+        let folders_start = self.0.targets.borrow().len();
         for (path, name, symbol) in folders() {
             if path != glib::home_dir()
                 && path.is_dir()
@@ -606,16 +588,10 @@ impl Places {
                     .iter()
                     .any(|(uri, _)| gio::File::for_uri(uri).equal(&gio::File::for_path(&path)))
             {
-                if show_heading {
-                    self.heading("Folders");
-                    show_heading = false;
-                }
                 add(name, symbol, gio::File::for_path(path));
             }
         }
-        if !entries.is_empty() {
-            self.heading("Bookmarks");
-        }
+        let bookmarks_start = self.0.targets.borrow().len();
         for (uri, title) in entries {
             let dir = gio::File::for_uri(&uri);
             let name = if title.is_empty() {
@@ -644,10 +620,13 @@ impl Places {
             };
             self.row(&name, icon(symbol), Target::Location(dir), true);
         }
-        self.heading("Locations");
+        let locations_start = self.0.targets.borrow().len();
         let root = gio::File::for_path("/");
         let body = add("Computer", "drive-harddisk-symbolic", root.clone());
         storage(&body, &root);
+        for start in [folders_start, bookmarks_start, locations_start] {
+            self.group_start(start);
+        }
         for mount in self
             .0
             .volumes

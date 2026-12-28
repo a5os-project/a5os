@@ -2,7 +2,7 @@
 
 Files is the default file manager for A5OS. It is an independent Rust application built on GTK 4, libadwaita and GIO. It contains no Nautilus source code and runs without linking to Nautilus. Desktop services, toolkits, system artwork and Rust dependencies retain their own licenses.
 
-![Files showing the Ascent wallpaper in the preview pane](docs/preview.png)
+![Files in the Pictures folder](docs/list.png)
 
 The launcher, dock, windows and search results use **Files**. The project keeps the command `harbor`, desktop ID `io.github.andershfranzen.Harbor`, package `a5os-harbor` and existing configuration paths so upgrades preserve settings, bookmarks and desktop associations.
 
@@ -34,7 +34,7 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
 | Keyboard shortcuts | F1 |
 
-Use the up arrow beside Back and Forward to visit the parent folder. Click the pencil beside the folder path or press **Ctrl+L** to edit it. In a narrow window, click the current folder name to edit the path. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
+Use the up arrow beside Back and Forward to visit the parent folder. Click the current folder name or press **Ctrl+L** to edit the path. Click a parent folder in the path to go there. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
 
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
 
@@ -57,12 +57,14 @@ Files uses the filename suffix to select an archive reader. Packages, comics, Ja
 
 ## Preview a selection
 
-Click once in the [grid](docs/grid.png) or list. A panel slides in on the right and follows the selection as you browse. Use its arrows to step through the folder. F8 and the toolbar button toggle the pane across windows. The setting persists between sessions. A narrow window shows the panel over the file view.
+Select a file in the [grid](docs/grid.png) or [list](docs/list.png) and press **Space** for a quick preview. Select several items to see the count and combined size when available.
 
-- Click a color below a photo to copy its hex value. The panel respects portrait orientation and shows dimensions and available camera information.
+The [preview pane](docs/preview.png) starts hidden. Press **F8** or choose **Show Preview Pane** from the main menu to have it follow single selections. The setting applies across windows and persists between sessions. Use the arrows in the pane to step through the folder. In a narrow window, the pane overlays the file view.
+
+- Use the three-dot menu beside the file name to open the file, view its properties or copy a photo color as a hex value. The pane shows image dimensions. **Properties** includes camera information when available.
 - Page through PDFs, read text and code, or inspect extracted text from OpenDocument and Office Open XML files. Office previews omit layout and images. Audio and video wait for you to start playback.
 - A folder shows an item count up to 100. Supported archives show up to five entries without extracting anything. A partial listing is labeled. Encrypted headers stay private.
-- Remote locations show metadata on selection to avoid downloading each file you pass. Press Space to request a larger preview. Available formats depend on the backend, file size and installed tools.
+- Remote locations show basic file information on selection to avoid downloading each file you pass. Press Space to request a larger preview. Available formats depend on the backend, file size and installed tools.
 
 ## Inspect properties
 
@@ -72,9 +74,9 @@ Folder size includes nested files on the same filesystem. Hover over the size fo
 
 ## Machines and drives
 
-Select **Browse Network** under **Locations** to discover servers and shared folders. To enter an address, open the [three-dot menu beside Browse Network](docs/network.png) and choose **Connect to Server…**. Right-clicking the row or pressing Shift+F10 also opens the menu.
+Select **Browse Network** in the sidebar to discover servers and shared folders. To enter an address, open the [three-dot menu beside Browse Network](docs/network.png) and choose **Connect to Server…**. Right-clicking the row or pressing Shift+F10 also opens the menu.
 
-If the local Tailscale client is connected, **Tailscale** appears in the sidebar. Online machines have green dots. Expand **Offline** to see the rest. The screenshot uses fictional names. Select a machine to open its filesystem over SFTP or middle-click to open a tab. Right-click or press Shift+F10 for SMB, **Connect As…** or **Copy IP Address**.
+If the local Tailscale client is connected, its machines appear below **Browse Network**. Online machines have green dots. Expand **Offline** to see the rest. The screenshot uses fictional names. Select a machine to open its filesystem over SFTP or middle-click to open a tab. Right-click or press Shift+F10 for SMB, **Connect As…** or **Copy IP Address**.
 
 Files reads the local `tailscale status --json` about every ten seconds while windows are open. Discovery never probes remote ports or mounts shares. The chosen machine needs a reachable SFTP service or SMB share and permission for your account. GVfs handles authentication. Set `HARBOR_DISABLE_TAILSCALE=1` before starting the application to turn discovery off.
 
@@ -90,7 +92,7 @@ Right-click a storage device for the controls its driver supports, including mou
 - **Archives**. Inside Files, open a ZIP, TAR, 7z or RAR to extract it next to the original. This can be disabled in Preferences. Use **Open With** to choose an archive viewer. Choose **Extract to…** or **Compress to…** for another folder, including remote destinations. Remote output needs local temporary space and a server that supports renaming without overwriting an existing item. ZIP and 7z support password protection. To extract multipart files, keep all parts together and select the first RAR volume, a `.001` part, or the `.z01` or final `.zip` of a spanned ZIP set.
 - **Scripts**. The Scripts menu discovers executables under `$XDG_DATA_HOME/harbor/scripts` and `$XDG_DATA_HOME/nautilus/scripts`. Run only scripts you trust. Files runs them as your user with local selections as arguments. It supplies `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`, `NAUTILUS_SCRIPT_SELECTED_URIS` and `NAUTILUS_SCRIPT_CURRENT_URI`.
 
-![Files in list view](docs/list.png)
+![Files with the preview pane enabled](docs/preview.png)
 
 ## Optional native extensions
 

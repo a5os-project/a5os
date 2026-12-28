@@ -21,9 +21,6 @@ list.navigation-sidebar > row { border-radius: 8px; }
     border-radius: 12px;
 }
 .inspector-stage textview { font-size: .88em; }
-.inspector-details { border-top: 1px solid alpha(currentColor,.08); padding-top: 18px; }
-.inspector-actions { padding: 14px 22px 20px; }
-.inspector-actions button { padding-left: 12px; padding-right: 12px; }
 .harbor-swatch { min-width: 20px; min-height: 0; padding: 0; border-radius: 7px; }
 .harbor-swatch:hover { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 
