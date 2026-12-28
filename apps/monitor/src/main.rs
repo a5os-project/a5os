@@ -1,3 +1,4 @@
+mod appearance;
 mod companion;
 mod controls;
 mod gpu;
@@ -28,6 +29,7 @@ fn main() -> glib::ExitCode {
         // SAFETY: single-threaded startup, before initializing GTK or any workers.
         unsafe { std::env::set_var("GDK_DISABLE", "gl,vulkan") };
     }
+    let single_sheet = appearance::prepare();
     glib::set_application_name("System Monitor");
     let app = adw::Application::builder()
         .application_id("org.a5os.Monitor")
@@ -42,7 +44,10 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.details", &["<Ctrl>6"]);
     app.set_accels_for_action("win.startup", &["<Ctrl>4"]);
     app.set_accels_for_action("win.services", &["<Ctrl>7"]);
-    app.connect_startup(|_| {
+    app.connect_startup(move |_| {
+        if single_sheet {
+            appearance::install();
+        }
         a5os_ui::init();
         let style = gtk::CssProvider::new();
         style.load_from_string(include_str!("style.css"));
@@ -153,7 +158,7 @@ fn show(app: &adw::Application) {
     toolbar.set_content(Some(&pages));
     split.set_content(Some(&toolbar));
     window.set_content(Some(&split));
-    let mut graphs = [
+    let graphs = Rc::new([
         graph::Graph::new("CPU", "cpu", "Total CPU usage across all cores", true),
         graph::Graph::new(
             "Memory",
@@ -179,11 +184,10 @@ fn show(app: &adw::Application) {
             "Utilization of the busiest supported GPU",
             true,
         ),
-    ];
+    ]);
     graphs[4].card.set_visible(false);
-    for graph in &graphs {
+    for graph in graphs.iter() {
         list.append(&graph.card);
-        pages.add_child(&graph.view);
     }
     let table = Rc::new(OnceCell::new());
     let add_page = |name: &str, icon: &str| {
@@ -224,7 +228,6 @@ fn show(app: &adw::Application) {
         (details.index(), Mode::Details),
     ];
     let selection = Rc::new(Cell::new(None));
-    let views = graphs.iter().map(|g| g.view.clone()).collect::<Vec<_>>();
 
     // Interrupt only the wait between samples. If a scan is already running,
     // finish it before starting another, coalescing any further page switches.
@@ -238,7 +241,15 @@ fn show(app: &adw::Application) {
         }
     };
     companion.connect_mini_visible(wake.clone());
+    window.connect_visible_dialog_notify(glib::clone!(
+        #[strong]
+        wake,
+        move |_| wake()
+    ));
+
     list.connect_row_selected(glib::clone!(
+        #[strong]
+        graphs,
         #[weak]
         pages,
         #[weak]
@@ -255,9 +266,16 @@ fn show(app: &adw::Application) {
             let Some(row) = row else {
                 return;
             };
-            if let Some(view) = views.get(row.index() as usize) {
+            if let Some(graph) = graphs.get(row.index() as usize) {
+                let view = graph.view();
+                if view.parent().is_none() {
+                    pages.add_child(view);
+                }
                 selection.set(None);
                 pages.set_visible_child(view);
+                if row == &graphs[4].card {
+                    wake();
+                }
                 title.set_title("Performance");
                 title.set_subtitle("");
             } else if let Some(&(_, mode)) = modes.iter().find(|(index, _)| *index == row.index()) {
@@ -342,11 +360,15 @@ fn show(app: &adw::Application) {
                 if split.is_collapsed() {
                     split.set_show_sidebar(false);
                 }
-                if name == "find"
-                    && let Some(table) = table.get()
+                if let Some(table) = table.get()
+                    && table.view.is_mapped()
                 {
-                    table.search.grab_focus();
-                    table.search.select_region(0, -1);
+                    if name == "find" {
+                        table.search.grab_focus();
+                        table.search.select_region(0, -1);
+                    } else {
+                        table.view.grab_focus();
+                    }
                 }
             }
         ));
@@ -393,10 +415,33 @@ fn show(app: &adw::Application) {
         let mut first = true;
         let mut next_graph = Instant::now();
         let mut unavailable = [false; 5];
-        while let Some(suspended) = weak.upgrade().map(|w| w.is_suspended()) {
+        while let Some((suspended, modal)) = weak
+            .upgrade()
+            .map(|w| (w.is_suspended(), w.visible_dialog().is_some()))
+        {
             let wait = gio::Cancellable::new();
             waiting.set(Some(wait.clone()));
-            let mode = if suspended { None } else { selection.get() };
+            // The modal inspector samples its own target. Don't re-enumerate
+            // the entire machine underneath it. Closing it wakes the table.
+            let mode = if suspended || modal {
+                None
+            } else {
+                selection.get()
+            };
+            if sampler.gpu_pending()
+                && ((!suspended && graphs[4].card.is_selected()) || companion.mini_visible())
+            {
+                let (next, reading) = gio::spawn_blocking(move || {
+                    let reading = sampler.start_gpu();
+                    (sampler, reading)
+                })
+                .await
+                .unwrap();
+                sampler = next;
+                unavailable[4] = reading.is_none();
+                graphs[4].update(reading);
+                continue;
+            }
             let pending = mode.is_some() && table.get().is_some_and(|t| t.pending.get());
             // A new table still needs its first snapshot when paused.
             if (suspended && !companion.mini_visible()) || (pause.is_active() && !pending) {
@@ -411,8 +456,10 @@ fn show(app: &adw::Application) {
                 .and_then(|_| table.get())
                 .map(|t| t.extras())
                 .unwrap_or_default();
+            let graphs_due =
+                !pause.is_active() && next_graph.saturating_duration_since(start).as_millis() == 0;
             let (next, sample) = gio::spawn_blocking(move || {
-                let sample = sampler.sample(mode, extras);
+                let sample = sampler.sample(mode, extras, graphs_due);
                 (sampler, sample)
             })
             .await
@@ -420,6 +467,7 @@ fn show(app: &adw::Application) {
             sampler = next;
             if let Some((groups, count)) = sample.processes
                 && mode == selection.get()
+                && weak.upgrade().is_some_and(|w| w.visible_dialog().is_none())
                 && let Some(table) = table.get()
                 && (!pause.is_active() || table.pending.get())
             {
@@ -427,15 +475,20 @@ fn show(app: &adw::Application) {
             }
             // Extra table scans must not advance the one-second chart history.
             // GLib truncates timer durations to whole milliseconds.
-            if !pause.is_active() && next_graph.saturating_duration_since(start).as_millis() == 0 {
+            if graphs_due && !pause.is_active() {
                 companion.update(&sample.readings);
-                let gpu = sample.readings[4].is_some();
+                let pending = sampler.gpu_pending() && sample.readings[4].is_none();
+                if pending && !unavailable[4] {
+                    unavailable[4] = true;
+                    graphs[4].on_demand();
+                }
+                let gpu = pending || sample.readings[4].is_some();
                 if !gpu && graphs[4].card.is_selected() {
                     list.select_row(Some(&graphs[0].card));
                 }
                 graphs[4].card.set_visible(gpu);
                 for ((graph, missing), reading) in
-                    graphs.iter_mut().zip(&mut unavailable).zip(sample.readings)
+                    graphs.iter().zip(&mut unavailable).zip(sample.readings)
                 {
                     if reading.is_none() && (first || *missing) {
                         continue;
@@ -445,7 +498,7 @@ fn show(app: &adw::Application) {
                 }
                 next_graph = start
                     + if first {
-                        Duration::from_millis(220)
+                        Duration::from_millis(100)
                     } else {
                         Duration::from_secs(1)
                     };

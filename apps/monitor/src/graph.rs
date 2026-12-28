@@ -5,7 +5,7 @@ use gtk::{
     glib, pango,
 };
 use std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     collections::{HashMap, VecDeque},
     rc::Rc,
 };
@@ -442,63 +442,53 @@ impl Details {
     }
 }
 
+// Only sidebar plots and history need to exist for every resource on launch.
+// A first visit constructs the page from the latest sample, even when paused.
 pub struct Graph {
     pub card: gtk::ListBoxRow,
-    pub view: gtk::ScrolledWindow,
+    title: &'static str,
+    class: &'static str,
     summary: gtk::Label,
-    model: gtk::Label,
-    labels: Rc<ChartLabels>,
-    plot: gtk::DrawingArea,
     mini: gtk::DrawingArea,
     history: Rc<RefCell<History>>,
     breakdown: Rc<RefCell<Breakdown>>,
+    latest: RefCell<Option<Reading>>,
+    page: OnceCell<Page>,
+}
+
+struct Page {
+    view: gtk::ScrolledWindow,
+    model: gtk::Label,
+    labels: Rc<ChartLabels>,
+    plot: gtk::DrawingArea,
     choose: gtk::DropDown,
     all: &'static str,
     processors: Option<Rc<Processors>>,
     details: Rc<RefCell<Details>>,
 }
 
+fn chart(class: &str, mini: bool) -> gtk::DrawingArea {
+    gtk::DrawingArea::builder()
+        .content_height(if mini { 32 } else { 140 })
+        .content_width(if mini { 68 } else { 0 })
+        .vexpand(!mini)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .css_classes(["plot", class])
+        .build()
+}
+
 impl Graph {
-    pub fn new(title: &str, class: &str, description: &str, percent: bool) -> Self {
+    pub fn new(title: &'static str, class: &'static str, description: &str, percent: bool) -> Self {
         let history = Rc::new(RefCell::new(History {
             samples: VecDeque::with_capacity(WINDOWS[0]),
             percent,
             range: WINDOWS[0],
         }));
         let breakdown = Rc::new(RefCell::new(Breakdown::default()));
-        let all = match class {
-            "cpu" => "All processors",
-            "disk" => "All disks",
-            "gpu" => "GPU utilization",
-            _ => "All interfaces",
-        };
-        let choose = gtk::DropDown::from_strings(&[all]);
-        choose.set_visible(false);
-        choose.set_tooltip_text(Some("Choose a chart. Statistics below show the total."));
-        choose.add_css_class("flat");
-        let chart = |mini| {
-            let area = gtk::DrawingArea::builder()
-                .content_height(if mini { 32 } else { 140 })
-                .content_width(if mini { 68 } else { 0 })
-                .vexpand(!mini)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .css_classes(["plot", class])
-                .build();
-            let points = history.clone();
-            let channels = breakdown.clone();
-            let selector = choose.clone();
-            area.set_draw_func(move |area, cr, w, h| {
-                let channels = channels.borrow();
-                if !mini && let Some(data) = channels.selected(selector.selected()) {
-                    data.draw(area, cr, w, h, false);
-                } else {
-                    points.borrow().draw(area, cr, w, h, mini);
-                }
-            });
-            area
-        };
         let row = gtk::Box::new(Horizontal, 10);
-        let mini = chart(true);
+        let mini = chart(class, true);
+        let points = history.clone();
+        mini.set_draw_func(move |area, cr, w, h| points.borrow().draw(area, cr, w, h, true));
         mini.set_valign(gtk::Align::Center);
         let info = gtk::Box::new(Vertical, 3);
         info.set_valign(gtk::Align::Center);
@@ -516,6 +506,78 @@ impl Graph {
             .css_classes(["resource"])
             .build();
 
+        Self {
+            card,
+            title,
+            class,
+            summary,
+            mini,
+            history,
+            breakdown,
+            latest: RefCell::default(),
+            page: OnceCell::new(),
+        }
+    }
+
+    pub fn view(&self) -> &gtk::ScrolledWindow {
+        &self
+            .page
+            .get_or_init(|| {
+                let page = Page::new(self);
+                page.update(self, true);
+                page
+            })
+            .view
+    }
+
+    pub fn on_demand(&self) {
+        self.summary.set_label("On demand");
+    }
+
+    pub fn update(&self, mut reading: Option<Reading>) {
+        let series = if let Some(sample) = &mut reading {
+            let mut summary = std::mem::take(&mut sample.text);
+            if !sample.detail.is_empty() {
+                summary.push_str(" · ");
+                summary.push_str(&sample.detail);
+            }
+            self.summary.set_label(&summary);
+            self.history.borrow_mut().push(sample.value);
+            std::mem::take(&mut sample.series)
+        } else {
+            self.summary.set_label("Unavailable");
+            self.history.borrow_mut().samples.clear();
+            vec![]
+        };
+        let history = self.history.borrow();
+        let changed = self
+            .breakdown
+            .borrow_mut()
+            .update(series, history.percent, history.range);
+        self.latest.replace(reading);
+        if let Some(page) = self.page.get() {
+            page.update(self, changed);
+        }
+        self.mini.queue_draw();
+    }
+}
+
+impl Page {
+    fn new(graph: &Graph) -> Self {
+        let title = graph.title;
+        let class = graph.class;
+        let history = graph.history.clone();
+        let breakdown = graph.breakdown.clone();
+        let all = match class {
+            "cpu" => "All processors",
+            "disk" => "All disks",
+            "gpu" => "GPU utilization",
+            _ => "All interfaces",
+        };
+        let choose = gtk::DropDown::from_strings(&[all]);
+        choose.set_visible(false);
+        choose.set_tooltip_text(Some("Choose a chart. Statistics below show the total."));
+        choose.add_css_class("flat");
         let page = gtk::Box::new(Vertical, 0);
         page.add_css_class("details");
         let model = label("", "model");
@@ -553,7 +615,17 @@ impl Graph {
         labels.peak.set_xalign(1.);
         value.append(&labels.peak);
         chart_box.append(&value);
-        let plot = chart(false);
+        let plot = chart(class, false);
+        let points = history.clone();
+        let channels = breakdown.clone();
+        let selector = choose.clone();
+        plot.set_draw_func(move |area, cr, w, h| {
+            let channels = channels.borrow();
+            channels
+                .selected(selector.selected())
+                .unwrap_or(&points.borrow())
+                .draw(area, cr, w, h, false);
+        });
         plot.set_has_tooltip(true);
         let channels = breakdown.clone();
         let selector = choose.clone();
@@ -644,7 +716,7 @@ impl Graph {
         let current = labels.clone();
         let selector = choose.clone();
         let area = plot.downgrade();
-        let spark = mini.downgrade();
+        let spark = graph.mini.downgrade();
         let tiles = processors.as_ref().map(Rc::downgrade);
         range.connect_selected_notify(move |choice| {
             let Some(&size) = WINDOWS.get(choice.selected() as usize) else {
@@ -720,55 +792,32 @@ impl Graph {
             }
         ));
         Self {
-            card,
             view,
-            summary,
             model,
             labels,
             plot,
-            mini,
-            history,
             choose,
-            breakdown,
             all,
             processors,
             details,
         }
     }
 
-    pub fn update(&mut self, reading: Option<Reading>) {
-        if let Some(mut sample) = reading {
-            let mut summary = std::mem::take(&mut sample.text);
-            if !sample.detail.is_empty() {
-                summary.push_str(" · ");
-                summary.push_str(&sample.detail);
-            }
-            self.summary.set_label(&summary);
-            self.history.borrow_mut().push(sample.value);
-            self.update_series(std::mem::take(&mut sample.series));
+    fn update(&self, graph: &Graph, changed: bool) {
+        if let Some(sample) = graph.latest.take() {
             let mut details = self.details.borrow_mut();
             details.pending = Some(sample);
             if self.view.is_mapped() {
                 details.present(&self.model);
             }
         } else {
-            self.summary.set_label("Unavailable");
             self.details.borrow_mut().clear(&self.model);
-            self.history.borrow_mut().samples.clear();
-            self.update_series(vec![]);
         }
         if let Some(grid) = &self.processors {
             grid.refresh();
         }
-        self.mini.queue_draw();
         self.plot.queue_draw();
-    }
-
-    fn update_series(&self, series: Vec<(String, f64)>) {
-        let percent = self.history.borrow().percent;
-        let range = self.history.borrow().range;
-        let changed = self.breakdown.borrow_mut().update(series, percent, range);
-        let data = self.breakdown.borrow();
+        let data = graph.breakdown.borrow();
         if changed {
             let previous = self
                 .choose
@@ -790,7 +839,7 @@ impl Graph {
         if self.view.is_mapped() {
             self.labels.update(
                 data.selected(self.choose.selected())
-                    .unwrap_or(&self.history.borrow()),
+                    .unwrap_or(&graph.history.borrow()),
             );
         }
     }

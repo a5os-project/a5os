@@ -11,18 +11,18 @@ if (os.getenv("A5OS_LAUNCH_TEST") != "private"
     raise SystemExit("Run through speed.sh")
 
 
-def idle(pid):
+def idle(pid, page="performance", seconds=20):
     # The process CPU clock includes worker threads without rounding to scheduler ticks.
     clock = c.c_int()
     if c.CDLL(None).clock_getcpuclockid(pid, c.byref(clock)):
         raise RuntimeError("Cannot read monitor CPU clock")
     start = monotonic()
     cpu = clock_gettime(clock.value)
-    sleep(20)
+    sleep(seconds)
     usage = (clock_gettime(clock.value) - cpu) * 100 / (monotonic() - start)
     rollup = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
     pss = next(int(line.split()[1]) for line in rollup if line.startswith("Pss:"))
-    print(f"performance_20s_cpu_pct={usage:.3f} pss_mib={pss / 1024:.2f}", flush=True)
+    print(f"{page}_{seconds}s_cpu_pct={usage:.3f} pss_mib={pss / 1024:.2f}", flush=True)
 
 
 def interaction(wid):
@@ -91,6 +91,27 @@ def interaction(wid):
             timings[sequence].append(round(1000 * (monotonic() - start), 2))
     for sequence, times in timings.items():
         print(f"search_{sequence}_ms={times} median_ms={median(times)}")
+    if os.getenv("MONITOR_EXTENDED") == "1":
+        key("Escape")
+        key("ctrl+p")
+        sleep(2)
+        idle(app.pid, "processes", 10)
+        key("ctrl+6")  # Details lists individual tasks, even for grouped applications.
+        sleep(.45)
+        key("ctrl+f")
+        for char in fixture:
+            key(char)
+        sleep(.6)
+        # Match the probe’s unique name. Open its read-only Threads tab.
+        before = pixels(height // 3)
+        subprocess.run(["xdotool", "mousemove", "--window", str(wid), "970", "166", "click", "1",
+                        "mousemove", "1200", "800"], check=True)
+        sleep(1)
+        if pixels(height // 3) == before:
+            raise RuntimeError("Thread inspector did not open")
+        idle(app.pid, "threads", 10)
+        key("Escape")
+        sleep(.4)
     key("ctrl+w")
     xdo.xdo_free(handle)
 

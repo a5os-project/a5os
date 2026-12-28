@@ -2,6 +2,7 @@
 # From the repository root, run agent-job bash apps/monitor/tests/speed.sh [release-binary]
 # Same launch observer as tests/launch.sh, with a loose binary and installed schemas.
 # Requires the UI test tools, libxdo.so.3 and Python GObject bindings for GDK 3.
+# MONITOR_EXTENDED=1 adds two live 10 s probes for Processes and Threads.
 # WARM_RUNS controls launch repetitions. The separate 20 s probe samples one live CPU view.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -24,7 +25,7 @@ env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" XDG_CONFIG_DIRS="$tmp/system" \
     XDG_CURRENT_DESKTOP=ubuntu:GNOME GSETTINGS_BACKEND=memory GSK_RENDERER=cairo \
     GDK_SCALE=1 GTK_A11Y=none GDK_DEBUG=no-portals GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GIO_USE_VFS=local \
-    A5OS_LAUNCH_TEST=private CLK_TCK="$(getconf CLK_TCK)" WARM_RUNS="${WARM_RUNS:-5}" \
+    MONITOR_EXTENDED="${MONITOR_EXTENDED:-0}" A5OS_LAUNCH_TEST=private CLK_TCK="$(getconf CLK_TCK)" WARM_RUNS="${WARM_RUNS:-5}" \
     xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -eu -s -- "$observer" "$probe" <<'SESSION'
 export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS

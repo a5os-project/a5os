@@ -170,6 +170,17 @@ impl Slot {
     }
 }
 
+// GTK animates the text caret even when the user is only watching live
+// readings. Keep keyboard search immediate without focusing an empty entry.
+pub(crate) fn type_to_search(page: &gtk::Box, search: &gtk::SearchEntry) {
+    page.set_focusable(true);
+    search.set_key_capture_widget(Some(page));
+    search.connect_search_started(|entry| {
+        entry.grab_focus();
+        entry.set_position(-1);
+    });
+}
+
 pub struct Table {
     pub view: gtk::Box,
     pub search: gtk::SearchEntry,
@@ -199,6 +210,7 @@ impl Table {
             .placeholder_text("Search name or PID")
             .hexpand(true)
             .build();
+        type_to_search(&view, &search);
         search.update_property(&[Property::Label("Search by process name or PID")]);
         toolbar.append(&search);
         toolbar.append(&count);
@@ -346,7 +358,14 @@ impl Table {
                 scroll.vadjustment().set_value(0.);
             }
         ));
-        this.search.connect_stop_search(|entry| entry.set_text(""));
+        this.search.connect_stop_search(glib::clone!(
+            #[weak]
+            this,
+            move |entry| {
+                entry.set_text("");
+                this.view.grab_focus();
+            }
+        ));
         // Avoid indexing desktop files during startup on the graphs page.
         let started = Cell::new(false);
         this.view.connect_map(glib::clone!(

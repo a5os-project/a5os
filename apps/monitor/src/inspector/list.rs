@@ -140,6 +140,7 @@ impl List {
             .placeholder_text(hint)
             .search_delay(0)
             .build();
+        crate::table::type_to_search(&page, &search);
         page.append(&search);
         let card = gtk::Box::new(Vertical, 0);
         card.set_css_classes(&["a5os-card", "processes"]);
@@ -225,11 +226,14 @@ impl List {
         table.search.connect_stop_search(glib::clone!(
             #[weak]
             dialog,
+            #[weak]
+            table,
             move |search| {
                 if search.text().is_empty() {
                     dialog.close();
                 } else {
                     search.set_text("");
+                    table.focus();
                 }
             }
         ));
@@ -237,7 +241,7 @@ impl List {
     }
 
     pub fn focus(&self) {
-        self.search.grab_focus();
+        self.page.grab_focus();
     }
 
     pub fn on_activate(&self, callback: impl Fn(&str) + 'static) {

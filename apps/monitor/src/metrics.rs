@@ -553,6 +553,16 @@ fn graphics(gpu: crate::gpu::Sample) -> Reading {
 }
 
 impl Sampler {
+    pub fn gpu_pending(&self) -> bool {
+        self.gpu.as_ref().is_some_and(Gpu::pending)
+    }
+
+    pub fn start_gpu(&mut self) -> Option<Reading> {
+        let gpu = self.gpu.get_or_insert_with(Gpu::detect);
+        gpu.activate();
+        gpu.sample().map(graphics)
+    }
+
     pub fn suspend(&mut self) {
         // Keep the accumulated history, but exclude time spent paused or hidden.
         self.processes.suspend();

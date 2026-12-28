@@ -40,9 +40,13 @@ the same work accounts for about 5% of the total.
 | Ctrl+7 | Services | Search loaded user or system services. Check dependencies, activation time, the last result and recent logs. Confirm a start, stop or restart through systemd. |
 
 **Ctrl+F** focuses the current search or opens Processes from a graph.
+You can also type directly after **Ctrl+1**, **Ctrl+6** or opening Threads.
+Escape clears the filter and returns keyboard focus to the page.
 **Ctrl+P** pauses the main graphs, process table and Mini Monitor. A newly
 opened process view still gets a first snapshot. The inspector stays live
-so you can follow a thread while the main table stays still.
+so you can follow a thread while the main table stays still. While a
+dialog covers a process table, whole-system process scans and App History
+accumulation stop. Closing the dialog refreshes the table unless paused.
 
 - **Ctrl+M** opens Mini Monitor. Minimize the main window to keep only
   the CPU, memory, GPU and network readings in view. Both windows share
@@ -77,8 +81,13 @@ columns enabled. Rates need two consecutive samples.
 - **GPU memory** sums the allocations reported for matching processes
   by supported NVIDIA drivers. A process using graphics and compute on
   the same GPU counts once. The Performance graph follows the busiest
-  supported GPU through DRM or the installed NVIDIA library. Temperature,
-  memory and video engine readings depend on the driver.
+  supported GPU through DRM or the installed NVIDIA library. DRM readings
+  start immediately. To avoid loading the NVIDIA runtime just to view CPU,
+  NVIDIA sampling starts when you select **GPU**, open **Mini Monitor** or
+  enable **GPU memory** in a live process view. The sidebar says **On demand**
+  when a GPU needs activation. NVIDIA history starts then and continues
+  until you quit. Temperature, memory and video engine readings depend
+  on the driver.
 
 ## Process controls
 
@@ -98,13 +107,15 @@ processes that still belong to that tree. Save your work first.
 From the repository root, run as an ordinary user.
 
 ```sh
-agent-job cargo test --locked --release -j2 --manifest-path apps/Cargo.toml -p a5os-monitor -- --include-ignored
+agent-job bash apps/monitor/tests/extended.sh
 MONITOR_HISTORY_SECONDS=61 agent-job bash apps/monitor/tests/ui.sh
-agent-job bash apps/monitor/tests/speed.sh
+MONITOR_EXTENDED=1 agent-job bash apps/monitor/tests/speed.sh
 ```
 
 Unit tests cover counter resets, CPU hotplug, thread identity, process
-ownership, startup overrides and a disposable sleep process. The UI test
+ownership, startup overrides and a disposable sleep process. The extended
+test runs these checks alongside a 500-row GTK thread list on a private
+display, a simulated 600-process workload and live sampler timings. The UI test
 uses Xvfb, a private D-Bus service manager, temporary startup entries and
 two named test processes. Inspect the grid, thread search, cancellation,
 empty and compact captures under `dist/monitor/`. Review screenshots for
@@ -112,7 +123,16 @@ private names before sharing.
 
 Set `MONITOR_CAPTURE_GPU=1` for the extra GPU capture on a supported host.
 The speed test uses Xvfb at 1× and Cairo. It measures the first painted
-header, a 20-second live CPU view and keystroke-to-row latency. Repeat
+header, a 20-second live CPU view and keystroke-to-row latency. With
+`MONITOR_EXTENDED=1` it also measures ten seconds each in Processes and
+the probe's own Threads dialog. CPU percentages refer to one logical
+processor. PSS apportions shared pages across running processes. Repeat
 under similar system load and compare the same renderer. Verify native
 Wayland pinning with `agent-job bash tests/apps-wayland.sh` after building
 the package set.
+
+On Ubuntu with libadwaita 1.10, Monitor loads the installed base stylesheet
+once to avoid repeated parsing at launch. This stays local to the app.
+Explicit `GTK_THEME` choices, other libadwaita versions and systems without
+the expected resources use normal toolkit initialization. Recheck light,
+dark, high contrast and the startup timings after toolkit upgrades.
