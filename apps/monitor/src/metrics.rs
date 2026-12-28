@@ -8,6 +8,8 @@ use crate::{
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::Read,
+    os::unix::fs::MetadataExt,
     path::Path,
     time::Instant,
 };
@@ -58,12 +60,71 @@ pub struct Snapshot {
 #[derive(Default)]
 pub struct Sampler {
     cpu: Option<(u64, u64)>,
+    process_cpu: Option<(u64, u64)>,
+    process_count: ProcessCount,
+    buffer: String,
     logical: HashMap<u32, (u64, u64)>,
     disk: Rates,
     network: Rates,
     gpu: Option<Gpu>,
     processes: Processes,
     hardware: Option<CpuInfo>,
+}
+
+// procfs attributes have no useful size hint. Reuse one buffer instead of
+// requesting metadata and growing a new allocation for each file.
+fn read_text<'a>(path: &str, buffer: &'a mut String) -> Option<&'a str> {
+    buffer.clear();
+    fs::File::open(path).ok()?.read_to_string(buffer).ok()?;
+    Some(buffer)
+}
+
+#[derive(Default)]
+struct ProcessCount {
+    verified: Option<(Instant, usize)>,
+}
+
+impl ProcessCount {
+    fn read(&mut self, now: Instant) -> usize {
+        let root = Path::new("/proc");
+        let links = fs::metadata(root).ok().map(|m| m.nlink() as usize);
+        self.read_with_links(root, now, links)
+    }
+
+    fn read_with_links(&mut self, root: &Path, now: Instant, links: Option<usize>) -> usize {
+        // Linux proc_root_getattr adds nr_processes() to the link count of
+        // the non-PID directories. Verify this against the visible PIDs
+        // before relying on it, and periodically recheck for module changes.
+        if let Some((then, base)) = self.verified
+            && now.duration_since(then).as_secs() < 30
+            && let Some(n) = links.and_then(|n| n.checked_sub(base))
+        {
+            return n;
+        }
+        self.verified = None;
+        let Ok(entries) = fs::read_dir(root) else {
+            return 0;
+        };
+        let mut count = 0;
+        let mut base = 2; // . and ..
+        for entry in entries.flatten() {
+            if entry
+                .file_name()
+                .as_encoded_bytes()
+                .iter()
+                .all(u8::is_ascii_digit)
+            {
+                count += 1;
+            } else if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                base += 1;
+            }
+        }
+        // A PID namespace or restricted procfs may expose fewer processes.
+        if links == Some(base + count) && count > 0 {
+            self.verified = Some((now, base));
+        }
+        count
+    }
 }
 
 fn cpu(stat: &str) -> Option<(u64, u64)> {
@@ -73,13 +134,20 @@ fn cpu(stat: &str) -> Option<(u64, u64)> {
 
 fn cpu_times(line: &str) -> Option<(u64, u64)> {
     // Guest time is already included in user/nice time.
-    let fields = line
-        .split_ascii_whitespace()
-        .take(8)
-        .map(str::parse::<u64>)
-        .collect::<Result<Vec<_>, _>>()
-        .ok()?;
-    Some((fields.iter().sum(), fields.get(3)? + fields.get(4)?))
+    let mut fields = line.split_ascii_whitespace().take(8);
+    let mut total = 0u64;
+    let mut idle = 0;
+    for index in 0..5 {
+        let ticks = fields.next()?.parse::<u64>().ok()?;
+        total = total.checked_add(ticks)?;
+        if index >= 3 {
+            idle += ticks;
+        }
+    }
+    for field in fields {
+        total = total.checked_add(field.parse().ok()?)?;
+    }
+    Some((total, idle))
 }
 
 fn delta((total, idle): (u64, u64), (last, rest): (u64, u64)) -> Option<(u64, u64)> {
@@ -91,7 +159,7 @@ fn logical_usage(
     stat: &str,
     previous: &mut HashMap<u32, (u64, u64)>,
 ) -> (Vec<(String, f64)>, bool) {
-    let mut result = vec![];
+    let mut result = Vec::with_capacity(previous.len());
     let mut next = HashMap::with_capacity(previous.len());
     let mut changed = false;
     for line in stat
@@ -317,6 +385,10 @@ fn disks(root: &Path) -> Option<(Counters, Option<u64>)> {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
+        // Snap-heavy desktops often have dozens of virtual loop devices.
+        if name.starts_with("loop") || name.starts_with("dm-") {
+            continue;
+        }
         let path = entry.path();
         // zram's second mm_stat field is compressed data in bytes. A zram
         // device need not be used for swap, so report it separately.
@@ -394,18 +466,20 @@ impl Rates {
             return None;
         }
         let [first, second] = labels;
-        let mut devices = current.keys().cloned().collect::<Vec<_>>();
-        devices.sort_unstable();
         let (then, old) = self.0.replace((now, current))?;
         let elapsed = now.duration_since(then).as_secs_f64();
         if elapsed == 0. {
             return None;
         }
-        let mut series = vec![];
+        let current = &self.0.as_ref()?.1;
+        let mut devices: Vec<_> = current.keys().map(String::as_str).collect();
+        devices.sort_unstable();
+        let mut series = Vec::with_capacity(current.len());
         let mut a = 0.;
         let mut b = 0.;
         let mut busiest = None;
-        for (name, io) in &self.0.as_ref()?.1 {
+        for &name in &devices {
+            let io = &current[name];
             if let Some(prev) = old.get(name) {
                 let first_rate = io.received.saturating_sub(prev.received) as f64 / elapsed;
                 let second_rate = io.sent.saturating_sub(prev.sent) as f64 / elapsed;
@@ -416,10 +490,9 @@ impl Rates {
                 }
                 a += first_rate;
                 b += second_rate;
-                series.push((name.clone(), first_rate + second_rate));
+                series.push((name.to_owned(), first_rate + second_rate));
             }
         }
-        series.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         let mut stats = vec![
             (first, format!("{}/s", bytes(a))),
             (second, format!("{}/s", bytes(b))),
@@ -483,60 +556,68 @@ impl Sampler {
     pub fn suspend(&mut self) {
         // Keep the accumulated history, but exclude time spent paused or hidden.
         self.processes.suspend();
+        self.process_cpu = None;
     }
 
-    pub fn sample(&mut self, mode: Option<Mode>, extras: Extras) -> Snapshot {
+    pub fn sample(&mut self, mode: Option<Mode>, extras: Extras, graphs: bool) -> Snapshot {
         let now = Instant::now();
-        let stat = fs::read_to_string("/proc/stat").unwrap_or_default();
-        let current = cpu(&stat);
-        let prev = std::mem::replace(&mut self.cpu, current);
-        let delta = current
-            .zip(prev)
-            .and_then(|(current, prev)| delta(current, prev));
-        let (logical, changed) = logical_usage(&stat, &mut self.logical);
-        if changed {
-            self.hardware = None;
-        }
-        // A directory count is enough for Performance. Avoid opening and
-        // formatting a stat file for every PID when the table is hidden.
+        let stat = read_text("/proc/stat", &mut self.buffer).unwrap_or_default();
+        let current = cpu(stat);
+        // Table-only refreshes must not shorten the next chart interval.
         self.processes.extras = extras;
         let mut processes = if let Some(mode) = mode {
+            let prev = std::mem::replace(&mut self.process_cpu, current);
+            let ticks = current
+                .zip(prev)
+                .and_then(|(a, b)| delta(a, b))
+                .map(|d| d.0);
             Some(
                 self.processes
-                    .sample(Path::new("/proc"), delta.map(|d| d.0), mode)
+                    .sample(Path::new("/proc"), ticks, mode)
                     .unwrap_or_default(),
             )
         } else {
             self.processes.suspend();
+            self.process_cpu = None;
             None
         };
-        let count = processes
-            .as_ref()
-            .filter(|_| mode != Some(Mode::History))
-            .map(|(_, n)| *n)
-            .unwrap_or_else(|| {
-                fs::read_dir("/proc").map_or(0, |dir| {
-                    dir.flatten()
-                        .filter(|e| {
-                            e.file_name()
-                                .as_encoded_bytes()
-                                .iter()
-                                .all(u8::is_ascii_digit)
-                        })
-                        .count()
-                })
-            });
+        if extras.vram
+            && mode != Some(Mode::History)
+            && let Some((groups, _)) = &mut processes
+        {
+            let allocations = self.gpu.get_or_insert_with(Gpu::detect).allocations();
+            if !allocations.is_empty() {
+                for group in groups {
+                    group.attribute_vram(&allocations);
+                }
+            }
+        }
+        if !graphs {
+            return Snapshot {
+                readings: Default::default(),
+                processes,
+            };
+        }
+        let prev = std::mem::replace(&mut self.cpu, current);
+        let delta = current.zip(prev).and_then(|(a, b)| delta(a, b));
+        let (logical, changed) = logical_usage(stat, &mut self.logical);
+        if changed {
+            self.hardware = None;
+        }
         let hardware = self
             .hardware
             .get_or_insert_with(|| CpuInfo::detect(self.logical.keys().copied()));
         let cpu = delta.map(|(n, idle)| {
+            let count = processes
+                .as_ref()
+                .filter(|_| mode != Some(Mode::History))
+                .map(|(_, n)| *n)
+                .unwrap_or_else(|| self.process_count.read(now));
             let mut cpu = hardware.reading((n - idle) as f64 * 100. / n as f64, count);
             cpu.series = logical;
             cpu
         });
-        let mut memory = fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|s| memory(&s));
+        let mut memory = read_text("/proc/meminfo", &mut self.buffer).and_then(memory);
         let (counters, zram) = disks(Path::new("/sys/block")).unzip();
         if let (Some(memory), Some(size)) = (&mut memory, zram.flatten()) {
             memory.stats.push(("zram compressed", bytes(size as f64)));
@@ -544,24 +625,11 @@ impl Sampler {
         let disk = self.disk.read(now, counters, ["Read", "Write"]);
         let network = self.network.read(
             now,
-            fs::read_to_string("/proc/net/dev")
-                .ok()
-                .map(|s| network(&s)),
+            read_text("/proc/net/dev", &mut self.buffer).map(network),
             ["Receive", "Send"],
         );
         let device = self.gpu.get_or_insert_with(Gpu::detect);
         let gpu = device.sample().map(graphics);
-        if extras.vram
-            && mode != Some(Mode::History)
-            && let Some((groups, _)) = &mut processes
-        {
-            let allocations = device.allocations();
-            if !allocations.is_empty() {
-                for group in groups {
-                    group.attribute_vram(&allocations);
-                }
-            }
-        }
         Snapshot {
             readings: [cpu, memory, disk, network, gpu],
             processes,
@@ -573,6 +641,41 @@ impl Sampler {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn process_count_checks_visible_pids_and_revalidates_directory_links() {
+        let root = std::env::temp_dir().join(format!("a5os-monitor-count-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("sys")).unwrap();
+        fs::create_dir(root.join("123")).unwrap();
+        fs::write(root.join("stat"), "").unwrap();
+        let now = Instant::now();
+        let mut count = ProcessCount::default();
+        assert_eq!(count.read_with_links(&root, now, Some(4)), 1);
+        assert!(count.verified.is_some());
+        // The extra link reflects a process appearing between scans.
+        assert_eq!(count.read_with_links(&root, now, Some(5)), 2);
+        // Once the cache expires a mismatch falls back to visible PIDs.
+        assert_eq!(
+            count.read_with_links(&root, now + Duration::from_secs(31), Some(5)),
+            1
+        );
+        assert!(count.verified.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn skipping_graphs_preserves_baselines_and_leaves_gpu_unopened() {
+        let mut sampler = Sampler {
+            cpu: Some((100, 30)),
+            ..Default::default()
+        };
+        let snapshot = sampler.sample(None, Extras::default(), false);
+        assert!(snapshot.readings.iter().all(Option::is_none));
+        assert_eq!(sampler.cpu, Some((100, 30)));
+        assert!(sampler.logical.is_empty());
+        assert!(sampler.gpu.is_none());
+    }
 
     #[test]
     fn topology_counts_physical_cores_per_socket() {
