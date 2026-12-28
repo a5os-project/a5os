@@ -117,7 +117,9 @@ For distribution, run `./a5os build` from the [A5OS root](../README.md). The [De
 
 The Debian package registers the `harbor` backend for `org.freedesktop.impl.portal.FileChooser`. When the session selects it, D-Bus starts `/usr/bin/harbor --portal` separately from Files. The standalone installer leaves the session's portal configuration alone.
 
-Open, Attach and Save reuse the Files list, breadcrumbs, local bookmarks and appearance. Use **Ctrl+L** to enter a path, **Alt+Up** for the parent folder, **Ctrl+H** for hidden files and **Ctrl+Enter** to accept. When an app allows multiple selections, use **Ctrl** or **Shift** while selecting. Save asks before replacing an existing file. Saving several attachments at once chooses a destination and adds a number to conflicting names.
+[Open](docs/open.png), Attach and [Save](docs/save.png) reuse the Files list, breadcrumbs, local bookmarks and appearance. Use **Alt+Left** and **Alt+Right** to go back and forward, **Alt+Up** to visit the parent folder and **Ctrl+L** to enter a path. Press **Ctrl+H** to show hidden files and **Ctrl+Enter** to accept.
+
+When an app allows multiple selections, use **Ctrl** or **Shift** while selecting. Save asks before replacing an existing file. Saving several attachments at once chooses a destination and adds a number to conflicting names.
 
 Only the desktop portal can request a dialog or close its request. Files returns local file URIs to the broker, including paths on mounted storage. The broker handles sandbox permissions and document exports. The chooser does not load file manager plugins, launch files or write the selected documents.
 
