@@ -1,5 +1,5 @@
-//! Native system-bus controls. NetworkManager and the session secret agent
-//! handle authentication. Never request, store or log network credentials.
+//! Use NetworkManager and BlueZ over the system bus. Saved credentials
+//! remain with NetworkManager and the desktop secret agent.
 use crate::widgets::{error, group, info};
 use adw::prelude::*;
 use glib::{Variant, variant::ObjectPath as Path};
@@ -12,6 +12,7 @@ use std::{
 };
 
 pub mod profiles;
+mod wifi;
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const ROOT: &str = "/org/freedesktop/NetworkManager";
@@ -146,79 +147,7 @@ fn network(objects: &Objects) -> Vec<Row> {
         return rows;
     }
     for (device, interfaces) in wireless {
-        let radio = &interfaces[WIFI];
-        let properties = &interfaces[DEVICE];
-        let state = get::<u32>(properties, "State");
-        let current = radio
-            .get("ActiveAccessPoint")
-            .and_then(Variant::get::<Path>);
-        let profiles = Rc::new(get::<Vec<Path>>(properties, "AvailableConnections"));
-        let mut networks = get::<Vec<Path>>(radio, "AccessPoints")
-            .into_iter()
-            .filter_map(|ap| {
-                let item = objects.get(&ap)?.get(AP)?;
-                let ssid = get::<Vec<u8>>(item, "Ssid");
-                if ssid.is_empty() {
-                    return None;
-                }
-                let secure = get::<u32>(item, "Flags") & 1 != 0
-                    || get::<u32>(item, "WpaFlags") != 0
-                    || get::<u32>(item, "RsnFlags") != 0;
-                let active = Some(&ap) == current.as_ref();
-                Some((active, get::<u8>(item, "Strength"), ssid, secure, ap))
-            })
-            .collect::<Vec<_>>();
-        networks.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-        let mut seen = std::collections::HashSet::new();
-        for (active, strength, ssid, secure, ap) in networks {
-            // Differentiate an open network from a protected one of the same name.
-            if !seen.insert((ssid.clone(), secure)) {
-                continue;
-            }
-            let title = display_name(&String::from_utf8_lossy(&ssid));
-            let (status, label, action) = if active {
-                (
-                    if state == 100 {
-                        "Connected"
-                    } else {
-                        "Connecting…"
-                    },
-                    "Disconnect",
-                    Action::Disconnect(device.clone()),
-                )
-            } else {
-                (
-                    if secure { "Secured" } else { "Open network" },
-                    "Connect",
-                    Action::Join {
-                        device: device.clone(),
-                        ap,
-                        ssid,
-                        profiles: profiles.clone(),
-                        secure,
-                    },
-                )
-            };
-            rows.push(Row {
-                title,
-                detail: format!("{status} · {strength}%"),
-                label,
-                action: Some(action),
-                icon: match strength {
-                    80.. => "network-wireless-signal-excellent-symbolic",
-                    55.. => "network-wireless-signal-good-symbolic",
-                    30.. => "network-wireless-signal-ok-symbolic",
-                    _ => "network-wireless-signal-weak-symbolic",
-                },
-            });
-        }
-        rows.push(Row {
-            title: "Find Networks".into(),
-            detail: String::new(),
-            icon: "view-refresh-symbolic",
-            label: "Scan",
-            action: Some(Action::Scan(device.clone())),
-        });
+        rows.extend(wifi::rows(objects, device, interfaces));
     }
     rows
 }
@@ -438,47 +367,7 @@ impl Panel {
                 )
                 .await?;
             }
-            Action::Join {
-                device,
-                ap,
-                ssid,
-                profiles,
-                secure,
-            } => {
-                // GetSettings omits secrets. Match bytes, never the displayed SSID.
-                for profile in profiles.iter() {
-                    let settings = self
-                        .call(
-                            profile,
-                            "org.freedesktop.NetworkManager.Settings.Connection",
-                            "GetSettings",
-                            None,
-                        )
-                        .await?;
-                    if settings.get::<(Interfaces,)>().is_some_and(|(i,)| {
-                        i.contains_key("802-11-wireless-security") == secure
-                            && i.get("802-11-wireless")
-                                .is_some_and(|w| get::<Vec<u8>>(w, "ssid") == ssid)
-                    }) {
-                        self.call(
-                            ROOT,
-                            NM,
-                            "ActivateConnection",
-                            Some((profile, device, ap).to_variant()),
-                        )
-                        .await?;
-                        return Ok(());
-                    }
-                }
-                // The selected access point supplies the SSID and security mode.
-                self.call(
-                    ROOT,
-                    NM,
-                    "AddAndActivateConnection",
-                    Some((Interfaces::new(), device, ap).to_variant()),
-                )
-                .await?;
-            }
+            join @ Action::Join { .. } => wifi::connect(self, join).await,
         }
         Ok(())
     }
@@ -602,6 +491,7 @@ impl Panel {
                         }
                     });
                     widget.add_suffix(&button);
+                    widget.set_activatable_widget(Some(&button));
                 }
             }
             self.group.add(&widget);
