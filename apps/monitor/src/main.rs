@@ -11,7 +11,7 @@ use gtk::{Orientation::Horizontal, accessible::Property, gdk, gio, glib};
 use management::{Management, Page};
 use process::Mode;
 use std::{
-    cell::Cell,
+    cell::{Cell, OnceCell},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -172,9 +172,7 @@ fn show(app: &adw::Application) {
         list.append(&graph.card);
         pages.add_child(&graph.view);
     }
-    let table = table::Table::new(&window);
-    table.view.add_css_class("a5os-page");
-    pages.add_child(&table.view);
+    let table = Rc::new(OnceCell::new());
     let add_page = |name: &str, icon: &str| {
         let line = gtk::Box::new(Horizontal, 10);
         line.set_margin_top(6);
@@ -192,21 +190,20 @@ fn show(app: &adw::Application) {
     let users = add_page("Users", "system-users-symbolic");
     let details = add_page("Details", "view-list-bullet-symbolic");
     let services = add_page("Services", "preferences-system-symbolic");
-    let management = [
+    let management = Rc::new([
         (
             startup.index(),
             "Startup Apps",
-            Management::new(Page::Startup),
+            Page::Startup,
+            OnceCell::new(),
         ),
         (
             services.index(),
             "Services",
-            Management::new(Page::Services),
+            Page::Services,
+            OnceCell::new(),
         ),
-    ];
-    for (_, _, page) in &management {
-        pages.add_child(&page.view);
-    }
+    ]);
     let modes = [
         (processes.index(), Mode::Processes),
         (history.index(), Mode::History),
@@ -216,10 +213,25 @@ fn show(app: &adw::Application) {
     let selection = Rc::new(Cell::new(None));
     let views = graphs.iter().map(|g| g.view.clone()).collect::<Vec<_>>();
 
+    // Interrupt only the wait between samples. If a scan is already running,
+    // finish it before starting another, coalescing any further page switches.
+    let waiting = Rc::new(Cell::new(None::<gio::Cancellable>));
+    let wake = {
+        let waiting = waiting.clone();
+        move || {
+            if let Some(wait) = waiting.take() {
+                wait.cancel();
+            }
+        }
+    };
     list.connect_row_selected(glib::clone!(
         #[weak]
         pages,
         #[weak]
+        window,
+        #[strong]
+        wake,
+        #[strong]
         table,
         #[strong]
         selection,
@@ -235,8 +247,15 @@ fn show(app: &adw::Application) {
                 title.set_title("Performance");
                 title.set_subtitle("");
             } else if let Some(&(_, mode)) = modes.iter().find(|(index, _)| *index == row.index()) {
+                let table = table.get_or_init(|| {
+                    let table = table::Table::new(&window);
+                    table.view.add_css_class("a5os-page");
+                    pages.add_child(&table.view);
+                    table
+                });
                 selection.set(Some(mode));
                 table.switch(mode);
+                wake();
                 pages.set_visible_child(&table.view);
                 title.set_title(mode.title());
                 title.set_subtitle(if mode == Mode::History {
@@ -244,10 +263,14 @@ fn show(app: &adw::Application) {
                 } else {
                     ""
                 });
-            } else if let Some((_, name, page)) = management
-                .iter()
-                .find(|(index, _, _)| *index == row.index())
+            } else if let Some((_, name, kind, page)) =
+                management.iter().find(|(index, ..)| *index == row.index())
             {
+                let page = page.get_or_init(|| {
+                    let page = Management::new(*kind);
+                    pages.add_child(&page.view);
+                    page
+                });
                 selection.set(None);
                 pages.set_visible_child(&page.view);
                 title.set_title(name);
@@ -284,26 +307,30 @@ fn show(app: &adw::Application) {
             list,
             #[weak]
             split,
-            #[weak]
+            #[strong]
             table,
             #[strong]
             management,
             move |_, _| {
                 if name == "find"
-                    && let Some((_, _, page)) =
-                        management.iter().find(|(_, _, page)| page.view.is_mapped())
+                    && let Some(page) = management
+                        .iter()
+                        .filter_map(|(.., page)| page.get())
+                        .find(|page| page.view.is_mapped())
                 {
                     page.search.grab_focus();
                     page.search.select_region(0, -1);
                     return;
                 }
-                if name != "find" || !table.view.is_mapped() {
+                if name != "find" || !table.get().is_some_and(|t| t.view.is_mapped()) {
                     list.select_row(Some(&row));
                 }
                 if split.is_collapsed() {
                     split.set_show_sidebar(false);
                 }
-                if name == "find" {
+                if name == "find"
+                    && let Some(table) = table.get()
+                {
                     table.search.grab_focus();
                     table.search.select_region(0, -1);
                 }
@@ -318,7 +345,18 @@ fn show(app: &adw::Application) {
         move |_, _| pause.set_active(!pause.is_active())
     ));
     window.add_action(&toggle);
+    window.connect_suspended_notify(glib::clone!(
+        #[strong]
+        wake,
+        move |_| wake()
+    ));
+    window.connect_destroy(glib::clone!(
+        #[strong]
+        wake,
+        move |_| wake()
+    ));
     pause.connect_toggled(move |button| {
+        wake();
         let paused = button.is_active();
         status.set_label(if paused { "Paused" } else { "Live" });
         button.set_icon_name(if paused {
@@ -339,44 +377,62 @@ fn show(app: &adw::Application) {
     glib::spawn_future_local(async move {
         let mut sampler = metrics::Sampler::default();
         let mut first = true;
-        while weak.upgrade().is_some() {
-            let start = Instant::now();
-            let interval = if first {
-                Duration::from_millis(220)
-            } else {
-                Duration::from_secs(1)
-            };
+        let mut next_graph = Instant::now();
+        let mut unavailable = [false; 5];
+        while let Some(suspended) = weak.upgrade().map(|w| w.is_suspended()) {
+            let wait = gio::Cancellable::new();
+            waiting.set(Some(wait.clone()));
             let mode = selection.get();
-            // Always populate a newly opened table, even when graphs are paused.
-            if !pause.is_active() || (mode.is_some() && table.pending.get()) {
-                let (next, sample) = gio::spawn_blocking(move || {
-                    let sample = sampler.sample(mode);
-                    (sampler, sample)
-                })
-                .await
-                .unwrap();
-                sampler = next;
-                if let Some((groups, count)) = sample.processes
-                    && mode == selection.get()
-                    && (!pause.is_active() || table.pending.get())
-                {
-                    table.load(groups, count);
-                }
-                if !pause.is_active() {
-                    let gpu = sample.readings[4].is_some();
-                    if !gpu && graphs[4].card.is_selected() {
-                        list.select_row(Some(&graphs[0].card));
-                    }
-                    graphs[4].card.set_visible(gpu);
-                    for (graph, reading) in graphs.iter_mut().zip(sample.readings) {
-                        if !first || reading.is_some() {
-                            graph.update(reading);
-                        }
-                    }
-                    first = false;
-                }
+            let pending = mode.is_some() && table.get().is_some_and(|t| t.pending.get());
+            // A new table still needs its first snapshot when paused.
+            if suspended || (pause.is_active() && !pending) {
+                wait.await;
+                next_graph = Instant::now();
+                continue;
             }
-            glib::timeout_future(interval.saturating_sub(start.elapsed())).await;
+
+            let start = Instant::now();
+            let (next, sample) = gio::spawn_blocking(move || {
+                let sample = sampler.sample(mode);
+                (sampler, sample)
+            })
+            .await
+            .unwrap();
+            sampler = next;
+            if let Some((groups, count)) = sample.processes
+                && mode == selection.get()
+                && let Some(table) = table.get()
+                && (!pause.is_active() || table.pending.get())
+            {
+                table.load(groups, count);
+            }
+            // Extra table scans must not advance the one-second chart history.
+            // GLib truncates timer durations to whole milliseconds.
+            if !pause.is_active() && next_graph.saturating_duration_since(start).as_millis() == 0 {
+                let gpu = sample.readings[4].is_some();
+                if !gpu && graphs[4].card.is_selected() {
+                    list.select_row(Some(&graphs[0].card));
+                }
+                graphs[4].card.set_visible(gpu);
+                for ((graph, missing), reading) in
+                    graphs.iter_mut().zip(&mut unavailable).zip(sample.readings)
+                {
+                    if reading.is_none() && (first || *missing) {
+                        continue;
+                    }
+                    *missing = reading.is_none();
+                    graph.update(reading);
+                }
+                next_graph = start
+                    + if first {
+                        Duration::from_millis(220)
+                    } else {
+                        Duration::from_secs(1)
+                    };
+                first = false;
+            }
+            let delay = next_graph.saturating_duration_since(Instant::now());
+            let _ = gio::CancellableFuture::new(glib::timeout_future(delay), wait).await;
         }
     });
 }
