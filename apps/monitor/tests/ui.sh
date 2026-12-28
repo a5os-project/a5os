@@ -16,19 +16,25 @@ for scheme in light dark; do
     home="$sandbox/$scheme"
     mkdir -m 700 "$home"
     env -i HOME="$home" PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="$home" \
-        XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+        XDG_CONFIG_DIRS="$home/system" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
         XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
-        GTK_USE_PORTAL=0 NO_AT_BRIDGE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
+        GDK_DEBUG=no-portals GTK_USE_PORTAL=0 NO_AT_BRIDGE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
         XDG_CURRENT_DESKTOP=ubuntu:GNOME ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" \
-        timeout 65 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+        timeout 120 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
         dbus-run-session -- bash -eu -s -- "$binary" "$output" "$scheme" "${MONITOR_HISTORY_SECONDS:-6}" <<'SESSION'
-python3 -I -c 'import time; open("/proc/self/comm","w").write("monitor-fixture"); time.sleep(65)' &
+export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+mkdir -p "$XDG_CONFIG_DIRS/autostart"
+printf '[Desktop Entry]\nType=Application\nName=Example app\nExec=/bin/true\n' >"$XDG_CONFIG_DIRS/autostart/example.desktop"
+python3 -I monitor/tests/services.py >"$HOME/service.log" &
+mock=$!
+gdbus wait --session --timeout 5 org.freedesktop.systemd1
+python3 -I -c 'import time; open("/proc/self/comm","w").write("monitor-fixture"); import threading; threading.Thread(target=time.sleep,args=(120,),name="Render worker",daemon=True).start(); time.sleep(120)' &
 child=$!
-python3 -I -c 'import time; open("/proc/self/comm","w").write("monitor-fixture"); time.sleep(65)' &
+python3 -I -c 'import time; open("/proc/self/comm","w").write("monitor-fixture"); time.sleep(120)' &
 other=$!
 "$1" >"$HOME/app.log" 2>&1 &
 app=$!
-trap 'kill "$app" "$child" "$other" 2>/dev/null || true; cat "$HOME/app.log"' EXIT
+trap 'kill "$app" "$child" "$other" "$mock" 2>/dev/null || true; cat "$HOME/app.log"' EXIT
 output=$2
 window=$(xdotool search --sync --onlyvisible --name '^System Monitor$' | head -1)
 xdotool windowfocus "$window"
@@ -39,19 +45,64 @@ capture() {
 xdotool mousemove 1200 780
 if [[ $3 == dark ]]; then sleep "${4:-6}"; else sleep 6; fi
 capture "$3"
-xdotool mousemove --window "$window" 250 470 click --repeat 6 5
+xdotool mousemove --window "$window" 1013 102 click 1 mousemove 1200 780
+capture "logical-$3"
+xdotool mousemove --window "$window" 375 239 click 1 mousemove 1200 780
+capture "cpu-thread-$3"
+for item in memory:137 disk:194 network:252 cpu:80; do
+    xdotool mousemove --window "$window" 128 "${item#*:}" click 1 mousemove 1200 780
+    capture "${item%:*}-$3"
+done
+xdotool key ctrl+4
+capture "startup-$3"
+xdotool mousemove --window "$window" 972 178 click 1
+capture "startup-confirm-$3"
+xdotool key Tab Return
+sleep .5
+grep -qx Hidden=true "$XDG_CONFIG_HOME/autostart/example.desktop"
+xdotool key ctrl+7
+capture "services-$3"
+xdotool mousemove --window "$window" 990 178 click 1
+capture "service-confirm-$3"
+xdotool key Tab Return
+sleep .5
+grep -qx stopped "$HOME/service.log"
+for page in 3 5 6 1; do
+    xdotool key "ctrl+$page"
+    sleep 1.2
+    xdotool key ctrl+f
+    xdotool type 'monitor-fixture'
+    capture "page-$page-$3"
+    xdotool key Escape
+done
+xdotool mousemove --window "$window" 450 470 click --repeat 6 5
 sleep 1.4
 capture "scroll-$3"
 xdotool key ctrl+p ctrl+f
 xdotool type 'monitor-fixture'
 capture "search-$3"
-xdotool mousemove --window "$window" 55 347 click 1
+xdotool mousemove --window "$window" 305 166 click 1
 capture "group-$3"
 xdotool key ctrl+f
 xdotool type "$child"
 sleep .35
-xdotool mousemove --window "$window" 980 347 click 1
+xdotool mousemove --window "$window" 970 166 click 1 mousemove 1200 780
+sleep .9
+capture "threads-$3"
+xdotool type 'Render worker'
+capture "thread-filter-$3"
+xdotool key Escape
+sleep .25
+xdotool key Escape
+sleep .35
+capture "thread-closed-$3"
+xdotool mousemove --window "$window" 1002 166 click 1
 capture "confirm-$3"
+# The modal scrim must change the sidebar as well as the process row.
+scheme=$3
+pixel() { magick "$output/$1-$scheme.png" -format '%[pixel:p{64,480}]' info:; }
+[[ $(pixel "confirm") != "$(pixel "search")" ]]
+[[ $(pixel "threads") != "$(pixel "thread-closed")" ]]
 xdotool key Escape
 sleep .35
 kill -0 "$child"
@@ -60,9 +111,11 @@ xdotool type 'no-matching-process'
 capture "empty-$3"
 xdotool key Escape ctrl+p
 sleep 1.2
-xdotool mousemove --window "$window" 926 310 click 1
+xdotool mousemove --window "$window" 950 130 click 1
 xdotool mousemove 1200 780
 xdotool windowsize --sync "$window" 700 510
+capture "narrow-processes-$3"
+xdotool key ctrl+2
 capture "narrow-$3"
 xdotool key ctrl+w
 wait "$app"

@@ -1,26 +1,29 @@
 window.monitor .a5os-page { padding-top: 12px; }
-window.monitor .metric { padding: 14px; min-width: 90px; }
-window.monitor .metric-title { font-weight: 650; }
-window.monitor .number {
-  margin-top: 6px;
-  font-size: 1.45em;
-  font-weight: 700;
-  letter-spacing: -.3px;
-  font-variant-numeric: tabular-nums;
-}
-window.monitor .number.compact { font-size: 1.1em; }
-window.monitor .cpu .plot, window.monitor .cpu .metric-title { color: var(--a5os-sunset); }
-window.monitor .ram .plot, window.monitor .ram .metric-title { color: #225ebb; }
-window.monitor .disk .plot, window.monitor .disk .metric-title { color: #833ab4; }
-window.monitor .network .plot, window.monitor .network .metric-title { color: #09766a; }
-window.monitor .gpu .plot, window.monitor .gpu .metric-title { color: #b93466; }
-
-window.monitor.dark .ram .plot, window.monitor.dark .ram .metric-title { color: #81b7ff; }
-window.monitor.dark .disk .plot, window.monitor.dark .disk .metric-title { color: #ce9dfa; }
-window.monitor.dark .network .plot, window.monitor.dark .network .metric-title { color: #69debf; }
-window.monitor.dark .gpu .plot, window.monitor.dark .gpu .metric-title { color: #fa8bad; }
+window.monitor .resource { padding: 9px 12px; }
+window.monitor .metric-title { font-weight: 600; }
+window.monitor .details { padding: 20px 24px 24px; }
+window.monitor .model { color: var(--a5os-secondary); }
+window.monitor .caption { color: var(--a5os-secondary); font-size: .9em; }
+window.monitor .reading { font-size: 2.25em; font-weight: 650; letter-spacing: -0.8px; font-variant-numeric: tabular-nums; }
+window.monitor .chart, window.monitor .facts { padding: 18px 20px; }
+window.monitor .facts .model { font-size: .96em; }
+window.monitor .resource .caption, window.monitor .property { font-variant-numeric: tabular-nums; }
+window.monitor .navigation-sidebar row.tools { margin-top: 16px; }
+window.monitor .navigation-sidebar row.resource:selected .metric-title { color: var(--a5os-sunset); }
+window.monitor .titles { padding-top: 5px; padding-bottom: 5px; }
+window.monitor .processes listview button:last-child:hover { color: var(--destructive-color); }
+window.monitor .property { font-weight: 550; }
+window.monitor .cpu { color: var(--a5os-sunset); }
+window.monitor .ram { color: var(--a5os-teal, currentColor); }
+window.monitor .disk { color: var(--a5os-blue, currentColor); }
+window.monitor .network { color: #8852ad; }
+window.monitor .gpu { color: #b93466; }
+window.monitor.dark .ram { color: #5acbc4; }
+window.monitor.dark .disk { color: #8dabed; }
+window.monitor.dark .network { color: #ce9dfa; }
+window.monitor.dark .gpu { color: #fa8bad; }
 @media (prefers-contrast: more) {
-  window.monitor .metric .plot, window.monitor .metric .metric-title { color: var(--window-fg-color); }
+  window.monitor .plot, window.monitor.dark .plot { color: var(--window-fg-color); }
 }
 window.monitor .processes { padding: 0; }
 window.monitor .process-row { padding: 3px 12px; font-variant-numeric: tabular-nums; }
@@ -31,3 +34,10 @@ window.monitor .group { font-weight: 600; }
 window.monitor .processes .titles { color: var(--a5os-secondary); font-weight: 600; }
 window.monitor .titles button { padding: 0; font-weight: 600; }
 window.monitor .titles button:first-child { padding-left: 12px; }
+window.monitor .thread-row { padding: 9px 14px; font-variant-numeric: tabular-nums; }
+window.monitor .processor {
+  background: alpha(var(--window-fg-color), .045);
+  border-radius: var(--a5os-radius-control);
+  padding: 4px 10px;
+}
+window.monitor button.processor:hover { background: alpha(var(--a5os-tint),.14); }

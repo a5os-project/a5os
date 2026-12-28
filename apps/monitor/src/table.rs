@@ -1,4 +1,4 @@
-use crate::process::{self, Group, OwnerName, Row, Target};
+use crate::process::{self, Group, Mode, OwnerName, Row, Target};
 use adw::prelude::*;
 use gtk::{
     Orientation::{Horizontal, Vertical},
@@ -22,6 +22,7 @@ struct Item {
     row: Row,
     expanded: bool,
     child: bool,
+    group: bool,
 }
 
 // Keep the list positions stable across samples. Removing every item on a
@@ -36,6 +37,10 @@ pub struct Table {
     pub view: gtk::Box,
     pub search: gtk::SearchEntry,
     count: gtk::Label,
+    total: Cell<usize>,
+    pub pending: Cell<bool>,
+    mode: Cell<Mode>,
+    headers: gtk::Box,
     empty: gtk::Label,
     store: gio::ListStore,
     groups: RefCell<Vec<Group>>,
@@ -63,24 +68,17 @@ impl Table {
     pub fn new(window: &adw::ApplicationWindow) -> Rc<Self> {
         let view = gtk::Box::new(Vertical, 0);
         let toolbar = gtk::Box::new(Horizontal, 10);
-        let title = gtk::Label::builder()
-            .label("Processes")
-            .css_classes(["a5os-heading"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build();
         let count = gtk::Label::new(None);
         count.add_css_class("a5os-muted");
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search name or PID")
             .hexpand(true)
-            .halign(gtk::Align::End)
             .width_request(235)
             .search_delay(80)
             .build();
         search.update_property(&[Property::Label("Search by process name or PID")]);
-        toolbar.append(&title);
-        toolbar.append(&count);
         toolbar.append(&search);
+        toolbar.append(&count);
         toolbar.set_margin_bottom(12);
         view.append(&toolbar);
 
@@ -97,13 +95,18 @@ impl Table {
             view,
             search,
             count,
+            total: Cell::new(0),
+            pending: Cell::new(true),
+            mode: Cell::new(Mode::Processes),
+            headers: gtk::Box::new(Vertical, 0),
             empty,
             store,
             groups: RefCell::default(),
             expanded: RefCell::default(),
             sort: Cell::new((Sort::Cpu, true)),
         });
-        body.append(&this.headers());
+        this.headers.append(&this.headers());
+        body.append(&this.headers);
         body.append(&gtk::Separator::new(Horizontal));
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(glib::clone!(
@@ -137,7 +140,7 @@ impl Table {
                 };
                 let slot = obj.borrow::<Slot>();
                 let item = &slot.data;
-                if item.row.target.is_some() {
+                if !item.group {
                     return;
                 }
                 let owner = &item.row.owner;
@@ -177,11 +180,16 @@ impl Table {
         let (header, [name, user, id, cpu, memory]) = columns();
         header.add_css_class("titles");
         user.set_label("Owner");
-        id.set_label("PID");
+        let history = self.mode.get() == Mode::History;
+        id.set_label(if history { "" } else { "PID" });
         let buttons = [
             ("Name", Sort::Name, name),
-            ("CPU", Sort::Cpu, cpu),
-            ("Memory", Sort::Memory, memory),
+            (if history { "Time" } else { "CPU" }, Sort::Cpu, cpu),
+            (
+                if history { "Peak RSS" } else { "Memory" },
+                Sort::Memory,
+                memory,
+            ),
         ];
         let update = Rc::new({
             let buttons = buttons.clone();
@@ -231,13 +239,40 @@ impl Table {
             }
         }
         let space = gtk::Box::new(Horizontal, 0);
-        space.set_width_request(44);
+        space.set_width_request(78);
         header.append(&space);
         header
     }
 
+    pub fn switch(self: &Rc<Self>, mode: Mode) {
+        if self.mode.replace(mode) == mode {
+            return;
+        }
+        self.pending.set(true);
+        self.total.set(0);
+        self.count.set_label("");
+        self.groups.borrow_mut().clear();
+        self.expanded.borrow_mut().clear();
+        self.search.set_text("");
+        self.search.set_placeholder_text(Some(match mode {
+            Mode::History => "Search name",
+            Mode::Users => "Search user or process",
+            _ => "Search name or PID",
+        }));
+        self.store.remove_all();
+        self.empty.set_label("Reading processes…");
+        self.empty.set_visible(true);
+        self.headers.remove(&self.headers.first_child().unwrap());
+        self.headers.append(&self.headers());
+    }
+
     pub fn load(&self, mut groups: Vec<Group>, count: usize) {
-        self.count.set_label(&count.to_string());
+        self.pending.set(false);
+        self.total.set(if self.mode.get() == Mode::Users {
+            groups.len()
+        } else {
+            count
+        });
         self.empty.set_label(if count == 0 {
             "Process information unavailable"
         } else {
@@ -266,7 +301,9 @@ impl Table {
             .filter(|g| {
                 g.search.contains(&query)
                     || g.summary.target.is_some() && g.summary.id == query
-                    || g.children.iter().any(|r| r.id == query)
+                    || g.children
+                        .iter()
+                        .any(|r| r.id == query || r.owner.name.to_lowercase().contains(&query))
             })
             .collect();
         matched.sort_by(|a, b| {
@@ -283,28 +320,58 @@ impl Table {
         });
         let expanded = self.expanded.borrow();
         let mut items = Vec::new();
+        let mut hits = 0;
         for group in matched {
             let open = expanded.contains(&group.summary.owner);
-            if group.search.contains(&query) || group.summary.target.is_some() {
+            let whole = group.search.contains(&query) || group.summary.target.is_some();
+            if whole {
+                hits += if self.mode.get() == Mode::Processes {
+                    group.children.len().max(1)
+                } else {
+                    1
+                };
                 items.push(Item {
                     row: group.summary.clone(),
                     expanded: open,
                     child: false,
+                    group: !group.children.is_empty(),
                 });
                 if !open {
                     continue;
                 }
             }
             for child in &group.children {
-                if group.search.contains(&query) || child.id == query {
+                if group.search.contains(&query)
+                    || child.id == query
+                    || child.owner.name.to_lowercase().contains(&query)
+                {
+                    if !whole {
+                        hits += 1;
+                    }
                     items.push(Item {
                         row: child.clone(),
                         expanded: false,
                         child: true,
+                        group: false,
                     });
                 }
             }
         }
+        let n = self.total.get();
+        let kind = match self.mode.get() {
+            Mode::History => "apps",
+            Mode::Users => "users",
+            _ => "processes",
+        };
+        let count = if query.is_empty() {
+            format!("{n} {kind}")
+        } else {
+            match hits {
+                1 => "1 result".into(),
+                n => format!("{n} results"),
+            }
+        };
+        self.count.set_label(&count);
         self.empty.set_visible(items.is_empty());
         let kept = self.store.n_items().min(items.len() as u32);
         let mut items = items.into_iter();
@@ -337,8 +404,23 @@ fn setup_row(item: &gtk::ListItem, window: &adw::ApplicationWindow) {
     for label in [&name, &user, &id, &cpu, &memory] {
         line.append(label);
     }
+    let threads = a5os_ui::button("view-list-bullet-symbolic", "View Threads");
+    threads.set_margin_start(10);
+    threads.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        item,
+        move |_| {
+            if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>()
+                && let Some(target) = obj.borrow::<Slot>().data.row.target.clone()
+            {
+                crate::threads::show(&window, target);
+            }
+        }
+    ));
+    line.append(&threads);
     let end = a5os_ui::button("process-stop-symbolic", "End Process…");
-    end.set_margin_start(10);
     line.append(&end);
     item.set_child(Some(&line));
     end.connect_clicked(glib::clone!(
@@ -361,7 +443,7 @@ fn setup_row(item: &gtk::ListItem, window: &adw::ApplicationWindow) {
             return;
         };
         let row = &data.row;
-        let group = row.target.is_none();
+        let group = data.group;
         item.set_activatable(group);
         if group {
             arrow.set_icon_name(Some(if data.expanded {
@@ -381,6 +463,15 @@ fn setup_row(item: &gtk::ListItem, window: &adw::ApplicationWindow) {
         id.set_label(&row.id);
         cpu.set_label(&row.cpu_text);
         memory.set_label(&row.memory);
+        threads.set_sensitive(row.target.is_some());
+        threads.set_opacity(if row.target.is_some() { 0.8 } else { 0. });
+        threads.set_can_target(row.target.is_some());
+        if let Some(target) = &row.target {
+            threads.update_property(&[Property::Label(&format!(
+                "View threads for {}, PID {}",
+                target.owner.name, target.pid
+            ))]);
+        }
         let can_end = row.target.as_ref().is_some_and(Target::allowed);
         if can_end {
             end.update_property(&[Property::Label(&format!(

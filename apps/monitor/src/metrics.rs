@@ -1,8 +1,13 @@
 use crate::{
     gpu::Gpu,
-    process::{Group, Processes},
+    process::{Group, Mode, Processes},
 };
-use std::{collections::HashMap, fs, path::Path, time::Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+    time::Instant,
+};
 
 pub fn bytes(mut n: f64) -> String {
     for unit in ["B", "KiB", "MiB", "GiB", "TiB"] {
@@ -22,6 +27,10 @@ pub struct Reading {
     pub value: f64,
     pub text: String,
     pub detail: String,
+    pub model: String,
+    pub stats: Vec<(&'static str, String)>,
+    pub series: Vec<(String, f64)>,
+    pub hardware: Vec<(&'static str, String)>,
 }
 
 impl Reading {
@@ -30,27 +39,36 @@ impl Reading {
             value,
             text: format!("{value:.0}%"),
             detail,
+            model: String::new(),
+            stats: vec![],
+            series: vec![],
+            hardware: vec![],
         }
     }
 }
 
 pub struct Snapshot {
     pub readings: [Option<Reading>; 5],
-    pub groups: Vec<Group>,
-    pub count: usize,
+    pub processes: Option<(Vec<Group>, usize)>,
 }
 
 #[derive(Default)]
 pub struct Sampler {
     cpu: Option<(u64, u64)>,
+    logical: HashMap<u32, (u64, u64)>,
     disk: Rates,
     network: Rates,
     gpu: Option<Gpu>,
     processes: Processes,
+    hardware: Option<CpuInfo>,
 }
 
 fn cpu(stat: &str) -> Option<(u64, u64)> {
     let line = stat.lines().next()?.strip_prefix("cpu ")?;
+    cpu_times(line)
+}
+
+fn cpu_times(line: &str) -> Option<(u64, u64)> {
     // Guest time is already included in user/nice time.
     let fields = line
         .split_ascii_whitespace()
@@ -59,6 +77,143 @@ fn cpu(stat: &str) -> Option<(u64, u64)> {
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     Some((fields.iter().sum(), fields.get(3)? + fields.get(4)?))
+}
+
+fn delta((total, idle): (u64, u64), (last, rest): (u64, u64)) -> Option<(u64, u64)> {
+    let n = total.checked_sub(last)?;
+    (n > 0).then_some((n, idle.saturating_sub(rest).min(n)))
+}
+
+fn logical_usage(stat: &str, previous: &mut HashMap<u32, (u64, u64)>) -> Vec<(String, f64)> {
+    let mut result = vec![];
+    let mut next = HashMap::with_capacity(previous.len());
+    for line in stat
+        .lines()
+        .skip(1)
+        .take_while(|line| line.starts_with("cpu"))
+    {
+        let Some((id, times)) = line[3..].split_once(' ') else {
+            continue;
+        };
+        let (Ok(id), Some(current)) = (id.parse::<u32>(), cpu_times(times)) else {
+            continue;
+        };
+        next.insert(id, current);
+        if let Some(old) = previous.get(&id)
+            && let Some((total, idle)) = delta(current, *old)
+        {
+            result.push((
+                format!("CPU {id}"),
+                100. * (total - idle) as f64 / total as f64,
+            ));
+        }
+    }
+    *previous = next;
+    result
+}
+
+#[derive(Default)]
+struct CpuInfo {
+    model: String,
+    cores: usize,
+    sockets: usize,
+    logical: usize,
+    base: Option<String>,
+}
+
+impl CpuInfo {
+    fn parse(text: &str) -> Self {
+        let mut info = Self::default();
+        let mut sockets = HashSet::new();
+        let mut cores = HashSet::new();
+        for processor in text.split("\n\n") {
+            let field = |key| {
+                processor
+                    .lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .find_map(|(name, value)| (name.trim() == key).then(|| value.trim()))
+            };
+            if field("processor").is_none() {
+                continue;
+            }
+            info.logical += 1;
+            if info.model.is_empty() {
+                info.model = field("model name")
+                    .unwrap_or("Processor")
+                    .replace("(R)", "")
+                    .replace("(TM)", "");
+            }
+            if let Some(socket) = field("physical id") {
+                sockets.insert(socket);
+                if let Some(core) = field("core id") {
+                    cores.insert((socket, core));
+                }
+            }
+        }
+        info.cores = cores.len();
+        info.sockets = sockets.len();
+        info
+    }
+
+    fn detect() -> Self {
+        let mut info = Self::parse(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default());
+        info.base = frequency("base_frequency");
+        info
+    }
+
+    fn reading(&self, usage: f64, count: usize) -> Reading {
+        let speed = frequency("scaling_cur_freq").unwrap_or_else(|| "—".into());
+        let mut result = Reading::percent(usage, speed.clone());
+        result.model.clone_from(&self.model);
+        result.stats.push(("Processes", count.to_string()));
+        if let Ok(load) = fs::read_to_string("/proc/loadavg")
+            && let Some((_, threads)) = load
+                .split_whitespace()
+                .nth(3)
+                .and_then(|s| s.split_once('/'))
+        {
+            result.stats.push(("Threads", threads.into()));
+        }
+        if let Ok(files) = fs::read_to_string("/proc/sys/fs/file-nr")
+            && let Some(n) = files.split_whitespace().next()
+        {
+            result.stats.push(("File handles", n.into()));
+        }
+        if let Ok(time) = fs::read_to_string("/proc/uptime")
+            && let Some(seconds) = time.split('.').next().and_then(|v| v.parse().ok())
+        {
+            result.stats.push(("Uptime", uptime(seconds)));
+        }
+        result.hardware.push(("CPU 0 speed", speed));
+        if let Some(base) = &self.base {
+            result.hardware.push(("Base speed", base.clone()));
+        }
+        for (label, n) in [
+            ("Sockets", self.sockets),
+            ("Cores", self.cores),
+            ("Logical processors", self.logical),
+        ] {
+            if n > 0 {
+                result.hardware.push((label, n.to_string()));
+            }
+        }
+        result
+    }
+}
+
+fn frequency(field: &str) -> Option<String> {
+    let path = Path::new("/sys/devices/system/cpu/cpu0/cpufreq").join(field);
+    let khz = fs::read_to_string(path).ok()?.trim().parse::<u64>().ok()?;
+    Some(format!("{:.2} GHz", khz as f64 / 1e6))
+}
+
+fn uptime(s: u64) -> String {
+    let time = format!("{:02}h {:02}m {:02}s", s / 3600 % 24, s / 60 % 60, s % 60);
+    if s >= 86400 {
+        format!("{}d  {time}", s / 86400)
+    } else {
+        time
+    }
 }
 
 fn memory(info: &str) -> Option<Reading> {
@@ -75,10 +230,33 @@ fn memory(info: &str) -> Option<Reading> {
     if total == 0 {
         return None;
     }
+    let amount = |kib: u64| bytes(kib as f64 * 1024.);
+    let mut stats = vec![
+        ("In use", amount(used)),
+        ("Available", amount(total - used)),
+    ];
+    for (title, key) in [("Cached", "Cached:"), ("Buffers", "Buffers:")] {
+        if let Some(n) = kib(key) {
+            stats.push((title, amount(n)));
+        }
+    }
+    let mut hardware = vec![];
+    if let (Some(swap), Some(free)) = (kib("SwapTotal:"), kib("SwapFree:")) {
+        hardware.push(("Total", amount(swap)));
+        hardware.push(("In use", amount(swap.saturating_sub(free))));
+        hardware.push(("Available", amount(free)));
+        if let Some(cached) = kib("SwapCached:") {
+            hardware.push(("Cached", amount(cached)));
+        }
+    }
     Some(Reading {
         value: used as f64 * 100. / total as f64,
-        text: bytes(used as f64 * 1024.),
-        detail: format!("of {}", bytes(total as f64 * 1024.)),
+        text: amount(used),
+        detail: format!("{:.0}%", used as f64 * 100. / total as f64),
+        model: amount(total),
+        stats,
+        series: vec![],
+        hardware,
     })
 }
 
@@ -133,7 +311,7 @@ impl Rates {
         &mut self,
         now: Instant,
         counters: Option<Counters>,
-        labels: [&str; 2],
+        labels: [&'static str; 2],
     ) -> Option<Reading> {
         let current = counters?;
         if current.is_empty() {
@@ -141,74 +319,111 @@ impl Rates {
             return None;
         }
         let [first, second] = labels;
+        let mut devices = current.keys().cloned().collect::<Vec<_>>();
+        devices.sort_unstable();
         let (then, old) = self.0.replace((now, current))?;
         let elapsed = now.duration_since(then).as_secs_f64();
         if elapsed == 0. {
             return None;
         }
+        let mut series = vec![];
         let mut a = 0.;
         let mut b = 0.;
         for (name, &(x, y)) in &self.0.as_ref()?.1 {
             if let Some(&(px, py)) = old.get(name) {
-                a += x.saturating_sub(px) as f64 / elapsed;
-                b += y.saturating_sub(py) as f64 / elapsed;
+                let first_rate = x.saturating_sub(px) as f64 / elapsed;
+                let second_rate = y.saturating_sub(py) as f64 / elapsed;
+                a += first_rate;
+                b += second_rate;
+                series.push((name.clone(), first_rate + second_rate));
             }
         }
+        series.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         Some(Reading {
             value: a + b,
             text: format!("{}/s", bytes(a + b)),
-            detail: format!(
-                "{first} {}   {second} {}",
-                bytes(a).replace(' ', " "),
-                bytes(b).replace(' ', " ")
-            ),
+            detail: String::new(),
+            model: devices.join("  ·  "),
+            stats: vec![
+                (first, format!("{}/s", bytes(a))),
+                (second, format!("{}/s", bytes(b))),
+            ],
+            series,
+            hardware: vec![],
         })
     }
 }
 
 impl Sampler {
-    pub fn sample(&mut self) -> Snapshot {
+    pub fn sample(&mut self, mode: Option<Mode>) -> Snapshot {
         let now = Instant::now();
-        let current = fs::read_to_string("/proc/stat").ok().and_then(|s| cpu(&s));
+        let stat = fs::read_to_string("/proc/stat").unwrap_or_default();
+        let current = cpu(&stat);
         let prev = std::mem::replace(&mut self.cpu, current);
-        let delta = current.zip(prev).and_then(|((total, idle), (last, rest))| {
-            let n = total.checked_sub(last)?;
-            (n > 0).then_some((n, idle.saturating_sub(rest).min(n)))
-        });
-        let (groups, count) = self
-            .processes
-            .sample(Path::new("/proc"), delta.map(|d| d.0))
-            .unwrap_or_default();
-        let cpu = delta.map(|(n, idle)| {
-            Reading::percent(
-                (n - idle) as f64 * 100. / n as f64,
-                format!("{} logical CPUs", unsafe {
-                    libc::sysconf(libc::_SC_NPROCESSORS_ONLN)
-                }),
+        let delta = current
+            .zip(prev)
+            .and_then(|(current, prev)| delta(current, prev));
+        let logical = logical_usage(&stat, &mut self.logical);
+        // A directory count is enough for Performance. Avoid opening and
+        // formatting a stat file for every PID when the table is hidden.
+        let processes = if let Some(mode) = mode {
+            Some(
+                self.processes
+                    .sample(Path::new("/proc"), delta.map(|d| d.0), mode)
+                    .unwrap_or_default(),
             )
+        } else {
+            self.processes.suspend();
+            None
+        };
+        let count = processes
+            .as_ref()
+            .filter(|_| mode != Some(Mode::History))
+            .map(|(_, n)| *n)
+            .unwrap_or_else(|| {
+                fs::read_dir("/proc").map_or(0, |dir| {
+                    dir.flatten()
+                        .filter(|e| {
+                            e.file_name()
+                                .as_encoded_bytes()
+                                .iter()
+                                .all(u8::is_ascii_digit)
+                        })
+                        .count()
+                })
+            });
+        let hardware = self.hardware.get_or_insert_with(CpuInfo::detect);
+        let cpu = delta.map(|(n, idle)| {
+            let mut cpu = hardware.reading((n - idle) as f64 * 100. / n as f64, count);
+            cpu.series = logical;
+            cpu
         });
         let memory = fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|s| memory(&s));
         let disk = self
             .disk
-            .read(now, disks(Path::new("/sys/block")), ["R", "W"]);
+            .read(now, disks(Path::new("/sys/block")), ["Read", "Write"]);
         let network = self.network.read(
             now,
             fs::read_to_string("/proc/net/dev")
                 .ok()
                 .map(|s| network(&s)),
-            ["↓", "↑"],
+            ["Receive", "Send"],
         );
-        let gpu = self
-            .gpu
-            .get_or_insert_with(Gpu::detect)
-            .busiest()
-            .map(|v| Reading::percent(v as f64, "Utilization".into()));
+        let device = self.gpu.get_or_insert_with(Gpu::detect);
+        let gpu = device.busiest().map(|v| {
+            let mut reading = Reading::percent(v as f64, String::new());
+            reading.model.clone_from(&device.model);
+            reading.stats.push(("Source", device.source().into()));
+            reading
+                .stats
+                .push(("Measurement", "Busiest supported GPU".into()));
+            reading
+        });
         Snapshot {
             readings: [cpu, memory, disk, network, gpu],
-            groups,
-            count,
+            processes,
         }
     }
 }
@@ -219,12 +434,30 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn topology_counts_physical_cores_per_socket() {
+        let info = CpuInfo::parse(
+            "processor: 0\nphysical id: 0\ncore id: 2\n\nprocessor: 1\nphysical id: 0\ncore id: 2\n\nprocessor: 2\nphysical id: 1\ncore id: 2",
+        );
+        assert_eq!((info.logical, info.cores, info.sockets), (3, 2, 2));
+        assert_eq!(uptime(93784), "1d  02h 03m 04s");
+    }
+
+    #[test]
     fn cpu_excludes_guest_and_memory_uses_available() {
         assert_eq!(cpu("cpu  1 2 3 4 5 6 7 8 9 10\ncpu0 ..."), Some((36, 9)));
         assert_eq!(cpu("cpu 1 2 3"), None);
         let ram = memory("MemTotal: 2048 kB\nMemFree: 1 kB\nMemAvailable: 512 kB").unwrap();
         assert_eq!((ram.value, ram.text.as_str()), (75., "1.5 MiB"));
         assert!(memory("MemTotal: 99 kB").is_none());
+    }
+
+    #[test]
+    fn logical_counters_follow_cpu_numbers_across_hotplug() {
+        let mut old = HashMap::new();
+        logical_usage("cpu ...\ncpu2 1 1 1 1 0\ncpu5 2 0 0 0 0", &mut old);
+        let series = logical_usage("cpu ...\ncpu0 12 1 1 1 0\ncpu2 2 1 1 4 0", &mut old);
+        assert_eq!(series, vec![("CPU 2".into(), 25.)]);
+        assert!(!old.contains_key(&5));
     }
 
     #[test]
@@ -245,5 +478,6 @@ mod tests {
             .read(now + Duration::from_secs(2), Some(next), ["↓", "↑"])
             .unwrap();
         assert_eq!(value.value, 100.);
+        assert_eq!(value.series, vec![("en0".into(), 100.)]);
     }
 }

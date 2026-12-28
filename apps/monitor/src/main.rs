@@ -1,16 +1,20 @@
 mod gpu;
 mod graph;
+mod management;
 mod metrics;
 mod process;
 mod table;
+mod threads;
 
 use adw::prelude::*;
-use gtk::{
-    Orientation::{Horizontal, Vertical},
-    accessible::Property,
-    gdk, gio, glib,
+use gtk::{Orientation::Horizontal, accessible::Property, gdk, gio, glib};
+use management::{Management, Page};
+use process::Mode;
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
 };
-use std::time::{Duration, Instant};
 
 fn main() -> glib::ExitCode {
     glib::set_application_name("System Monitor");
@@ -20,6 +24,13 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("window.close", &["<Ctrl>w", "<Ctrl>q"]);
     app.set_accels_for_action("win.find", &["<Ctrl>f"]);
     app.set_accels_for_action("win.pause", &["<Ctrl>p"]);
+    app.set_accels_for_action("win.processes", &["<Ctrl>1"]);
+    app.set_accels_for_action("win.performance", &["<Ctrl>2"]);
+    app.set_accels_for_action("win.history", &["<Ctrl>3"]);
+    app.set_accels_for_action("win.users", &["<Ctrl>5"]);
+    app.set_accels_for_action("win.details", &["<Ctrl>6"]);
+    app.set_accels_for_action("win.startup", &["<Ctrl>4"]);
+    app.set_accels_for_action("win.services", &["<Ctrl>7"]);
     app.connect_startup(|_| {
         a5os_ui::init();
         let style = gtk::CssProvider::new();
@@ -44,8 +55,10 @@ fn show(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("System Monitor")
-        .default_width(1040)
-        .default_height(700)
+        .default_width(1060)
+        .default_height(710)
+        .width_request(650)
+        .height_request(430)
         .build();
     a5os_ui::style_window(&window);
     window.add_css_class("monitor");
@@ -63,7 +76,52 @@ fn show(app: &adw::Application) {
     );
     palette(&style);
     style.connect_dark_notify(palette);
-    let header = a5os_ui::header("System Monitor");
+    let split = adw::OverlaySplitView::builder()
+        .min_sidebar_width(244.)
+        .max_sidebar_width(284.)
+        .sidebar_width_fraction(0.25)
+        .build();
+    let sidebar = adw::ToolbarView::new();
+    sidebar.add_css_class("a5os-sidebar");
+    let sidebar_header = adw::HeaderBar::new();
+    sidebar_header.set_title_widget(Some(&adw::WindowTitle::new("System Monitor", "")));
+    sidebar.add_top_bar(&sidebar_header);
+    let list = gtk::ListBox::builder()
+        .css_classes(["navigation-sidebar"])
+        .build();
+    sidebar.set_content(Some(
+        &gtk::ScrolledWindow::builder()
+            .child(&list)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .build(),
+    ));
+    split.set_sidebar(Some(&sidebar));
+    let toolbar = adw::ToolbarView::new();
+    let header = adw::HeaderBar::new();
+    let title = adw::WindowTitle::new("Performance", "");
+    header.set_title_widget(Some(&title));
+    let toggle = a5os_ui::button("sidebar-show-symbolic", "Show Sidebar");
+    toggle.set_visible(false);
+    toggle.connect_clicked(glib::clone!(
+        #[weak]
+        split,
+        move |_| split.set_show_sidebar(!split.shows_sidebar())
+    ));
+    header.pack_start(&toggle);
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 880sp").unwrap());
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    narrow.add_setter(&toggle, "visible", Some(&true.to_value()));
+    split.connect_collapsed_notify(glib::clone!(
+        #[weak]
+        list,
+        move |split| {
+            if !split.is_collapsed()
+                && let Some(row) = list.selected_row()
+            {
+                row.grab_focus();
+            }
+        }
+    ));
     let pause = gtk::ToggleButton::builder()
         .icon_name("media-playback-pause-symbolic")
         .tooltip_text("Pause Updates (Ctrl+P)")
@@ -72,16 +130,17 @@ fn show(app: &adw::Application) {
     pause.update_property(&[Property::Label("Pause Updates")]);
     let status = gtk::Label::new(Some("Live"));
     status.set_css_classes(&["a5os-muted", "a5os-caption"]);
-    header.pack_start(&pause);
-    header.pack_start(&status);
-    let toolbar = adw::ToolbarView::new();
+    header.pack_end(&pause);
+    header.pack_end(&status);
     toolbar.add_top_bar(&header);
-    let page = gtk::Box::new(Vertical, 20);
-    page.add_css_class("a5os-page");
-    let cards = gtk::Box::new(Horizontal, 12);
-    cards.set_homogeneous(true);
-    cards.set_vexpand(false);
-    let graphs = [
+    let pages = gtk::Stack::builder()
+        .hhomogeneous(false)
+        .vhomogeneous(false)
+        .build();
+    toolbar.set_content(Some(&pages));
+    split.set_content(Some(&toolbar));
+    window.set_content(Some(&split));
+    let mut graphs = [
         graph::Graph::new("CPU", "cpu", "Total CPU usage across all cores", true),
         graph::Graph::new(
             "Memory",
@@ -110,24 +169,148 @@ fn show(app: &adw::Application) {
     ];
     graphs[4].card.set_visible(false);
     for graph in &graphs {
-        cards.append(&graph.card);
+        list.append(&graph.card);
+        pages.add_child(&graph.view);
     }
-    page.append(&cards);
     let table = table::Table::new(&window);
-    page.append(&table.view);
-    toolbar.set_content(Some(&page));
-    window.set_content(Some(&toolbar));
+    table.view.add_css_class("a5os-page");
+    pages.add_child(&table.view);
+    let add_page = |name: &str, icon: &str| {
+        let line = gtk::Box::new(Horizontal, 10);
+        line.set_margin_top(6);
+        line.set_margin_bottom(6);
+        line.append(&gtk::Image::from_icon_name(icon));
+        line.append(&gtk::Label::new(Some(name)));
+        let row = gtk::ListBoxRow::builder().child(&line).build();
+        list.append(&row);
+        row
+    };
+    let processes = add_page("Processes", "view-list-symbolic");
+    processes.add_css_class("tools");
+    let history = add_page("App History", "document-open-recent-symbolic");
+    let startup = add_page("Startup Apps", "media-playback-start-symbolic");
+    let users = add_page("Users", "system-users-symbolic");
+    let details = add_page("Details", "view-list-bullet-symbolic");
+    let services = add_page("Services", "preferences-system-symbolic");
+    let management = [
+        (
+            startup.index(),
+            "Startup Apps",
+            Management::new(Page::Startup),
+        ),
+        (
+            services.index(),
+            "Services",
+            Management::new(Page::Services),
+        ),
+    ];
+    for (_, _, page) in &management {
+        pages.add_child(&page.view);
+    }
+    let modes = [
+        (processes.index(), Mode::Processes),
+        (history.index(), Mode::History),
+        (users.index(), Mode::Users),
+        (details.index(), Mode::Details),
+    ];
+    let selection = Rc::new(Cell::new(None));
+    let views = graphs.iter().map(|g| g.view.clone()).collect::<Vec<_>>();
 
-    let find = gio::SimpleAction::new("find", None);
-    find.connect_activate(glib::clone!(
+    list.connect_row_selected(glib::clone!(
+        #[weak]
+        pages,
         #[weak]
         table,
-        move |_, _| {
-            table.search.grab_focus();
-            table.search.select_region(0, -1);
+        #[strong]
+        selection,
+        #[strong]
+        management,
+        move |_, row| {
+            let Some(row) = row else {
+                return;
+            };
+            if let Some(view) = views.get(row.index() as usize) {
+                selection.set(None);
+                pages.set_visible_child(view);
+                title.set_title("Performance");
+                title.set_subtitle("");
+            } else if let Some(&(_, mode)) = modes.iter().find(|(index, _)| *index == row.index()) {
+                selection.set(Some(mode));
+                table.switch(mode);
+                pages.set_visible_child(&table.view);
+                title.set_title(mode.title());
+                title.set_subtitle(if mode == Mode::History {
+                    "CPU time and peak memory while viewing processes"
+                } else {
+                    ""
+                });
+            } else if let Some((_, name, page)) = management
+                .iter()
+                .find(|(index, _, _)| *index == row.index())
+            {
+                selection.set(None);
+                pages.set_visible_child(&page.view);
+                title.set_title(name);
+                title.set_subtitle("");
+            }
         }
     ));
-    window.add_action(&find);
+    list.connect_row_activated(glib::clone!(
+        #[weak]
+        split,
+        move |_, _| {
+            if split.is_collapsed() {
+                split.set_show_sidebar(false);
+            }
+        }
+    ));
+    list.select_row(Some(&graphs[0].card));
+    window.add_breakpoint(narrow);
+    for (name, row) in [
+        ("performance", &graphs[0].card),
+        ("processes", &processes),
+        ("find", &processes),
+        ("history", &history),
+        ("startup", &startup),
+        ("services", &services),
+        ("users", &users),
+        ("details", &details),
+    ] {
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(glib::clone!(
+            #[weak]
+            row,
+            #[weak]
+            list,
+            #[weak]
+            split,
+            #[weak]
+            table,
+            #[strong]
+            management,
+            move |_, _| {
+                if name == "find"
+                    && let Some((_, _, page)) =
+                        management.iter().find(|(_, _, page)| page.view.is_mapped())
+                {
+                    page.search.grab_focus();
+                    page.search.select_region(0, -1);
+                    return;
+                }
+                if name != "find" || !table.view.is_mapped() {
+                    list.select_row(Some(&row));
+                }
+                if split.is_collapsed() {
+                    split.set_show_sidebar(false);
+                }
+                if name == "find" {
+                    table.search.grab_focus();
+                    table.search.select_region(0, -1);
+                }
+            }
+        ));
+        window.add_action(&action);
+    }
     let toggle = gio::SimpleAction::new("pause", None);
     toggle.connect_activate(glib::clone!(
         #[weak]
@@ -155,25 +338,45 @@ fn show(app: &adw::Application) {
     let weak = window.downgrade();
     glib::spawn_future_local(async move {
         let mut sampler = metrics::Sampler::default();
+        let mut first = true;
         while weak.upgrade().is_some() {
             let start = Instant::now();
-            if !pause.is_active() {
+            let interval = if first {
+                Duration::from_millis(220)
+            } else {
+                Duration::from_secs(1)
+            };
+            let mode = selection.get();
+            // Always populate a newly opened table, even when graphs are paused.
+            if !pause.is_active() || (mode.is_some() && table.pending.get()) {
                 let (next, sample) = gio::spawn_blocking(move || {
-                    let sample = sampler.sample();
+                    let sample = sampler.sample(mode);
                     (sampler, sample)
                 })
                 .await
                 .unwrap();
                 sampler = next;
+                if let Some((groups, count)) = sample.processes
+                    && mode == selection.get()
+                    && (!pause.is_active() || table.pending.get())
+                {
+                    table.load(groups, count);
+                }
                 if !pause.is_active() {
-                    graphs[4].card.set_visible(sample.readings[4].is_some());
-                    for (graph, reading) in graphs.iter().zip(sample.readings) {
-                        graph.update(reading);
+                    let gpu = sample.readings[4].is_some();
+                    if !gpu && graphs[4].card.is_selected() {
+                        list.select_row(Some(&graphs[0].card));
                     }
-                    table.load(sample.groups, sample.count);
+                    graphs[4].card.set_visible(gpu);
+                    for (graph, reading) in graphs.iter_mut().zip(sample.readings) {
+                        if !first || reading.is_some() {
+                            graph.update(reading);
+                        }
+                    }
+                    first = false;
                 }
             }
-            glib::timeout_future(Duration::from_secs(1).saturating_sub(start.elapsed())).await;
+            glib::timeout_future(interval.saturating_sub(start.elapsed())).await;
         }
     });
 }

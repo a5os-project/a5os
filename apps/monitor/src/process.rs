@@ -33,6 +33,7 @@ impl Target {
 struct Process {
     target: Target,
     ticks: u64,
+    state: char,
     rss: u64,
 }
 
@@ -41,7 +42,8 @@ fn stat(text: &str, uid: u32, page_size: u64) -> Option<Process> {
     let (pid, rest) = text.split_once(" (")?;
     let (name, rest) = rest.rsplit_once(')')?;
     let mut fields = rest.split_ascii_whitespace();
-    let user: u64 = fields.nth(11)?.parse().ok()?; // field 14
+    let state = fields.next()?.chars().next()?;
+    let user: u64 = fields.nth(10)?.parse().ok()?; // field 14
     let system = fields.next()?.parse().ok()?;
     let start = fields.nth(6)?.parse().ok()?; // field 22
     let pages: u64 = fields.nth(1)?.parse().ok()?;
@@ -55,6 +57,7 @@ fn stat(text: &str, uid: u32, page_size: u64) -> Option<Process> {
             start,
         },
         ticks: user.checked_add(system)?,
+        state,
         rss: pages.checked_mul(page_size)?,
     })
 }
@@ -65,6 +68,76 @@ fn read(path: &Path, page_size: u64) -> Option<Process> {
     let mut bytes = Vec::with_capacity(512);
     file.read_to_end(&mut bytes).ok()?;
     stat(&String::from_utf8_lossy(&bytes), uid, page_size)
+}
+
+#[derive(Default)]
+pub struct Threads {
+    previous: HashMap<(u32, u64), u64>,
+    last: Option<std::time::Instant>,
+}
+
+impl Threads {
+    pub fn sample(&mut self, process: &Target) -> io::Result<Vec<[String; 4]>> {
+        self.read_tasks(&Path::new("/proc").join(process.pid.to_string()), process)
+    }
+
+    fn read_tasks(&mut self, root: &Path, process: &Target) -> io::Result<Vec<[String; 4]>> {
+        let matches = || read(root, 1).is_some_and(|p| p.target == *process);
+        if !matches() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        // SAFETY: sysconf only reads the clock tick frequency.
+        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        let now = std::time::Instant::now();
+        let elapsed = self
+            .last
+            .replace(now)
+            .map(|then| now.duration_since(then).as_secs_f64() * hz as f64);
+        let old = std::mem::take(&mut self.previous);
+        let mut rows = Vec::new();
+        for entry in fs::read_dir(root.join("task"))?.flatten() {
+            let Some(thread) = read(&entry.path(), 1) else {
+                continue;
+            };
+            let key = (thread.target.pid, thread.target.start);
+            self.previous.insert(key, thread.ticks);
+            let cpu = old
+                .get(&key)
+                .zip(elapsed)
+                .filter(|(_, ticks)| *ticks > 0.)
+                .map(|(last, ticks)| {
+                    (100. * thread.ticks.saturating_sub(*last) as f64 / ticks).min(100.)
+                });
+            let state = match thread.state {
+                'R' => "Running",
+                'S' => "Sleeping",
+                'D' => "Waiting",
+                'I' => "Idle",
+                'Z' => "Zombie",
+                'T' | 't' => "Stopped",
+                'X' | 'x' => "Exited",
+                'P' => "Parked",
+                _ => "Other",
+            };
+            let value = cpu.map_or_else(|| "—".into(), |v| format!("{v:.1}%"));
+            rows.push((
+                cpu.unwrap_or_default(),
+                key.0,
+                [
+                    thread.target.owner.name,
+                    key.0.to_string(),
+                    state.to_string(),
+                    value,
+                ],
+            ));
+        }
+        // Reject the whole snapshot if the PID was reused during enumeration.
+        if !matches() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        rows.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        Ok(rows.into_iter().map(|(_, _, row)| row).collect())
+    }
 }
 
 fn owned(status: &str, uid: u32) -> bool {
@@ -117,6 +190,7 @@ pub fn end(target: &Target) -> io::Result<()> {
 #[derive(Default)]
 pub struct Processes {
     ticks: HashMap<(u32, u64), u64>,
+    history: HashMap<OwnerName, (u64, u64)>,
 }
 
 #[derive(Clone)]
@@ -129,6 +203,25 @@ pub struct Row {
     pub memory: String,
     pub id: String,
     pub user: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Processes,
+    Users,
+    Details,
+    History,
+}
+
+impl Mode {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Processes => "Processes",
+            Self::Users => "Users",
+            Self::Details => "Details",
+            Self::History => "App History",
+        }
+    }
 }
 
 pub struct Group {
@@ -159,7 +252,16 @@ impl Row {
 }
 
 impl Processes {
-    pub fn sample(&mut self, root: &Path, total: Option<u64>) -> io::Result<(Vec<Group>, usize)> {
+    pub fn suspend(&mut self) {
+        self.ticks.clear();
+    }
+
+    pub fn sample(
+        &mut self,
+        root: &Path,
+        total: Option<u64>,
+        mode: Mode,
+    ) -> io::Result<(Vec<Group>, usize)> {
         // SAFETY: sysconf reads a constant process setting.
         let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
         if page_size <= 0 {
@@ -169,40 +271,99 @@ impl Processes {
             entry.file_name().to_str()?.parse::<u32>().ok()?;
             read(&entry.path(), page_size as u64)
         });
-        Ok(self.group(processes, total))
+        Ok(self.group(processes, total, mode))
     }
 
     fn group(
         &mut self,
         processes: impl Iterator<Item = Process>,
         total: Option<u64>,
+        mode: Mode,
     ) -> (Vec<Group>, usize) {
         let previous = std::mem::take(&mut self.ticks);
         let mut groups = HashMap::<OwnerName, Vec<Row>>::new();
-        for Process { target, ticks, rss } in processes {
+        let mut current = HashMap::<OwnerName, (u64, u64)>::new();
+        let mut details = Vec::new();
+        for Process {
+            target, ticks, rss, ..
+        } in processes
+        {
             let key = (target.pid, target.start);
             self.ticks.insert(key, ticks);
-            let cpu = previous
+            let elapsed = previous
                 .get(&key)
-                .zip(total.filter(|&n| n > 0))
-                .map_or(0., |(&old, n)| {
-                    100. * ticks.saturating_sub(old).min(n) as f64 / n as f64
-                });
-            let id = target.pid.to_string();
+                .map_or(0, |old| ticks.saturating_sub(*old));
+            let cpu = total
+                .filter(|&n| n > 0)
+                .map_or(0., |n| 100. * elapsed.min(n) as f64 / n as f64);
             let owner = target.owner.clone();
-            groups.entry(owner.clone()).or_default().push(Row::new(
-                owner,
-                Some(target),
-                cpu,
-                rss,
-                id,
-            ));
+            let usage = current.entry(owner.clone()).or_default();
+            usage.0 += elapsed;
+            usage.1 += rss;
+            if mode == Mode::History {
+                continue;
+            }
+            let id = target.pid.to_string();
+            let row = Row::new(owner.clone(), Some(target), cpu, rss, id);
+            match mode {
+                Mode::Details => details.push(Group {
+                    search: owner.name.to_lowercase(),
+                    summary: row,
+                    children: vec![],
+                }),
+                Mode::Users => {
+                    let name = match row.user.as_str() {
+                        "System" | "You" => row.user.clone(),
+                        _ => format!("User {}", owner.uid),
+                    };
+                    groups
+                        .entry(OwnerName {
+                            uid: owner.uid,
+                            name,
+                        })
+                        .or_default()
+                        .push(row);
+                }
+                _ => groups.entry(owner).or_default().push(row),
+            }
+        }
+        // Keep only in-memory observations from active process views. Cap the
+        // number of distinct owner/name pairs even on long-running desktops.
+        for (owner, (ticks, rss)) in current {
+            if self.history.len() >= 4096 && !self.history.contains_key(&owner) {
+                continue;
+            }
+            let record = self.history.entry(owner).or_default();
+            record.0 = record.0.saturating_add(ticks);
+            record.1 = record.1.max(rss);
+        }
+        if mode == Mode::Details {
+            return (details, self.ticks.len());
+        }
+        if mode == Mode::History {
+            // SAFETY: sysconf only reads the system's clock tick frequency.
+            let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+            let history = self
+                .history
+                .iter()
+                .map(|(owner, &(ticks, peak))| {
+                    let seconds = ticks as f64 / hz;
+                    let mut summary = Row::new(owner.clone(), None, seconds, peak, String::new());
+                    summary.cpu_text = format!("{seconds:.2} s");
+                    Group {
+                        summary,
+                        search: owner.name.to_lowercase(),
+                        children: vec![],
+                    }
+                })
+                .collect();
+            return (history, self.history.len());
         }
         let groups = groups
             .into_iter()
             .map(|(owner, mut children)| {
                 let search = owner.name.to_lowercase();
-                let summary = if children.len() == 1 {
+                let summary = if children.len() == 1 && mode != Mode::Users {
                     children.pop().unwrap()
                 } else {
                     children.sort_by_key(|r| r.target.as_ref().unwrap().pid);
@@ -238,10 +399,15 @@ mod tests {
     #[test]
     fn grouping_keeps_users_and_reused_pids_separate() {
         let mut table = Processes::default();
-        table.group([task(3, 10, 5, 6), task(4, 10, 5, 6)].into_iter(), None);
+        table.group(
+            [task(3, 10, 5, 6), task(4, 10, 5, 6)].into_iter(),
+            None,
+            Mode::Processes,
+        );
         let (groups, count) = table.group(
             [task(3, 10, 5, 16), task(4, 11, 5, 30), task(5, 10, 6, 40)].into_iter(),
             Some(100),
+            Mode::Processes,
         );
         assert_eq!((groups.len(), count), (2, 3));
         let g = groups.iter().find(|g| g.summary.owner.uid == 5).unwrap();
@@ -254,11 +420,53 @@ mod tests {
     }
 
     #[test]
+    fn views_preserve_identity_and_history_without_counting_hidden_time() {
+        let mut table = Processes::default();
+        let tasks = |ticks| [task(3, 10, 5, ticks), task(4, 11, 5, ticks)].into_iter();
+        let (users, _) = table.group(tasks(10), None, Mode::Users);
+        assert_eq!(users[0].children.len(), 2);
+        let (details, _) = table.group(tasks(20), Some(100), Mode::Details);
+        assert_eq!(details.len(), 2);
+        assert!(details.iter().all(|g| g.summary.target.is_some()));
+        table.suspend();
+        let (history, _) = table.group(tasks(500), Some(100), Mode::History);
+        assert_eq!(history.len(), 1);
+        assert!(history[0].summary.target.is_none());
+        assert_eq!(table.history[&history[0].summary.owner], (20, 65536));
+    }
+
+    #[test]
     fn rejects_other_users_and_ambiguous_credentials() {
         assert!(!task(123, 123, 0, 0).target.allowed());
         assert!(!owned("Uid:\t5 5 0 5", 5));
         assert!(!owned("Uid:\t5 5", 5));
         assert!(owned("Name: test\nUid:\t5 5 5 5\n", 5));
+    }
+
+    #[test]
+    fn thread_details_verify_parent_identity_and_track_thread_start() {
+        let root = std::env::temp_dir().join(gtk::glib::uuid_string_random());
+        let child = root.join("task/45");
+        fs::create_dir_all(&child).unwrap();
+        let write = |dir: &Path, pid, start| {
+            fs::write(
+                dir.join("stat"),
+                format!("{pid} (sample worker) S 0 0 0 0 0 0 0 0 0 0 10 3 0 0 0 0 0 0 {start} 0 8"),
+            )
+            .unwrap()
+        };
+        write(&root, 44, 1);
+        write(&child, 45, 2);
+        let target = read(&root, 1).unwrap().target;
+        let mut sampler = Threads::default();
+        let sample = sampler.read_tasks(&root, &target).unwrap();
+        assert_eq!(sample[0], ["sample worker", "45", "Sleeping", "—"]);
+        assert_eq!(sampler.read_tasks(&root, &target).unwrap()[0][3], "0.0%");
+        write(&child, 45, 3);
+        assert_eq!(sampler.read_tasks(&root, &target).unwrap()[0][3], "—");
+        write(&root, 44, 4);
+        assert!(sampler.read_tasks(&root, &target).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

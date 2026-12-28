@@ -75,8 +75,21 @@ impl Drop for Nvml {
 }
 
 pub struct Gpu {
+    pub model: String,
     files: Vec<PathBuf>,
     nvml: Option<Nvml>,
+}
+
+fn single_nvidia_model() -> Option<String> {
+    let mut devices = fs::read_dir("/proc/driver/nvidia/gpus").ok()?;
+    let path = devices.next()?.ok()?.path().join("information");
+    if devices.next().is_some() {
+        return None;
+    }
+    fs::read_to_string(path)
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("Model:").map(|s| s.trim().to_owned()))
 }
 
 impl Gpu {
@@ -103,9 +116,23 @@ impl Gpu {
                     fs::read_to_string(device.join("vendor")).is_ok_and(|s| s.trim() == "0x10de");
             }
         }
+        let model = if nvidia && files.is_empty() {
+            single_nvidia_model().unwrap_or_default()
+        } else {
+            String::new()
+        };
         Self {
+            model,
             files,
             nvml: if nvidia { Nvml::open() } else { None },
+        }
+    }
+
+    pub fn source(&self) -> &'static str {
+        match (self.nvml.is_some(), self.files.is_empty()) {
+            (true, true) => "NVIDIA",
+            (true, false) => "NVIDIA and DRM",
+            (false, _) => "DRM",
         }
     }
 
@@ -128,6 +155,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("a5os-monitor-gpu-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let gpu = Gpu {
+            model: String::new(),
             files: ["card0", "card1", "card2"].map(|p| root.join(p)).into(),
             nvml: None,
         };
