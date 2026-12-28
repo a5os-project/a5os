@@ -431,8 +431,10 @@ test -f /usr/share/ubuntu/dbus-1/services/org.freedesktop.FileManager1.service
 test ! -e /usr/share/ubuntu/dbus-1/services/org.gnome.Nautilus.service
 test ! -e /usr/share/a5os/desktop-file-operations.sh
 test -s /usr/share/a5os/neofetch.ascii
-fastfetch --pipe true | grep -E '[[:space:]]+Release +Horizon$'
-fastfetch --pipe true | grep -E "OS +A5OS · "
+fetch_output=$(fastfetch --pipe true)
+grep -E "System +A5OS Horizon +· +[^ ]+" <<< "$fetch_output"
+grep -F "▄████▄  ██████  ▄████▄  ▄█████" <<< "$fetch_output"
+grep -E "Memory +(▰|▱){10} +[0-9]+%" <<< "$fetch_output"
 [[ $(readlink "$entry") == "/usr/share/a5os/$alarm" ]]
 test -f /usr/lib/systemd/user/a5os-reminders.service
 test -f /usr/lib/systemd/user/a5os-reminders.path
