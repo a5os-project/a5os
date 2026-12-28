@@ -1,3 +1,6 @@
+mod cores;
+pub use cores::core_kind;
+
 use crate::{
     gpu::Gpu,
     process::{Group, Mode, Processes},
@@ -84,9 +87,13 @@ fn delta((total, idle): (u64, u64), (last, rest): (u64, u64)) -> Option<(u64, u6
     (n > 0).then_some((n, idle.saturating_sub(rest).min(n)))
 }
 
-fn logical_usage(stat: &str, previous: &mut HashMap<u32, (u64, u64)>) -> Vec<(String, f64)> {
+fn logical_usage(
+    stat: &str,
+    previous: &mut HashMap<u32, (u64, u64)>,
+) -> (Vec<(String, f64)>, bool) {
     let mut result = vec![];
     let mut next = HashMap::with_capacity(previous.len());
+    let mut changed = false;
     for line in stat
         .lines()
         .skip(1)
@@ -99,17 +106,20 @@ fn logical_usage(stat: &str, previous: &mut HashMap<u32, (u64, u64)>) -> Vec<(St
             continue;
         };
         next.insert(id, current);
-        if let Some(old) = previous.get(&id)
-            && let Some((total, idle)) = delta(current, *old)
-        {
+        let Some(old) = previous.get(&id) else {
+            changed = true;
+            continue;
+        };
+        if let Some((total, idle)) = delta(current, *old) {
             result.push((
                 format!("CPU {id}"),
                 100. * (total - idle) as f64 / total as f64,
             ));
         }
     }
+    changed |= next.len() != previous.len();
     *previous = next;
-    result
+    (result, changed)
 }
 
 #[derive(Default)]
@@ -119,6 +129,7 @@ struct CpuInfo {
     sockets: usize,
     logical: usize,
     base: Option<String>,
+    hybrid: Option<String>,
 }
 
 impl CpuInfo {
@@ -155,9 +166,22 @@ impl CpuInfo {
         info
     }
 
-    fn detect() -> Self {
+    fn detect(ids: impl Iterator<Item = u32>) -> Self {
+        cores::refresh();
+        let mut performance = 0;
+        let mut efficiency = 0;
+        for id in ids {
+            match core_kind(id) {
+                Some("P") => performance += 1,
+                Some("E") => efficiency += 1,
+                _ => {}
+            }
+        }
         let mut info = Self::parse(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default());
         info.base = frequency("base_frequency");
+        if performance > 0 && efficiency > 0 {
+            info.hybrid = Some(format!("{performance} / {efficiency}"));
+        }
         info
     }
 
@@ -197,6 +221,9 @@ impl CpuInfo {
                 result.hardware.push((label, n.to_string()));
             }
         }
+        if let Some(hybrid) = &self.hybrid {
+            result.hardware.push(("P / E threads", hybrid.clone()));
+        }
         result
     }
 }
@@ -235,18 +262,32 @@ fn memory(info: &str) -> Option<Reading> {
         ("In use", amount(used)),
         ("Available", amount(total - used)),
     ];
-    for (title, key) in [("Cached", "Cached:"), ("Buffers", "Buffers:")] {
+    for (title, key) in [
+        ("Cached", "Cached:"),
+        ("Buffers", "Buffers:"),
+        ("Shared", "Shmem:"),
+    ] {
         if let Some(n) = kib(key) {
             stats.push((title, amount(n)));
         }
     }
     let mut hardware = vec![];
-    if let (Some(swap), Some(free)) = (kib("SwapTotal:"), kib("SwapFree:")) {
+    if let (Some(swap), Some(free)) = (kib("SwapTotal:"), kib("SwapFree:"))
+        && let Some(in_use) = swap.checked_sub(free)
+    {
         hardware.push(("Total", amount(swap)));
-        hardware.push(("In use", amount(swap.saturating_sub(free))));
+        hardware.push(("In use", amount(in_use)));
         hardware.push(("Available", amount(free)));
         if let Some(cached) = kib("SwapCached:") {
             hardware.push(("Cached", amount(cached)));
+        }
+    }
+    // Zswap is the pool's physical footprint, Zswapped is its original size.
+    // SwapCached counts resident pages with a swap copy, not compression.
+    if let Some(pool) = kib("Zswap:") {
+        hardware.push(("Zswap pool", amount(pool)));
+        if let Some(original) = kib("Zswapped:").filter(|&n| n > 0) {
+            hardware.push(("Before compression", amount(original)));
         }
     }
     Some(Reading {
@@ -260,31 +301,58 @@ fn memory(info: &str) -> Option<Reading> {
     })
 }
 
-type Counters = HashMap<String, (u64, u64)>;
-
-fn disks(root: &Path) -> Option<Counters> {
-    // Whole hardware devices only, avoiding partitions, loop and device mapper.
-    Some(
-        fs::read_dir(root)
-            .ok()?
-            .flatten()
-            .filter_map(|entry| {
-                if !entry.path().join("device").exists() {
-                    return None;
-                }
-                let stat = fs::read_to_string(entry.path().join("stat")).ok()?;
-                Some((entry.file_name().into_string().ok()?, disk_bytes(&stat)?))
-            })
-            .collect(),
-    )
+#[derive(Debug, PartialEq)]
+struct Io {
+    received: u64,
+    sent: u64,
+    busy_ms: Option<u64>,
 }
 
-fn disk_bytes(stat: &str) -> Option<(u64, u64)> {
+type Counters = HashMap<String, Io>;
+
+fn disks(root: &Path) -> Option<(Counters, Option<u64>)> {
+    let mut counters = Counters::new();
+    let mut zram = None;
+    for entry in fs::read_dir(root).ok()?.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let path = entry.path();
+        // zram's second mm_stat field is compressed data in bytes. A zram
+        // device need not be used for swap, so report it separately.
+        if name.starts_with("zram") {
+            if let Ok(stat) = fs::read_to_string(path.join("mm_stat"))
+                && let Some(size) = stat
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|n| n.parse::<u64>().ok())
+            {
+                *zram.get_or_insert(0u64) += size;
+            }
+            continue;
+        }
+        // Whole hardware devices only, avoiding partitions, loop and device mapper.
+        if path.join("device").exists()
+            && let Ok(stat) = fs::read_to_string(path.join("stat"))
+            && let Some(io) = disk_io(&stat)
+        {
+            counters.insert(name, io);
+        }
+    }
+    Some((counters, zram))
+}
+
+fn disk_io(stat: &str) -> Option<Io> {
     // The block layer reports 512-byte sectors even on drives with 4K sectors.
     let mut columns = stat.split_ascii_whitespace();
     let read: u64 = columns.nth(2)?.parse().ok()?;
     let write: u64 = columns.nth(3)?.parse().ok()?;
-    Some((read.checked_mul(512)?, write.checked_mul(512)?))
+    Some(Io {
+        received: read.checked_mul(512)?,
+        sent: write.checked_mul(512)?,
+        // Field 10 is unweighted time with I/O in progress.
+        busy_ms: columns.nth(2).and_then(|n| n.parse().ok()),
+    })
 }
 
 fn network(dev: &str) -> Counters {
@@ -298,7 +366,14 @@ fn network(dev: &str) -> Counters {
             let mut fields = data.split_ascii_whitespace();
             let rx = fields.next()?.parse().ok()?;
             let tx = fields.nth(7)?.parse().ok()?;
-            Some((name.into(), (rx, tx)))
+            Some((
+                name.into(),
+                Io {
+                    received: rx,
+                    sent: tx,
+                    busy_ms: None,
+                },
+            ))
         })
         .collect()
 }
@@ -329,29 +404,79 @@ impl Rates {
         let mut series = vec![];
         let mut a = 0.;
         let mut b = 0.;
-        for (name, &(x, y)) in &self.0.as_ref()?.1 {
-            if let Some(&(px, py)) = old.get(name) {
-                let first_rate = x.saturating_sub(px) as f64 / elapsed;
-                let second_rate = y.saturating_sub(py) as f64 / elapsed;
+        let mut busiest = None;
+        for (name, io) in &self.0.as_ref()?.1 {
+            if let Some(prev) = old.get(name) {
+                let first_rate = io.received.saturating_sub(prev.received) as f64 / elapsed;
+                let second_rate = io.sent.saturating_sub(prev.sent) as f64 / elapsed;
+                if let (Some(ms), Some(before)) = (io.busy_ms, prev.busy_ms)
+                    && let Some(active) = ms.checked_sub(before)
+                {
+                    busiest = Some(active.max(busiest.unwrap_or(0)));
+                }
                 a += first_rate;
                 b += second_rate;
                 series.push((name.clone(), first_rate + second_rate));
             }
         }
         series.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let mut stats = vec![
+            (first, format!("{}/s", bytes(a))),
+            (second, format!("{}/s", bytes(b))),
+        ];
+        // Simultaneous I/O on different drives must not sum past 100%.
+        if let Some(ms) = busiest {
+            let percent = (ms as f64 / (elapsed * 10.)).min(100.);
+            stats.push(("Active time (busiest)", format!("{percent:.1}%")));
+        }
         Some(Reading {
             value: a + b,
             text: format!("{}/s", bytes(a + b)),
             detail: String::new(),
             model: devices.join("  ·  "),
-            stats: vec![
-                (first, format!("{}/s", bytes(a))),
-                (second, format!("{}/s", bytes(b))),
-            ],
+            stats,
             series,
             hardware: vec![],
         })
     }
+}
+
+fn graphics(gpu: crate::gpu::Sample) -> Reading {
+    let mut reading = Reading::percent(gpu.usage.into(), String::new());
+    reading.model = gpu.model;
+    reading
+        .stats
+        .push(("GPU utilization", reading.text.clone()));
+    for (name, value) in [
+        ("Memory activity", gpu.memory_activity),
+        ("Video encode", gpu.encode),
+        ("Video decode", gpu.decode),
+    ] {
+        if let Some(percent) = value.filter(|&n| n <= 100) {
+            reading.stats.push((name, format!("{percent}%")));
+            reading.series.push((name.into(), percent.into()));
+        }
+    }
+    if let Some((used, total)) = gpu.vram
+        && total > 0
+        && used <= total
+    {
+        reading.hardware.push(("VRAM in use", bytes(used as f64)));
+        reading.hardware.push(("Total VRAM", bytes(total as f64)));
+    }
+    if let Some(shared) = gpu.shared {
+        reading
+            .hardware
+            .push(("Shared (GTT)", bytes(shared as f64)));
+    }
+    if let Some(celsius) = gpu.temperature {
+        reading.detail = format!("{celsius:.0} °C");
+        reading
+            .hardware
+            .push(("Temperature", reading.detail.clone()));
+    }
+    reading.hardware.push(("Source", gpu.source.into()));
+    reading
 }
 
 impl Sampler {
@@ -363,7 +488,10 @@ impl Sampler {
         let delta = current
             .zip(prev)
             .and_then(|(current, prev)| delta(current, prev));
-        let logical = logical_usage(&stat, &mut self.logical);
+        let (logical, changed) = logical_usage(&stat, &mut self.logical);
+        if changed {
+            self.hardware = None;
+        }
         // A directory count is enough for Performance. Avoid opening and
         // formatting a stat file for every PID when the table is hidden.
         let processes = if let Some(mode) = mode {
@@ -392,18 +520,22 @@ impl Sampler {
                         .count()
                 })
             });
-        let hardware = self.hardware.get_or_insert_with(CpuInfo::detect);
+        let hardware = self
+            .hardware
+            .get_or_insert_with(|| CpuInfo::detect(self.logical.keys().copied()));
         let cpu = delta.map(|(n, idle)| {
             let mut cpu = hardware.reading((n - idle) as f64 * 100. / n as f64, count);
             cpu.series = logical;
             cpu
         });
-        let memory = fs::read_to_string("/proc/meminfo")
+        let mut memory = fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|s| memory(&s));
-        let disk = self
-            .disk
-            .read(now, disks(Path::new("/sys/block")), ["Read", "Write"]);
+        let (counters, zram) = disks(Path::new("/sys/block")).unzip();
+        if let (Some(memory), Some(size)) = (&mut memory, zram.flatten()) {
+            memory.stats.push(("zram compressed", bytes(size as f64)));
+        }
+        let disk = self.disk.read(now, counters, ["Read", "Write"]);
         let network = self.network.read(
             now,
             fs::read_to_string("/proc/net/dev")
@@ -412,15 +544,7 @@ impl Sampler {
             ["Receive", "Send"],
         );
         let device = self.gpu.get_or_insert_with(Gpu::detect);
-        let gpu = device.busiest().map(|v| {
-            let mut reading = Reading::percent(v as f64, String::new());
-            reading.model.clone_from(&device.model);
-            reading.stats.push(("Source", device.source().into()));
-            reading
-                .stats
-                .push(("Measurement", "Busiest supported GPU".into()));
-            reading
-        });
+        let gpu = device.sample().map(graphics);
         Snapshot {
             readings: [cpu, memory, disk, network, gpu],
             processes,
@@ -455,15 +579,25 @@ mod tests {
     fn logical_counters_follow_cpu_numbers_across_hotplug() {
         let mut old = HashMap::new();
         logical_usage("cpu ...\ncpu2 1 1 1 1 0\ncpu5 2 0 0 0 0", &mut old);
-        let series = logical_usage("cpu ...\ncpu0 12 1 1 1 0\ncpu2 2 1 1 4 0", &mut old);
+        let (series, changed) = logical_usage("cpu ...\ncpu0 12 1 1 1 0\ncpu2 2 1 1 4 0", &mut old);
+        assert!(changed);
         assert_eq!(series, vec![("CPU 2".into(), 25.)]);
         assert!(!old.contains_key(&5));
+        let (_, changed) = logical_usage("cpu ...\ncpu0 12 1 1 2 0\ncpu2 2 1 1 5 0", &mut old);
+        assert!(!changed);
     }
 
     #[test]
     fn disk_counters_use_sector_fields() {
-        assert_eq!(disk_bytes("2 3 4 5 6 7 8 9 10 11 12"), Some((2048, 4096)));
-        assert_eq!(disk_bytes("1 2 3"), None);
+        assert_eq!(
+            disk_io("2 3 4 5 6 7 8 9 10 11 12"),
+            Some(Io {
+                received: 2048,
+                sent: 4096,
+                busy_ms: Some(11)
+            })
+        );
+        assert_eq!(disk_io("1 2 3"), None);
     }
 
     #[test]
@@ -479,5 +613,83 @@ mod tests {
             .unwrap();
         assert_eq!(value.value, 100.);
         assert_eq!(value.series, vec![("en0".into(), 100.)]);
+    }
+
+    #[test]
+    fn compression_and_swap_cache_are_separate_and_optional() {
+        let info = "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCached: 1024 kB\nShmem: 512 kB\n\
+                    SwapTotal: 4096 kB\nSwapFree: 1024 kB\nSwapCached: 256 kB";
+        let ram = memory(info).unwrap();
+        assert_eq!(ram.text, "5.0 MiB");
+        assert_eq!(ram.stats[1], ("Available", "3.0 MiB".into()));
+        assert_eq!(ram.stats[2], ("Cached", "1.0 MiB".into()));
+        assert_eq!(ram.stats[3], ("Shared", "512 KiB".into()));
+        assert_eq!(ram.hardware[1], ("In use", "3.0 MiB".into()));
+        assert_eq!(ram.hardware.last().unwrap(), &("Cached", "256 KiB".into()));
+        let ram = memory(&format!("{info}\nZswap: 128 kB\nZswapped: 768 kB")).unwrap();
+        assert_eq!(ram.hardware[4], ("Zswap pool", "128 KiB".into()));
+        assert_eq!(ram.hardware[5], ("Before compression", "768 KiB".into()));
+        assert!(memory("MemTotal: 1 kB\nMemAvailable: 2 kB").is_none());
+    }
+
+    #[test]
+    fn zram_uses_compressed_data_bytes_and_stays_out_of_disk_rates() {
+        let root = std::env::temp_dir().join(format!("a5os-monitor-block-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        assert_eq!(disks(&root).unwrap().1, None);
+        for (name, data) in [("zram0", "8192 2500 4096"), ("zram1", "4096 1200 4096")] {
+            let path = root.join(name);
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("mm_stat"), data).unwrap();
+        }
+        let (devices, compressed) = disks(&root).unwrap();
+        assert!(devices.is_empty());
+        assert_eq!(compressed, Some(3700));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn busy_time_uses_peak_drive_and_ignores_resets_and_hotplug() {
+        let mut rates = Rates::default();
+        let now = Instant::now();
+        let mut sample = |seconds, ms: &[u64]| {
+            let devices = ms
+                .iter()
+                .enumerate()
+                .map(|(i, value)| {
+                    let io = disk_io(&format!("0 0 0 0 0 0 0 0 0 {value} 9999")).unwrap();
+                    (format!("disk{i}"), io)
+                })
+                .collect();
+            rates.read(
+                now + Duration::from_secs(seconds),
+                Some(devices),
+                ["Read", "Write"],
+            )
+        };
+        assert!(sample(0, &[100, 100]).is_none());
+        let next = sample(2, &[600, 1600, 10000]).unwrap();
+        assert_eq!(next.stats[2], ("Active time (busiest)", "75.0%".into()));
+        assert_eq!(sample(3, &[5, 6]).unwrap().stats.len(), 2);
+        assert_eq!(sample(4, &[1010]).unwrap().stats[2].1, "100.0%");
+    }
+
+    #[test]
+    fn gpu_omits_unsupported_channels_and_invalid_memory() {
+        let gpu = graphics(crate::gpu::Sample {
+            usage: 20,
+            memory_activity: Some(87),
+            encode: Some(0),
+            decode: Some(101),
+            vram: Some((100, 99)),
+            source: "NVIDIA",
+            ..Default::default()
+        });
+        assert_eq!(gpu.value, 20.);
+        assert_eq!(
+            gpu.series,
+            [("Memory activity".into(), 87.), ("Video encode".into(), 0.)]
+        );
+        assert_eq!(gpu.hardware, [("Source", "NVIDIA".into())]);
     }
 }

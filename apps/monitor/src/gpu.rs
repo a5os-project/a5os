@@ -1,82 +1,99 @@
-//! Optional device-wide utilization. Never launch a vendor tool per sample.
-use libloading::Library;
-use std::{ffi::c_void, fs, path::PathBuf};
+//! Device-wide utilization only. Never launch vendor tools or walk process
+//! file descriptors for engine metrics.
+mod nvml;
 
-type Device = *mut c_void;
-#[repr(C)]
+use nvml::Nvml;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
+
 #[derive(Default)]
-struct Utilization {
-    gpu: u32,
-    memory: u32,
+pub struct Sample {
+    pub usage: u32,
+    pub model: String,
+    pub source: &'static str,
+    pub vram: Option<(u64, u64)>,
+    pub shared: Option<u64>,
+    pub temperature: Option<f64>,
+    pub memory_activity: Option<u32>,
+    pub encode: Option<u32>,
+    pub decode: Option<u32>,
 }
 
-struct Nvml {
-    count: unsafe extern "C" fn(*mut u32) -> i32,
-    device: unsafe extern "C" fn(u32, *mut Device) -> i32,
-    rates: unsafe extern "C" fn(Device, *mut Utilization) -> i32,
-    shutdown: unsafe extern "C" fn() -> i32,
-    _library: Library,
+fn read<T: FromStr>(path: &Path) -> Option<T> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
-impl Nvml {
-    fn open() -> Option<Self> {
-        // SAFETY: resolve the public Linux NVML ABI. Resolve all symbols before
-        // initialization and keep the library loaded until after shutdown.
-        unsafe {
-            let lib = Library::new("libnvidia-ml.so.1").ok()?;
-            let init = *lib
-                .get::<unsafe extern "C" fn() -> i32>(b"nvmlInit_v2")
-                .ok()?;
-            let count = *lib.get(b"nvmlDeviceGetCount_v2").ok()?;
-            let device = *lib.get(b"nvmlDeviceGetHandleByIndex_v2").ok()?;
-            let rates = *lib.get(b"nvmlDeviceGetUtilizationRates").ok()?;
-            let shutdown = *lib.get(b"nvmlShutdown").ok()?;
-            if init() != 0 {
-                return None;
-            }
-            Some(Self {
-                count,
-                device,
-                rates,
-                shutdown,
-                _library: lib,
+struct Drm {
+    model: String,
+    busy: PathBuf,
+    memory_busy: Option<PathBuf>,
+    vram_used: Option<PathBuf>,
+    vram_total: Option<u64>,
+    gtt_used: Option<PathBuf>,
+    temperature: Option<PathBuf>,
+}
+
+impl Drm {
+    fn detect(device: &Path, model: String) -> Option<Self> {
+        let attribute = |name| {
+            let path = device.join(name);
+            path.exists().then_some(path)
+        };
+        let busy = attribute("gpu_busy_percent")?;
+        // Use the GPU's own hwmon, never a global sensor or junction/VRAM input.
+        let temperature = fs::read_dir(device.join("hwmon")).ok().and_then(|entries| {
+            entries.flatten().find_map(|hw| {
+                let path = hw.path();
+                if let Some(label) = read::<String>(&path.join("temp1_label"))
+                    && !matches!(label.as_str(), "edge" | "GPU" | "gpu")
+                {
+                    return None;
+                }
+                let input = path.join("temp1_input");
+                input.exists().then_some(input)
             })
-        }
+        });
+        Some(Self {
+            model,
+            busy,
+            memory_busy: attribute("mem_busy_percent"),
+            vram_used: attribute("mem_info_vram_used"),
+            vram_total: read(&device.join("mem_info_vram_total")),
+            gtt_used: attribute("mem_info_gtt_used"),
+            temperature,
+        })
     }
 
-    fn busiest(&self) -> Option<u32> {
-        let mut count = 0;
-        // SAFETY: each output has the corresponding NVML type and is read
-        // only on success. Device handles are borrowed during initialization.
-        unsafe {
-            if (self.count)(&mut count) != 0 {
-                return None;
-            }
-            (0..count)
-                .filter_map(|index| {
-                    let mut device = std::ptr::null_mut();
-                    let mut rates = Utilization::default();
-                    ((self.device)(index, &mut device) == 0
-                        && (self.rates)(device, &mut rates) == 0)
-                        .then_some(rates.gpu)
-                })
-                .max()
-        }
-    }
-}
-
-impl Drop for Nvml {
-    fn drop(&mut self) {
-        // SAFETY: Nvml owns one successful call to nvmlInit_v2.
-        unsafe {
-            (self.shutdown)();
+    fn sample(&self, usage: u32) -> Sample {
+        Sample {
+            usage,
+            model: self.model.clone(),
+            source: "DRM",
+            memory_activity: self.memory_busy.as_deref().and_then(read),
+            vram: self
+                .vram_used
+                .as_deref()
+                .and_then(read)
+                .zip(self.vram_total),
+            // AMDGPU GTT allocations use system memory. The aperture size
+            // isn't a physical memory total.
+            shared: self.gtt_used.as_deref().and_then(read),
+            temperature: self
+                .temperature
+                .as_deref()
+                .and_then(read::<i64>)
+                .map(|v| v as f64 / 1000.),
+            ..Default::default()
         }
     }
 }
 
 pub struct Gpu {
     pub model: String,
-    files: Vec<PathBuf>,
+    cards: Vec<Drm>,
     nvml: Option<Nvml>,
 }
 
@@ -94,13 +111,18 @@ fn single_nvidia_model() -> Option<String> {
 
 impl Gpu {
     pub fn detect() -> Self {
-        let mut files = vec![];
+        Self::from_drm(Path::new("/sys/class/drm"))
+    }
+
+    fn from_drm(root: &Path) -> Self {
+        let mut cards = vec![];
         let mut nvidia = false;
-        if let Ok(cards) = fs::read_dir("/sys/class/drm") {
-            for card in cards.flatten() {
-                if card
-                    .file_name()
-                    .to_string_lossy()
+        if let Ok(entries) = fs::read_dir(root) {
+            for card in entries.flatten() {
+                let Ok(name) = card.file_name().into_string() else {
+                    continue;
+                };
+                if name
                     .strip_prefix("card")
                     .and_then(|n| n.parse::<u32>().ok())
                     .is_none()
@@ -108,41 +130,48 @@ impl Gpu {
                     continue;
                 }
                 let device = card.path().join("device");
-                let busy = device.join("gpu_busy_percent");
-                if busy.exists() {
-                    files.push(busy);
+                nvidia |= read::<String>(&device.join("vendor")).as_deref() == Some("0x10de");
+                if let Some(card) = Drm::detect(&device, name) {
+                    cards.push(card);
                 }
-                nvidia |=
-                    fs::read_to_string(device.join("vendor")).is_ok_and(|s| s.trim() == "0x10de");
             }
         }
-        let model = if nvidia && files.is_empty() {
+        let nvml = if nvidia { Nvml::open() } else { None };
+        let model = if nvidia && cards.is_empty() {
             single_nvidia_model().unwrap_or_default()
         } else {
             String::new()
         };
-        Self {
-            model,
-            files,
-            nvml: if nvidia { Nvml::open() } else { None },
-        }
+        Self { model, cards, nvml }
     }
 
+    #[allow(dead_code)]
     pub fn source(&self) -> &'static str {
-        match (self.nvml.is_some(), self.files.is_empty()) {
+        match (self.nvml.is_some(), self.cards.is_empty()) {
             (true, true) => "NVIDIA",
             (true, false) => "NVIDIA and DRM",
             (false, _) => "DRM",
         }
     }
 
+    // Retain the utilization-only API for callers without a details panel.
+    #[allow(dead_code)]
     pub fn busiest(&self) -> Option<u32> {
-        self.files
+        self.sample().map(|sample| sample.usage)
+    }
+
+    pub fn sample(&self) -> Option<Sample> {
+        // Only read optional sensors for the device supplying the graph.
+        let drm = self
+            .cards
             .iter()
-            .filter_map(|path| fs::read_to_string(path).ok()?.trim().parse().ok())
-            .chain(self.nvml.as_ref().and_then(Nvml::busiest))
-            .filter(|&n| n <= 100)
-            .max()
+            .filter_map(|card| Some((card, read::<u32>(&card.busy)?)))
+            .filter(|&(_, usage)| usage <= 100)
+            .max_by_key(|&(_, usage)| usage);
+        self.nvml
+            .as_ref()
+            .and_then(|nvml| nvml.busiest(drm.map_or(0, |(_, usage)| usage), &self.model))
+            .or_else(|| drm.map(|(card, usage)| card.sample(usage)))
     }
 }
 
@@ -151,19 +180,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ignores_missing_or_invalid_drm_readings() {
+    fn drm_keeps_sensors_with_the_busiest_valid_card() {
         let root = std::env::temp_dir().join(format!("a5os-monitor-gpu-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
-        let gpu = Gpu {
-            model: String::new(),
-            files: ["card0", "card1", "card2"].map(|p| root.join(p)).into(),
-            nvml: None,
+        let card = |name: &str, usage| {
+            let device = root.join(name).join("device");
+            fs::create_dir_all(&device).unwrap();
+            fs::write(device.join("gpu_busy_percent"), usage).unwrap();
+            device
         };
-        assert_eq!(gpu.busiest(), None);
-        fs::write(&gpu.files[0], "45\n").unwrap();
-        fs::write(&gpu.files[1], "117\n").unwrap();
-        fs::write(&gpu.files[2], "83\n").unwrap();
-        assert_eq!(gpu.busiest(), Some(83));
+        card("card0-DP-1", "99");
+        let first = card("card0", "45\n");
+        let second = card("card1", "83\n");
+        card("card2", "117");
+        for (attr, value) in [
+            ("mem_info_vram_used", "2048"),
+            ("mem_info_vram_total", "8192"),
+            ("mem_info_gtt_used", "1024"),
+            ("mem_busy_percent", "24"),
+        ] {
+            fs::write(second.join(attr), value).unwrap();
+        }
+        let sensor = second.join("hwmon/hwmon8");
+        fs::create_dir_all(&sensor).unwrap();
+        fs::write(sensor.join("temp1_label"), "edge\n").unwrap();
+        fs::write(sensor.join("temp1_input"), "47500").unwrap();
+        let gpu = Gpu::from_drm(&root);
+        assert_eq!(gpu.source(), "DRM");
+        let sample = gpu.sample().unwrap();
+        assert_eq!(sample.model, "card1");
+        assert_eq!(sample.usage, 83);
+        assert_eq!(sample.memory_activity, Some(24));
+        assert_eq!(sample.vram, Some((2048, 8192)));
+        assert_eq!(sample.shared, Some(1024));
+        assert_eq!(sample.temperature, Some(47.5));
+        assert_eq!(sample.encode, None);
+
+        fs::remove_file(second.join("gpu_busy_percent")).unwrap();
+        let sample = gpu.sample().unwrap();
+        assert_eq!(sample.usage, 45);
+        assert_eq!(sample.temperature, None);
+        assert_eq!(sample.shared, None);
+        assert_eq!(sample.vram, None);
+        fs::write(first.join("gpu_busy_percent"), "bad").unwrap();
+        assert!(gpu.busiest().is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }
