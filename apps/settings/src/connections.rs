@@ -478,64 +478,69 @@ impl Panel {
 }
 
 pub fn connections(page: &adw::PreferencesPage) {
-    let network = group(page, "Network");
-    let bluetooth = group(page, "Bluetooth");
+    device_panel(page, NM, "Network");
+}
+
+pub fn bluetooth_devices(page: &adw::PreferencesPage) {
+    device_panel(page, BLUEZ, "Bluetooth");
+}
+
+fn device_panel(page: &adw::PreferencesPage, service: &'static str, title: &str) {
+    let group = group(page, title);
     let page = page.downgrade();
     glib::spawn_future_local(async move {
         let Ok(bus) = gio::bus_get_future(gio::BusType::System).await else {
             info(
-                &network,
+                &group,
                 "System services unavailable",
                 "Could not contact the system bus",
             );
             return;
         };
         let Some(page) = page.upgrade() else { return };
-        for (service, group) in [(NM, network), (BLUEZ, bluetooth)] {
-            let panel = Rc::new(Panel {
-                service,
-                bus: bus.clone(),
-                group: group.clone(),
-                shown: RefCell::default(),
-                changing: Cell::new(false),
-                scanning: RefCell::default(),
-                details: RefCell::default(),
-                scan_timer: RefCell::default(),
-                generation: Cell::new(0),
-                queued: Cell::new(false),
-                subscription: RefCell::default(),
-            });
-            let reload = a5os_ui::button("view-refresh-symbolic", "Refresh");
-            let weak = Rc::downgrade(&panel);
-            reload.connect_clicked(move |_| {
-                if let Some(panel) = weak.upgrade() {
-                    panel.refresh(None);
-                }
-            });
-            group.set_header_suffix(Some(&reload));
-            if group.is_mapped() {
-                panel.watch();
+        let panel = Rc::new(Panel {
+            service,
+            bus: bus.clone(),
+            group: group.clone(),
+            shown: RefCell::default(),
+            changing: Cell::new(false),
+            scanning: RefCell::default(),
+            details: RefCell::default(),
+            scan_timer: RefCell::default(),
+            generation: Cell::new(0),
+            queued: Cell::new(false),
+            subscription: RefCell::default(),
+        });
+        let reload = a5os_ui::button("view-refresh-symbolic", "Refresh");
+        let weak = Rc::downgrade(&panel);
+        reload.connect_clicked(move |_| {
+            if let Some(panel) = weak.upgrade() {
+                panel.refresh(None);
             }
-            let weak = Rc::downgrade(&panel);
-            page.connect_unmap(move |_| {
-                if let Some(panel) = weak.upgrade() {
-                    panel.subscription.take();
-                    if service == BLUEZ {
-                        // A split-view breakpoint briefly unmaps and reparents
-                        // the page. Only release discovery when actually leaving.
-                        glib::timeout_add_local_once(Duration::from_millis(150), move || {
-                            if !panel.group.is_mapped() {
-                                if let Some(details) = panel.details.take() {
-                                    details.close();
-                                }
-                                panel.stop_scan();
-                            }
-                        });
-                    }
-                }
-            });
-            page.connect_map(move |_| panel.watch());
+        });
+        group.set_header_suffix(Some(&reload));
+        if group.is_mapped() {
+            panel.watch();
         }
+        let weak = Rc::downgrade(&panel);
+        page.connect_unmap(move |_| {
+            if let Some(panel) = weak.upgrade() {
+                panel.subscription.take();
+                if service == BLUEZ {
+                    // A split-view breakpoint briefly unmaps and reparents
+                    // the page. Only release discovery when actually leaving.
+                    glib::timeout_add_local_once(Duration::from_millis(150), move || {
+                        if !panel.group.is_mapped() {
+                            if let Some(details) = panel.details.take() {
+                                details.close();
+                            }
+                            panel.stop_scan();
+                        }
+                    });
+                }
+            }
+        });
+        page.connect_map(move |_| panel.watch());
     });
 }
 

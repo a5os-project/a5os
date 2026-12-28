@@ -13,7 +13,7 @@ jq '.enabledExtensions = ["error-test@local"]' /usr/share/gnome-shell/modes/ubun
 ext="$tmp/share/gnome-shell/extensions"
 mkdir -p "$ext"/{system@a5os,error-test@local}
 cp "$usr/share/gnome-shell/extensions/system@a5os/errors.js" "$ext/system@a5os/"
-cp "$usr/share/gnome-shell/extensions/system@a5os/errors.css" "$ext/system@a5os/stylesheet.css"
+cp "$usr/share/gnome-shell/extensions/system@a5os/"*.css "$ext/system@a5os/"
 cat > "$ext/system@a5os/extension.js" <<'JS'
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Errors} from './errors.js';

@@ -3,7 +3,7 @@
 The [Cargo workspace](Cargo.toml) shares Rust dependencies and a
 [GTK interface library](ui/README.md). Each app has its own process,
 launcher, icon and application ID. The [Debian builder](scripts/build-deb)
-ships the six executables in `a5os-apps`. The desktop package supplies
+ships the seven executables in `a5os-apps`. The desktop package supplies
 [session defaults](../packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list).
 User choices take precedence.
 
@@ -14,6 +14,7 @@ User choices take precedence.
 | [Preview](preview/README.md) | `a5os-preview document.pdf` | Press **Ctrl+C** and drag to copy a region. Use **Ctrl+T** to recognize text locally. |
 | [Player](player/README.md) | `a5os-player movie.mp4` | Press **P** to watch in a compact window. Press **Esc** to restore the controls. |
 | [Calculator](calculator/README.md) | `a5os-calculator` | Type `0.1+0.2`, press **Enter** and reuse the result. |
+| [System Monitor](monitor/README.md) | `a5os-monitor` | Open the CPU grid or press **Ctrl+F** to find a process and inspect its threads. |
 | [Disks](disks/README.md) | `a5os-disks` | Check free space and open a mounted volume in Files. |
 
 [Files](../harbor/README.md) handles folders and archive activation separately.
@@ -31,7 +32,7 @@ manual checks. A running Settings instance writes real user preferences.
 ## Measuring startup
 
 Use the [packaged launch benchmark](../docs/performance.md) to compare all
-six apps. It records window mapping and header drawing separately. Run it
+seven apps. It records window mapping and header drawing separately. Run it
 on each candidate under comparable load.
 
 ## Performance baseline

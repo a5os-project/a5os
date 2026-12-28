@@ -7,7 +7,7 @@ share=$tmp/share
 extensions=$share/gnome-shell/extensions
 mkdir -p "$extensions" "$share/gnome-shell/modes" "$tmp"/{home,run,config,cache,data,state}
 chmod 700 "$tmp/run"
-cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/{panel,calendar,controls,power}@a5os "$extensions/"
+cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/{panel,calendar,controls,power,system}@a5os "$extensions/"
 cp -R packages/a5os-desktop/usr/share/icons "$share/"
 /usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
 mkdir "$tmp/schemas"
@@ -24,19 +24,31 @@ if [[ -n $CONTROLS_SETTINGS ]]; then exec "$CONTROLS_SETTINGS" "$@"; fi
 STUB
 chmod +x "$tmp/settings"
 sed -i "s|/usr/bin/a5os-settings|$tmp/settings|" "$extensions/controls@a5os/extension.js"
+cat > "$tmp/record" <<'STUB'
+#!/usr/bin/env bash
+case "${0##*/}" in
+    record) echo "$*" ;;
+    *) echo "${0##*/}" ;;
+esac > "$HOME/action"
+STUB
+chmod +x "$tmp/record"
+ln -s record "$tmp/monitor"
+ln -s record "$tmp/terminal"
+sed -i "s|/usr/bin/a5os-monitor|$tmp/monitor|" "$extensions/controls@a5os/extension.js"
+sed -i "s|/usr/bin/a5os-settings|$tmp/record|;s|/usr/bin/ghostty|$tmp/terminal|" "$extensions/system@a5os/desktop.js"
 cp -R tests/controls/probe "$extensions/controls-test@local"
 python3 - "$share" <<'PY'
 from pathlib import Path
 import json, sys
 mode = json.loads(Path('/usr/share/gnome-shell/modes/ubuntu.json').read_text())
-mode['enabledExtensions'] = ['panel@a5os', 'calendar@a5os', 'power@a5os']
+mode['enabledExtensions'] = ['panel@a5os', 'calendar@a5os', 'power@a5os', 'system@a5os']
 (Path(sys.argv[1]) / 'gnome-shell/modes/ubuntu.json').write_text(json.dumps(mode))
 PY
 env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
     XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" XDG_DATA_DIRS="$share:/usr/share" \
     XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=ubuntu:GNOME GSETTINGS_SCHEMA_DIR="$tmp/schemas" GSETTINGS_BACKEND=keyfile \
-    LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY=lumen-test A5OS_CONTROLS_TEST=1 GTK_A11Y=none \
+    GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY=lumen-test A5OS_CONTROLS_TEST=1 GTK_A11Y=none \
     MONITOR="${CONTROLS_MONITOR:-1280x720}" CONTROLS_SETTINGS="${CONTROLS_SETTINGS:-}" \
     timeout 55s dbus-run-session -- bash -eu <<'SESSION'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"

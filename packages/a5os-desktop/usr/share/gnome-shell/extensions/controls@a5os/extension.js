@@ -160,6 +160,21 @@ export default class Controls extends Extension {
             const title = this._own(label('Control Center', 'cc-title'));
             title.x_expand = true;
             system.child.insert_child_at_index(title, 0);
+            const monitor = this._own(new St.Button({
+                style_class: 'icon-button', can_focus: true,
+                accessible_name: 'System Monitor',
+                child: new St.Icon({icon_name: 'utilities-system-monitor-symbolic', icon_size: 16}),
+            }));
+            monitor.connect('clicked', () => {
+                menu.close();
+                Main.overview.hide();
+                try {
+                    Gio.Subprocess.new(['/usr/bin/a5os-monitor'], Gio.SubprocessFlags.NONE);
+                } catch (error) {
+                    Main.notifyError('Could not open System Monitor', error.message);
+                }
+            });
+            system.child.insert_child_at_index(monitor, 1);
             menu.box.add_style_class_name('a5os-controls');
             applyTheme(menu.box, title);
 

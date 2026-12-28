@@ -3,12 +3,13 @@ pub const PINS: &str = "favorite-apps";
 
 // Render existing Ubuntu favorites using the same ID as the running GTK app.
 // Keep their original IDs on disk so removing A5OS restores those favorites.
-const REDIRECTS: [(&str, &str); 3] = [
+const REDIRECTS: [(&str, &str); 4] = [
     (
         "org.gnome.Calculator.desktop",
         "org.a5os.Calculator.desktop",
     ),
     ("org.gnome.DiskUtility.desktop", "org.a5os.Disks.desktop"),
+    ("org.gnome.Resources.desktop", "org.a5os.Monitor.desktop"),
     ("org.gnome.Settings.desktop", "org.a5os.Settings.desktop"),
 ];
 

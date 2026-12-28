@@ -11,7 +11,7 @@ for package in "desktop_${version}_all" "apps_${version}_${arch}" "lumen_${versi
 done
 share="$tmp/usr/share"
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|" "$share/applications/io.github.andershfranzen.Harbor.desktop"
-desktop-file-validate "$share/ubuntu/applications/"org.gnome.{Settings,Calculator,DiskUtility}.desktop
+desktop-file-validate "$share/ubuntu/applications/"org.gnome.{Settings,Calculator,DiskUtility,Resources}.desktop
 update-desktop-database "$share/applications"
 mkdir -m700 "$tmp"/{home,run,config,cache,data,state,media}
 # The test works before libmpv has been installed on the development host.
@@ -41,7 +41,7 @@ from pathlib import Path
 import runpy, subprocess, sys
 share = Path(sys.argv[1])
 runpy.run_path(str(share / "a5os/check-apps.py"))["verify"]()
-for name, legacy in (("Calculator", "Calculator"), ("Disks", "DiskUtility")):
+for name, legacy in (("Calculator", "Calculator"), ("Disks", "DiskUtility"), ("Monitor", "Resources")):
     results = subprocess.check_output(["lumen", "search", "--why", name], text=True)
     ids = [row.split("\t", 1)[0] for row in results.splitlines()]
     assert ids and ids[0] == f"org.a5os.{name}.desktop", ids
@@ -59,8 +59,8 @@ openbox >/dev/null 2>&1 &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 ffmpeg -nostdin -v error -f lavfi -i color=c=orange:s=640x360:r=24 -t 10 -threads 2 -c:v mpeg4 Horizon.mp4
-# Exercise both redirects without a physical system bus or storage service.
-for pair in Calculator:Calculator DiskUtility:Disks; do
+# Exercise launcher redirects without a physical system bus or storage service.
+for pair in Calculator:Calculator DiskUtility:Disks "Resources:System Monitor"; do
   gio launch "$share/ubuntu/applications/org.gnome.${pair%:*}.desktop"
   window=$(xdotool search --sync --onlyvisible --name "^${pair#*:}$" | head -1)
   xdotool windowactivate --sync "$window"
@@ -110,6 +110,7 @@ export LD_LIBRARY_PATH
 LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 bash tests/apps-compact.sh "$tmp/usr/bin"
 bash apps/calculator/tests/ui.sh "$PWD/dist/calculator" "$tmp/usr/bin/a5os-calculator"
+bash apps/monitor/tests/ui.sh "$PWD/dist/monitor" "$tmp/usr/bin/a5os-monitor"
 bash apps/disks/tests/ui.sh "$PWD/dist/disks" "$share"
 bash apps/player/tests/playback.sh "$tmp/usr/bin/a5os-player"
 bash tests/apps-wayland.sh

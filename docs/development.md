@@ -71,6 +71,9 @@ bash tests/panel/check.sh dist/panel
 make build
 CONTROLS_SETTINGS="$PWD/apps/target/release/a5os-settings" bash tests/controls/check.sh
 bash tests/calendar/check.sh dist/calendar
+bash tests/prompts/check.sh
+bash tests/drives/check.sh
+bash tests/errors/check.sh dist/errors
 A5OS_SHELL_BENCH=1 bash tests/apps-wayland.sh
 ```
 
@@ -117,7 +120,7 @@ about responsiveness.
 
 ### Desktop application checks
 
-Use the [Rust workspace](../apps/README.md) for the six apps and the shared
+Use the [Rust workspace](../apps/README.md) for the seven apps and the shared
 GTK library. Run the package tests from the project root. They use isolated
 displays, test files, private settings and temporary bus sessions.
 
@@ -128,6 +131,7 @@ cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
 bash apps/ui/tests/gallery.sh
 bash apps/calculator/tests/ui.sh
 bash apps/disks/tests/ui.sh
+bash apps/monitor/tests/ui.sh
 make build
 bash tests/apps-default.sh
 ```
@@ -187,7 +191,7 @@ sudo /usr/lib/a5os-greeter/select --apply
 
 The package transaction leaves Nautilus installed on a stock VM. Run
 `/usr/bin/python3 -I /usr/share/a5os/cleanup.py plan` and review all removals
-before running the same command with `apply`. Check GTK file dialogs,
+before running the same command with `apply`. Check Harbor file dialogs,
 Show in Folder and the Desktop folder of an existing account after reboot.
 For a full browser migration, run
 `./a5os plan` and `./a5os apply` as the disposable desktop user in the

@@ -29,6 +29,10 @@ with tempfile.TemporaryDirectory() as home:
     chooser = "org.freedesktop.impl.portal.FileChooser"
     if (chooser in (portals / "gnome.portal").read_text()
             or chooser not in (portals / "gtk.portal").read_text()
-            or chooser + "=gtk;" not in (portals.parent / "ubuntu-portals.conf").read_text().splitlines()):
-        raise SystemExit("GTK must handle the file chooser portal")
+            or chooser not in (portals / "harbor.portal").read_text()
+            or "Exec=/usr/bin/harbor --portal" not in Path(
+                "/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.harbor.service"
+            ).read_text().splitlines()
+            or chooser + "=harbor;gtk;" not in (portals.parent / "ubuntu-portals.conf").read_text().splitlines()):
+        raise SystemExit("Files must handle the file chooser portal with GTK available as fallback")
     print("Files is the default file manager for new Ubuntu profiles.")

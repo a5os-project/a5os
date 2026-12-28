@@ -15,7 +15,8 @@ window, the back button returns to the list. The application ID is
   Leave the selected file in place so the desktop can load it at login.
   Under **Desktop Controls**, switch the top bar, Control Center, calendar,
   workspace overview, tiling, window switcher, overlays and power menu
-  on or off independently for your account.
+  on or off independently for your account. **Desktop and Dialogs** controls
+  desktop actions, drive notifications and system prompt styling.
 - **Dock** sets the edge, 16–44 px icon limit, opacity and hiding behavior.
   **Workspaces** switches between fixed and dynamic layouts and sets which
   displays participate. Set window gaps from 0 to 48 logical pixels.
@@ -29,9 +30,16 @@ window, the back button returns to the list. The application ID is
   preserves additional bindings.
   Disable clears the action and Reset restores the schema default. Terminal
   switches add or remove only Super+Enter and F12.
-- **Connections** talks to NetworkManager and BlueZ for Ethernet, Wi-Fi and
-  Bluetooth. Search for nearby devices for up to 30 seconds. Pair delegates
-  confirmation and PIN entry to the desktop Bluetooth agent.
+- **Connections** manages Ethernet and Wi-Fi with NetworkManager. Select
+  a nearby network, confirm an open connection or enter a personal password.
+  Settings sends credentials directly to NetworkManager. New profiles are
+  private to the account and saved after a successful connection. Existing
+  profiles use the system secret agent. Enterprise networks may require
+  a preconfigured profile.
+- **Bluetooth** searches for up to 30 seconds. Choose a device to see
+  its status, address and reported battery level. Select **Pair** and
+  compare codes before confirming. Settings registers a temporary BlueZ
+  agent for the selected device and releases it after the attempt.
 - **VPN & Networks** activates saved NetworkManager VPN and WireGuard profiles.
   Authentication stays with the desktop secret agent. Expand a saved profile
   to adjust automatic connection, metering, IPv4 and IPv6 default routes and
@@ -100,7 +108,7 @@ cargo build --locked -p a5os-settings
 desktop-file-validate settings/data/org.a5os.Settings.desktop
 cargo test --locked -p a5os-settings \
   --config "target.'cfg(unix)'.runner = '$PWD/settings/tests/session.sh'" \
-  -- --include-ignored
+  desktop_bindings -- --ignored
 ```
 
 The test runner uses Xvfb, a private D-Bus session, a temporary home,
@@ -122,7 +130,15 @@ With `python3-dbus` and `python3-gi` installed, run the following from `apps`.
 ```sh
 cargo test --locked -p a5os-settings \
   --config "target.'cfg(unix)'.runner = '$PWD/settings/tests/services.sh'" \
-  -- --include-ignored
+  desktop_bindings -- --ignored
+```
+
+For the Wi-Fi dialog suite, run the following from the same directory.
+
+```sh
+cargo test --locked -p a5os-settings \
+  --config "target.'cfg(unix)'.runner = '$PWD/settings/tests/wifi.sh'" \
+  wifi_dialogs -- --ignored
 ```
 
 The runner uses the private session bus for system calls and substitutes

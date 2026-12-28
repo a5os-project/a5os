@@ -927,12 +927,7 @@ impl Launcher {
                 return;
             }
             _ => {
-                let target = if alternate && matches!(action, Action::Updates) {
-                    &Action::Panel("Updates", "updates")
-                } else {
-                    action
-                };
-                if let Err(message) = target.launch() {
+                if let Err(message) = action.launch() {
                     self.error(message);
                     return;
                 }

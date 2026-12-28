@@ -71,9 +71,10 @@ area and respects the desktop panel.
 | Super+Shift+F | Open Files |
 | Super+Shift+B or Super+Shift+Enter | Open Chromium |
 | Super+Shift+N | Open Editor |
+| Super+Ctrl+T | Open System Monitor |
 | Calculator key | Open Calculator |
 | Super+Ctrl+A, Super+Ctrl+B or Super+Ctrl+W | Open sound, Bluetooth or Wi-Fi settings |
-| Super+Ctrl+Space | Open Appearance for wallpapers |
+| Super+Ctrl+Space | Open the wallpaper editor |
 | Super+Ctrl+H or Super+S | Open Control Center |
 | Super+M | Open notifications and calendar |
 | Super+Escape | Open [Power](../tests/power/README.md) with Cancel focused |

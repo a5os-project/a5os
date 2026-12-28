@@ -27,6 +27,9 @@ export default class Probe extends Extension {
             same: panel === this._panel && menu === this._menu,
             active: menu.box.has_style_class_name('a5os-controls'),
             themed: menu.box.has_style_class_name('cc-dark') || menu.box.has_style_class_name('cc-light'),
+            desktop: Main.layoutManager._bgManagers.map(bg => bg.backgroundActor._backgroundMenu)
+                .filter(popup => popup?.isOpen).flatMap(popup => popup.box.get_children()
+                    .filter(child => child.visible && child.label?.text).map(child => child.label.text)),
             width: global.stage.width,
             open: menu.isOpen, actors: {}, labels: [], height: global.stage.height,
             focused: global.stage.key_focus?.accessible_name,

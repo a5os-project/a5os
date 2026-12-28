@@ -19,7 +19,7 @@ NEW = 'dock@a5os'
 SHELL_COMPONENTS = (NEW, 'screen-capture@a5os', 'terminal@a5os',
                     'panel@a5os', 'controls@a5os', 'calendar@a5os',
                     'shortcuts@a5os', 'overview@a5os', 'tiling@a5os',
-                    'switcher@a5os', 'osd@a5os', 'power@a5os')
+                    'switcher@a5os', 'osd@a5os', 'power@a5os', 'system@a5os')
 STOCK = tuple(SHELL / 'extensions' / uuid for uuid in (OLD, DING))
 OVERRIDE = SHARE / 'glib-2.0/schemas/10_ubuntu-dock.gschema.override'
 BACKUP = SHARE / 'a5os/stock'

@@ -19,7 +19,7 @@ record = root / 'argv'
 # Hide host launchers even when a test query matches their names.
 for desktop in Path('/usr/share/applications').glob('*.desktop'):
     (root / 'data/applications' / desktop.name).write_text('[Desktop Entry]\nHidden=true\n')
-for name in ['a5os-settings', 'update-manager', 'ghostty', 'gnome-session-quit', 'reader']:
+for name in ['a5os-settings', 'ghostty', 'gnome-session-quit', 'reader']:
     fixture = root / 'bin' / name
     fixture.write_text("""#!/usr/bin/python3 -I
 from pathlib import Path
@@ -161,13 +161,14 @@ try:
         expect(*expected)
     print('Power and terminal review, cancellation and explicit submission passed')
     for text, argv in [('bluetooth', ('a5os-settings', 'bluetooth')), ('vpn', ('a5os-settings', 'vpn')),
-                       ('printers', ('a5os-settings', 'printers')), ('update', ('update-manager',))]:
+                       ('printers', ('a5os-settings', 'printers')), ('update', ('a5os-settings', 'updates')),
+                       ('wallpaper', ('a5os-settings', 'wallpaper'))]:
         launch(text)
         assert not record.exists(), record.read_text()
         key('Return')
         expect(*argv)
-    launch('update')
-    key('Tab', 'Return')
+    launch('check for updates')
+    key('Return')
     expect('a5os-settings', 'updates')
     print('Settings and updater argument checks passed')
     launch('42 * 19')

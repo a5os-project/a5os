@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Software Updates
+Exec=a5os-settings updates
+Icon=org.a5os.Settings
+NoDisplay=true
+Terminal=false
+StartupNotify=true

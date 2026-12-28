@@ -12,6 +12,8 @@ export default class ShellObserver extends Extension {
             }
         }, this);
         global.display.connectObject('notify::focus-window', () => {
+            if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Monitor')
+                print('A5OS-Monitor focused');
             if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Editor')
                 print('A5OS-Editor focused');
             if (global.display.focus_window?.get_gtk_application_id() === 'org.a5os.Calculator')

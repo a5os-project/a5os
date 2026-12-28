@@ -188,7 +188,7 @@ fn picture(height: i32) -> gtk::Picture {
         .build()
 }
 
-fn editor() -> adw::Dialog {
+pub(crate) fn editor() -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title("Wallpaper")
         .content_width(558)

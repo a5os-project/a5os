@@ -13,7 +13,7 @@ from windows import Gtk, make_window, switched, wait_for as gtk_wait
 
 COMPONENTS = {'panel@a5os', 'controls@a5os', 'calendar@a5os'}
 REQUIRED = {'lumen@local', 'dock@a5os', 'shell-test@local', 'lumen-test-observer@local',
-            'shortcuts@a5os', 'power@a5os', 'osd@a5os', 'switcher@a5os', 'tiling@a5os', 'overview@a5os'}
+            'shortcuts@a5os', 'power@a5os', 'system@a5os', 'osd@a5os', 'switcher@a5os', 'tiling@a5os', 'overview@a5os'}
 
 
 def wait_for(predicate, message):
@@ -27,7 +27,13 @@ def wait_for(predicate, message):
 
 def active(expected):
     def check():
-        lines = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True)
+        try:
+            lines = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True)
+        except subprocess.CalledProcessError as error:
+            # During a mode reload the CLI can observe an empty active list.
+            if error.returncode == 2 and not error.output:
+                return False
+            raise
         enabled = set(lines.splitlines())
         assert 'tiling-assistant@ubuntu.com' not in enabled, enabled
         return REQUIRED <= enabled and (enabled & COMPONENTS) == expected
@@ -162,6 +168,10 @@ def shortcuts(keys, log):
     chord(keys, 'w')
     gtk_wait(lambda: not window.get_visible(), 'Window close failed')
     log.seek(0, 2)
+    chord(keys, 't', ctrl)
+    wait_for(lambda: 'A5OS-Monitor focused' in log.read(), 'Super+Ctrl+T did not open System Monitor')
+    chord(keys, 'w')
+    time.sleep(.35)
     keys.tap(0x1008ff1d)  # XF86Calculator
     wait_for(lambda: 'A5OS-Calculator focused' in log.read(), 'Calculator key did not open A5OS Calculator')
     chord(keys, 'w')

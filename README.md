@@ -94,7 +94,7 @@ For the optional desktop apps and duplicate viewers below, A5OS uses APT’s aut
 | GNOME Software, its shared data and Debian and Flatpak plugins | Ubuntu App Center and any existing Flatpak CLI |
 | Ubuntu Insights | GNOME Shell dependencies, security updates and required system libraries |
 | LLVM 22 headers, static libraries, IR interpreter, command-line tools and clang-tools-22 | Clang, clangd, Rust, the linker tools and shared libLLVM |
-| Nautilus, its data and Send To utility, ubuntu-desktop and ubuntu-desktop-minimal | Files, GTK file dialogs and the A5OS session base with GNOME Shell, ubuntu-session and the Ubuntu release upgrader |
+| Nautilus, its data and Send To utility, ubuntu-desktop and ubuntu-desktop-minimal | Files, Harbor file dialogs and the A5OS session base with GNOME Shell, ubuntu-session and the Ubuntu release upgrader |
 | GNOME Initial Setup | A5OS Welcome and the existing desktop account |
 | Sysprof and Openbox Configuration Manager | Openbox and ImageMagick for isolated agent sessions |
 | Offline Node.js, GNOME and Ubuntu help content | Node.js and the Help viewer |
@@ -191,9 +191,24 @@ If you use more than five workspaces, the strip follows the selection
 and keeps the clock clear. A maximized window gives the bar a solid
 background. Fullscreen hides it.
 
+Right-click or long-press the wallpaper for **Wallpaper**, **Display Settings**,
+**Terminal** and **Settings**. **Super+Ctrl+Space** opens the wallpaper editor
+directly. The pulse icon in Control Center opens System Monitor.
+
+Use **Super+Ctrl+W** to choose a Wi-Fi network or **Super+Ctrl+B** to pair
+a Bluetooth device. For a removable drive, the notification lets you mount
+it, open it in Files or safely eject it when supported. If other partitions
+are mounted, use **Unmount** for the selected volume.
+
+The **Desktop and Dialogs** switch in Appearance controls these desktop
+actions, drive notifications and the styling of permission and application
+error dialogs. The existing system agents still handle authentication,
+crash reporting consent and the choice to wait for an unresponsive app.
+
 | Open | Shortcut | What you can do |
 | --- | --- | --- |
 | Control Center | **Super+S** | Adjust individual app volumes, pause playback, check microphone and camera preferences or jump to Settings. |
+| System Monitor | **Super+Ctrl+T** | Inspect live resource use and find processes by name or PID. |
 | Notifications and Calendar | **Super+M** | Browse grouped notifications, open actions, toggle Do Not Disturb or check a date. |
 | Workspace overview | **Super+Alt+↑** | Drag windows between workspaces or select one with Tab and move it with Shift+arrow. |
 | Window switcher | **Alt+Tab** | Preview windows on the current workspace. Release Alt to switch or press Escape to cancel. |
@@ -239,7 +254,7 @@ show a percentage or mute status. **Super+Mute** cycles audio outputs.
 
 ### Everyday apps
 
-Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator and Disks use [shared GTK controls](apps/ui/README.md) and ship together in [one Rust app package](apps/scripts/build-deb). The [app guide](apps/README.md) covers commands, tests and launch measurements.
+Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator, Disks and System Monitor use [shared GTK controls](apps/ui/README.md) and ship together in [one Rust app package](apps/scripts/build-deb). The [app guide](apps/README.md) covers commands, tests and launch measurements.
 
 <p align="center">
   <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Searchable keyboard shortcuts in Settings"></a>
@@ -247,25 +262,27 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
   <a href="artwork/previews/editor.png"><img src="artwork/previews/editor.png" width="48%" alt="A Markdown draft in Editor with a live word count"></a>
   <a href="artwork/previews/player.png"><img src="artwork/previews/player.png" width="48%" alt="Player showing a timeline preview over a landscape video"></a><br>
   <a href="artwork/previews/calculator.png"><img src="artwork/previews/calculator.png" width="38%" alt="Calculator in dark and light mode with live results"></a>
-  <a href="artwork/previews/disks.png"><img src="artwork/previews/disks.png" width="58%" alt="Disks showing a partition map and the space available on a simulated drive"></a>
+  <a href="artwork/previews/disks.png"><img src="artwork/previews/disks.png" width="58%" alt="Disks showing a partition map and the space available on a simulated drive"></a><br>
+  <a href="artwork/previews/monitor.png"><img src="artwork/previews/monitor.png" width="76%" alt="System Monitor showing one minute of CPU activity across 28 logical processors"></a>
 </p>
 
 | App | Try it |
 | --- | --- |
-| [Settings](apps/settings/README.md) | Search 18 sections with **Ctrl+F**. Choose wallpapers, edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Settings](apps/settings/README.md) | Search 19 sections with **Ctrl+F**. Choose wallpapers, edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
 | [Preview](apps/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](apps/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
 | [Calculator](apps/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
 | [Disks](apps/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
+| [System Monitor](apps/monitor/README.md) | Use the CPU grid to inspect each logical processor. Press **Ctrl+F** to find a process and open its thread list. **Ctrl+P** pauses the main graphs. |
 | [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
 
 The Ubuntu session supplies [file associations](packages/a5os-desktop/usr/share/ubuntu/applications/ubuntu-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
 
 Disks handles storage information and removable media. It leaves formatting,
 partition editing and unlocking to dedicated tools. The transformation keeps
-existing GNOME disk-image tools available and routes the previous Calculator
-and Disks launchers to the A5OS apps.
+existing GNOME disk-image tools available and routes the previous Calculator,
+Disks and Resources launchers to the A5OS apps.
 
 Ubuntu 26.10 requires the `gnome-control-center` package for GNOME Shell. A5OS redirects its launcher, command and panel requests to the native Settings app. Removing the desktop package restores the original command. See the [Settings guide](apps/settings/README.md) for panel coverage.
 
@@ -345,7 +362,7 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 
 [Files](harbor/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Click a file for an inline preview or choose **Properties** for details such as folder size. F8 toggles previews and Space opens a larger view.
 
-**Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. Files handles **Show in Folder** and properties. GTK provides Open and Save dialogs through the desktop portal, including for sandboxed apps. GNOME continues to provide screen sharing and the other GNOME portals.
+**Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. Files handles **Show in Folder** and properties. Harbor provides Open, Save and Attach dialogs for apps that use the desktop portal. You can select local files and mounted folders. The document portal manages sandbox access. Apps with their own file pickers retain them. GNOME continues to provide screen sharing and the other GNOME portals.
 
 The desktop has no icons or special Desktop folder. On sign-in, a new account skips creating that folder. Existing Desktop folders and everything in them stay in place as ordinary folders. Open one from Home or bookmark it. A custom XDG Desktop path stays configured.
 
@@ -453,7 +470,7 @@ sudo apt-get update
 ./a5os updates
 ```
 
-The preview shows installed and candidate versions and simulates the transaction. Apply reviewed updates through APT or Ubuntu’s Software Updater. Ubuntu 26.10 is an interim release with support scheduled to end **15 July 2027**. Check base-release compatibility before upgrading Ubuntu.
+The preview shows installed and candidate versions and simulates the transaction. In **Settings → Updates**, choose **Check for Updates** to refresh configured APT sources. Expand a package to compare versions. **Install Updates** asks for confirmation and shows progress and restart requirements. You can also use APT directly. Ubuntu 26.10 is an interim release with support scheduled to end **15 July 2027**. Check base-release compatibility before upgrading Ubuntu.
 
 ## Recovery
 
@@ -555,7 +572,7 @@ bash tests/apps-default.sh
 | [Agent tools](tests/agent-defaults.sh) | Private desktop input, worktree isolation, resource settings and limits, also run during integration |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline GLB export, mesh inspection and PNG rendering from `dist/` |
-| [File dialogs](tests/file-portal.sh) | GTK file selection, cancellation and document access in a private sandbox |
+| [File dialogs](tests/file-portal.sh) | Harbor file selection, GTK attachments, cancellation and document access in a private sandbox |
 | [Files](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
 | [Desktop apps](tests/apps-default.sh) | Packaged file associations, per-user choices, Settings activation, Editor saves, playback and logout on X11, plus [Wayland frame checks](tests/apps-wayland.sh) |
 | [Shell integration](docs/development.md#shell-integration) | The Wayland test exercises the three desktop controls, individual opt-outs, restoration and timed display rollback on two virtual outputs |
@@ -589,6 +606,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 6 · Desktop applications | [Shared UI, Settings, Preview, Editor, Player, Calculator and Disks](#everyday-apps), plus archive handling in Files |
 | 7 · Desktop shell | [Top bar, Control Center and notification calendar](#a5os-shell), Lumen actions and desktop customization |
 | 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
+| 9 · Desktop integration | [System Monitor](apps/monitor/README.md), Harbor file dialogs, desktop actions, system prompts, drive notifications, device pairing and native updates |
 
 Run `make installer-preview` in a terminal to try the keyboard-driven wizard. The preview uses a simulated disk. Use invented credentials and press Ctrl+C to cancel. The planned real installation erases the entire selected disk and currently uses an unencrypted layout. A full installation has yet to be verified in a VM.
 

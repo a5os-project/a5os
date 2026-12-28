@@ -4,7 +4,7 @@ use gtk::{gio, glib};
 mod bindings;
 mod shell;
 mod shortcuts;
-mod wallpaper;
+pub(crate) mod wallpaper;
 pub use shortcuts::shortcuts;
 
 const DAY: &str = "/usr/share/backgrounds/a5os/horizon-day.jpg";

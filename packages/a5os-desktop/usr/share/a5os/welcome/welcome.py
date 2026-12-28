@@ -436,7 +436,7 @@ class Welcome(Adw.ApplicationWindow):
             self.link(group, 'application-x-firmware', 'Firmware', 'Check for device updates',
                       ['/snap/bin/firmware-updater'])
         self.link(group, 'software-update-available', 'Software Updater', 'Check for system and security updates',
-                  ['/usr/bin/update-manager'])
+                  ['/usr/bin/a5os-settings', 'updates'])
 
     def accounts(self, page):
         self.heading(page, 'Your accounts', label('Sign in through each app now or later.', 'hint'))

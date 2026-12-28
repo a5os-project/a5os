@@ -62,6 +62,7 @@ for binding, action in {
     "<Super>equal": "a5os-wider",
     "<Super><Shift>minus": "a5os-shorter",
     "<Super><Shift>equal": "a5os-taller",
+    "<Super><Control>t": "a5os-monitor",
     "XF86Calculator": "a5os-calculator",
     "<Super>k": "a5os-shortcuts",
     "<Super>w": "close",

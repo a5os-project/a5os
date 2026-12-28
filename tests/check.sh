@@ -29,7 +29,7 @@ desktop-file-validate packages/a5os-desktop/usr/share/a5os/org.gnome.Evolution-a
 bash -n packages/a5os-desktop/usr/share/a5os/neofetch.conf
 /usr/bin/python3 -I tests/user-dirs.py packages/a5os-desktop/usr/share/a5os/user-dirs.py
 shellcheck packages/xdg-desktop-portal-gnome/build-deb tests/file-portal.sh
-shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks}/tests/ui.sh tests/launch.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
+shellcheck -x a5os tests/shell/displays.sh tests/{panel,calendar,controls}/check.sh lumen/tests/actions.sh apps/scripts/build-deb apps/{calculator,disks,monitor}/tests/ui.sh tests/launch.sh tests/apps-compact.sh tests/apps-default.sh tests/apps-wayland.sh screen-capture/scripts/build-deb tests/screen-capture-default.sh lumen/scripts/build-deb harbor/scripts/build-deb tests/check.sh tests/repository.sh tests/lumen-default.sh tests/harbor-default.sh tests/snap-fixture packages/a5os-desktop/{postinst,prerm}
 desktop-file-validate packages/a5os-desktop/usr/share/applications/org.a5os.Welcome.desktop
 systemd-analyze --user verify "$PWD/packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service"
 ./a5os plan
@@ -108,7 +108,7 @@ tar -C /var/lib/dpkg --exclude=lock --exclude=lock-frontend --exclude=Lock -cf -
 # Stage missing utilities in a private dpkg root before disabling networking.
 mkdir -p deps/var/lib deps/usr/bin
 # Stage the new app runtimes and only their missing required dependencies.
-LC_ALL=C apt-get -s --no-install-recommends install libmpv2 gnome-online-accounts-gtk cups-client accountsservice colord > app-plan
+LC_ALL=C apt-get -s --no-install-recommends install libmpv2 gnome-online-accounts-gtk cups-client accountsservice colord packagekit > app-plan
 mapfile -t missing < <(awk '/^Inst / && $3 !~ /^\[/ {print $2}' app-plan)
 for package in libyyjson0 fastfetch wl-clipboard fonts-inter libgtk4-layer-shell0 ghostty starship fonts-jetbrains-mono; do
   if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true) != installed ]]; then
@@ -382,7 +382,7 @@ test ! -e /usr/share/plymouth/themes/a5os/throbber-0001.png
 test -x /usr/bin/a5os-dock
 test ! -e /usr/share/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com
 grep -Fq 'dock@a5os' "$mode_file"
-for component in panel controls calendar overview tiling switcher shortcuts power osd; do
+for component in panel controls calendar overview tiling switcher shortcuts power osd system; do
   grep -Fq "${component}@a5os" "$mode_file"
   test -s "/usr/share/gnome-shell/extensions/${component}@a5os/extension.js"
 done
@@ -392,7 +392,7 @@ if grep -Eq 'ding@|tiling-assistant@ubuntu.com|lock@a5os|dash-to-dock@|ubuntu-do
 [[ $(gsettings get "$dock" running-indicator-style) == "'DEFAULT'" ]]
 [[ $(gsettings get "$dock" custom-background-color) == false ]]
 [[ $(gsettings get "$dock" icon-size-fixed) == false ]]
-for app in Settings Preview Editor Player Calculator Disks; do
+for app in Settings Preview Editor Player Calculator Disks Monitor; do
   test -x "/usr/bin/a5os-${app,,}"
   desktop-file-validate "/usr/share/applications/org.a5os.$app.desktop"
 done
@@ -481,7 +481,7 @@ test ! -e /usr/bin/a5os-ghostty
 test ! -e /usr/share/ubuntu/xdg-terminal-exec/ubuntu-xdg-terminals.list
 test ! -e /usr/lib/environment.d/50-a5os-fonts.conf
 test ! -e "$replacement"
-for component in panel controls calendar overview tiling switcher shortcuts power osd; do
+for component in panel controls calendar overview tiling switcher shortcuts power osd system; do
   test ! -e "/usr/share/gnome-shell/extensions/${component}@a5os"
 done
 if dpkg-divert --list | grep ' by a5os-desktop$'; then exit 1; fi
@@ -503,6 +503,9 @@ test ! -e /usr/share/a5os/desktop-file-operations.sh
 dpkg --remove a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-session-base a5os-greeter
 test ! -e /usr/bin/a5os-calculator
 test ! -e /usr/bin/a5os-disks
+test ! -e /usr/bin/a5os-monitor
+test ! -e /usr/share/ubuntu/applications/org.gnome.Resources.desktop
+test ! -e /usr/share/xdg-desktop-portal/portals/harbor.portal
 test ! -e /usr/share/ubuntu/applications/org.gnome.Calculator.desktop
 test ! -e /usr/share/ubuntu/applications/org.gnome.DiskUtility.desktop
 test ! -e /usr/bin/a5os-editor

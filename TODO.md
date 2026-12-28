@@ -16,11 +16,22 @@ Keep the existing session available while each replacement is tested.
 - [x] **[Lock screen](tests/lock/README.md)** — Use the A5OS wordmark and keep GNOME’s clock, notification privacy and unlock dialog.
 - [x] **Display manager and authentication** — Package the [Rust sign-in screen and GNOME unlock adapter](display-manager/README.md) with greetd and keep GDM available for recovery on existing systems.
 - [ ] **Sign-in validation** — Repeat [desktop trials](display-manager/TESTING.md) on the combined build, including keyring access and recovery.
-- [x] **Clean desktop** — Remove Nautilus and Desktop Icons. Use GTK file dialogs and keep existing Desktop files accessible in [Files](harbor/README.md).
+- [x] **Clean desktop** — Remove Nautilus and Desktop Icons. Use Harbor portal dialogs and keep existing Desktop files accessible in [Files](harbor/README.md).
 - [x] **Native utilities** — Ship [Calculator](apps/calculator/README.md) and [Disks](apps/disks/README.md) with the other A5OS apps.
 - [x] **[System overlays](tests/osd/README.md)** — Show volume, microphone and brightness levels on the existing indicators.
 - [x] **[Power menu](tests/power/README.md)** — Open from Control Center or Super+Escape, focus Cancel and delegate confirmed actions to GNOME.
 - [ ] **Power and resume** — Verify real inhibitors, suspend, resume and unlock in a disposable full desktop session.
+
+## Desktop integration
+
+- [x] **System Monitor** — Open with Super+Ctrl+T. Inspect logical processors, individual threads, app history, users, startup apps and services.
+- [x] **File dialogs** — Use Harbor for portal-based Open, Save and Attach requests.
+- [x] **Desktop menu** — Open wallpaper, display settings, Terminal or Settings from the background.
+- [x] **Permission and error dialogs** — Style native authorization, unresponsive-window and user crash dialogs.
+- [x] **Device controls** — Add native Wi-Fi and Bluetooth flows and removable drive notifications.
+- [x] **Updates** — Review and confirm PackageKit updates in Settings.
+- [ ] **Hardware validation** — Exercise pairing, personal and enterprise Wi-Fi, encrypted media and busy ejection on real devices.
+- [ ] **Upgrade validation** — Exercise real PackageKit authorization, a signed upgrade, reboot and recovery on a disposable installed system.
 
 ## Lumen commands
 

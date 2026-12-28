@@ -43,6 +43,8 @@ update-desktop-database "$share/applications"
 sed "s|/usr/bin/gnome-control-center |$tmp/usr/bin/a5os-settings |" /usr/share/dbus-1/services/org.gnome.Settings.service > "$share/dbus-1/services/org.gnome.Settings.service"
 sed -i "s|/usr/bin/a5os-dock|$tmp/usr/bin/a5os-dock|g" "$share/gnome-shell/extensions/dock@a5os/extension.js"
 sed -i "s|/usr/bin/a5os-settings|$tmp/usr/bin/a5os-settings|g" "$share/gnome-shell/extensions/"{controls,shortcuts}@a5os/extension.js
+sed -i "s|/usr/bin/a5os-monitor|$tmp/usr/bin/a5os-monitor|g" "$share/gnome-shell/extensions/controls@a5os/extension.js"
+sed -i "s|/usr/bin/a5os-settings|$tmp/usr/bin/a5os-settings|g" "$share/gnome-shell/extensions/system@a5os/desktop.js"
 sed -i "s|/usr/bin/a5os-screen-capture|$tmp/usr/bin/a5os-screen-capture|g" "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
 sed -i "s|^Exec=/usr/bin/lumen |Exec=$tmp/usr/bin/lumen |" "$share/dbus-1/services/io.github.lumen.Launcher.service"
 python3 -I - "$share" <<'PY'

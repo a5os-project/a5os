@@ -93,7 +93,7 @@ verify() {
   /usr/bin/a5os-screen-capture --version
   changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
   [[ -z $changed ]] || die "Application files changed: $changed"
-  for name in calculator disks editor player preview settings; do
+  for name in calculator disks editor monitor player preview settings; do
     [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
   done
   /usr/bin/python3 -I /usr/share/a5os/check-apps.py
@@ -143,7 +143,7 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$tree/"
-  # The GTK 3 file portal uses Ubuntu's installed base theme.
+  # The GTK 3 fallback uses Ubuntu's installed base theme.
   ln -s ../../Yaru/gtk-3.0/gtk.gresource "$tree/usr/share/themes/A5OS/gtk-3.0/gtk.gresource"
   /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
   /usr/bin/python3 -I "$input/wallpapers.py" "$tree/usr/share/backgrounds/a5os"

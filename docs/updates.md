@@ -61,7 +61,9 @@ for installed packages against the cached indexes.
 Before upgrading from 0.14 or earlier, [refresh the subscription](#upgrading-from-an-earlier-release)
 to make the new packages available.
 
-Review the changes in Software Updater, or use APT directly.
+Open **Settings → Updates** to review packages from all configured APT
+sources. Installation uses PackageKit with trusted packages required.
+Use APT directly for an upgrade restricted to the A5OS package set.
 
 ```sh
 sudo apt-get --no-remove --only-upgrade install \
@@ -88,8 +90,13 @@ archive. This also adds Screen Capture and Flow to older source lists.
 The NVIDIA hardware check runs during `./a5os apply`. A package-only
 upgrade leaves GPU selection to the installed system.
 
-Starting with 0.15, the session base uses GTK file selection and the
-matching GNOME portal. The full and minimal Ubuntu desktop metapackages
+Starting with 0.16, the desktop selects Harbor for file requests through
+the desktop portal. Upgrade Files and the desktop together. Sign out and
+back in to load the new broker configuration and Shell components.
+Settings uses PackageKit for updates. It does not subscribe the machine
+to a release channel.
+
+Version 0.15 introduced the session base with a matching GNOME portal. The full and minimal Ubuntu desktop metapackages
 both depend on Nautilus. A5OS takes over their required packages through
 the [session base](../display-manager/packaging/base/base.py). An APT-only
 upgrade leaves installed software in place. After upgrading, run the
@@ -268,7 +275,7 @@ Ubuntu 26.10's `ubuntu-session` requires `xdg-desktop-portal-gnome`.
 The [A5OS builder](../packages/xdg-desktop-portal-gnome/build-deb) verifies
 Ubuntu's amd64 package, retains its binary and copyright, drops the
 Nautilus dependency and removes FileChooser from the GNOME backend's
-advertised interfaces. The Ubuntu session selects GTK for file dialogs.
+advertised interfaces. The Ubuntu session selects Harbor for file dialogs, with GTK as a fallback.
 The session base requires this exact portal revision. A newer stock portal
 could bring Nautilus back or cause APT to propose removing A5OS.
 

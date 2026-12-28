@@ -28,6 +28,10 @@
       <default>['XF86Calculator']</default>
       <summary>Open Calculator</summary>
     </key>
+    <key name="a5os-monitor" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;t']</default>
+      <summary>Open System Monitor</summary>
+    </key>
     <key name="a5os-editor" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;n']</default>
       <summary>Open Editor</summary>

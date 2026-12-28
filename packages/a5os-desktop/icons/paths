@@ -339,7 +339,7 @@ process-working|M8 1v2M1 8h2M3 3l1 1M13 3l-1 1M3 13l1-1M8 13v2M13 13l-1-1
 sand-watch|M3 2h10M3 14h10M4 2v2l8 8v2M12 2v2l-8 8v2
 adw-tab-unpin|M3 2l10 12M6 2h5l-1 4 3 4H4l1-2M8 10v4
 adw-tab-counter|M2 5h9v9H2ZM5 2h9v9
-org.gnome.Resources|M1 9h3l3-6 3 10 2-4h3
+org.gnome.Resources utilities-system-monitor|M1 9h3l3-6 3 10 2-4h3
 org.gnome.baobab|M8 2a6 6 0 1 0 6 6H8ZM11 1v4h4Q14 2 11 1Z
 org.gnome.Shell.Extensions|M2 3h4a2 2 0 0 1 4 0h3v4a2 2 0 0 1 0 4v3H2Z
 emblem-synchronizing|M2 6q2-6 10-3l2 2V1M14 10q-2 6-10 3l-2-2v4

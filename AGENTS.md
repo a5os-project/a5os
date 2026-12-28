@@ -29,6 +29,7 @@ applications, desktop defaults, branding, first-run flow and update channels.
 | 6. Applications | [Shared Rust GTK workspace](apps/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
 | 7. Desktop shell | [Top bar, Control Center and notification calendar](docs/development.md#shell-integration) | Keyboard access, individual opt-outs, tray privacy and restoration |
 | 8. Windows and session controls | [Shortcuts](docs/shortcuts.md), overview, tiling, Alt+Tab, system overlays, power and lock | Workspace isolation, safe cancellation, device policy and native authentication |
+| 9. Desktop integration | System Monitor, file and system dialogs, Bluetooth, Wi-Fi, removable media and Updates | Portal grants, system authorization, device policy and explicit confirmation |
 
 Report local archive builds, public hosting and installable media separately.
 Describe only what is actually deployed and tested.
@@ -157,7 +158,7 @@ telemetry.
 | Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
 | A5OS Dock | [Rust GTK4 client](lumen/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [association helper](packages/a5os-desktop/usr/share/a5os/flow.py) |
-| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md), [Player](apps/player/README.md), [Calculator](apps/calculator/README.md) and [Disks](apps/disks/README.md) ship through [one builder](apps/scripts/build-deb) |
+| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md), [Player](apps/player/README.md), [Calculator](apps/calculator/README.md), [Disks](apps/disks/README.md) and [System Monitor](apps/monitor/README.md) ship through [one builder](apps/scripts/build-deb) |
 | Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the Ubuntu session |
 | Sculta | [CLI builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [CLI test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
@@ -325,7 +326,9 @@ Leave internal artwork filenames alone unless all references move together.
   Preserve the session base's Ubuntu seed checks and release upgrader.
   Follow [portal maintenance](docs/updates.md#gnome-portal-maintenance)
   for Ubuntu fixes. Run `bash tests/file-portal.sh` for native and sandboxed
-  GTK file requests. Keep GNOME's other portal interfaces available.
+  requests through Harbor's FileChooser backend. Run the focused
+  [portal tests](harbor/tests/portal.sh) for multi-selection, overwrite
+  and cancellation. Keep GNOME's other portal interfaces available.
 - Divert bundled Desktop Icons alongside Ubuntu Dock and omit DING from
   the session. Restore both on removal. Test `user-dirs.py` before Ubuntu's
   user folder update on new and existing accounts. Preserve personal paths,
@@ -345,6 +348,19 @@ Leave internal artwork filenames alone unless all references move together.
 - Check every session default against the advertised MIME types. Do not write
   personal associations from package scripts. Test existing user choices and
   fresh accounts. Keep HTML in Chromium and retain Files for archives.
+- `system@a5os` extends the user session. Keep the desktop menu reversible,
+  Polkit and keyring input in Shell, and crash consent in Apport. Exercise
+  [prompt](tests/prompts/README.md), [drive](tests/drives/README.md) and
+  [error](tests/errors/README.md) fixtures on private buses.
+- Test Bluetooth and PackageKit through the [Settings service fixture](apps/settings/tests/services.sh).
+  The [Wi-Fi fixture](apps/settings/tests/wifi.sh) runs separately. Never
+  run a live update, pair devices or store real passwords in tests.
+- Run [System Monitor checks](apps/monitor/README.md) with disposable test
+  processes. Keep process ownership, pidfd identity checks and confirmation
+  before SIGTERM. Test CPU hotplug, thread identity and dialog closure.
+  Keep thread inspection read-only. Use the private systemd fixture and
+  temporary autostart entries for management actions. Review captures
+  for private process names before sharing.
 - Check Calculator with exact decimal input, invalid expressions and a
   private clipboard. Test Disks with a mock UDisks2 service on a private
   bus. Never perform storage actions on the developer machine during tests.
@@ -489,7 +505,7 @@ dpkg-deb --contents "$deb"
 | `bash tests/check.sh` | Lint, desktop entry and unit validation, installation plan, Welcome navigation and saved progress under Xvfb, repeated builds, signed channels, offline package install, upgrade, removal and restoration |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
 | `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
-| `make windows` | Six source-level Wayland checks, including simulated device levels, recording power actions and an isolated lock prompt. Also run `bash tests/apps-wayland.sh` after building the packages |
+| `make windows` | Source-level desktop checks, including simulated device levels, recording power actions and an isolated lock prompt. Also run `bash tests/apps-wayland.sh` after building the packages |
 | [Shell checks](docs/development.md#shell-integration) | Panel accessibility, media controls, notification actions, keyboard access, individual opt-outs and timed rollback on virtual displays |
 | `bash lumen/tests/actions.sh` | Lumen actions with private clipboard, file provider and argument-recording fixtures for power, updates and command execution |
 | `bash tests/flow-default.sh` | Offline Flow launch and fresh and customized torrent and magnet associations |

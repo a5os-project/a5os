@@ -32,6 +32,10 @@ greeter:
 
 # Focused Wayland fixtures exercise the source without installing packages.
 windows:
+	bash tests/controls/check.sh
+	bash tests/prompts/check.sh
+	bash tests/drives/check.sh
+	bash tests/errors/check.sh
 	bash tests/overview/check.sh
 	bash tests/tiling/session.sh
 	bash tests/switcher/session.sh
@@ -48,6 +52,8 @@ desktop: build greeter
 	bash tests/screen-capture-default.sh
 	bash tests/flow-default.sh
 	bash tests/apps-default.sh
+	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/services.sh'" desktop_bindings -- --ignored
+	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/wifi.sh'" wifi_dialogs -- --ignored
 
 check: quick desktop
 	bash display-manager/tests/selection.sh

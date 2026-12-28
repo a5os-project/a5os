@@ -14,7 +14,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  gnome-shell-ubuntu-extensions, fonts-inter, fonts-ubuntu,
  plymouth-theme-spinner, plymouth-label,
  ghostty, fonts-jetbrains-mono, starship, xdg-terminal-exec, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1,
- gnome-control-center, libglib2.0-bin, ubuntu-drivers-common, update-manager, pkexec, snapd, fastfetch,
+ gnome-control-center, libglib2.0-bin, ubuntu-drivers-common, update-manager, update-notifier, apport-gtk, pkexec, snapd, fastfetch,
  build-essential, git-lfs, cmake, ninja-build, pkg-config, gdb, clang, clangd,
  python3-venv, python3-pip, pipx, uv, nodejs, npm, golang-go, rustc, cargo,
  jq, shellcheck, fzf, zoxide, bat, eza, tree,
@@ -23,7 +23,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
 Description: A5OS desktop and development tools for Ubuntu 26.10
- Includes Settings, Preview, Editor, Player, Calculator, Disks,
+ Includes Settings, Preview, Editor, Player, Calculator, Disks, System Monitor,
  Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
  workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
  media utilities and rootless container tooling.

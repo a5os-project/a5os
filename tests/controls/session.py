@@ -73,10 +73,59 @@ def stream(name, volume):
     ])
 
 
+def desktop_menu():
+    record = Path.home() / 'action'
+    actions = ['Wallpaper', 'Display Settings', 'Terminal', 'Settings']
+
+    def open_menu():
+        motion(keys, -3000, -3000)
+        motion(keys, 430, 250)
+        button(keys, True, 273)
+        button(keys, False, 273)
+        return until(lambda s: s['desktop'])['desktop']
+
+    for i, route in enumerate(['wallpaper', 'display', 'terminal', '']):
+        assert open_menu() == actions
+        time.sleep(.25)
+        if i == 0:
+            capture('desktop-menu')
+        for _ in range(i + 1):
+            keys.tap(0xff54)
+        keys.tap(keys.ENTER)
+        until(lambda s: not s['desktop'] and record.exists() and record.read_text().strip() == route)
+        record.unlink()
+        time.sleep(.2)
+    lockdown = ['org.gnome.desktop.lockdown', 'disable-command-line']
+    subprocess.run(['gsettings', 'set', *lockdown, 'true'], check=True)
+    time.sleep(.2)
+    assert open_menu() == ['Wallpaper', 'Display Settings', 'Settings']
+    keys.tap(keys.ESC)
+    until(lambda s: not s['desktop'])
+    subprocess.run(['gsettings', 'reset', *lockdown], check=True)
+    for disabled in [True, False]:
+        subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disabled-extensions',
+                        "['system@a5os']" if disabled else "[]"], check=True)
+        time.sleep(.45)
+        labels = open_menu()
+        assert ('Terminal' in labels) != disabled, labels
+        keys.tap(keys.ESC)
+        until(lambda s: not s['desktop'])
+        time.sleep(.25)
+    print('Desktop menu actions, stock restoration and re-enable passed.')
+
+
 def check():
     global keys
     keys.tap(keys.ESC)
     time.sleep(.4)
+    desktop_menu()
+    click('Panel')
+    until(lambda s: 'System Monitor' in s['actors'])
+    time.sleep(.3)
+    click('System Monitor')
+    record = Path.home() / 'action'
+    until(lambda s: not s['open'] and record.exists() and record.read_text().strip() == 'monitor')
+    time.sleep(.25)
     click('Panel')
     empty = until(lambda s: 'Camera' in s['actors'])
     assert 'App volume' not in empty['labels']

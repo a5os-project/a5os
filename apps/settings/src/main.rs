@@ -58,8 +58,14 @@ const SECTIONS: &[Section] = &[
     Section {
         name: "Connections",
         icon: "preferences-system-network-symbolic",
-        keywords: "network wi-fi wifi wired ethernet bluetooth paired devices pair discover",
+        keywords: "network wi-fi wifi wireless wired ethernet password",
         populate: connections::connections,
+    },
+    Section {
+        name: "Bluetooth",
+        icon: "bluetooth-symbolic",
+        keywords: "paired devices pair discover headphones headset keyboard mouse",
+        populate: connections::bluetooth_devices,
     },
     Section {
         name: "VPN & Networks",
@@ -348,10 +354,13 @@ fn main() -> glib::ExitCode {
             .skip(1)
             .filter_map(|s| s.to_str())
             .filter(|s| !s.starts_with('-'));
-        activate(
-            app,
-            activation::section(words.next().unwrap_or_default(), words.next()),
-        );
+        let route = words.next().unwrap_or_default();
+        activate(app, activation::section(route, words.next()));
+        if route == "wallpaper"
+            && let Some(window) = app.active_window()
+        {
+            desktop::wallpaper::editor().present(Some(&window));
+        }
         glib::ExitCode::SUCCESS
     });
     app.run()

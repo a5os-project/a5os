@@ -17,12 +17,12 @@ def verify():
             if not app or app.get_id() != desktop + ".desktop":
                 raise SystemExit(f"Expected {desktop} for {mime}, found {app and app.get_id()}")
     for name, old_name in (("Settings", "Settings"), ("Calculator", "Calculator"),
-                           ("Disks", "DiskUtility")):
+                           ("Disks", "DiskUtility"), ("Monitor", "Resources")):
         for desktop, visible in ((f"org.a5os.{name}", True), (f"org.gnome.{old_name}", False)):
             app = GioUnix.DesktopAppInfo.new(desktop + ".desktop")
             if not app or app.get_executable() != "a5os-" + name.lower() or app.should_show() != visible:
                 raise SystemExit(f"Unexpected launcher or visibility for {desktop}")
-    print("New Ubuntu profiles use Settings, Editor, Preview, Player, Calculator, Disks and Files.")
+    print("New Ubuntu profiles use Settings, Editor, Preview, Player, Calculator, Disks, System Monitor and Files.")
 
 
 if __name__ == "__main__":

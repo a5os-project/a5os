@@ -7,11 +7,13 @@ use gtk::{gio, glib};
 pub fn section(panel: &str, detail: Option<&str>) -> usize {
     let name = match (panel, detail) {
         ("system", Some("about")) | ("about" | "ubuntu-certified", _) => "About",
+        ("wallpaper" | "background" | "appearance", _) => "Appearance",
         ("ubuntu" | "dock", _) => "Dock",
         ("multitasking" | "workspaces", _) => "Workspaces",
         ("keyboard" | "shortcuts", _) => "Shortcuts",
         ("vpn" | "network-profiles", _) | ("network", Some("vpn")) => "VPN & Networks",
-        ("wifi" | "wwan" | "network" | "connections" | "bluetooth" | "sharing", _) => "Connections",
+        ("wifi" | "wwan" | "network" | "connections" | "sharing", _) => "Connections",
+        ("bluetooth", _) => "Bluetooth",
         ("display" | "displays", _) => "Displays",
         ("color", _) => "Color",
         ("printers", _) => "Printers",
@@ -70,6 +72,8 @@ mod tests {
     fn shell_routes() {
         for (panel, detail, name) in [
             ("background", None, "Appearance"),
+            ("wallpaper", None, "Appearance"),
+            ("updates", None, "Updates"),
             ("system", Some("about"), "About"),
             ("vpn", None, "VPN & Networks"),
             ("network", Some("vpn"), "VPN & Networks"),
@@ -78,7 +82,7 @@ mod tests {
             ("printers", None, "Printers"),
             ("region", None, "Language & Region"),
             ("system", Some("users"), "Users"),
-            ("bluetooth", None, "Connections"),
+            ("bluetooth", None, "Bluetooth"),
             ("wifi", None, "Connections"),
             ("sound", None, "Hardware"),
             ("ubuntu", None, "Dock"),

@@ -162,6 +162,7 @@ fn main() -> Result<()> {
     let apps = [
         "calculator",
         "disks",
+        "monitor",
         "editor",
         "preview",
         "player",

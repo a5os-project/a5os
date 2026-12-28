@@ -1,0 +1,26 @@
+@import url("prompts.css");
+@import url("errors.css");
+
+.a5os-desktop-menu {
+    padding: 6px;
+    border-radius: 14px;
+}
+.a5os-desktop-menu .popup-menu-item {
+    border-radius: 9px;
+    padding: 9px 14px;
+    spacing: 12px;
+}
+.a5os-desktop-menu.desktop-dark {
+    color: #f7f7fa;
+    background-color: #17171f;
+    border-color: rgba(255,255,255,0.10);
+}
+.a5os-desktop-menu.desktop-light {
+    color: #24242e;
+    background-color: #f7f7fa;
+    border-color: rgba(23,23,31,0.10);
+}
+.a5os-desktop-menu.desktop-dark .popup-menu-item:focus,
+.a5os-desktop-menu.desktop-dark .popup-menu-item:hover { background-color: #383843; }
+.a5os-desktop-menu.desktop-light .popup-menu-item:focus,
+.a5os-desktop-menu.desktop-light .popup-menu-item:hover { background-color: #e7e7ee; }

@@ -41,6 +41,11 @@ const COMPONENTS: &[(&str, &str, &str)] = &[
         "Open session and power controls with Super+Escape",
     ),
     (
+        "system@a5os",
+        "Desktop and Dialogs",
+        "Show desktop actions, system prompts and removable drive notifications",
+    ),
+    (
         "tiling@a5os",
         "Window Tiling",
         "Arrange windows with shortcuts and edge snapping",

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Monitor
+Exec=a5os-monitor
+Icon=org.a5os.Monitor
+NoDisplay=true
+Terminal=false
+StartupNotify=true

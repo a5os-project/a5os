@@ -48,7 +48,7 @@ export default class Shortcuts extends Extension {
 
         for (const [action, route] of [
             ['shortcuts', 'keyboard'], ['sound', 'sound'], ['bluetooth', 'bluetooth'],
-            ['wifi', 'wifi'], ['wallpaper', 'background'],
+            ['wifi', 'wifi'], ['wallpaper', 'wallpaper'],
         ]) {
             bind(action, () => {
                 try {
@@ -60,6 +60,7 @@ export default class Shortcuts extends Extension {
         }
         for (const [action, id] of [
             ['files', 'io.github.andershfranzen.Harbor.desktop'],
+            ['monitor', 'org.a5os.Monitor.desktop'],
             ['calculator', 'org.a5os.Calculator.desktop'],
             ['editor', 'org.a5os.Editor.desktop'],
             ['browser', 'chromium_chromium.desktop'],

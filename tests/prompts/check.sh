@@ -13,7 +13,7 @@ mkdir -p "$fixture" "$theme" "$shell/modes"
 jq '.enabledExtensions = [] | .components = []' /usr/share/gnome-shell/modes/ubuntu.json > "$shell/modes/ubuntu.json"
 cp tests/prompts/fixture.js "$fixture/extension.js"
 cp "$share/gnome-shell/extensions/system@a5os/prompts.js" "$theme/"
-cp "$share/gnome-shell/extensions/system@a5os/prompts.css" "$theme/stylesheet.css"
+cp "$share/gnome-shell/extensions/system@a5os/"*.css "$theme/"
 echo "export {Prompts as default} from './prompts.js';" > "$theme/extension.js"
 cat > "$theme/metadata.json" <<'JSON'
 {"uuid":"prompts-theme@local","name":"Prompts theme","description":"Isolated component","shell-version":["51"]}

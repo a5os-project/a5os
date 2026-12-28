@@ -8,7 +8,6 @@ pub enum Action {
     Copy(Answer),
     File(FileHit),
     Panel(&'static str, &'static str),
-    Updates,
     Power(&'static str, &'static str),
     Terminal(String),
     Cancel,
@@ -20,7 +19,6 @@ pub enum Action {
 // The panel argument is always a known A5OS Settings route.
 pub fn shortcut(query: &str) -> Option<Action> {
     let (label, route) = match query.to_ascii_lowercase().as_str() {
-        "update" | "check for updates" => return Some(Action::Updates),
         "restart" | "reboot" => return Some(Action::Power("Restart", "--reboot")),
         "shutdown" | "power off" => return Some(Action::Power("Power Off", "--power-off")),
         "logout" | "log out" => return Some(Action::Power("Log Out", "--logout")),
@@ -35,7 +33,8 @@ pub fn shortcut(query: &str) -> Option<Action> {
         "wifi" | "wi-fi" => ("Wi-Fi", "wifi"),
         "volume" | "sound" => ("Sound", "sound"),
         "display" | "displays" => ("Displays", "display"),
-        "background" | "appearance" | "wallpaper" => ("Appearance", "background"),
+        "wallpaper" => ("Wallpaper", "wallpaper"),
+        "background" | "appearance" => ("Appearance", "background"),
         "dock" => ("Dock", "dock"),
         "workspaces" => ("Workspaces", "workspaces"),
         "keyboard" | "shortcuts" => ("Shortcuts", "shortcuts"),
@@ -43,7 +42,7 @@ pub fn shortcut(query: &str) -> Option<Action> {
         "privacy" => ("Privacy", "privacy"),
         "power" => ("Power", "power"),
         "system" => ("System", "system"),
-        "updates" => ("Updates", "updates"),
+        "update" | "updates" | "check for updates" => ("Updates", "updates"),
         "developer" => ("Developer", "developer"),
         "about" => ("About", "about"),
         _ => return None,
@@ -65,11 +64,6 @@ impl Action {
             ),
             Self::File(hit) => ("text-x-generic-symbolic", &hit.name, &hit.folder),
             Self::Panel(label, _) => ("preferences-system-symbolic", label, "Settings"),
-            Self::Updates => (
-                "software-update-available-symbolic",
-                "Check for updates",
-                "Software Updater",
-            ),
             Self::Power(label, _) => ("system-shutdown-symbolic", label, "GNOME confirmation"),
             Self::Terminal(command) => ("utilities-terminal-symbolic", command, "Terminal"),
             Self::Cancel => ("go-previous-symbolic", "Cancel", "Esc"),
@@ -92,7 +86,6 @@ impl Action {
             Self::Copy(_) => ("Copy result", Some("Copy equation")),
             Self::File(_) => ("Open", Some("Show in Files")),
             Self::Panel(..) => ("Open Settings", None),
-            Self::Updates => ("Check for updates", Some("Update settings")),
             Self::Power(..) if review => ("Ask GNOME to confirm", None),
             Self::Terminal(_) if review => ("Run in Terminal", None),
             Self::Power(..) | Self::Terminal(_) => ("Review", None),
@@ -108,7 +101,6 @@ impl Action {
     pub fn launch(&self) -> Result<(), &'static str> {
         let argv: &[&str] = match self {
             Self::Panel(_, route) => &["a5os-settings", route],
-            Self::Updates => &["update-manager"],
             Self::Power(_, flag) => &["gnome-session-quit", flag],
             Self::Terminal(text) => &[
                 "ghostty",
