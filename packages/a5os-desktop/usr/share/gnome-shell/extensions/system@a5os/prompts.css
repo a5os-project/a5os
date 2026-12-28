@@ -1,0 +1,78 @@
+/* Native Shell prompts. Keep the theme's focus rings, warning colors and
+ * insensitive actions, including in high contrast. */
+.modal-dialog.prompt-dialog {
+    border-radius: 16px;
+    margin: 0 12px;
+    padding: 20px;
+    spacing: 12px;
+}
+.prompt-dialog .modal-dialog-content-box {
+    padding-top: 0;
+    spacing: 16px;
+}
+.prompt-dialog .message-dialog-content {
+    spacing: 12px;
+}
+.prompt-dialog .message-dialog-title {
+    font-size: 1.32em;
+    font-weight: 700;
+}
+.prompt-dialog .message-dialog-title.lightweight {
+    font-size: 1.18em;
+}
+.prompt-dialog .polkit-dialog-user-layout {
+    spacing: 6px;
+    margin-bottom: 2px;
+}
+.prompt-dialog .polkit-dialog-user-layout .user-icon {
+    icon-size: 52px;
+}
+.prompt-dialog .polkit-dialog-user-label {
+    font-weight: 600;
+}
+.prompt-dialog .prompt-dialog-password-layout {
+    spacing: 6px;
+}
+.prompt-dialog .prompt-dialog-password-entry {
+    padding: 10px 12px;
+    border-radius: 10px;
+}
+.prompt-dialog .prompt-dialog-error-label,
+.prompt-dialog .prompt-dialog-info-label,
+.prompt-dialog .prompt-dialog-null-label {
+    margin: 0;
+    padding: 4px 6px;
+    font-size: 0.91em;
+}
+.prompt-dialog .modal-dialog-button-box .modal-dialog-button {
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.a5os-prompts-dark .modal-dialog.prompt-dialog {
+    background-color: #17171f;
+    color: #f7f7fa;
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.a5os-prompts-light .modal-dialog.prompt-dialog {
+    background-color: #f7f7fa;
+    color: #24242e;
+    border: 1px solid rgba(37,34,53,0.15);
+    box-shadow: 0 6px 18px rgba(34,24,49,0.20);
+}
+.a5os-prompts-dark .prompt-dialog .message-dialog-description {
+    color: #bdbdc8;
+}
+.a5os-prompts-light .prompt-dialog .message-dialog-description {
+    color: #595963;
+}
+.a5os-prompts-dark .prompt-dialog .polkit-dialog-user-layout .user-icon {
+    color: #ff9566;
+    background-color: #492f29;
+}
+.a5os-prompts-light .prompt-dialog .polkit-dialog-user-layout .user-icon {
+    color: #a23e0c;
+    background-color: #ffe3d5;
+}

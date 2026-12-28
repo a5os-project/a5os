@@ -111,7 +111,15 @@ cargo build --locked --release
 
 The standalone installer writes `~/.local/bin/harbor` and its private helper in `~/.local/lib/harbor/` and registers its launcher, icon, GNOME Shell search provider and D-Bus service under the user data directory. It leaves the existing default folder handler in place. Files settings, favorites and tracking records live in `$XDG_CONFIG_HOME/harbor`, normally `~/.config/harbor`. Explicit bookmark edits write `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`. Importing favorites reads a disposable copy of the GNOME database.
 
-For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor`, `/usr/lib/harbor/harbor-extension-host` and the desktop files. `a5os-desktop` depends on `a5os-harbor` and supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. The transformation removes Nautilus and retires Desktop Icons. GTK handles portal file dialogs. A folder named Desktop remains accessible from Home and can be bookmarked like any other folder. A user’s explicit preferences override system defaults.
+For distribution, run `./a5os build` from the [A5OS root](../README.md). The [Debian builder](scripts/build-deb) stages `/usr/bin/harbor`, `/usr/lib/harbor/harbor-extension-host` and the desktop files. `a5os-desktop` depends on `a5os-harbor` and supplies the Ubuntu session's folder association, dock pin, search defaults and FileManager1 activation. The transformation removes Nautilus and retires Desktop Icons. A folder named Desktop remains accessible from Home and can be bookmarked like any other folder. A user’s explicit preferences override system defaults.
+
+## Portal file dialogs
+
+The Debian package registers the `harbor` backend for `org.freedesktop.impl.portal.FileChooser`. When the session selects it, D-Bus starts `/usr/bin/harbor --portal` separately from Files. The standalone installer leaves the session's portal configuration alone.
+
+Open, Attach and Save reuse the Files list, breadcrumbs, local bookmarks and appearance. Use **Ctrl+L** to enter a path, **Alt+Up** for the parent folder, **Ctrl+H** for hidden files and **Ctrl+Enter** to accept. When an app allows multiple selections, use **Ctrl** or **Shift** while selecting. Save asks before replacing an existing file. Saving several attachments at once chooses a destination and adds a number to conflicting names.
+
+Only the desktop portal can request a dialog or close its request. Files returns local file URIs to the broker, including paths on mounted storage. The broker handles sandbox permissions and document exports. The chooser does not load file manager plugins, launch files or write the selected documents.
 
 ## Verification
 
@@ -130,7 +138,7 @@ tests/jobs.sh
 for mode in basic groups filters content archive folder-view remote remote-auth remote-archive hover preview; do
     tests/desktop.sh target/release/harbor "$mode"
 done
-for test in defaults integration drops wayland wayland-drop inspector properties layout tailscale tailscale-sftp extensions extension-ui archive-open archive-password gnome-stars; do
+for test in defaults integration portal portal-wayland drops wayland wayland-drop inspector properties layout tailscale tailscale-sftp extensions extension-ui archive-open archive-password gnome-stars; do
     tests/"$test".sh target/release/harbor
 done
 (cd .. && ./a5os build && bash tests/harbor-default.sh)
@@ -140,7 +148,7 @@ The Trash, GVfs, clipboard and jobs commands exercise all eight opt-in Rust test
 
 Run `tests/cut.sh --release` for five timings with 8,000 empty ZIP files. The collection test measures list loading, the extraction eligibility check for 500 selected rows, one preview selection step and a filename search. It excludes window rendering, preview decoding and extraction.
 
-Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, PyGObject, Python Cairo, Poppler and ImageMagick. Extension fixtures require a C compiler, binutils and GIO development files. The sidebar test uses a stub Tailscale CLI and local VFS. The SFTP test runs an isolated loopback server and requires rootless Podman, OpenSSH client, GVfs backends and `python3-asyncssh`. The UI tests also require AT-SPI. For screenshots set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
+Desktop tests create temporary homes and private D-Bus sessions. The X11 suite requires Xvfb, xauth, Openbox, xdotool, xprop, xmessage, PyGObject, Python Cairo, Poppler and ImageMagick. Extension fixtures require a C compiler, binutils and GIO development files. The sidebar test uses a stub Tailscale CLI and local VFS. The SFTP test runs an isolated loopback server and requires rootless Podman, OpenSSH client, GVfs backends and `python3-asyncssh`. The UI tests also require AT-SPI. For screenshots set `HARBOR_SCREENSHOTS` to an absolute output directory. Network tests use a disposable loopback WebDAV server. The Wayland tests run headless GNOME Shell with private Mutter input and AT-SPI. The defaults tests expect the surrounding A5OS project.
 
 ## GNOME Files 51 compatibility
 

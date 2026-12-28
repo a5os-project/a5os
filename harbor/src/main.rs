@@ -6,6 +6,7 @@ mod index;
 mod ops;
 mod ownership;
 mod places;
+mod portal;
 mod rename;
 mod state;
 mod view;
@@ -18,6 +19,19 @@ use window::Browser;
 
 fn main() -> glib::ExitCode {
     glib::set_application_name("Files");
+    // A separate D-Bus service process, with no browser actions or extensions.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--portal")
+    {
+        return match portal::run() {
+            Ok(()) => glib::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Harbor file chooser: {error}");
+                glib::ExitCode::FAILURE
+            }
+        };
+    }
     let app = adw::Application::builder()
         .application_id("io.github.andershfranzen.Harbor")
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN)
@@ -63,40 +77,9 @@ fn main() -> glib::ExitCode {
     // request can otherwise reach the connection during GTK startup.
     let _bus = desktop::register(&app, config.clone())
         .map_err(|e| eprintln!("Desktop integration unavailable: {e}"));
-    app.connect_startup(move |_| {
+    app.connect_startup(|_| {
         extensions::discover();
-        let css = gtk::CssProvider::new();
-        let display = gtk::gdk::Display::default().unwrap();
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-        let style = adw::StyleManager::for_display(&display);
-        // The standalone file manager also runs without an A5OS installation.
-        let chrome = glib::system_data_dirs()
-            .iter()
-            .find_map(|dir| {
-                std::fs::read_to_string(dir.join("themes/A5OS/gtk-4.0/windows.css")).ok()
-            })
-            .unwrap_or_default();
-        let light = [
-            chrome.as_str(),
-            include_str!("style.css"),
-            include_str!("horizon.css"),
-        ]
-        .join("\n");
-        let dark = format!("{light}\n{}", include_str!("dark.css"));
-        let refresh = move |style: &adw::StyleManager| {
-            css.load_from_string(match (style.is_high_contrast(), style.is_dark()) {
-                (true, _) => include_str!("style.css"),
-                (false, true) => &dark,
-                (false, false) => &light,
-            });
-        };
-        refresh(&style);
-        style.connect_dark_notify(refresh.clone());
-        style.connect_high_contrast_notify(refresh);
+        install_style();
     });
     let settings = config.clone();
     app.connect_activate(move |app| {
@@ -161,4 +144,37 @@ fn main() -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     app.run()
+}
+
+fn install_style() {
+    let css = gtk::CssProvider::new();
+    let display = gtk::gdk::Display::default().unwrap();
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let style = adw::StyleManager::for_display(&display);
+    // The standalone file manager also runs without an A5OS installation.
+    let chrome = glib::system_data_dirs()
+        .iter()
+        .find_map(|dir| std::fs::read_to_string(dir.join("themes/A5OS/gtk-4.0/windows.css")).ok())
+        .unwrap_or_default();
+    let light = [
+        chrome.as_str(),
+        include_str!("style.css"),
+        include_str!("horizon.css"),
+    ]
+    .join("\n");
+    let dark = format!("{light}\n{}", include_str!("dark.css"));
+    let refresh = move |style: &adw::StyleManager| {
+        css.load_from_string(match (style.is_high_contrast(), style.is_dark()) {
+            (true, _) => include_str!("style.css"),
+            (false, true) => &dark,
+            (false, false) => &light,
+        });
+    };
+    refresh(&style);
+    style.connect_dark_notify(refresh.clone());
+    style.connect_high_contrast_notify(refresh);
 }

@@ -146,29 +146,9 @@ fn channel(source: &str) -> &'static str {
     }
 }
 
-pub fn updates(page: &adw::PreferencesPage) {
-    let updates = group(page, "Software Updates");
-    updates.set_description(Some("Review updates from your configured Ubuntu and A5OS package sources before installing them."));
-    launch(
-        &updates,
-        "Software Updater",
-        "Check for updates in Ubuntu Software Updater",
-        "/usr/bin/update-manager",
-        &[],
-    );
-    let sources = group(page, "A5OS Packages");
-    let suite = match fs::read_to_string("/etc/apt/sources.list.d/a5os.sources") {
-        Ok(source) => channel(&source),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "No managed source file found",
-        Err(_) => "Could not read the managed source file",
-    };
-    info(&sources, "Configured APT Suite", suite);
-    info(
-        &sources,
-        "Source Installations",
-        "In your A5OS checkout, run ./a5os updates to preview changes using cached APT indexes.",
-    );
-}
+mod packagekit;
+mod updates;
+pub use updates::updates;
 
 pub fn developer(page: &adw::PreferencesPage) {
     let tools = group(page, "Development Tools");

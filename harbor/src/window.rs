@@ -36,6 +36,51 @@ impl Tab {
         !self.query.borrow().is_empty() || self.filters.get() != (0, 0)
     }
 }
+pub(crate) fn breadcrumbs(
+    crumbs: &gtk::Box,
+    dir: &gio::File,
+    wire: impl Fn(&gtk::Button, gio::File),
+) {
+    while let Some(c) = crumbs.first_child() {
+        crumbs.remove(&c);
+    }
+    let mut path = vec![dir.clone()];
+    while path.len() < 128 {
+        let f = path.last().unwrap();
+        if f.equal(&home()) {
+            break;
+        }
+        if let Some(p) = f.parent() {
+            path.push(p)
+        } else {
+            break;
+        }
+    }
+    for (i, f) in path.into_iter().rev().enumerate() {
+        if i > 0 {
+            let arrow = gtk::Image::from_icon_name("go-next-symbolic");
+            arrow.add_css_class("separator");
+            arrow.set_pixel_size(12);
+            crumbs.append(&arrow);
+        }
+        let btn = gtk::Button::new();
+        btn.add_css_class("flat");
+        if f.equal(dir) {
+            btn.add_css_class("current");
+        }
+        btn.set_tooltip_text(Some(&f.parse_name()));
+        let label = gtk::Label::builder()
+            .width_chars((name(&f).chars().count() as i32).min(24))
+            .label(name(&f))
+            .max_width_chars(28)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .build();
+        btn.set_child(Some(&label));
+        wire(&btn, f);
+        crumbs.append(&btn);
+    }
+}
+
 pub struct Browser {
     window: adw::ApplicationWindow,
     settings: Config,
@@ -1426,50 +1471,15 @@ impl Browser {
         if t.searching() {
             self.bar.set_visible_child_name("search");
         }
-        while let Some(c) = self.crumbs.first_child() {
-            self.crumbs.remove(&c);
-        }
-        let mut path = vec![dir.clone()];
-        while path.len() < 128 {
-            let f = path.last().unwrap();
-            if f.equal(&home()) {
-                break;
-            }
-            if let Some(p) = f.parent() {
-                path.push(p)
-            } else {
-                break;
-            }
-        }
-        for (i, f) in path.into_iter().rev().enumerate() {
-            if i > 0 {
-                let arrow = gtk::Image::from_icon_name("go-next-symbolic");
-                arrow.add_css_class("separator");
-                arrow.set_pixel_size(12);
-                self.crumbs.append(&arrow);
-            }
-            let btn = gtk::Button::new();
-            btn.add_css_class("flat");
-            if f.equal(&dir) {
-                btn.add_css_class("current");
-            }
-            btn.set_tooltip_text(Some(&f.parse_name()));
-            let label = gtk::Label::builder()
-                .width_chars((name(&f).chars().count() as i32).min(24))
-                .label(name(&f))
-                .max_width_chars(28)
-                .ellipsize(gtk::pango::EllipsizeMode::Middle)
-                .build();
-            btn.set_child(Some(&label));
-            self.wire_path(&btn, &f);
+        breadcrumbs(&self.crumbs, &dir, |btn, f| {
+            self.wire_path(btn, &f);
             let weak = Rc::downgrade(self);
             btn.connect_clicked(move |_| {
                 if let Some(b) = weak.upgrade() {
                     b.go(f.clone());
                 }
             });
-            self.crumbs.append(&btn);
-        }
+        });
         self.status(&t);
     }
     fn status(&self, t: &Tab) {

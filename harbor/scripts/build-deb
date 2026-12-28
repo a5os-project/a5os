@@ -27,6 +27,8 @@ cat > "$share/dbus-1/services/$id.service" <<SERVICE
 Name=$id
 Exec=/usr/bin/harbor --gapplication-service
 SERVICE
+install -Dm644 data/org.freedesktop.impl.portal.desktop.harbor.service -t "$share/dbus-1/services/"
+install -Dm644 data/harbor.portal -t "$share/xdg-desktop-portal/portals/"
 echo 'Source: a5os-harbor' > "$tmp/debian/control"
 deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/harbor" -e"$pkg/usr/lib/harbor/harbor-extension-host")
 cat > "$pkg/DEBIAN/control" <<CONTROL

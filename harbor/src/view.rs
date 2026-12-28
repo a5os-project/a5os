@@ -662,7 +662,7 @@ struct Inner {
     filtered: gtk::FilterListModel,
     single_click: Cell<bool>,
     syncing_sort: Cell<bool>,
-    selection: gtk::MultiSelection,
+    selection: gtk::SelectionModel,
     callback: RefCell<Option<Callback>>,
     folder: RefCell<Option<gio::File>>,
     monitor: RefCell<Option<gio::FileMonitor>>,
@@ -675,6 +675,15 @@ struct Inner {
     hover: Cell<bool>,
     drag: gtk::DragSource,
     drop_target: gtk::DropTarget,
+}
+
+impl Inner {
+    fn tree(&self) -> Option<gtk::TreeListModel> {
+        self.selection
+            .downcast_ref::<gtk::MultiSelection>()?
+            .model()
+            .and_downcast()
+    }
 }
 
 impl Drop for Inner {
@@ -696,11 +705,28 @@ pub struct View(Rc<Inner>);
 
 impl View {
     pub fn new() -> Self {
+        Self::build(true, true)
+    }
+
+    pub fn chooser(multiple: bool) -> Self {
+        Self::build(multiple, false)
+    }
+
+    fn build(multiple: bool, browser: bool) -> Self {
         let source = gio::ListStore::new::<glib::BoxedAnyObject>();
         let filtered = gtk::FilterListModel::new(Some(source.clone()), None::<gtk::Filter>);
         let sorted =
             gtk::SortListModel::new(Some(filtered.clone()), Some(sorter("name", false, true)));
-        let selection = gtk::MultiSelection::new(Some(sorted.clone()));
+        let selection = if multiple {
+            gtk::MultiSelection::new(Some(sorted.clone())).upcast::<gtk::SelectionModel>()
+        } else {
+            gtk::SingleSelection::builder()
+                .autoselect(false)
+                .can_unselect(true)
+                .model(&sorted)
+                .build()
+                .upcast()
+        };
         let root = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
         // Animate a single composited surface. Keep the actual list in
         // place for hit testing, drag targets, scrolling and keyboard focus.
@@ -772,8 +798,22 @@ impl View {
                     }
                 });
             });
-        this.install_input();
-        this.set_layout(false, 80, "name", false, true);
+        if browser {
+            this.install_input();
+            this.set_layout(false, 80, "name", false, true);
+        } else {
+            // The chooser only selects files. Never start a transfer or accept drops.
+            this.configure(
+                &["size".into(), "type".into(), "modified".into()],
+                false,
+                0,
+                false,
+                false,
+                "never",
+            );
+            this.set_detailed_dates(false);
+            this.set_layout(true, 48, "name", false, true);
+        }
         this
     }
 
@@ -919,12 +959,7 @@ impl View {
     }
 
     fn tree_key(&self, expand: bool) -> bool {
-        let Some(tree) = self
-            .0
-            .selection
-            .model()
-            .and_downcast::<gtk::TreeListModel>()
-        else {
+        let Some(tree) = self.0.tree() else {
             return false;
         };
         let bits = self.0.selection.selection();
@@ -985,6 +1020,10 @@ impl View {
             let row = entry(&obj);
             Some((row.file.clone(), row.folder))
         })
+    }
+
+    pub fn selection_count(&self) -> u64 {
+        self.0.selection.selection().size()
     }
 
     pub fn selected(&self) -> Vec<gio::File> {
@@ -1103,17 +1142,14 @@ impl View {
     }
 
     fn setup_tree(&self, enabled: bool) {
-        if enabled
-            == self
-                .0
-                .selection
-                .model()
-                .is_some_and(|model| model.is::<gtk::TreeListModel>())
-        {
+        let Some(selection) = self.0.selection.downcast_ref::<gtk::MultiSelection>() else {
+            return;
+        };
+        if enabled == self.0.tree().is_some() {
             return;
         }
         if !enabled {
-            self.0.selection.set_model(Some(&self.0.sorted));
+            selection.set_model(Some(&self.0.sorted));
             return;
         }
         let weak = Rc::downgrade(&self.0);
@@ -1159,7 +1195,7 @@ impl View {
                 .build();
             Some(sorted.upcast())
         });
-        self.0.selection.set_model(Some(&tree));
+        selection.set_model(Some(&tree));
         let weak = Rc::downgrade(&self.0);
         tree.connect_items_changed(move |_, _, _, _| {
             if let Some(inner) = weak.upgrade() {
@@ -1184,6 +1220,17 @@ impl View {
                     item.folder,
                 )
         });
+        self.apply_filter(filter);
+    }
+
+    pub fn chooser_filter(&self, folders: bool, filter: Option<gtk::FileFilter>) {
+        self.apply_filter(gtk::CustomFilter::new(move |item| {
+            let item = entry(item);
+            item.folder || (!folders && filter.as_ref().is_none_or(|f| f.match_(&item.info)))
+        }));
+    }
+
+    fn apply_filter(&self, filter: gtk::CustomFilter) {
         let selected = self.selected();
         self.0.filtered.set_filter(Some(&filter));
         self.restore(&selected, false);
@@ -1222,10 +1269,7 @@ impl View {
                         inner.hidden.get(),
                         &inner.query.borrow(),
                     );
-                    if list
-                        && let Some(tree) =
-                            inner.selection.model().and_downcast::<gtk::TreeListModel>()
-                    {
+                    if list && let Some(tree) = inner.tree() {
                         let expander = gtk::TreeExpander::new();
                         expander.set_list_row(tree.row(item.position()).as_ref());
                         expander.set_child(Some(&tile));
@@ -1310,7 +1354,7 @@ impl View {
             self.setup_tree(list && options.tree);
             let widget: gtk::Widget = if list {
                 let list = gtk::ColumnView::new(Some(self.0.selection.clone()));
-                list.set_enable_rubberband(true);
+                list.set_enable_rubberband(self.0.selection.is::<gtk::MultiSelection>());
                 list.set_show_row_separators(true);
                 list.set_single_click_activate(self.0.single_click.get());
                 let extra = crate::extensions::columns();
@@ -1645,12 +1689,7 @@ impl View {
     // root store would discard every expanded node and its selected descendants.
     fn replace_entries(&self, mut incoming: Vec<glib::BoxedAnyObject>) {
         let store = &self.0.source;
-        if !self
-            .0
-            .selection
-            .model()
-            .is_some_and(|model| model.is::<gtk::TreeListModel>())
-        {
+        if self.0.tree().is_none() {
             store.splice(0, store.n_items(), &incoming);
             return;
         }

@@ -91,12 +91,106 @@ pub fn service_controls(log: &str) {
             row.title() == "Display Scale" && row.selected() == 2
         })
     });
-    open("bluetooth");
-    click("Search");
-    check("StartDiscovery");
-    click("Pair");
-    check("Pair");
-    check("StopDiscovery");
+    let device_action = |label: &str| {
+        wait(label, || {
+            find(&window.visible_dialog()?, &|button: &gtk::Button| {
+                button.is_sensitive() && button.label().as_deref() == Some(label)
+            })
+        })
+        .emit_clicked();
+    };
+    let select_headphones = || {
+        open("bluetooth");
+        click("Search");
+        check("StartDiscovery");
+        let headphones = wait("nearby headphones", || {
+            find(&window, &|row: &adw::ActionRow| {
+                row.title() == "Studio Headphones"
+            })
+        });
+        ActionRowExt::activate(&headphones);
+        wait("device details", || window.visible_dialog())
+    };
+    select_headphones();
+    assert!(!logged("Pair 1"));
+    device_action("Pair");
+    check("Pair 1");
+    check("RegisterAgent 1");
+    wait("confirmation code", || {
+        find(&window, &|label: &gtk::Label| label.text() == "023456")
+    });
+    // Changing sections must release both the pending request and discovery.
+    open("vpn");
+    check("CancelPairing 1");
+    check("Prompt canceled 1");
+    check("UnregisterAgent 1");
+    check("StopDiscovery 1");
+    wait("dismissed device details", || {
+        window.visible_dialog().is_none().then_some(())
+    });
+    let device = select_headphones();
+    let feedback = |message: &str| {
+        wait(message, || {
+            find(&device, &|label: &gtk::Label| {
+                label.text().contains(message)
+            })
+        })
+    };
+    feedback("02:00:00:9A:74:EF");
+    device_action("Pair");
+    check("Pair 2");
+    check("Passkey displayed");
+    feedback("000345");
+    device_action("Cancel Pairing");
+    check("CancelPairing 2");
+    check("UnregisterAgent 2");
+    feedback("Pairing canceled");
+    device_action("Try Again");
+    check("Pair 3");
+    check("Unrelated sender rejected");
+    check("Unrelated device rejected");
+    check("UnregisterAgent 3");
+    feedback("Pairing declined");
+    device_action("Try Again");
+    check("Pair 4");
+    feedback("023456");
+    assert!(!logged("Confirmed 4"));
+    device_action("Codes Match");
+    check("Confirmed 4");
+    for (name, invalid, valid) in [("Passkey", "1234567", "001234"), ("PIN", "a b", "aB07")] {
+        let input = wait(name, || {
+            find(&device, &|entry: &gtk::Entry| {
+                entry.placeholder_text().as_deref() == Some(name)
+            })
+        });
+        input.set_text(invalid);
+        assert!(
+            find(&device, &|button: &gtk::Button| {
+                button.label().as_deref() == Some("Submit") && !button.is_sensitive()
+            })
+            .is_some()
+        );
+        input.set_text(valid);
+        if name == "Passkey" {
+            input.emit_activate();
+        } else {
+            device_action("Submit");
+        }
+        assert!(input.text().is_empty());
+    }
+    check("UnregisterAgent 4");
+    check("StopDiscovery 4");
+    feedback("Headphones · Paired");
+    device_action("Connect");
+    check("Connect headphones");
+    feedback("Headphones · Connected");
+    device_action("Disconnect");
+    check("Disconnect headphones");
+    feedback("Headphones · Paired");
+    device.close();
+    wait("closed device details", || {
+        device.root().is_none().then_some(())
+    });
     open("vpn");
     click("Connect");
     check("ActivateConnection /profile");
@@ -180,5 +274,65 @@ pub fn service_controls(log: &str) {
     })
     .emit_clicked();
     check("cancel Office-13");
+    open("updates");
+    let status = |text: &str| {
+        wait(text, || {
+            find(&window, &|label: &gtk::Label| {
+                label.text() == text && label.is_visible()
+            })
+        })
+    };
+    status("Software Updates");
+    assert!(!logged("RefreshCache"));
+    click("Check for Updates");
+    check("RefreshCache");
+    status("3 Updates Available");
+    let security = find(&window, &|row: &adw::ExpanderRow| {
+        row.title() == "libssl3t64"
+    })
+    .unwrap();
+    assert_eq!(
+        security.subtitle(),
+        "Security update  ·  3.6.1-2ubuntu1 → 3.6.1-2ubuntu2"
+    );
+    let files = find(&window, &|row: &adw::ExpanderRow| {
+        row.title() == "a5os-harbor"
+    })
+    .unwrap();
+    files.set_expanded(true);
+    assert!(
+        find(&files, &|row: &adw::ActionRow| row.title()
+            == "Files & archive manager")
+        .is_some()
+    );
+    click("Install Updates");
+    respond("Cancel");
+    assert!(!logged("UpdatePackages"));
+    let install = || {
+        click("Install Updates");
+        respond("Install");
+    };
+    install();
+    check("UpdatePackages");
+    open("about");
+    open("updates");
+    status("Downloading packages and metadata…");
+    wait("live transaction", || {
+        find(&window, &|bar: &gtk::ProgressBar| {
+            bar.is_visible() && bar.fraction() == 0.42
+        })
+    });
+    click("Cancel");
+    check("Cancel transaction");
+    status("Update Cancelled");
+    click("Check for Updates");
+    install();
+    status("Authorization was denied. Check again to retry.");
+    click("Check for Updates");
+    install();
+    status("Updates Installed");
+    status("Restart Required");
+    click("Check for Updates");
+    status("You’re Up to Date");
     window.close();
 }
