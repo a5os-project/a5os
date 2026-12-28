@@ -51,8 +51,13 @@ def check_file_icons(theme, root):
                'folder-download', 'folder-music', 'folder-pictures', 'folder-projects',
                'folder-videos', 'folder-publicshare', 'folder-templates', 'folder-remote',
                'folder-bookmarks', 'folder-saved-search', 'user-home', 'user-desktop')
-    files = ('text-plain', 'text-x-script', 'application-pdf', 'application-zip',
-             'package-x-generic', 'image-jpeg', 'audio-mpeg', 'video-mp4', 'emblem-symbolic-link')
+    files = ('unknown', 'text-plain', 'text-x-script', 'text-markdown', 'text-html',
+             'application-pdf', 'application-zip', 'package-x-generic', 'application-x-executable',
+             'image-jpeg', 'audio-mpeg', 'video-mp4', 'font-otf', 'application-x-bittorrent',
+             'x-office-document', 'x-office-presentation', 'x-office-spreadsheet',
+             'x-office-drawing', 'text-calendar', 'text-vcard', 'application-certificate',
+             'application-x-firmware', 'application-x-addon', 'application-x-appliance',
+             'application-rss+xml', 'inode-symlink')
 
     def pixels(name, size):
         icon = theme.lookup_icon(name, None, size, 1, Gtk.TextDirection.LTR, 0)
@@ -64,8 +69,19 @@ def check_file_icons(theme, root):
     # Real sidebar, chooser, list and grid sizes. Catch accidental fallback
     # to the same unmarked folder and badges that disappear when scaled down.
     for size in (16, 20, 24, 32, 48, 80):
-        for names in (folders, files):
-            assert len({pixels(name, size) for name in names}) == len(names), (names, size)
+        assert len({pixels(name, size) for name in folders}) == len(folders)
+        # Compare shapes below the fold. A tint alone must not be enough to
+        # distinguish two formats, or hide a missing mark on small sheets.
+        blank = pixels('unknown', size)
+        start = (size * 6 // 16) * size * 4
+        masks = {}
+        for name in files:
+            image = pixels(name, size)
+            mask = bytes(image[i:i+4] != blank[i:i+4] for i in range(start, len(image), 4))
+            assert mask not in masks, (name, masks.get(mask), size)
+            masks[mask] = name
+        assert pixels('application-zip', size) == pixels('application-x-compressed-tar', size)
+        assert pixels('emblem-symbolic-link', size) != pixels('inode-symlink', size)
         assert pixels('inode-directory', size) == pixels('folder', size)
         assert pixels('folder-visiting', size) == pixels('folder-open', size)
         assert pixels('user-trash', size) != pixels('user-trash-full', size)

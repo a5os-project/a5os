@@ -111,9 +111,13 @@ The [folder family](../../harbor/docs/grid.png) shares a terracotta tab,
 a cream paper edge and an apricot pocket with the [Files launcher](../data/org.a5os.Files.svg).
 Reserve the sunrise for the launcher. Reuse the sidebar symbol on each
 special folder. For actions such as New Folder, put only the plus sign on
-the pocket. [File types](../../harbor/docs/file-types.png) use a folded
-sheet with a contrasting mark that remains visible without a thumbnail.
-The icon tests compare the rendered variants at 16, 20, 24, 32, 48 and 80 px.
+the pocket.
+
+[File icons](../../harbor/docs/file-types.png) use light paper with a
+colored fold and a matching symbol. Keep the shape recognizable at 16 px.
+For instance, PDFs have a red ribbon, archives have a zipper and spreadsheets
+have four cells. Empty and unknown files use a blank sheet. The icon tests
+compare the shapes below the fold at 16, 20, 24, 32, 48 and 80 px.
 
 ## Verification
 

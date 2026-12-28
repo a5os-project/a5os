@@ -256,6 +256,34 @@ def places(root, icons):
     write(root, 'avatar-default', tile(icons['avatar-default'], '527fca'), 64)
 
 
+def file_marks():
+    # Draw file marks at their final positions on the 16 px sheet. Unlike
+    # symbolic actions, these full-color SVGs can keep their smooth strokes.
+    def line(d, width=1.1):
+        return (f'<path fill="none" stroke="#2e3436" stroke-width="{width}" '
+                f'stroke-linecap="round" stroke-linejoin="round" d="{d}"/>')
+
+    def solid(d):
+        return f'<path fill="#2e3436" d="{d}"/>'
+
+    return {
+        'blank': '',
+        'text': line('M5 6.5h3M5 9h6M5 11.5h5'),
+        'document': line('M5 5h2.5M5 8h6M5 10h6M5 12h4', .95),
+        'code': line('M6.5 7 4.3 9.2 6.5 11.4M9.5 7l2.2 2.2-2.2 2.2'),
+        'terminal': line('M5 6.6 7.6 9 5 11.4M8.5 11.4H11.5'),
+        'pdf': line('M8.72 6.2C8.12 8.82 5.74 12.5 4.53 12.5'
+                    'C3.17 12.5 3.81 10.82 6.64 9.95C9.2 9.15 12.32 8.8 12.32 10.35'
+                    'C12.32 12.36 8.48 10.67 7.3 6.58C6.42 3.39 9.4 3.3 8.72 6.2Z', .88),
+        'zip': (solid('M5.25 1H7V2.6H5.25ZM7 2.6H8.75V4.2H7Z'
+                      'M5.25 4.2H7V5.8H5.25ZM7 5.8H8.75V7.4H7Z')
+                + line('M6.5 8H7.5Q8.45 8 8.6 8.95L8.9 11.2Q9 12.15 8.05 12.15'
+                       'H5.95Q5 12.15 5.1 11.2L5.4 8.95Q5.55 8 6.5 8Z')),
+        'spreadsheet': solid('M4.5 6.5H7V9H4.5ZM8 6.5h3.5V9H8ZM4.5 10H7v2.5H4.5ZM8 10h3.5v2.5H8Z'),
+        'presentation': solid('M7.5 6a3.5 3.5 0 1 0 3.5 3.5H7.5ZM8.5 5.5v3h3a3 3 0 0 0-3-3Z'),
+    }
+
+
 def files(root, icons):
     places(root / 'places', icons)
 
@@ -267,42 +295,47 @@ def files(root, icons):
 
     # Cover every advertised default MIME type as well as GIO's generic aliases.
     types = [
-        ('lines', 'c3cddf', '425371', 'text-x-generic text-x-generic-template text-x-preview text-plain text-x-log application-x-zerosize application-x-generic application-octet-stream unknown'),
-        ('document-edit', 'c4bafb', '503b9c', 'text-markdown text-x-markdown'),
-        ('text-x-script', 'a9bfdc', '293e68', 'text-x-script text-x-generic-script text-x-csrc text-x-chdr text-x-c++src text-x-c++hdr text-x-python text-rust text-x-rust text-x-go text-x-makefile text-css text-javascript application-javascript application-json application-toml application-yaml application-x-shellscript application-xml'),
-        ('web-browser', '9bccff', '214f94', 'text-html application-xhtml+xml'),
-        ('application-x-executable', 'a8afca', '313755', 'application-x-executable application-x-sharedlib application-x-desktop application-x-addon application-x-firmware'),
-        ('image-x-generic', '83d3c4', '155f56', 'image-x-generic image-png image-jpeg image-gif image-svg+xml image-webp image-bmp image-tiff image-avif image-heic image-heif'),
-        ('folder-videos', 'ffac98', '982e21', 'video-x-generic video-mp4 video-x-matroska video-webm video-quicktime video-x-msvideo video-vnd.avi video-mpeg video-ogg video-mp2t'),
-        ('audio-x-generic', 'c5aafb', '542f99', 'audio-x-generic audio-mpeg audio-mp4 audio-flac audio-ogg audio-opus audio-x-wav audio-vnd.wave audio-x-m4a audio-x-vorbis+ogg audio-x-opus+ogg audio-aac'),
-        ('pdf', 'ffaba7', '961d28', 'application-pdf'),
-        ('folder-download', '9bccff', '214f94', 'application-x-bittorrent'),
-        ('zip', 'f4c278', '80421f', 'application-x-archive application-zip application-x-7z-compressed application-vnd.rar application-x-rar application-x-tar application-x-compressed-tar application-gzip application-x-xz application-zstd application-x-bzip application-x-bzip2 application-x-bzip2-compressed-tar application-x-xz-compressed-tar application-x-zstd-compressed-tar application-x-lzip-compressed-tar application-x-lz4-compressed-tar application-x-lzma-compressed-tar application-x-tarz'),
-        ('package-x-generic', 'f4c278', '80421f', 'package-x-generic application-vnd.debian.binary-package application-x-deb application-vnd.snap'),
-        ('lines', '9bccff', '214f94', 'x-office-document x-office-document-template application-msword application-vnd.oasis.opendocument.text application-vnd.openxmlformats-officedocument.wordprocessingml.document'),
-        ('grid', '8dd6b6', '0d6249', 'x-office-spreadsheet x-office-spreadsheet-template text-csv application-vnd.ms-excel application-vnd.oasis.opendocument.spreadsheet application-vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-        ('x-office-presentation', 'ffb89a', '96391f', 'x-office-presentation x-office-presentation-template application-vnd.ms-powerpoint application-vnd.oasis.opendocument.presentation application-vnd.openxmlformats-officedocument.presentationml.presentation'),
-        ('font-x-generic', 'c5aafb', '542f99', 'font-x-generic font-ttf font-otf'),
-        ('security-high', '8dd6b6', '0d6249', 'application-certificate application-pgp-keys'),
-        ('insert-link', '9bccff', '214f94', 'inode-symlink'),
+        ('blank', '8895ad', 'application-x-zerosize application-x-generic application-octet-stream unknown'),
+        ('text', '566885', 'text-x-generic text-x-generic-template text-x-preview text-plain text-x-log'),
+        ('document-edit', '7452c4', 'text-markdown text-x-markdown'),
+        ('code', '356ad1', 'text-x-script text-x-generic-script text-x-csrc text-x-chdr text-x-c++src text-x-c++hdr text-x-python text-rust text-x-rust text-x-go text-x-makefile text-css text-javascript application-javascript application-json application-toml application-yaml application-x-shellscript application-xml'),
+        ('web-browser', '2a75bf', 'text-html application-xhtml+xml'),
+        ('terminal', '42506a', 'application-x-executable application-x-sharedlib application-x-desktop'),
+        ('image-x-generic', '138878', 'image-x-generic image-png image-jpeg image-gif image-svg+xml image-webp image-bmp image-tiff image-avif image-heic image-heif'),
+        ('video-x-generic', 'd6562f', 'video-x-generic video-mp4 video-x-matroska video-webm video-quicktime video-x-msvideo video-vnd.avi video-mpeg video-ogg video-mp2t'),
+        ('audio-x-generic', '8050cb', 'audio-x-generic audio-mpeg audio-mp4 audio-flac audio-ogg audio-opus audio-x-wav audio-vnd.wave audio-x-m4a audio-x-vorbis+ogg audio-x-opus+ogg audio-aac'),
+        ('pdf', 'db2937', 'application-pdf'),
+        ('folder-download', '2476c6', 'application-x-bittorrent'),
+        ('zip', 'b46a11', 'application-x-archive application-zip application-x-7z-compressed application-vnd.rar application-x-rar application-x-tar application-x-compressed-tar application-gzip application-x-xz application-zstd application-x-bzip application-x-bzip2 application-x-bzip2-compressed-tar application-x-xz-compressed-tar application-x-zstd-compressed-tar application-x-lzip-compressed-tar application-x-lz4-compressed-tar application-x-lzma-compressed-tar application-x-tarz'),
+        ('package-x-generic', 'ad6519', 'package-x-generic application-vnd.debian.binary-package application-x-deb application-vnd.snap'),
+        ('document', '2c6ec7', 'x-office-document x-office-document-template application-msword application-vnd.oasis.opendocument.text application-vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        ('spreadsheet', '15835e', 'x-office-spreadsheet x-office-spreadsheet-template text-csv application-vnd.ms-excel application-vnd.oasis.opendocument.spreadsheet application-vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+        ('presentation', 'd06722', 'x-office-presentation x-office-presentation-template application-vnd.ms-powerpoint application-vnd.oasis.opendocument.presentation application-vnd.openxmlformats-officedocument.presentationml.presentation'),
+        ('font-x-generic', '7050b9', 'font-x-generic font-ttf font-otf'),
+        ('security-high', '138369', 'application-certificate application-pgp-keys'),
+        ('insert-link', '346baf', 'inode-symlink'),
+        ('application-x-addon', '7060ac', 'application-x-addon'),
+        ('application-x-firmware', '536584', 'application-x-firmware'),
+        ('application-x-appliance', '536584', 'application-x-appliance'),
+        ('application-rss+xml', 'cb601e', 'application-rss+xml'),
+        ('x-office-calendar', 'c64a58', 'x-office-calendar text-calendar'),
+        ('x-office-address-book', '2774aa', 'x-office-address-book x-office-addressbook text-vcard text-x-vcard vcard'),
+        ('x-office-drawing', '7553bf', 'x-office-drawing application-vnd.oasis.opendocument.graphics'),
     ]
-    # File marks sit directly on the sheet so text and PDF icons don't
-    # repeat a second, smaller document outline.
-    marks = {
-        'lines': shape('M2 3.5h12M2 8h12M2 12.5h7', width=2),
-        'pdf': shape('M1 11.5v-7h1.6a2 2 0 0 1 0 4H1M7 4.5v7h.75c4 0 4-7 0-7Z'
-                     'M12.5 11.5v-7H15M12.5 8h2.1', width=1.5),
-        'zip': shape('M6 9h4v5H6Z', 'M6 0h2v2H6ZM8 2h2v2H8ZM6 4h2v2H6ZM8 6h2v2H8Z', width=2),
-        'grid': shape('M2 2.5h12v11H2ZM2 8h12M7 2.5v11', width=2),
-    }
-    for glyph, paper, ink, names in types:
-        page = (f'<path fill="#{paper}" d="M2 3Q2 1 4 1H9.5L14 5.5V13Q14 15 12 15H4Q2 15 2 13Z"/>'
-                f'<path fill="#{ink}" opacity=".54" d="M9.5 1V4Q9.5 5.5 11 5.5H14Z"/>')
-        mark = marks[glyph] if glyph in marks else icons[glyph]
-        position = 'translate(3.35 4.8) scale(.58)' if glyph == 'pdf' else 'translate(4 5.5) scale(.5)'
-        icon = group(mark.replace('#2e3436', '#' + ink), position)
+    sheet = ('M2 3Q2 1 4 1H9.4Q10 1 10.5 1.5L13.5 4.5Q14 5 14 5.6'
+             'V13Q14 15 12 15H4Q2 15 2 13Z')
+    fold = 'M9.6 1.02Q10.1 1.05 10.5 1.5L13.5 4.5Q13.96 4.93 13.98 5.4H11.1Q9.6 5.4 9.6 3.9Z'
+    marks = file_marks()
+    for glyph, ink, names in types:
+        page = (f'<path fill="#e9edf5" stroke="#bdc7da" stroke-width=".2" d="{sheet}"/>'
+                f'<path fill="#{ink}" opacity=".86" d="{fold}"/>')
+        # Leave space for the fold above reused sidebar and action symbols.
+        mark = marks.get(glyph)
+        if mark is None:
+            mark = group(icons[glyph], 'translate(4.16 5.55) scale(.48)')
+        mark = mark.replace('#2e3436', '#' + ink)
         for name in names.split():
-            write(root / 'mimetypes', name, page + icon, 64)
+            write(root / 'mimetypes', name, page + mark, 64)
 
 
 def build(root):
