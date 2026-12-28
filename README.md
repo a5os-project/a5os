@@ -562,6 +562,8 @@ provides the Ubuntu desktop dependencies and sign-in configuration.
 
 ### Run the checks
 
+Two optional KVM checks cover the installer and migration. Run `agent-job bash installer/tests/vm.sh` for the [two-disk UEFI test](installer/README.md#check-a-build). Run `agent-job bash tests/snap-migration-vm.sh` for [Snap backup and recovery](tests/snap-migration-vm.sh). The latter downloads a signed Ubuntu 26.10 cloud image, uses a disposable guest disk and tests both snapshot sets with a disabled sample app. It uses a Flatpak fixture and needs QEMU, OVMF, Ubuntu’s cloud image keyring and 2 GiB of temporary space.
+
 Use a clean Ubuntu 26.10 Desktop environment with the build dependencies above, ShellCheck, rootless Podman, Xvfb, xauth, PyGObject, GTK 4, libadwaita, GNOME Shell 51, AT-SPI and GnuPG. Include `python3-dbus`, `mutter-common-bin` (for `gdctl`), `accountsservice`, `cups-client` and `colord` for the Settings and desktop tests. Run as an ordinary user. On machines with `agent-job`, prefix heavy build and test commands with it.
 
 ```sh

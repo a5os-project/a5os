@@ -534,11 +534,13 @@ packages. The integration test expects the combined desktop and development
 dependencies locally. It may download `libmpv2`, `gnome-online-accounts-gtk` and dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, Ghostty, its layer shell library and Ptyxis before the offline phase. Keep the host package database
 read-only.
 
-The package fixtures simulate Flatpak and snapd. A private GNOME session exercises the GUI
-without a real login. Neither proves physical device compatibility, Secure
-Boot, a real encrypted-volume unlock or live Snap migration. For changes to
-those flows, use a throwaway VM or authorized test hardware and state what
-you actually exercised. For UI work, try the interaction and inspect captured
+The package fixtures simulate Flatpak and snapd. Run
+`agent-job bash tests/snap-migration-vm.sh` separately to test removal and
+recovery with real snapd and a disabled sample app in a disposable guest.
+A private GNOME session exercises the GUI without a real login. Verify
+physical device compatibility, Secure Boot, encrypted-volume unlock and
+migration of a populated desktop separately. Use a throwaway VM or authorized
+test hardware and state what you exercised. For UI work, try the interaction and inspect captured
 screens at normal and narrow sizes. Keep personal data out of screenshots.
 
 ## Release management
