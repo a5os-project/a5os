@@ -1,160 +1,153 @@
-//! Inspect just one process while its dialog is open. Never signal a thread.
-use crate::process::{self, Target};
-use adw::prelude::*;
-use gtk::{
-    Orientation::{Horizontal, Vertical},
-    gio, glib, pango,
+//! Read-only per-thread CPU history and scheduling details.
+use crate::{
+    inspector::{
+        self,
+        chart::{Chart, History},
+        list::{Kind, List},
+    },
+    process::Target,
 };
-use std::{cell::RefCell, rc::Rc, time::Duration};
-
-fn line() -> (gtk::Box, [gtk::Label; 4]) {
-    let line = gtk::Box::new(Horizontal, 12);
-    line.add_css_class("thread-row");
-    let labels = [0, 9, 13, 9].map(|width| {
-        let label = gtk::Label::builder()
-            .width_chars(width)
-            .hexpand(width == 0)
-            .xalign(if width == 0 { 0. } else { 1. })
-            .ellipsize(pango::EllipsizeMode::End)
-            .build();
-        line.append(&label);
-        label
-    });
-    (line, labels)
-}
+use adw::prelude::*;
+use gtk::glib;
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    fs,
+    path::Path,
+    rc::Rc,
+};
 
 pub fn show(window: &adw::ApplicationWindow, target: Target) {
-    let dialog = adw::Dialog::builder()
-        .title("Threads")
-        .content_width(630)
-        .content_height(500)
-        .build();
-    let toolbar = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
-    let title = adw::WindowTitle::new(
-        "Threads",
-        &format!("{} · PID {}", target.owner.name, target.pid),
-    );
-    header.set_title_widget(Some(&title));
-    toolbar.add_top_bar(&header);
-    let page = gtk::Box::new(Vertical, 10);
-    page.add_css_class("a5os-page");
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search name or thread ID")
-        .build();
-    page.append(&search);
-    let card = gtk::Box::new(Vertical, 0);
-    card.set_css_classes(&["a5os-card", "processes"]);
-    let (columns, labels) = line();
-    columns.add_css_class("titles");
-    for (label, name) in labels.iter().zip(["Thread", "ID", "State", "CPU"]) {
-        label.set_label(name);
+    inspector::open(window, target, "Threads");
+}
+
+pub(crate) fn scheduling(root: &Path, id: u32) -> Option<String> {
+    let dir = root.join("task").join(id.to_string());
+    let stat = fs::read(dir.join("stat")).ok()?;
+    let fields = String::from_utf8_lossy(&stat);
+    let mut fields = fields.rsplit_once(')')?.1.split_ascii_whitespace();
+    let priority = fields.nth(15)?.parse::<i64>().ok()?;
+    let nice = fields.next()?.parse::<i64>().ok()?;
+    let status = fs::read_to_string(dir.join("status")).ok()?;
+    let cpus = status
+        .lines()
+        .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))?
+        .trim();
+    Some(format!(
+        "Priority {priority}  ·  Nice {nice}  ·  CPUs {cpus}"
+    ))
+}
+
+#[derive(Default)]
+struct Histories {
+    by_id: HashMap<u32, History>,
+}
+
+impl Histories {
+    fn update(&mut self, rows: &[[String; 4]]) {
+        let mut old = std::mem::take(&mut self.by_id);
+        for row in rows {
+            let Ok(id) = row[1].parse() else { continue };
+            // Threads::sample emits a dash on a new (TID, start time) pair.
+            // Never transfer a previous occupant's history to a reused ID.
+            let mut history = History::default();
+            if let Some(cpu) = row[3].strip_suffix('%').and_then(|v| v.parse::<f64>().ok()) {
+                history = old.remove(&id).unwrap_or_default();
+                history.push(cpu);
+            }
+            self.by_id.insert(id, history);
+        }
     }
-    card.append(&columns);
-    card.append(&gtk::Separator::new(Horizontal));
-    let store = gio::ListStore::new::<glib::BoxedAnyObject>();
-    let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, object| {
-        let item = object.downcast_ref::<gtk::ListItem>().unwrap();
-        let (row, columns) = line();
-        item.set_child(Some(&row));
-        item.connect_item_notify(move |item| {
-            if let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() {
-                for (column, text) in columns.iter().zip(obj.borrow::<[String; 4]>().iter()) {
-                    column.set_label(text);
-                }
-            }
+}
+
+pub(crate) struct Threads {
+    pub table: Rc<List>,
+    chart: Chart,
+    selected: Cell<Option<u32>>,
+    histories: RefCell<Histories>,
+}
+
+impl Threads {
+    pub fn new(dialog: &adw::Dialog, wake: &inspector::Wake) -> Rc<Self> {
+        let table = List::new(Kind::Threads, dialog);
+        let chart = Chart::new("Thread CPU", true, true);
+        chart.view.set_vexpand(false);
+        table.page.append(&chart.view);
+        let view = Rc::new(Self {
+            table,
+            chart,
+            selected: Cell::new(None),
+            histories: RefCell::default(),
         });
-    });
-    let list = gtk::ListView::new(
-        Some(gtk::NoSelection::new(Some(store.clone()))),
-        Some(factory),
-    );
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&list)
-        .vexpand(true)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .build();
-    card.append(&scroll);
-    page.append(&card);
-    let status = gtk::Label::builder()
-        .label("Reading threads…")
-        .xalign(0.)
-        .css_classes(["a5os-muted", "a5os-caption"])
-        .build();
-    page.append(&status);
-    toolbar.set_content(Some(&page));
-    dialog.set_child(Some(&toolbar));
-    let rows = Rc::new(RefCell::new(Vec::<[String; 4]>::new()));
-    let refresh = glib::clone!(
-        #[strong]
-        rows,
-        #[weak]
-        search,
-        #[strong]
-        status,
-        move || {
-            let text = search.text().trim().to_lowercase();
-            let data = rows.borrow();
-            let visible: Vec<_> = data
-                .iter()
-                .filter(|row| row[1] == text || row[0].to_lowercase().contains(&text))
-                .map(|r| glib::BoxedAnyObject::new(r.clone()))
-                .collect();
-            let offset = scroll.vadjustment().value();
-            store.splice(0, store.n_items(), &visible);
-            scroll.vadjustment().set_value(offset);
-            let count = match visible.len() {
-                0 => "No matching threads".into(),
-                1 => "1 thread".into(),
-                n => format!("{n} threads"),
-            };
-            status.set_label(&format!("{count} · 100% CPU equals one logical processor"));
-        }
-    );
-    search.connect_search_changed(glib::clone!(
-        #[strong]
-        refresh,
-        move |_| refresh()
-    ));
-    search.connect_stop_search(glib::clone!(
-        #[weak]
-        dialog,
-        move |search| {
-            if search.text().is_empty() {
-                dialog.close();
-            } else {
-                search.set_text("");
+        view.table.on_activate(glib::clone!(
+            #[weak]
+            view,
+            #[strong]
+            wake,
+            move |id| {
+                view.selected.set(id.parse().ok());
+                wake.notify();
             }
-        }
-    ));
-    dialog.present(Some(window));
-    let weak = dialog.downgrade();
-    glib::spawn_future_local(async move {
-        let mut sampler = process::Threads::default();
-        let mut delay = Duration::from_millis(250);
-        while weak.upgrade().is_some_and(|d| d.is_mapped()) {
-            let proc = target.clone();
-            let (next, result) = gio::spawn_blocking(move || {
-                let result = sampler.sample(&proc);
-                (sampler, result)
-            })
-            .await
-            .unwrap();
-            sampler = next;
-            match result {
-                Ok(data) => {
-                    rows.replace(data);
-                    refresh();
-                }
-                Err(_) => {
-                    search.set_sensitive(false);
-                    status.set_label("The process exited or its threads are no longer available.");
-                    break;
-                }
+        ));
+        view
+    }
+
+    pub fn unavailable(&self) {
+        self.table.unavailable();
+        self.chart.view.set_visible(false);
+    }
+
+    pub fn selected(&self) -> Option<u32> {
+        self.selected.get()
+    }
+
+    pub fn update(&self, rows: Vec<[String; 4]>, scheduling: Option<(u32, String)>) {
+        self.histories.borrow_mut().update(&rows);
+        let selected = self.selected();
+        let row = rows
+            .iter()
+            .find(|r| r[1].parse::<u32>().ok() == selected)
+            .or_else(|| rows.first());
+        if let Some(row) = row
+            && let Ok(id) = row[1].parse()
+        {
+            if row[3] != "—" {
+                self.selected.set(Some(id));
             }
-            glib::timeout_future(delay).await;
-            delay = Duration::from_secs(1);
+            self.chart.title.set_label(&format!("{} · {id}", row[0]));
+            self.chart.title.set_max_width_chars(26);
+            let detail = scheduling
+                .filter(|(tid, _)| *tid == id)
+                .map(|(_, text)| text);
+            self.chart
+                .detail
+                .set_label(detail.as_deref().unwrap_or("—"));
+            self.chart.detail.set_tooltip_text(detail.as_deref());
+            self.chart.set_history(&self.histories.borrow().by_id[&id]);
+            self.chart.view.set_visible(true);
+        } else {
+            self.chart.view.set_visible(false);
         }
-    });
+        let partial = rows.len() >= 4096;
+        self.table.update(rows, partial);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn history_follows_the_tid_and_resets_on_reuse_or_exit() {
+        let row = |id: &str, cpu: &str| ["worker".into(), id.into(), "Running".into(), cpu.into()];
+        let mut data = Histories::default();
+        data.update(&[row("11", "5.0%"), row("22", "2.0%")]);
+        data.update(&[row("22", "7.0%"), row("11", "—")]);
+        let mut expected = History::default();
+        expected.push(2.);
+        expected.push(7.);
+        assert_eq!(data.by_id[&22], expected);
+        assert_eq!(data.by_id[&11], History::default());
+        data.update(&[]);
+        assert!(data.by_id.is_empty());
+    }
 }
