@@ -6,3 +6,4 @@ interest-noawait /usr/share/wayland-sessions/ubuntu.desktop
 interest-noawait /usr/share/gnome-background-properties/ubuntu-wallpapers.xml
 interest-noawait /usr/share/gnome-background-properties/stonking-wallpapers.xml
 interest-noawait /usr/bin/gnome-control-center
+interest-noawait /etc/xdg/autostart/org.gnome.Evolution-alarm-notify.desktop

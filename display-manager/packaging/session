@@ -124,6 +124,25 @@ def wallpaper(shell=SHELL):
     return result
 
 
+def date_menu(shell=SHELL):
+    reviewed = REVIEWED["date_menu"]
+    module = source("ui/dateMenu.js", shell, reviewed["resource"])
+    # The calendar server activates Evolution even for a hidden, empty agenda.
+    # Let the normal session update replace it on lock and respect privacy.
+    module = replace_block(module, "        if (showEvents)", "\n",
+                           "        if (showEvents && this.menu.isOpen)")
+    module = replace_block(module, "            // Whenever the menu is opened, select today",
+                           "                const now = new Date();", """            if (isOpen) {
+                if (Main.sessionMode.showCalendarEvents &&
+                    this._eventSource instanceof Calendar.EmptyEventSource)
+                    this._setEventSource(this._getEventSource());
+""")
+    result = NOTICE + module
+    if hashlib.sha256(result.encode()).hexdigest() != reviewed["overlay"]:
+        raise SystemExit("Generated date menu overlay differs from reviewed file")
+    return result
+
+
 def prepare(directory):
     # Build time only. Never write executable JavaScript into a user profile.
     for path, data in overlays().items():
@@ -136,6 +155,7 @@ def main():
     if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
         overlays(*sys.argv[2:])
         wallpaper(*sys.argv[2:])
+        date_menu(*sys.argv[2:])
         print("Reviewed Shell resources and A5OS overlays verified.")
         return 0
     if sys.argv[1:2] == ["--stage"] and len(sys.argv) == 3:
@@ -144,7 +164,10 @@ def main():
     if sys.argv[1:2] == ["--wallpaper"] and len(sys.argv) == 3:
         Path(sys.argv[2]).write_text(wallpaper())
         return 0
-    raise SystemExit("Usage: session [--check [libshell] | --stage DIRECTORY | --wallpaper FILE]")
+    if sys.argv[1:2] == ["--date-menu"] and len(sys.argv) == 3:
+        Path(sys.argv[2]).write_text(date_menu())
+        return 0
+    raise SystemExit("Usage: session [--check [libshell] | --stage DIRECTORY | --wallpaper FILE | --date-menu FILE]")
 
 
 if __name__ == "__main__":

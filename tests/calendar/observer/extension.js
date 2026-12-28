@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Calendar from 'resource:///org/gnome/shell/ui/calendar.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
@@ -83,6 +84,7 @@ export default class Probe extends Extension {
         };
         switch (step) {
         case 'start':
+            check(date._eventSource instanceof Calendar.EmptyEventSource, 'no event service before first open');
             this._date = date;
             const seat = global.stage.context.get_backend().get_default_seat();
             this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
@@ -110,6 +112,7 @@ export default class Probe extends Extension {
             send(this._mail, 'Maya Chen', 'Weekend plans for the coast');
             break;
         case 'light':
+            check(date._eventSource instanceof Calendar.DBusEventSource, 'first open requests events');
             check(badge(this._mail)?.text === '3' && !badge(this._calendar), 'collapsed counts');
             check(actions().mapped, 'actions available on first open');
             checkLayout();
@@ -290,6 +293,7 @@ export default class Probe extends Extension {
             Main.sessionMode.pushMode('unlock-dialog');
             break;
         case 'unlock':
+            check(date._eventSource instanceof Calendar.EmptyEventSource, 'no event service on lock');
             check(Main.sessionMode.isLocked && !list.visible && !ext._header && !badge(this._mail),
                 'no private history on lock');
             Main.sessionMode.popMode('unlock-dialog');

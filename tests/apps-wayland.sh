@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 version=$(<VERSION)
 arch=$(dpkg --print-architecture)
-for pkg in "apps_${version}_${arch}" "desktop_${version}_all" "lumen_${version}_${arch}" \
+for pkg in "greeter_${version}_${arch}" "apps_${version}_${arch}" "desktop_${version}_all" "lumen_${version}_${arch}" \
   "harbor_${version}_${arch}" "screen-capture_${version}_${arch}"; do
   dpkg-deb -x "dist/a5os-$pkg.deb" "$tmp"
 done
@@ -70,7 +70,8 @@ export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment AT_SPI_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS
 /usr/libexec/at-spi2-registryd >"$tmp/reg.log" 2>&1 &
-gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor 1440x900@60 --wayland-display="$WAYLAND_DISPLAY" > "$tmp/shell.log" 2>&1 &
+G_RESOURCE_OVERLAYS="/org/gnome/shell/ui/dateMenu.js=$tmp/usr/lib/a5os-greeter/dateMenu.js" \
+  gnome-shell --mode=ubuntu --headless --no-x11 --virtual-monitor 1440x900@60 --wayland-display="$WAYLAND_DISPLAY" > "$tmp/shell.log" 2>&1 &
 shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 15 org.gnome.Shell

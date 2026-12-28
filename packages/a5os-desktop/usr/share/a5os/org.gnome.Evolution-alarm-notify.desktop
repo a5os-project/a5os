@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Events and Tasks Reminders
+Icon=org.gnome.Evolution-alarm-notify
+NoDisplay=true
+X-GNOME-UsesNotifications=true
+X-Ubuntu-Gettext-Domain=evolution-data-server
+TryExec=/usr/libexec/evolution-data-server/evolution-alarm-notify
+Exec=/usr/bin/systemctl --user --no-block start a5os-reminders.service

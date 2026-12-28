@@ -80,6 +80,9 @@ expected='G_RESOURCE_OVERLAYS=/org/gnome/shell=/usr/lib/a5os-greeter/shell'
 if [ -z "${STOCK_BACKGROUND:-}" ]; then
     expected="$expected:/org/gnome/shell/ui/background.js=/usr/lib/a5os-greeter/background.js"
 fi
+if [ -z "${STOCK_DATE_MENU:-}" ]; then
+    expected="$expected:/org/gnome/shell/ui/dateMenu.js=/usr/lib/a5os-greeter/dateMenu.js"
+fi
 test "$(cat "$dir/shell.env")" = "$expected"
 # The child inherits the lock even if the parent is interrupted.
 test -n "$(find /proc/$$/fd -lname "$dir.lock")"
@@ -139,7 +142,12 @@ rm "$dir.lock"
 "$lib/session"
 test -e /tmp/started
 test ! -e "$dir"
-# Only the optional wallpaper overlay may fall back to the stock resource.
+# A mismatch in one optional overlay must leave the other active.
+mv "$lib/dateMenu.js" /tmp/dateMenu.js
+STOCK_DATE_MENU=1 "$lib/session"
+echo changed > "$lib/dateMenu.js"
+STOCK_DATE_MENU=1 "$lib/session"
+mv /tmp/dateMenu.js "$lib/dateMenu.js"
 mv "$lib/background.js" /tmp/background.js
 STOCK_BACKGROUND=1 "$lib/session"
 echo changed > "$lib/background.js"

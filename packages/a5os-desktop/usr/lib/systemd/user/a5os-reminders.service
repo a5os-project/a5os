@@ -1,0 +1,18 @@
+[Unit]
+Description=Events and Tasks Reminders
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionFileIsExecutable=/usr/libexec/evolution-data-server/evolution-alarm-notify
+# Watch before testing so the first calendar added during login is covered.
+Wants=a5os-reminders.path
+ConditionEnvironment=|XDG_DATA_HOME
+ConditionPathExists=|%E/evolution
+ConditionPathExists=|%h/.local/share/evolution
+ConditionPathExists=|%E/goa-1.0/accounts.conf
+ConditionPathExists=|/etc/goa-1.0/accounts.conf
+ConditionPathExists=|/etc/evolution
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/evolution-data-server/evolution-alarm-notify
+Slice=app.slice

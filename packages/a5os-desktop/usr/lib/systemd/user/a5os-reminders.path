@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch for a first Evolution calendar or online account
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=ubuntu:GNOME
+
+[Path]
+PathChanged=%E/evolution
+PathChanged=%h/.local/share/evolution
+PathChanged=%E/goa-1.0/accounts.conf
+PathChanged=/etc/goa-1.0/accounts.conf
+PathChanged=/etc/evolution

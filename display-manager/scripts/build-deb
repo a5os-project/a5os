@@ -17,6 +17,7 @@ install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-unlock" "$lib/a5os-unlo
 install -m755 "${CARGO_TARGET_DIR:-target}/release/launch" "${CARGO_TARGET_DIR:-target}/release/session" packaging/cage "$lib/"
 packaging/session --stage "$lib/shell"
 packaging/session --wallpaper "$lib/background.js"
+packaging/session --date-menu "$lib/dateMenu.js"
 install -Dm644 /usr/share/doc/gnome-shell/copyright "$pkg/usr/share/doc/a5os-greeter/gnome-shell-copyright"
 install -Dm644 /usr/share/common-licenses/GPL-2 "$pkg/usr/share/doc/a5os-greeter/GPL-2"
 install -m644 packaging/unlock.js src/lock.svg ../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg "$lib/"
