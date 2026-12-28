@@ -40,23 +40,26 @@ pub(crate) fn scheduling(root: &Path, id: u32) -> Option<String> {
 
 #[derive(Default)]
 struct Histories {
-    by_id: HashMap<u32, History>,
+    by_id: HashMap<u32, (History, bool)>,
 }
 
 impl Histories {
     fn update(&mut self, rows: &[[String; 4]]) {
-        let mut old = std::mem::take(&mut self.by_id);
+        // Mark surviving threads in place so their histories and the map
+        // backing storage stay put between samples.
         for row in rows {
             let Ok(id) = row[1].parse() else { continue };
             // Threads::sample emits a dash on a new (TID, start time) pair.
             // Never transfer a previous occupant's history to a reused ID.
-            let mut history = History::default();
+            let (history, seen) = self.by_id.entry(id).or_default();
+            *seen = true;
             if let Some(cpu) = row[3].strip_suffix('%').and_then(|v| v.parse::<f64>().ok()) {
-                history = old.remove(&id).unwrap_or_default();
                 history.push(cpu);
+            } else {
+                *history = History::default();
             }
-            self.by_id.insert(id, history);
         }
+        self.by_id.retain(|_, (_, seen)| std::mem::take(seen));
     }
 }
 
@@ -72,6 +75,7 @@ impl Threads {
         let table = List::new(Kind::Threads, dialog);
         let chart = Chart::new("Thread CPU", true, true);
         chart.view.set_vexpand(false);
+        chart.title.set_max_width_chars(26);
         table.page.append(&chart.view);
         let view = Rc::new(Self {
             table,
@@ -85,8 +89,10 @@ impl Threads {
             #[strong]
             wake,
             move |id| {
-                view.selected.set(id.parse().ok());
-                wake.notify();
+                let id = id.parse().ok();
+                if view.selected.replace(id) != id {
+                    wake.notify();
+                }
             }
         ));
         view
@@ -103,10 +109,12 @@ impl Threads {
 
     pub fn update(&self, rows: Vec<[String; 4]>, scheduling: Option<(u32, String)>) {
         self.histories.borrow_mut().update(&rows);
-        let selected = self.selected();
-        let row = rows
-            .iter()
-            .find(|r| r[1].parse::<u32>().ok() == selected)
+        let row = self
+            .selected()
+            .and_then(|id| {
+                let id = id.to_string();
+                rows.iter().find(|r| r[1] == id)
+            })
             .or_else(|| rows.first());
         if let Some(row) = row
             && let Ok(id) = row[1].parse()
@@ -115,7 +123,6 @@ impl Threads {
                 self.selected.set(Some(id));
             }
             self.chart.title.set_label(&format!("{} · {id}", row[0]));
-            self.chart.title.set_max_width_chars(26);
             let detail = scheduling
                 .filter(|(tid, _)| *tid == id)
                 .map(|(_, text)| text);
@@ -123,7 +130,8 @@ impl Threads {
                 .detail
                 .set_label(detail.as_deref().unwrap_or("—"));
             self.chart.detail.set_tooltip_text(detail.as_deref());
-            self.chart.set_history(&self.histories.borrow().by_id[&id]);
+            self.chart
+                .set_history(&self.histories.borrow().by_id[&id].0);
             self.chart.view.set_visible(true);
         } else {
             self.chart.view.set_visible(false);
@@ -145,8 +153,8 @@ mod tests {
         let mut expected = History::default();
         expected.push(2.);
         expected.push(7.);
-        assert_eq!(data.by_id[&22], expected);
-        assert_eq!(data.by_id[&11], History::default());
+        assert_eq!(data.by_id[&22].0, expected);
+        assert_eq!(data.by_id[&11].0, History::default());
         data.update(&[]);
         assert!(data.by_id.is_empty());
     }
