@@ -134,7 +134,7 @@ impl Item {
 }
 
 // Reuse positions across samples so GTK can keep its scroll anchor. Only
-// bound cells register renderers, and filtering reuses the sampled rows.
+// allocated cells register renderers, and filtering reuses the sampled rows.
 type Render = Rc<dyn Fn(&Item)>;
 struct Slot {
     data: Item,
@@ -153,11 +153,14 @@ impl Slot {
             // Labels, icons and accessible action names rarely change in place.
             let changed = match key {
                 Name => !same_row || old.child != item.child || old.expanded != item.expanded,
-                Actions | Owner => !same_row,
+                Actions => !same_row,
+                Owner => old.row.user != item.row.user,
                 Pid => old.row.id != item.row.id,
                 _ => {
-                    changed_peaks[*key as usize - Cpu as usize]
-                        || key.value(&old.row) != key.value(&item.row)
+                    let value = key.value(&item.row);
+                    key.value(&old.row) != value
+                        || (value.is_some_and(|v| v > 0.)
+                            && changed_peaks[*key as usize - Cpu as usize])
                 }
             };
             if changed {
@@ -646,6 +649,32 @@ mod tests {
             rx_bps: None,
             tx_bps: None,
         }
+    }
+
+    #[test]
+    fn peak_changes_only_redraw_nonempty_bars() {
+        let item = |cpu| {
+            let mut row = sample(10);
+            row.cpu = cpu;
+            Item {
+                row: Rc::new(row),
+                expanded: false,
+                child: false,
+                group: false,
+            }
+        };
+        let renders = Rc::new(Cell::new(0));
+        let count = renders.clone();
+        let mut slot = Slot {
+            data: item(0.),
+            cells: vec![(Cpu, Rc::new(move |_| count.set(count.get() + 1)))],
+        };
+        slot.update(item(0.), &[true; METRICS]);
+        assert_eq!(renders.get(), 0);
+        slot.update(item(1.), &[false; METRICS]);
+        slot.update(item(1.), &[true; METRICS]);
+        slot.update(item(0.), &[true; METRICS]);
+        assert_eq!(renders.get(), 3);
     }
 
     #[test]
