@@ -214,6 +214,11 @@ grep -q '"tree": true' "$XDG_CONFIG_HOME/harbor/settings.json"
 xdotool mousemove 341 172 click 1; sleep .6; snap expanded
 ;;
 basic)
+# Editing a path must keep Space and Ctrl+A in the entry.
+mkdir -p "$HOME/Projects/Weekend trips"
+key ctrl+l; type wrong; key ctrl+a; type '~/Projects/Weekend trips'; key Return
+xdotool getactivewindow getwindowname | grep -q 'Weekend trips'
+key alt+Home
 key ctrl+1
 snap grid
 key ctrl+l; type '~/Docu'; key Tab; key Return

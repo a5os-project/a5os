@@ -72,8 +72,11 @@ The [active window](../../artwork/previews/windows.png) uses a deeper shadow
 than the window behind it. Leave tiled and maximized edges to the compositor.
 Keep [confirmation actions](../../artwork/previews/confirm.png) explicit and
 give [errors](../../artwork/previews/error.png) one way to dismiss the message.
-The desktop handles the [file chooser](../../artwork/previews/chooser.png)
-and permission requests. The [permission test](../../artwork/previews/permission.png)
+The [Open](../../artwork/previews/chooser.png) and
+[Save](../../artwork/previews/save.png) dialogs use the desktop portal.
+Run `bash tests/file-portal.sh` from the project root and repeat with
+`--dark` to check both themes with native and sandboxed clients.
+The desktop handles permission requests. The [permission test](../../artwork/previews/permission.png)
 uses a Shell dialog with simulated actions and never shares the screen.
 
 ## App icons

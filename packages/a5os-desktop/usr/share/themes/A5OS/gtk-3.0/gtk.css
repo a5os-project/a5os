@@ -1,2 +1,6 @@
 @import url("resource:///com/ubuntu/themes/Yaru/3.0/gtk.css");
+@define-color horizon_places #efeff3;
+@define-color horizon_view #fff;
+@define-color horizon_fg #24242e;
+@define-color horizon_accent #a23e0c;
 @import url("windows.css");

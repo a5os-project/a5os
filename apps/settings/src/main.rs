@@ -144,6 +144,7 @@ const SECTIONS: &[Section] = &[
 fn display(split: &adw::NavigationSplitView, index: usize) {
     let section = &SECTIONS[index];
     let page = adw::PreferencesPage::new();
+    page.add_css_class("settings-page");
     (section.populate)(&page);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
@@ -201,25 +202,12 @@ fn activate(app: &adw::Application, index: usize) {
         item.append(&gtk::Image::from_icon_name(section.icon));
         item.append(&gtk::Label::new(Some(section.name)));
         let row = gtk::ListBoxRow::builder().child(&item).build();
+        if matches!(section.name, "Connections" | "Default Apps" | "System") {
+            row.add_css_class("section-start");
+        }
         list.append(&row);
         rows.push(row);
     }
-    list.set_header_func(glib::clone!(
-        #[weak]
-        search,
-        move |row, _| {
-            if search.text().trim().is_empty()
-                && matches!(
-                    SECTIONS[row.index() as usize].name,
-                    "Connections" | "Default Apps" | "System"
-                )
-            {
-                row.set_header(Some(&gtk::Separator::new(gtk::Orientation::Horizontal)));
-            } else {
-                row.set_header(gtk::Widget::NONE);
-            }
-        }
-    ));
     let empty = a5os_ui::empty_state("system-search-symbolic", "No matches", "Try another search");
     empty.set_visible(false);
     let results = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -269,7 +257,11 @@ fn activate(app: &adw::Application, index: usize) {
                 })
                 .collect::<std::collections::HashMap<_, _>>();
             list.set_sort_func(move |a, b| rank[a].cmp(&rank[b]).into());
-            list.invalidate_headers();
+            if query.is_empty() {
+                list.remove_css_class("filtered");
+            } else {
+                list.add_css_class("filtered");
+            }
             empty.set_visible(!found);
         }
     ));

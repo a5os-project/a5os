@@ -23,11 +23,60 @@ messagedialog .dialog-action-area { padding: 12px 20px 20px; }
 messagedialog .dialog-action-area button { border-radius: 8px; min-height: 34px; }
 dialog headerbar { min-height: 44px; padding: 4px 8px; }
 dialog headerbar button, filechooser entry { border-radius: 8px; }
-filechooser placessidebar row { min-height: 34px; border-radius: 8px; }
-filechooser placessidebar row:selected, filechooser treeview.view:selected,
-filechooser treeview.view:selected:focus {
+/* Keep the portal's places, path buttons and file selection in step with Files. */
+filechooser placessidebar.sidebar,
+filechooser placessidebar list {
+    background: @horizon_places;
+    color: @horizon_fg;
+    border: none;
+}
+filechooser placessidebar list { padding: 8px; }
+filechooser placessidebar row {
+    min-height: 36px;
+    min-width: 13em;
+    border-radius: 8px;
+    margin: 1px 0;
+}
+filechooser placessidebar row:selected {
+    background: alpha(@theme_selected_bg_color, .12);
+    color: @horizon_fg;
+    font-weight: 600;
+}
+filechooser placessidebar row:selected image { color: @horizon_accent; }
+filechooser .view { background-color: @horizon_view; color: @horizon_fg; }
+filechooser .path-bar { padding: 4px; }
+filechooser .path-bar.linked button {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+    min-height: 30px;
+    padding: 1px 8px;
+    color: @horizon_fg;
+}
+filechooser .path-bar.linked button:checked { font-weight: 600; }
+filechooser .path-bar.linked button:hover { background: alpha(@horizon_fg, .06); }
+filechooser .path-bar.linked button:disabled { color: alpha(@horizon_fg, .35); }
+filechooser treeview.view {
+    -GtkTreeView-vertical-separator: 16;
+    -GtkTreeView-horizontal-separator: 12;
+    outline-color: @horizon_accent;
+    padding: 0 8px;
+}
+filechooser treeview.view header button {
+    min-height: 32px;
+    padding: 0 12px;
+    border-color: transparent;
+    background: @horizon_view;
+    box-shadow: none;
+    color: alpha(@horizon_fg, .72);
+    font-size: .9em;
+    font-weight: 600;
+}
+filechooser treeview.view header button:hover { background: alpha(@horizon_fg, .06); }
+filechooser treeview.view:selected, filechooser treeview.view:selected:focus {
     background: alpha(@theme_selected_bg_color, .16);
-    color: @theme_fg_color;
+    color: @horizon_fg;
 }
 dialog headerbar button.suggested-action {
     color: #241a16;

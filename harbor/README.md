@@ -2,7 +2,7 @@
 
 Files is the default file manager for A5OS. It is an independent Rust application built on GTK 4, libadwaita and GIO. It contains no Nautilus source code and runs without linking to Nautilus. Desktop services, toolkits, system artwork and Rust dependencies retain their own licenses.
 
-![Files previewing an A5OS wallpaper, with sample Tailscale devices in the sidebar](docs/preview.png)
+![Files showing the Ascent wallpaper in the preview pane](docs/preview.png)
 
 The launcher, dock, windows and search results use **Files**. The project keeps the command `harbor`, desktop ID `io.github.andershfranzen.Harbor`, package `a5os-harbor` and existing configuration paths so upgrades preserve settings, bookmarks and desktop associations.
 
@@ -34,7 +34,7 @@ Launch **Files** from the app grid or run `harbor ~/Documents`. An open tab for 
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
 | Keyboard shortcuts | F1 |
 
-Use the up arrow in the path bar to visit the parent folder. In a narrow window, click the current folder name to edit the path. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
+Use the up arrow beside Back and Forward to visit the parent folder. Click the pencil beside the folder path or press **Ctrl+L** to edit it. In a narrow window, click the current folder name to edit the path. The default list hides less important columns as the pane narrows and brings them back when there’s room. Custom column choices stay in place.
 
 Use `harbor --select PATH...` to reveal items grouped by parent folder, `harbor --new-window PATH` for another window, and `harbor --quit` to close browser windows. The `--file-manager` option requests the freedesktop FileManager1 name when available. Adding `--no-default-window` starts the service without opening Home. Together these flags keep the desktop interface available between windows until you quit Files.
 

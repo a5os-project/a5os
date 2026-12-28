@@ -278,8 +278,15 @@ impl Browser {
         ));
         let back = button("go-previous-symbolic", "Back (Alt+Left)", "back");
         let forward = button("go-next-symbolic", "Forward (Alt+Right)", "forward");
-        header.pack_start(&back);
-        header.pack_start(&forward);
+        let history = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        back.add_css_class("flat");
+        forward.add_css_class("flat");
+        history.append(&back);
+        history.append(&forward);
+        let up = button("go-up-symbolic", "Parent Folder (Alt+Up)", "up");
+        up.add_css_class("flat");
+        history.append(&up);
+        header.pack_start(&history);
         let bar = gtk::Stack::builder()
             .hexpand(true)
             .hhomogeneous(false)
@@ -289,8 +296,13 @@ impl Browser {
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let path = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         path.add_css_class("harbor-path");
-        let scroll = gtk::ScrolledWindow::builder()
+        path.set_halign(gtk::Align::Center);
+        let viewport = gtk::Viewport::builder()
             .child(&crumbs)
+            .hscroll_policy(gtk::ScrollablePolicy::Natural)
+            .build();
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&viewport)
             .min_content_width(90)
             .max_content_width(640)
             .propagate_natural_width(true)
@@ -298,17 +310,29 @@ impl Browser {
             .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .build();
-        scroll
-            .hadjustment()
-            .connect_changed(|a| a.set_value(a.upper() - a.page_size()));
-        let up = button("go-up-symbolic", "Parent Folder (Alt+Up)", "up");
-        path.append(&up);
+        // The viewport finishes configuring its adjustment during allocation.
+        // Reveal the current folder once that layout has settled.
+        scroll.hadjustment().connect_changed(glib::clone!(
+            #[weak]
+            viewport,
+            move |_| {
+                let viewport = viewport.downgrade();
+                glib::idle_add_local_once(move || {
+                    if let Some(viewport) = viewport.upgrade()
+                        && let Some(current) = viewport.child().and_then(|c| c.last_child())
+                    {
+                        viewport.scroll_to(&current, None);
+                    }
+                });
+            }
+        ));
         path.append(&scroll);
         let edit = button(
             "document-edit-symbolic",
             "Edit Location (Ctrl+L)",
             "location",
         );
+        edit.add_css_class("path-edit");
         path.append(&edit);
         let compact_location = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
@@ -338,7 +362,6 @@ impl Browser {
             .tooltip_text("Main Menu (F10)")
             .build();
         let options = gtk::MenuButton::builder()
-            .always_show_arrow(true)
             .tooltip_text("View Options (Layout, Sort and Zoom)")
             .build();
         header.pack_end(&main_menu);
@@ -691,6 +714,7 @@ impl Browser {
             }
         });
         self.window.add_action(&copy_color);
+        let mut file_actions = Vec::new();
         for &(name, keys) in ACTIONS {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
@@ -700,6 +724,21 @@ impl Browser {
                 }
             });
             self.window.add_action(&action);
+            if matches!(
+                name,
+                "trash"
+                    | "delete"
+                    | "cut"
+                    | "paste"
+                    | "undo"
+                    | "redo"
+                    | "rename"
+                    | "copy"
+                    | "select-all"
+                    | "preview"
+            ) {
+                file_actions.push(action);
+            }
             if !keys.is_empty() {
                 self.window
                     .application()
@@ -707,6 +746,17 @@ impl Browser {
                     .set_accels_for_action(&format!("win.{name}"), keys);
             }
         }
+        // An accelerator consumes the key even when its action returns early.
+        // Leave text editing to GTK while the location or search field has focus.
+        let weak = Rc::downgrade(self);
+        self.window.connect_focus_widget_notify(move |window| {
+            let Some(b) = weak.upgrade() else { return };
+            let editing = gtk::prelude::GtkWindowExt::focus(window)
+                .is_some_and(|w| w.is_ancestor(&b.entry) || w.is_ancestor(&b.search));
+            for action in &file_actions {
+                action.set_enabled(!editing);
+            }
+        });
         let weak = Rc::downgrade(self);
         self.places.connect(move |event| {
             if let Some(b) = weak.upgrade() {
@@ -2012,23 +2062,6 @@ impl Browser {
     }
     fn action(self: &Rc<Self>, act: &str) {
         let Some(t) = self.active() else { return };
-        if matches!(
-            act,
-            "trash"
-                | "delete"
-                | "cut"
-                | "paste"
-                | "undo"
-                | "redo"
-                | "rename"
-                | "copy"
-                | "select-all"
-                | "preview"
-        ) && gtk::prelude::GtkWindowExt::focus(&self.window)
-            .is_some_and(|w| w.is_ancestor(&self.entry) || w.is_ancestor(&self.search))
-        {
-            return;
-        }
         let (files, folders): (Vec<_>, Vec<_>) = t.view.selected_rows().unzip();
         let dir = t.dir();
         let first = files.first().cloned();

@@ -252,8 +252,8 @@ impl Places {
         let heading = gtk::Label::builder()
             .label(text)
             .xalign(0.0)
-            .margin_top(11)
-            .margin_bottom(3)
+            .margin_top(14)
+            .margin_bottom(4)
             .margin_start(6)
             .css_classes(["caption-heading", "dim-label"])
             .build();
@@ -268,7 +268,7 @@ impl Places {
     }
 
     fn row(&self, name: &str, image: gio::Icon, target: Target, bookmark: bool) -> gtk::Box {
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 11);
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         body.set_margin_start(6);
         body.set_margin_end(4);
         body.set_height_request(32);
@@ -536,32 +536,7 @@ impl Places {
             Target::Location(file.clone()),
             false,
         );
-        if let Some(image) = body.first_child().and_downcast::<gtk::Image>() {
-            image.set_pixel_size(20);
-            image.add_css_class("accent");
-        }
-        let labels = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .valign(gtk::Align::Center)
-            .margin_top(5)
-            .margin_bottom(5)
-            .hexpand(true)
-            .build();
-        if let Some(title) = body.last_child() {
-            body.remove(&title);
-            title.add_css_class("heading");
-            labels.append(&title);
-        }
-        labels.append(
-            &gtk::Label::builder()
-                .label("Servers and shares")
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-        body.append(&labels);
+        body.set_tooltip_text(Some("Browse servers and shared folders"));
         let actions = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let pop = gtk::Popover::builder()
             .child(&actions)

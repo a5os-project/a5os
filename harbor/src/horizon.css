@@ -19,3 +19,21 @@ dialog.alert .response-area button.suggested-action,
     --accent-bg-color: #ff9566;
     --accent-fg-color: #241a16;
 }
+
+.harbor-path .path-edit:not(:hover):not(:focus-visible) { color: alpha(currentColor, .65); }
+list.navigation-sidebar > row:selected {
+    background-color: alpha(var(--accent-bg-color), .12);
+    color: var(--sidebar-fg-color);
+    font-weight: 600;
+}
+list.navigation-sidebar > row:selected image { color: var(--accent-color); }
+columnview.harbor-files > listview > row { border-color: alpha(currentColor, .055); }
+columnview.harbor-files > listview > row:selected,
+gridview.harbor-files > child:selected {
+    background-color: alpha(var(--accent-bg-color), .16);
+    color: var(--view-fg-color);
+}
+columnview.harbor-files > listview > row:selected:hover,
+gridview.harbor-files > child:selected:hover {
+    background-color: alpha(var(--accent-bg-color), .22);
+}
