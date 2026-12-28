@@ -444,10 +444,13 @@ A5OS includes tools for running builds and testing applications alongside a work
 | Manage your sessions | `agent-list`, `agent-status`, `agent-stop NAME` |
 | Separate concurrent work | `agent-worktree NAME` |
 | Limit a build or prevent sleep during a long job | `agent-job COMMAND`, `agent-run COMMAND` |
-| Capture a browser screenshot | `agent-browser URL` |
+| Capture a browser page or run an interaction test | `agent-browser URL`, `agent-playwright TEST.py` |
+| Inspect a private screen | `agent-screen NAME windows`, `agent-screen NAME screenshot` |
+| Watch locally or take control | `agent-view NAME`, `agent-view NAME --control` |
+| Connect a coding client or check optional tools | `agent-mcp` (stdio), `agent-tools`, `agent-guide` |
 | Check system limits and disk use | `agent-doctor`, `agent-clean` |
 
-Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser capture gets a fresh Chromium profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. They never enable automatic login, remote control or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
+Graphical sessions use private Xvfb displays and D-Bus sessions. Each browser capture gets a fresh Chromium profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. The viewer uses a private Unix socket with clipboard sharing off. Agent clients and sign-in are opt-in. The helpers enable no network listener, automatic login or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
 
 ## Updates
 
@@ -569,7 +572,7 @@ bash tests/apps-default.sh
 | [Windows and session controls](docs/development.md#shell-integration) | `make windows` covers tiling, live previews, overlays, power confirmation and the simulated lock screen on private displays |
 | [Integration](tests/check.sh) | Installation plan, repeatable builds, Welcome navigation and saved progress under Xvfb, package install and removal, browser backup failure, dock restoration and Plymouth selection |
 | [Signed updates](tests/repository.sh) | Invoked by the integration suite with a disposable signing key. Checks promotion, channel metadata, version ordering and rejection of altered packages. |
-| [Agent tools](tests/agent-defaults.sh) | Private desktop input, worktree isolation, resource settings and limits, also run during integration |
+| [Agent tools](tests/agent-defaults.sh) and [MCP checks](apps/agent/README.md) | Private desktop input, local viewing, worktree isolation, resource limits and separate MCP screens |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline GLB export, mesh inspection and PNG rendering from `dist/` |
 | [File dialogs](tests/file-portal.sh) | Harbor file selection, GTK attachments, cancellation and document access in a private sandbox |
@@ -580,7 +583,7 @@ bash tests/apps-default.sh
 | [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
-The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, Openbox, ImageMagick, dbus-daemon, xdg-utils, bubblewrap and working FUSE for the agent and graphical tests. It may download `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
+The integration suite expects the [desktop and development dependencies](packages/a5os-desktop/control.in) to be available locally. Include Git, ripgrep, fd-find, tmux, Xvfb, xauth, xdotool, x11-utils, Openbox, ImageMagick, dbus-daemon, xdg-utils, bubblewrap and working FUSE for the agent and graphical tests. It may download missing agent utilities, `libmpv2`, `gnome-online-accounts-gtk` and their dependencies, `fastfetch`, `libyyjson0`, `wl-clipboard`, `fonts-inter`, `ghostty`, `starship`, `fonts-jetbrains-mono`, `ptyxis` and `libgtk4-layer-shell0` before entering the network-disabled package test. It uses private package state and simulates snapd. Test real Snap changes, reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
 
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>
