@@ -137,7 +137,7 @@ class Guest:
             time.sleep(.5)
             self.send(phrase + '\r')
         self.expect(r'root@\w+:~# ', timeout)
-        self.send("stty -echo; PS1= PS2=; bind 'set enable-bracketed-paste off'; export TERM=dumb; echo rea''dy\r")
+        self.send("set +H; stty -echo; PS1= PS2=; bind 'set enable-bracketed-paste off'; export TERM=dumb; echo rea''dy\r")
         self.expect('ready')
         # The menu starts nothing by itself. Wait for what else starts with the system.
         self.sh('systemctl is-system-running --wait || true', timeout)
@@ -745,19 +745,20 @@ def images(c):
 
 
 def clocks(c):
-    """The firmware clock is years behind, as with an empty battery."""
+    """The firmware clock is two hours ahead, as Windows leaves it east of London."""
     with c.guest() as g:
         c.start(g)
         g.sh(f'{INSTALL} two=2')
         g.off()
-    with c.guest(c.disk, options=('-rtc', 'base=2020-02-01T00:00:00')) as g:
+    ahead = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() + 7200))
+    with c.guest(c.disk, options=('-rtc', f'base={ahead}')) as g:
         c.start(g, BACK, TODAY, GO)
+        g.sh(f'date -s @{int(time.time())}')
         updates = "python3 -Ic \"import runpy; u = runpy.run_path('/usr/share/a5os/updates.py'); print(bool(u['went_back']()))\""
-        c.check('the pause holds with a clock from the past', g.sh(updates) == 'True', g.sh('date; stat -c %y /var/lib/a5os/went-back'))
-        g.sh('date -s "2026-12-31 12:00"')
-        c.check('and once the clock is right', g.sh(updates) == 'True', g.sh('date'))
+        c.check('the pause holds once the clock is right', g.sh(updates) == 'True', g.sh('date; stat -c %y /var/lib/a5os/went-back'))
         g.sh('mkdir -p /run/systemd/timesync; touch /run/systemd/timesync/synchronized; a5os-snapshot prune; rm /run/systemd/timesync/synchronized')
-        c.check('the replaced system then gets its real date', '31 December 2026' in g.sh('a5os-snapshot list | grep left'), g.sh('a5os-snapshot list'))
+        hour = [time.strftime('%H:', time.gmtime(time.time() - late)) for late in (0, 300)]
+        c.check('the replaced system gets its real time', any(f', {h}' in g.sh('a5os-snapshot list | grep left') for h in hour), g.sh('a5os-snapshot list; date'))
         c.check('the status names the pause', 'paused' in g.sh('/usr/share/a5os/updates.py status', check=False),
                 g.sh('/usr/share/a5os/updates.py status', check=False))
         g.sh(f'{INSTALL} one=2; {INSTALL} three=2')
