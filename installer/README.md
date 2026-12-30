@@ -543,5 +543,6 @@ first login.
 Before distributing media, boot a complete ISO in a disposable UEFI guest.
 Check tty1, disk replacement, checksum failure and cancellation before any
 write. Install offline, detach the ISO and check login, Welcome, default apps,
-the offer behind a link without a browser, the Chromium installation, Software, firmware discovery, networking and updates. Validate
-Secure Boot on its own and check that installer logs contain no credentials.
+the offer behind a link without a browser, the Chromium installation,
+Software, firmware discovery, networking and updates. Validate Secure Boot on
+its own and check that installer logs contain no credentials.
