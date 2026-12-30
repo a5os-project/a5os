@@ -98,6 +98,23 @@ for swaps, before, after in ((zram, (60, 3), (150, 0)), (zram, (10, 2), (10, 2))
     limits['tune_zram'](root)
     assert tuple(int(path.read_text()) for path in paths) == after, swaps
 PY
+# systemd takes MemorySwapMax=N% of the memory, not of the swap. Both groups together
+# must leave the desktop a fifth of the memory's size on any computer.
+python3 -I - "$usr" <<'PY'
+from pathlib import Path
+import re
+import sys
+usr = Path(sys.argv[1])
+size = re.search(r'^zram-size = (.+)$', (usr / 'share/a5os/zram.conf').read_text(), re.M)[1]
+units = [usr / 'lib/systemd/user' / name for name in ('a5osagents.slice', 'user.slice.d/50-a5os-containers.conf')]
+shares = [int(re.search(r'^MemorySwapMax=(\d+)%$', unit.read_text(), re.M)[1]) for unit in units]
+for gigabytes in (2, 4, 8, 12, 16, 24, 32, 48, 64, 128):
+    ram = gigabytes * 1024
+    swap = eval(size, {'__builtins__': {}, 'min': min, 'max': max, 'ram': ram})
+    limits = sum(ram * share // 100 for share in shares)
+    assert ram / 2 <= swap <= ram, f'{gigabytes} GB: {swap} MB of swap'
+    assert swap - limits >= ram / 5, f'{gigabytes} GB: {swap} MB of swap, {limits} MB for agents and containers'
+PY
 cd "$tmp"
 git init -q -b main demo
 cd demo

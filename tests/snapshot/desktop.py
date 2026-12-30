@@ -84,10 +84,14 @@ def main():
         old = vm.sh('uname -r')
         check('compressed swap is on', 'zram0' in vm.sh('cat /proc/swaps'),
               vm.sh('cat /proc/swaps /sys/block/zram0/comp_algorithm; sysctl vm.swappiness vm.page-cluster 2>&1 || cat /proc/sys/vm/swappiness'))
-        limit = 'cat /sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/a5osagents.slice/memory.{high,swap.max}'
-        check('agents leave swap for the desktop', 'max' not in vm.sh(
-            f'runuser -u mira -- env XDG_RUNTIME_DIR=/run/user/1000 systemd-run -q --user --slice=a5osagents.slice sleep 60; sleep 1; {limit}'),
-            vm.sh(f'grep MemTotal /proc/meminfo; {limit}', check=False))
+        # Start something in both groups, then read what systemd made of their shares.
+        groups = '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service'
+        limits = vm.sh('for slice in a5osagents.slice user.slice; do runuser -u mira -- env XDG_RUNTIME_DIR=/run/user/1000 '
+                       f'systemd-run -q --user --slice=$slice sleep 30; done; sleep 1; cat {groups}/{{a5osagents,user}}.slice/memory.swap.max').split()
+        swap = 1024 * int(vm.sh("awk '/^SwapTotal/{print $2}' /proc/meminfo"))
+        ram = 1024 * int(vm.sh("awk '/^MemTotal/{print $2}' /proc/meminfo"))
+        check('agents and containers together leave swap for the desktop', len(limits) == 2 and 'max' not in limits and
+              swap - sum(map(int, limits)) >= ram / 5, f'swap {swap}, limits {limits}, memory {ram}')
         log = vm.sh('mkdir -p /mnt/p; mount -o ro /dev/disk/by-id/virtio-EXTRA0 /mnt/p; '
                     f'DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades /mnt/p/broken/*.deb linux-image-{old}- 2>&1', timeout=300)
         check('APT takes a snapshot before the update', 'A5OS took snapshot 1' in log, log[-600:])

@@ -33,8 +33,9 @@ Without a user manager, the command still runs with lower CPU priority.
 
 At 40% of physical RAM, Linux starts reclaiming memory and slowing the
 group's allocations. This soft threshold includes file cache. Jobs can
-exceed it, and move idle memory worth another 40% of RAM to compressed swap
-if the computer has it. Check `agent-status` for current memory and swap use.
+exceed it. If the computer has compressed swap, they can also move idle
+memory worth 15% of RAM there. Containers get the same amount again, and
+the rest stays free for the desktop. Check `agent-status` for current memory and swap use.
 If several builds compete for memory, try `agent-job cargo build -j2`.
 Use `agent-job agent-run COMMAND` when a long task needs to inhibit sleep.
 The inhibitor ends with that command. Normal sleep policy stays intact.
