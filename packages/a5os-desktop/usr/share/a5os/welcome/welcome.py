@@ -428,8 +428,6 @@ class Welcome(Adw.ApplicationWindow):
         page.append(group)
         self.link(group, 'system-users', 'Online Accounts', 'Mail, calendars and cloud storage',
                   ['/usr/bin/gnome-online-accounts-gtk'])
-        self.link(group, 'user-info', 'My account', 'Manage your profile and password',
-                  ['/usr/bin/a5os-settings', 'system', 'users'])
         self.github = self.link(group, 'utilities-terminal', 'GitHub CLI', 'Sign in using your browser',
                                 ['/usr/bin/ghostty', '--gtk-single-instance=false', '-e', '/usr/bin/gh', 'auth', 'login', '--web'])
 

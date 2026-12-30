@@ -18,6 +18,9 @@ font-name='Geist 11'
 document-font-name='Geist 11'
 monospace-font-name='JetBrains Mono 10'
 
+[org.gnome.desktop.lockdown:A5OS]
+disable-user-switching=true
+
 [org.gnome.desktop.sound:A5OS]
 theme-name='A5OS'
 input-feedback-sounds=true

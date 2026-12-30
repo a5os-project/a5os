@@ -140,9 +140,9 @@ fastfetch
 
 ## First login
 
-With one eligible local account, the password field has focus immediately.
-Press **F2** for another account or **F1** for options. Multiple accounts
-start at a username field. Debian's greetd and PAM authenticate the login.
+A5OS is designed for one desktop account. The password field has focus
+immediately. Press **F1** for options. Debian's greetd and PAM authenticate
+the login. Change your password in **Settings → System → Change Password**.
 The sign-in screen requests the highest refresh rate available at its
 current resolution. **F6** moves the prompt to the next display. Your
 desktop keeps its own display settings.
@@ -160,7 +160,7 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 | --- | --- |
 | [Appearance](artwork/previews/appearance.png) | Choose light or dark mode, reposition the dock and apply the day and dusk wallpapers. |
 | [Hardware](artwork/previews/hardware.png) | Open display and network settings, **Firmware** for device updates or **Software Updater** for system packages. **Additional drivers** offers an optional driver review. |
-| [Accounts](artwork/previews/accounts.png) | Sign in through Settings and installed apps. Credentials stay in those tools. |
+| [Accounts](artwork/previews/accounts.png) | Sign in through Online Accounts and installed apps. Credentials stay in those tools. |
 | [Finish](artwork/previews/finish.png) | Review your appearance and dock position. |
 
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
@@ -346,7 +346,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 
 | App | Try it |
 | --- | --- |
-| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search 19 sections with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search Settings with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
 | [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
@@ -391,7 +391,7 @@ Click the **Start** button or tap **Super** to open [Lumen](https://github.com/a
 The menu opens as a single list with **Apps** selected. Choose **Apps**
 for all applications, dock pins and frequently used apps. Choose **Windows**
 to switch windows, or **Files** for file search, recent documents and folders.
-**Setup** opens Settings and account options. **System** holds the power
+**Setup** opens Settings and its individual sections. **System** holds the power
 and session controls. The five numbered workspaces remain beside Start.
 
 Type immediately to search apps, windows and actions. Try `do not disturb`
