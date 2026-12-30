@@ -68,7 +68,7 @@ The Accounts page shows additional sign-in shortcuts when those apps are install
 | --- | --- |
 | [![Welcome with Get started and Skip setup](welcome.png)](welcome.png) | [![Choose light or dark mode and dock position](appearance.png)](appearance.png) |
 | [Hardware](hardware.png) | [Accounts](accounts.png) |
-| [![Display, network, driver, firmware and update tools](hardware.png)](hardware.png) | [![Online Accounts, My account and GitHub CLI](accounts.png)](accounts.png) |
+| [![Display, network, driver, firmware and update tools](hardware.png)](hardware.png) | [![The offer to install Chromium, Online Accounts, My account and GitHub CLI](accounts.png)](accounts.png) |
 
 [Finish setup](finish.png) · [Volume overlay](osd.png) · [Power menu](power.png) · [Lock screen](lock.png) · [Desktop unlock](desktop-unlock.png)
 

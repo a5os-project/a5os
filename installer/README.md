@@ -218,14 +218,9 @@ stops if APT accepts any other index. To move to newer packages, change the
 timestamps, run the `tools` stage and compare the digests it reports with
 [Debian's own](https://deb.debian.org/debian/dists/forky/InRelease).
 
-The Flathub apps are the exception. Flathub has no dated archive, so
-[`flatpaks.py`](image/flatpaks.py) records what a build received.
-`desktop.flatpaks.tsv` lists each commit with its license and whether Flathub
-offers its source as a bundle. Flathub keeps old commits, so
-`--flatpaks RECORD` repeats those of an earlier build and fails if one is not
-available. `desktop.flatpak-sources.tsv` lists every source
-that a manifest inside the Flatpak names, with its checksum. A runtime marked
-`missing` has neither. **Collect its source before you publish an ISO with it.**
+Nothing comes from Flathub. The image only knows its address and signing key.
+Flathub has no dated archive, and [the source of its runtimes is
+incomplete](../docs/updates.md#source-and-notices).
 
 ### What goes in
 
@@ -245,7 +240,8 @@ everything in `non-free-firmware`. Review the texts again when the list changes.
 unless each installed package comes from the pinned indexes or the A5OS
 directory, in that exact version. Files of Debian packages must match their
 checksums. All other files are searched for Ubuntu paths, archives, signatures
-and compilers, so an A5OS program built on Ubuntu is rejected too.
+and compilers, so an A5OS program built on Ubuntu is rejected too. A Flatpak app,
+runtime or commit anywhere in a root also stops the build.
 
 ### Live environment
 
@@ -286,7 +282,8 @@ The desktop starts with the right packages, so nothing is removed afterwards.
 Debian system and leaves a locked root account, no users and no machine
 identifiers. It also
 
-- installs Chromium and its Flatpak runtimes through the packaged `browser.py`
+- adds the Flathub remote through the packaged `browser.py`, without a network. No
+  Flatpak is preinstalled, so the installed system starts without a browser
 - selects A5OS sign-in and prepares US English
 - replaces the snapshot with `deb.debian.org` and `security.debian.org`, with
   `contrib`, `non-free` and `non-free-firmware` enabled
@@ -546,5 +543,5 @@ first login.
 Before distributing media, boot a complete ISO in a disposable UEFI guest.
 Check tty1, disk replacement, checksum failure and cancellation before any
 write. Install offline, detach the ISO and check login, Welcome, default apps,
-Chromium, Software, firmware discovery, networking and updates. Validate
+the offer behind a link without a browser, the Chromium installation, Software, firmware discovery, networking and updates. Validate
 Secure Boot on its own and check that installer logs contain no credentials.
