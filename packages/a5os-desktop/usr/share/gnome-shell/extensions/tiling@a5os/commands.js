@@ -4,8 +4,9 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {active, movable, normal, windows} from './windows.js';
+import {followContrast} from './indicators.js';
 import {nearest} from './layout.js';
+import {active, movable, normal, windows} from './windows.js';
 
 const STEPS = new Map([
     [Clutter.KEY_Left, [0, -1]], [Clutter.KEY_Right, [0, 1]],
@@ -27,7 +28,7 @@ function resizeHint(w) {
     label.add_child(hint);
     const overlay = new St.Bin({
         x, y, width, height, child: label, reactive: true, can_focus: true,
-        accessible_role: Atk.Role.DIALOG,
+        style_class: 'a5os-resize-mode', accessible_role: Atk.Role.DIALOG,
     });
     const update = () => {
         const rect = w.get_frame_rect();
@@ -36,6 +37,7 @@ function resizeHint(w) {
     };
     w.connectObject('size-changed', update, overlay);
     update();
+    followContrast(overlay);
     Main.uiGroup.add_child(overlay);
     return overlay;
 }
@@ -80,7 +82,12 @@ export class Commands {
         // Do not block system shortcuts such as locking the session.
         const grab = Main.pushModal(overlay, {actionMode: Shell.ActionMode.POPUP});
         this._mode = {overlay, grab};
-        w.connectObject('unmanaged', finish, 'workspace-changed', finish, overlay);
+        if (grab.is_revoked()) {
+            cancel();
+            return;
+        }
+        grab.connectObject('notify::revoked', cancel, overlay);
+        w.connectObject('unmanaging', finish, 'workspace-changed', finish, overlay);
         Main.layoutManager.connectObject('monitors-changed', finish, 'system-modal-opened', cancel, overlay);
         Main.sessionMode.connectObject('updated', cancel, overlay);
         global.workspace_manager.connectObject('active-workspace-changed', finish, overlay);
@@ -99,7 +106,7 @@ export class Commands {
 
     _tiled(w) {
         const tile = this._tiling._tiles.get(w);
-        return tile?.cell && !tile.pop;
+        return tile?.cell && !tile.pop && !tile.away && !tile.parked;
     }
 
     _monitor(w, direction) {
@@ -116,8 +123,7 @@ export class Commands {
             w.move_to_monitor(dest);
     }
 
-    // Zoom belongs to the focused tile. Mutter preserves its actual frame,
-    // and ordinary, independently maximized windows are never claimed.
+    // Zoom belongs to the focused tile. Never claim windows the user maximized.
     _toggleZoom(w) {
         if (this._zoom)
             return this._endZoom();
@@ -127,7 +133,7 @@ export class Commands {
         this._zoom = zoom;
         w.maximize();
         const release = () => this._endZoom(false);
-        w.connectObject('unmanaged', release, 'notify::maximized-horizontally', release,
+        w.connectObject('unmanaging', release, 'notify::maximized-horizontally', release,
             'notify::maximized-vertically', release, zoom);
         global.display.connectObject('notify::focus-window', () => {
             if (global.display.focus_window !== w)
@@ -142,7 +148,8 @@ export class Commands {
         w.disconnectObject(this._zoom);
         global.display.disconnectObject(this._zoom);
         this._zoom = null;
-        if (restore && w.is_maximized()) {
+        if (restore && w.get_workspace() && w.is_maximized()) {
+            // Mutter may restore a stale position after a focus transfer.
             if (this._tiled(w))
                 this._tiling._tiles.get(w).refreshOnRestore = true;
             w.unmaximize();
@@ -176,8 +183,11 @@ export class Commands {
                 return;
             pad = {w: focus, hidden: false};
             this._pads.set(ws, pad);
-            focus.connectObject('unmanaged', () => this._releasePad(ws, false),
-                'workspace-changed', () => this._releasePad(ws),
+            // Mutter clears the workspace before unmanaged. Never unminimize
+            // during that transition or transfer ownership across workspaces.
+            const forget = () => this._releasePad(ws, false);
+            focus.connectObject('unmanaging', forget, 'workspace-changed', forget,
+                'notify::on-all-workspaces', forget,
                 'notify::minimized', () => {
                     if (!focus.minimized)
                         pad.hidden = false;
@@ -206,7 +216,7 @@ export class Commands {
             return;
         this._pads.delete(ws);
         pad.w.disconnectObject(pad);
-        if (restore && pad.hidden && pad.w.minimized)
+        if (restore && pad.hidden && pad.w.minimized && pad.w.get_workspace())
             pad.w.unminimize();
     }
 
