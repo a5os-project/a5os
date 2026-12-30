@@ -246,6 +246,9 @@ def transactions(c):
         c.check('at most three on one day besides its first', len(numbers(g.sh(LIST))) == 4 and numbers(g.sh(LIST))[-1] == 1, g.sh(LIST))
         g.sh('echo "A5OS::Snapshots \\"false\\";" >/etc/apt/apt.conf.d/99local; apt-get install -y four; rm /etc/apt/apt.conf.d/99local')
         c.check('an administrator can turn them off', numbers(g.sh(LIST))[0] == first + 2)
+        # The hook's configuration stays when a5os-desktop is removed. Its menu does not.
+        out = g.sh('mv /usr/lib/a5os/grub-snapshots /root/; apt-get install -y --reinstall one; mv /root/grub-snapshots /usr/lib/a5os/')
+        c.check('without a5os-desktop there are none', numbers(g.sh(LIST))[0] == first + 2 and 'A5OS' not in out, re.findall('A5OS.*', out))
         # What the installer does: APT in a chroot on another disk that already has the layout.
         g.sh("""truncate -s 8G /home/disk; mkfs.btrfs -q /home/disk; mkdir /mnt/new; mount /home/disk /mnt/new
 btrfs -q subvolume create /mnt/new/@; btrfs -q subvolume create /mnt/new/@snapshots; umount /mnt/new
@@ -748,12 +751,20 @@ def clocks(c):
     """The firmware clock is two hours ahead, as Windows leaves it east of London."""
     with c.guest() as g:
         c.start(g)
+        g.sh('useradd -m olga; echo olga:olga-1 | chpasswd; usermod -aG sudo olga; useradd -r -m -d /var/lib/robot robot; passwd -d robot; '
+             'mkdir -m700 /var/lib/robot/.ssh; echo old-key >/var/lib/robot/.ssh/authorized_keys')
         g.sh(f'{INSTALL} two=2')
+        # Lines that a person or a program can leave in these files.
+        g.sh('echo mira:second-password | chpasswd; userdel -r olga; userdel -r robot; echo "# note" >>/etc/group; echo + >>/etc/passwd; echo "odd:x" >>/etc/shadow')
+        password = g.sh('grep ^mira: /etc/shadow')
         g.off()
     ahead = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() + 7200))
     with c.guest(c.disk, options=('-rtc', f'base={ahead}')) as g:
         c.start(g, BACK, TODAY, GO)
         g.sh(f'date -s @{int(time.time())}')
+        known = g.sh('grep -hE "^(mira|olga|robot|sudo):" /etc/passwd /etc/shadow /etc/group; ls -A /var/lib/robot', check=False)
+        c.check('odd account lines bring no old access back', password in known and 'olga' not in known and
+                re.search(r'^robot:!\*:', known, re.M) and '.ssh' not in known, known)
         updates = "python3 -Ic \"import runpy; u = runpy.run_path('/usr/share/a5os/updates.py'); print(bool(u['went_back']()))\""
         c.check('the pause holds once the clock is right', g.sh(updates) == 'True', g.sh('date; stat -c %y /var/lib/a5os/went-back'))
         g.sh('mkdir -p /run/systemd/timesync; touch /run/systemd/timesync/synchronized; a5os-snapshot prune; rm /run/systemd/timesync/synchronized')
