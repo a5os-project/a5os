@@ -198,8 +198,14 @@ def interrupt(separate, name, number):
                     f'if (( now == {number // 2 + 1} )); then exit 1; fi\n')
                 (folder / program).chmod(0o755)
             first = subprocess.run(command, capture_output=True, text=True, timeout=60, env={**os.environ, 'PATH': f'{folder}:/usr/bin:/usr/sbin'})
-            if first.returncode == 0:
+            if len((folder / 'count').read_text().split()) <= number // 2:
                 return None
+            if first.returncode == 0:
+                # After the exchange a failure is only a message. Nothing may be lost, but
+                # the subvolume can be in either system.
+                if problems := verify(loop, strict=False):
+                    raise SystemExit(f'{name} {number}, finished: {problems}')
+                return loop.version()
         else:
             first = subprocess.run(['strace', '-o', '/dev/null', '-e', f'trace={name}', '-e', f'inject={name}:signal=KILL:when={number}',
                                     *command], capture_output=True, text=True, timeout=60)
@@ -272,7 +278,7 @@ def interrupt_all():
             sys.exit('The cases did not cover both sides of the exchange')
 
 
-def verify(loop):
+def verify(loop, strict=True):
     """What must be true once the work is done, however often it was interrupted."""
     system, left = loop.top / '@', loop.snapshots()
     shadow = (system / 'etc/shadow').read_text()
@@ -281,7 +287,8 @@ def verify(loop):
         'kernels': loop.kernels() == ['1-old'],
         'modules': [p.name for p in (system / 'usr/lib/modules').iterdir()] == ['1-old'],
         'password': '$y$new' in shadow and '$y$old' not in shadow,
-        'nested subvolume': (system / 'var/lib/machines/image').is_file(),
+        'nested subvolume': (system / 'var/lib/machines/image').is_file() or
+        not strict and (left[-1] / 'root/var/lib/machines/image').is_file(),
         'nothing pending': not loop.pending() and not (loop.top / '@snapshots/restoring').exists(),
         'one snapshot of the system that was left': len(left) == 2 and (left[1] / 'root/usr/version').read_text() == 'new',
         'original unchanged': (left[0] / 'root/usr/version').read_text() == 'old'
