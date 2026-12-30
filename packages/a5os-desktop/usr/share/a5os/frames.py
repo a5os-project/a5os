@@ -19,6 +19,9 @@ FLATPAK = '/usr/bin/flatpak'
 SCRIPT = '/usr/share/a5os/frames.py'
 APP_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]+')
 SYSTEM = Path('/var/lib/flatpak')
+# The optional native Views layout is specific to this Spotify client.
+SPOTIFY_BUILD = 'c220ff3a3fea1408ad4d5133d692eacaa1ac2399ff0d3a20a56c5292cd991f8d'
+SPOTIFY_BAR = Path(__file__).with_name('spotify-bar.so')
 
 
 def installations():
@@ -148,6 +151,26 @@ def deployment(app):
     return None
 
 
+def native_bar(active, args, directory):
+    # Keep the optional library inside this one launch. Do not copy the player
+    # or patch the resource packs. Flatpak supplies the original app read-only.
+    if (active.name != SPOTIFY_BUILD or not SPOTIFY_BAR.is_file() or
+            args[:5] != ['--branch=stable', '--arch=x86_64', '--command=spotify',
+                         '--file-forwarding', 'com.spotify.Client']):
+        return None
+    data = SPOTIFY_BAR.read_bytes()
+    target = directory / f'{active.name}-{hashlib.sha256(data).hexdigest()}'
+    if not target.is_dir():
+        directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            view = Path(tmp)
+            for path in (active / 'files').iterdir():
+                (view / path.name).symlink_to(Path('/run/parent/app') / path.name)
+            (view / 'a5os-bar.so').write_bytes(data)
+            view.rename(target)
+    return target
+
+
 def launch(app, args, runtime):
     command = [FLATPAK, 'run']
     try:
@@ -155,7 +178,8 @@ def launch(app, args, runtime):
         if (active and os.environ.get('WAYLAND_DISPLAY') and app in args
                 and not os.statvfs(runtime.parent).f_flag & os.ST_NOEXEC):
             root = active / 'files'
-            target = runtime / app / active.name
+            native = native_bar(active, args, runtime / app) if app == 'com.spotify.Client' else None
+            target = native or runtime / app / active.name
             if not target.exists() and (folder := bundle(root)):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
@@ -163,6 +187,8 @@ def launch(app, args, runtime):
                         Path(tmp).rename(target)
             if target.is_dir() and deployment(app) == active:
                 command.append(f'--app-path={target}')
+                if native:
+                    command.append('--env=LD_PRELOAD=/app/a5os-bar.so')
     except (OSError, ValueError, ImportError) as error:
         print(f'A5OS frame unavailable for {app}: {error}', file=sys.stderr)
     os.execv(FLATPAK, command + args)

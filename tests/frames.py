@@ -84,6 +84,37 @@ class Frames(unittest.TestCase):
             frames['launch'](APP, args, self.runtime)
             self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
 
+    def test_native_bar_is_limited_to_the_reviewed_wayland_client(self):
+        app = 'com.spotify.Client'
+        args = ['--branch=stable', '--arch=x86_64', '--command=spotify',
+                '--file-forwarding', app, '@@u', 'spotify:track:5', '@@']
+        library = self.root / 'spotify-bar.so'
+        module = frames['launch'].__globals__
+        with (patch.dict(module, SPOTIFY_BAR=library, SPOTIFY_BUILD='commit'),
+              patch.dict(module, deployment=lambda name: self.active),
+              patch.object(os, 'execv') as execute):
+            def command():
+                frames['launch'](app, args, self.runtime)
+                return execute.call_args.args[1]
+
+            original = ['/usr/bin/flatpak', 'run', *args]
+            self.assertEqual(command(), original)
+            library.write_bytes(b'fixture')
+            first = command()
+            self.assertEqual(first[3:], ['--env=LD_PRELOAD=/app/a5os-bar.so', *args])
+            view = Path(first[2].removeprefix('--app-path='))
+            self.assertEqual((view / 'a5os-bar.so').read_bytes(), b'fixture')
+            self.assertEqual(str((view / 'extra').readlink()), '/run/parent/app/extra')
+            self.assertEqual(command(), first)
+            library.write_bytes(b'new')
+            self.assertNotEqual(command()[2], first[2])
+            with patch.dict(os.environ, WAYLAND_DISPLAY=''):
+                self.assertEqual(command(), original)
+            with patch.dict(module, SPOTIFY_BUILD='unreviewed'):
+                self.assertEqual(command(), original)
+            args[2] = '--command=other'
+            self.assertEqual(command(), ['/usr/bin/flatpak', 'run', *args])
+
     def test_refresh_and_removal(self):
         name = APP + '.desktop'
         launcher = self.active / 'export/share/applications' / name
