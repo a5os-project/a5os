@@ -49,7 +49,7 @@ Architecture: $arch
 Section: x11
 Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: gnome-shell (>= 51), gnome-shell (<< 52), python3, ${deps#shlibs:Depends=}
+Depends: gnome-shell (>= 51), gnome-shell (<< 52), python3, curl (>= 8.4), ${deps#shlibs:Depends=}
 Description: A5OS Dock, application launcher and window switcher
  Native Rust and GTK4 applications for the A5OS desktop. Includes the
  Super key integration. The desktop package supplies the dock bridge.
