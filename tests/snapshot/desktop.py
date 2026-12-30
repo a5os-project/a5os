@@ -69,7 +69,7 @@ def main():
         unlock(vm, encrypted)
         check('the installed desktop starts', sign_in(vm, PASSWORD, 'before'))
         vm.console('mira', PASSWORD)
-        check('the installer made the layout', 'btrfs /@' in vm.sh('findmnt -nro FSTYPE,FSROOT / /.snapshots'),
+        check('the installer made the layout', vm.sh('for at in / /.snapshots; do findmnt -nro FSTYPE,FSROOT $at; done').split() == ['btrfs', '/@', 'btrfs', '/@snapshots'],
               vm.sh('findmnt -nr -t btrfs,ext4,vfat -o TARGET,FSROOT; lsblk -o NAME,FSTYPE'))
         log = vm.sh('mkdir -p /mnt/p; mount -o ro /dev/disk/by-id/virtio-EXTRA0 /mnt/p; '
                     f'{apt} --reinstall /mnt/p/now/*.deb 2>&1', timeout=900)
