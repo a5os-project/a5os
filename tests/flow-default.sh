@@ -13,7 +13,6 @@ desktop-file-validate "$share/applications/io.flowtorrent.Flow.desktop"
 update-desktop-database "$share/applications"
 mkdir -p "$tmp/root"/{usr,etc,dev,proc,sys,tmp,var/tmp,run,root,flow}
 cp "$desktop/applications/a5os-mimeapps.list" "$share/applications/"
-cp "$desktop/a5os/flow.py" "$tmp/flow/"
 ln -s usr/bin usr/lib usr/lib64 usr/sbin "$tmp/root/"
 if ! podman run --rm -i --network=none --read-only --userns=keep-id --user "$(id -u):$(id -g)" \
   --volume /usr:/usr:ro --volume /etc:/etc:ro --volume "$tmp/flow:/flow:ro" \
@@ -24,17 +23,19 @@ export XDG_CURRENT_DESKTOP=A5OS:GNOME GSETTINGS_BACKEND=memory LANG=C.UTF-8
 export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none LIBGL_ALWAYS_SOFTWARE=1
 mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR" /tmp/.X11-unix
 check_defaults() {
+    local expected=$1 mime
     for mime in application/x-bittorrent x-scheme-handler/magnet; do
-        [[ $(xdg-mime query default "$mime") == io.flowtorrent.Flow.desktop ]]
+        [[ $(xdg-mime query default "$mime") == "$expected" ]]
     done
-    python3 -I - <<'PYTHON'
+    python3 -I - "$expected" <<'PYTHON'
+import sys
 from gi.repository import Gio
 for content_type in ('application/x-bittorrent', 'x-scheme-handler/magnet'):
     handler = Gio.AppInfo.get_default_for_type(content_type, False)
-    assert handler and handler.get_id() == 'io.flowtorrent.Flow.desktop', content_type
+    assert handler and handler.get_id() == sys.argv[1], content_type
 PYTHON
 }
-check_defaults
+check_defaults io.flowtorrent.Flow.desktop
 mkdir -p "$HOME/.local/share/applications" "$HOME/.config"
 cat > "$HOME/.local/share/applications/fixture.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -45,9 +46,9 @@ MimeType=application/x-bittorrent;x-scheme-handler/magnet;
 DESKTOP
 update-desktop-database "$HOME/.local/share/applications"
 printf '[Default Applications]\napplication/x-bittorrent=fixture.desktop;\nx-scheme-handler/magnet=fixture.desktop;\n' > "$HOME/.config/mimeapps.list"
-[[ $(xdg-mime query default x-scheme-handler/magnet) == fixture.desktop ]]
-python3 -I /flow/flow.py apply
-check_defaults
+check_defaults fixture.desktop
+mv "$HOME/.config/mimeapps.list" "$HOME/.config/previous-handler"
+check_defaults io.flowtorrent.Flow.desktop
 timeout 15s xvfb-run -a -s '-screen 0 1600x960x24 -extension GLX -nolisten tcp' \
     dbus-run-session -- bash -eu <<'SESSION'
 gio launch /flow/usr/share/applications/io.flowtorrent.Flow.desktop
