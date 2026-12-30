@@ -19,6 +19,7 @@ OVMF = Path('/usr/share/OVMF')
 READING = runpy.run_path(str(Path(__file__).with_name('reading.py')))
 note = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'tests/release/recovery_key.py'))['note']
 TARGET = runpy.run_path(str(Path(__file__).with_name('target.py')))
+VENTOY = runpy.run_path(str(Path(__file__).with_name('ventoy.py')))
 
 
 def command(vm, name, **args):
@@ -34,20 +35,27 @@ def command(vm, name, **args):
 
 
 @contextmanager
-def guest(work, media, dvd=False, media_format='raw', extra=(), memory=4096):
+def guest(work, media, dvd=False, media_format='raw', extra=(), memory=4096, ventoy=False):
     # The only writable storage devices are a fresh sparse file and a
-    # private copy of the enrolled UEFI variables. No host paths in QMP.
+    # private copy of the UEFI variables. No host paths in QMP. A Ventoy stick
+    # is a private copy too, writable like a real one. Its loader has no key in
+    # this firmware, so Secure Boot is off with it.
+    firmware = 'secboot' if ventoy else 'ms'
     args = [
         'qemu-system-x86_64', '-machine', 'q35,accel=kvm,smm=on', '-cpu', 'host',
         '-smp', '8', '-m', str(memory), '-nic', 'none', '-display', 'none', '-vga', 'virtio',
         '-global', 'driver=cfi.pflash01,property=secure,value=on', '-qmp', 'stdio',
-        '-drive', f'if=pflash,unit=0,format=raw,readonly=on,file={OVMF}/OVMF_CODE_4M.ms.fd',
+        '-drive', f'if=pflash,unit=0,format=raw,readonly=on,file={OVMF}/OVMF_CODE_4M.{firmware}.fd',
         '-drive', 'if=pflash,unit=1,format=raw,file=vars.fd',
         '-object', 'iothread,id=target',
         '-drive', 'if=none,id=os,format=raw,file=disk,cache=none,aio=native',
         '-device', 'virtio-blk-pci,drive=os,serial=A5VM0001,iothread=target,bootindex=2',
     ]
-    if media:
+    if media and ventoy:
+        args += ['-drive', f'if=none,id=iso,format=raw,file={media},cache=none,aio=native', '-device', 'qemu-xhci',
+                 '-device', 'usb-storage,drive=iso,serial=VENTOY1,removable=on,bootindex=1',
+                 '-fw_cfg', 'name=opt/a5os/timing,string=1', '-serial', 'file:timings']
+    elif media:
         if not dvd:
             args += ['-object', 'iothread,id=source']
         args += [
@@ -201,7 +209,8 @@ def inspect_install(disk, output, encrypted):
 
 
 def exercise(args, work, output, first_boot):
-    shutil.copyfile(OVMF / 'OVMF_VARS_4M.ms.fd', work / 'vars.fd')
+    ventoy = bool(args.ventoy)
+    shutil.copyfile(OVMF / ('OVMF_VARS_4M.fd' if ventoy else 'OVMF_VARS_4M.ms.fd'), work / 'vars.fd')
     disk = work / 'disk'
     with disk.open('xb') as data:
         data.truncate(40 * 1024**3)
@@ -209,8 +218,18 @@ def exercise(args, work, output, first_boot):
     # Danish and - in US English, so a layout mismatch fails at the next prompt.
     password = secrets.token_hex(8) + '-'
     passphrase = secrets.token_hex(8) + '-'
+    media = args.iso
+    if ventoy:
+        media = work / 'stick'
+        VENTOY['stick'](media, args.ventoy, args.iso)
+        unchanged = VENTOY['digest'](media)
     boot = time.monotonic()
-    with guest(work, args.iso, args.dvd, memory=args.memory) as vm:
+    with guest(work, media, args.dvd, memory=args.memory, ventoy=ventoy) as vm:
+        if ventoy:
+            def shot(name):
+                command(vm, 'screendump', filename=f'{name}.png', format='png')
+                return work / f'{name}.png'
+            VENTOY['choose'](shot, lambda code: key(vm, code), args.iso)
         screen(vm, work, output, 'choose a disk', 'disk')
         setup = time.monotonic()
         print('Disk selection visible', flush=True)
@@ -235,6 +254,10 @@ def exercise(args, work, output, first_boot):
         result = wait_for_install(vm, work, output, start, args.capture_progress)
         if not disk.stat().st_blocks:
             raise RuntimeError('No target disk writes')
+    if ventoy:
+        if VENTOY['digest'](media) != unchanged:
+            raise RuntimeError('The installation wrote to the Ventoy stick')
+        media.unlink()
     result.update(inspect_install(disk, output, args.encrypt))
     result.update(boot_to_wizard_seconds=setup - boot, setup_seconds=start - setup,
                   allocated_bytes=disk.stat().st_blocks * 512)
@@ -243,7 +266,7 @@ def exercise(args, work, output, first_boot):
     if first_boot:
         print('Starting the installed system with media detached', flush=True)
         boot = time.monotonic()
-        with guest(work, None, memory=args.memory) as vm:
+        with guest(work, None, memory=args.memory, ventoy=ventoy) as vm:
             if args.encrypt:
                 screen(vm, work, output, 'passphrase', 'unlock')
                 type_keys(vm, 'wrong-guess\n', 0.08)
@@ -272,6 +295,8 @@ def main():
     parser.add_argument('iso', type=Path)
     parser.add_argument('output', type=Path, help='New directory on disk for screenshots and timings')
     parser.add_argument('--dvd', action='store_true', help='Use El Torito instead of the hybrid disk')
+    parser.add_argument('--ventoy', type=Path, metavar='RELEASE',
+                        help='Start from a virtual Ventoy USB stick made from this unpacked release')
     parser.add_argument('--capture-progress', action='store_true',
                         help='Capture the desktop copy once during long transfers')
     parser.add_argument('--repeats', type=int, default=3)
@@ -286,6 +311,10 @@ def main():
     if args.budget is not None and not (0 < args.budget < math.inf):
         parser.error('Expected a positive time budget')
     args.iso = args.iso.resolve(strict=True)
+    if args.ventoy:
+        args.ventoy = args.ventoy.resolve(strict=True)
+        if args.dvd:
+            parser.error('Choose either a DVD or a Ventoy stick')
     if args.keyboard and not re.fullmatch('[a-z]{2,8}', args.keyboard):
         parser.error('Expected a layout code')
     if not args.iso.is_file() or args.memory < 2048 or args.repeats < 1 or not 0.01 <= args.delay <= 5:
@@ -295,7 +324,7 @@ def main():
         parser.error('Use disk-backed storage for the guest')
     with args.iso.open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    summary = {'iso_sha256': digest, 'media': 'dvd' if args.dvd else 'virtio', 'key_delay_seconds': args.delay,
+    summary = {'iso_sha256': digest, 'media': 'dvd' if args.dvd else 'ventoy' if args.ventoy else 'virtio', 'key_delay_seconds': args.delay,
                'capture_progress': args.capture_progress, 'encrypted': args.encrypt,
                'keyboard': args.keyboard or 'us', 'install_seconds': []}
     roots = set()
