@@ -245,8 +245,19 @@ def transactions(c):
         c.check('at most three on one day besides its first', len(numbers(g.sh(LIST))) == 4 and numbers(g.sh(LIST))[-1] == 1, g.sh(LIST))
         g.sh('echo "A5OS::Snapshots \\"false\\";" >/etc/apt/apt.conf.d/99local; apt-get install -y four; rm /etc/apt/apt.conf.d/99local')
         c.check('an administrator can turn them off', numbers(g.sh(LIST))[0] == first + 2)
-        g.sh('mkdir /run/other; unshare --mount sh -c "mount --rbind / /run/other && chroot /run/other apt-get install -y --reinstall one"')
-        c.check('a chroot takes none', numbers(g.sh(LIST))[0] == first + 2, g.sh(LIST))
+        # What the installer does: APT in a chroot on another disk that already has the layout.
+        g.sh("""truncate -s 8G /home/disk; mkfs.btrfs -q /home/disk; mkdir /mnt/new; mount /home/disk /mnt/new
+btrfs -q subvolume create /mnt/new/@; btrfs -q subvolume create /mnt/new/@snapshots; umount /mnt/new
+mount -o subvol=@ /home/disk /mnt/new; tar -C / --one-file-system -c . | tar -C /mnt/new -x
+mount -o subvol=@snapshots /home/disk /mnt/new/.snapshots
+for name in dev proc run sys; do mount --rbind --make-rslave /$name /mnt/new/$name; done""", 120)
+        out = g.sh('chroot /mnt/new apt-get install -y --reinstall one')
+        c.check('an installation in a chroot takes none', numbers(g.sh(LIST))[0] == first + 2 and 'A5OS' not in out and
+                g.sh('ls /mnt/new/.snapshots') == '' and 'btrfs /@' in g.sh('chroot /mnt/new findmnt -nro FSTYPE,FSROOT /'),
+                g.sh('chroot /mnt/new findmnt -nro FSTYPE,FSROOT /; ls /mnt/new/.snapshots'))
+        c.check('its boot menu can show snapshots', 'pending.cfg' in g.sh(
+            'chroot /mnt/new env GRUB_DEVICE=a GRUB_DEVICE_BOOT=a GRUB_DEVICE_BOOT_UUID=1 /etc/grub.d/25_a5os-snapshots'))
+        g.sh('umount -R /mnt/new; rm /home/disk')
         # A program that is gone must not stop APT. Nor may a failing one.
         g.sh('mv /usr/bin/a5os-snapshot /root/; apt-get remove -y four; mv /root/a5os-snapshot /usr/bin/')
         out = g.sh('mv /usr/bin/btrfs /root/; apt-get install -y four; mv /root/btrfs /usr/bin/')
