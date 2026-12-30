@@ -603,11 +603,12 @@ All of them use disposable keys and local files.
 ### GitHub CLI and Hyperfine
 
 Debian 14 currently has no packages for these commands. The
-[fetch script](../packages/cli-tools/fetch) pins the official amd64 debs and
-the two source archives. Update both hashes for each new version. For an
-offline build, set `A5OS_CLI_INPUTS` to a directory with `gh.deb`,
-`hyperfine.deb` and both source archives named as in the script. Cargo also
-needs its cache for the license inventory. Local inputs pass the same checks.
+[fetch script](../packages/cli-tools/fetch) pins the official amd64 GitHub CLI
+package and both source archives. Update the matching hashes for each new
+version. Build Hyperfine on Debian with its upstream Cargo.lock. For an
+offline build, set `A5OS_CLI_INPUTS` to a directory with `gh.deb` and both
+source archives named as in the script. Cargo needs its cache for the build
+and license inventory. Local inputs pass the same checks.
 
 The apps package installs the programs under `/usr/lib/a5os`. When a command
 is missing, dpkg links it into `/usr/bin`. A separate package or administrator

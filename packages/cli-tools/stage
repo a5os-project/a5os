@@ -8,12 +8,19 @@ doc=$pkg/usr/share/doc/a5os-apps
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 "$here/fetch" "$tmp" --binaries
-for name in gh hyperfine; do
-    dpkg-deb -x "$tmp/$name.deb" "$tmp/$name"
-    install -Dm755 "$tmp/$name/usr/bin/$name" "$pkg/usr/lib/a5os/$name"
-done
+dpkg-deb -x "$tmp/gh.deb" "$tmp/gh"
+install -Dm755 "$tmp/gh/usr/bin/gh" "$pkg/usr/lib/a5os/gh"
 tar -xzf "$tmp"/cli-*.tar.gz -C "$tmp" --wildcards 'cli-*/LICENSE'
 install -Dm644 "$tmp"/cli-*/LICENSE "$doc/gh/copyright"
+
+# The upstream Hyperfine binary is linked on Ubuntu. Compile its pinned
+# source with Debian's toolchain and keep temporary paths out of the binary.
+target=$(realpath -m "${CARGO_TARGET_DIR:-target}/hyperfine")
+cargo_home=$(realpath -m "${CARGO_HOME:-$HOME/.cargo}")
 tar -xzf "$tmp"/hyperfine-*.tar.gz -C "$tmp"
-"$here/../notices.py" "$tmp"/hyperfine-*/Cargo.toml "$doc/hyperfine" \
-    --license "$tmp/hyperfine/usr/share/doc/hyperfine/copyright"
+cd "$tmp"/hyperfine-*/
+export SOURCE_DATE_EPOCH=1792022400 CARGO_TARGET_DIR=$target
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/build/hyperfine --remap-path-prefix=$target=/build/target --remap-path-prefix=$cargo_home=/build/cargo"
+cargo build --locked --release --bin hyperfine
+install -Dm755 "$target/release/hyperfine" "$pkg/usr/lib/a5os/hyperfine"
+"$here/../notices.py" Cargo.toml "$doc/hyperfine" --license LICENSE-MIT
