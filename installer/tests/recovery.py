@@ -169,7 +169,7 @@ def main():
             time.sleep(40)
             vm.shot('no-sign-in')
             text = vm.text()
-            if re.search('other account', text, re.I):
+            if re.search('sign in as', text, re.I):
                 raise RuntimeError('The sign-in screen still works')
             if not args.options and not re.search('sign-in could not start', text, re.I):
                 raise RuntimeError('No text sign-in replaced the broken sign-in screen')

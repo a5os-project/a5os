@@ -251,7 +251,7 @@ def exercise(args, work, output, first_boot):
                 screen(vm, work, output, ('mira', 'not listed'), 'accounts')
                 key(vm, 'ret')
             # Startup messages can mention passwords. Only sign-in offers this.
-            screen(vm, work, output, 'password' if args.standin else 'other account', 'sign-in')
+            screen(vm, work, output, 'password' if args.standin else 'sign in as', 'sign-in')
             result['boot_to_sign_in_seconds'] = time.monotonic() - boot
             time.sleep(1)
             login = time.monotonic()

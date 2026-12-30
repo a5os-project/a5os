@@ -207,6 +207,7 @@ class TestWelcome(unittest.TestCase):
         self.window.next.emit('clicked')
         self.window.next.emit('clicked')
         actions = {button.get_tooltip_text(): button for button in buttons(self.window)}
+        self.assertNotIn('My account', actions)
         for name, command in [
             ('Additional drivers', ['/usr/bin/python3', '-I', str(source.resolve().parents[1] / 'nvidia.py'), 'review']),
             ('GitHub CLI', ['/usr/bin/gh', 'auth', 'login', '--web']),
@@ -220,7 +221,6 @@ class TestWelcome(unittest.TestCase):
             ('Network', ['/usr/bin/a5os-settings', 'network']),
             ('Firmware', ['/usr/bin/gnome-firmware']),
             ('Software Updater', ['/usr/bin/a5os-settings', 'updates']),
-            ('My account', ['/usr/bin/a5os-settings', 'system', 'users']),
             ('Online Accounts', ['/usr/bin/gnome-online-accounts-gtk']),
         ]:
             with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
