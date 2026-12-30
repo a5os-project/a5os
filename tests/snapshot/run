@@ -10,7 +10,7 @@ packages/components.py --offline || { echo 'The build needs the pinned apps. Run
 work=${A5OS_TEST_VM:-$(mktemp -d "${TMPDIR:-/var/tmp}/a5os-snapshot.XXXXXX")}
 mkdir -p "$work"
 exec 9>"$work/lock"
-flock -n 9 || { echo "Another run uses $work." >&2; exit 1; }
+flock -w 20 9 || { echo "Another run uses $work." >&2; exit 1; }
 guest=a5os-snapshot-$$
 cleanup() {
     podman rm --force "$guest" >/dev/null 2>&1 || true
