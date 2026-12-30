@@ -377,12 +377,15 @@ Rust packer produces independent checksummed Zstandard frames with a bounded
 index. The console stores the complete digest, ordered SHA-256 digests for
 every 8 MiB range, account databases and boot digests.
 
-The same root gives an identical image. btrfs-progs takes all times from
-`SOURCE_DATE_EPOCH` and derives the internal UUIDs from one fixed template UUID.
-Setup gives each computer a new filesystem UUID. The template stays inside as the
-metadata UUID, and the UUIDs of the device and the five subvolumes are the same on
-every computer installed from one image. Linux tells such disks apart by the
-filesystem UUID.
+The image is **not fully reproducible**. Files, their order and times, and the
+UUIDs of the filesystem and device repeat for the same root. The UUID and creation
+time of each subvolume do not, because `mkfs.btrfs` 7.3 ignores
+`SOURCE_DATE_EPOCH` and `DETERMINISTIC_SEED` for them.
+
+Setup gives each computer a new filesystem UUID. The one from the image stays
+inside as the metadata UUID, and the UUIDs of the device and the five subvolumes
+are the same on every computer installed from one image. Linux tells such disks
+apart by the filesystem UUID.
 
 ### Test images
 
