@@ -226,16 +226,35 @@ one rename. It refuses to overwrite an existing release.
 
 ## Prepare release notes
 
-On each push to `main`, open the **Source** workflow summary for a draft.
-It groups recent non-merge commit subjects from that push into highlights and
-fixes, skips common maintenance subjects and removes duplicates. It considers
-up to 500 commits and suggests up to six items per section. The summary also
-shows the reviewed text for the current build. To preview a push locally, run
+Every push to A5OS `main` starts the [Release notes workflow](https://github.com/a5os-project/a5os/actions/workflows/release-notes.yml).
+Open the run summary to read the AI draft. Expand **Copy draft JSON** for the
+editable text. Links to the exact changes and the reviewed notes for the
+build appear below the draft. Use **Run
+workflow** on `main` with the full commit ID of an earlier A5OS revision to
+summarize several pushes together.
+
+The [collector](../packages/ai-notes.py) compares the old and new OS trees.
+When a pin changes in [components.lock](../components.lock), it compares
+those exact revisions in Apps, Horizon UI, Files, Lumen or a5snap. A push to
+an app repository enters the draft when the OS picks up its revision.
+It samples up to 500 non-merge commit messages per project, changed interface
+labels and file names. It skips common maintenance files. A push with only
+documentation, tests or release notes needs no model run.
+
+The job runs [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF)
+with [llama.cpp](https://github.com/ggml-org/llama.cpp) on the GitHub runner.
+It verifies both downloads by SHA-256, caches the 2.7 GB model and performs
+inference offline. It needs no model API key or repository write access.
+The job is independent of **Source** and the private builder. On failure,
+the summary offers unedited OS commit subjects when available. To get that
+fallback locally, run
 
 ```sh
 python3 -I packages/notes.py --before "$(git rev-parse origin/main)"
 ```
 
+Check each claim against the changes. A draft can miss features, mistake
+a suggestion for a requirement or describe a new installation as an upgrade.
 Edit the suggestions into short, user-facing sentences and combine them
 with earlier changes in `notes/<VERSION>.json`. Use the full Debian version,
 as in [Build 3.5](../notes/0.19.0+debian14.3.5.json). Include both
