@@ -1,7 +1,7 @@
 {
   "a5os-apps": {
-    "commit": "c350a3130d57d4bb8a72a417c3469d73ca2750d3",
-    "sha256": "8478ed7124c1f6603c3391c24b2e74ca17eef249c5801cd42d3a8b14b8635b1d"
+    "commit": "6cbbed6f48a6364104dd1b1d27c1fd52fb98abad",
+    "sha256": "e7d752610791938dbc1eb39191ba72a90bd17e5b79e3b62f2965674737c59716"
   },
   "a5os-ui": {
     "commit": "2089d5eff3f1b4a21e6f7798afa551dc6d2a42f1",
