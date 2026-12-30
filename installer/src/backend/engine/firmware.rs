@@ -18,13 +18,9 @@ struct Entries {
 
 // A variable file starts with four bytes of attributes.
 fn numbers(data: &[u8]) -> Option<Vec<u16>> {
-    let value = data.get(4..)?;
-    (value.len() % 2 == 0).then(|| {
-        value
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect()
-    })
+    let (pairs, rest) = data.get(4..)?.as_chunks::<2>();
+    rest.is_empty()
+        .then(|| pairs.iter().copied().map(u16::from_le_bytes).collect())
 }
 
 fn entry_number(file: &str) -> Option<u16> {

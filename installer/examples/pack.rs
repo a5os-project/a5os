@@ -49,7 +49,7 @@ fn pack(src: &File, mut dest: File) -> Result<()> {
                 }
             });
         }
-        for (i, entry) in index.chunks_exact_mut(4).enumerate() {
+        for (i, entry) in index.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let data = inputs[i % threads].recv()??;
             entry.copy_from_slice(&(data.len() as u32).to_le_bytes());
             dest.write_all(&data)?;

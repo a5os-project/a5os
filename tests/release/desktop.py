@@ -98,15 +98,18 @@ def chinese(vm, check):
     status = vm.sh("dpkg-query -W -f='${db:Status-Status}' ibus-libpinyin", check=False)
     check('Pinyin is installed', status == 'installed', status)
     sources = vm.sh(f'{USER} gsettings get org.gnome.desktop.input-sources sources')
-    check('Pinyin is ready to use without setting it up', 'libpinyin' in sources, sources)
+    check('Pinyin is ready alongside the sign-in keyboard',
+          sources.startswith("[('xkb', 'us'),") and "('ibus', 'libpinyin')" in sources, sources)
     vm.sh(f'''cat >/tmp/field.py <<'E'
 {FIELD}E
-{USER} gsettings set org.gnome.desktop.input-sources sources "[('ibus', 'libpinyin')]"
 {USER} WAYLAND_DISPLAY=wayland-0 systemd-run --user -q python3 /tmp/field.py''')
     time.sleep(6)
     vm.shot('before-typing')
     missing = vm.sh('cat /tmp/missing-glyphs', check=False)
     check('GTK renders all Chinese characters in the text field', missing == '0', missing)
+    # Use the desktop shortcut, without reconfiguring the new account.
+    vm.key('meta_l', 'shift', 'spc')
+    time.sleep(2)
     vm.type('nihao', delay=.2)
     time.sleep(2)
     vm.shot('pinyin')

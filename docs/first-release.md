@@ -85,8 +85,22 @@ if the new candidate does not have a higher version.
 Build 3 passed 28 of 29 release scenarios. The remaining failure was automatic
 Pinyin selection. The two dual-boot runs passed 24 and 32 checks. Build 3.1
 then delivered the top bar and Calendar through APT. These results belong to
-those exact builds. Recheck the next candidate, including the offline
-NVIDIA tools, before distributing an ISO.
+those exact builds.
+
+Build 3.2 at `9a56ea165` passed all 29 scenarios across the initial runs
+and targeted reruns. The private ISO covered 23 scenarios. The upgrade
+and five interrupted updates used the same packages on copies of a
+Build 3.1 VM. Both dual-boot installations preserved the other system.
+A fresh Simplified Chinese account switched to Pinyin with Super+Shift+Space
+and typed 你好 offline.
+
+The tests now recognize the Starship console, a truncated notification
+title and variable spacing in a prompt. The double interruption passed
+with fewer VMs running. An encrypted recovery restart timed out once at
+the splash screen and passed on a fresh VM with the same timeout. The
+intermittent restart delay below remains open. These are VM results.
+Recheck the offline NVIDIA tools on the release image and complete the
+hardware and distribution checks before publishing.
 
 | Candidate | Passed | Failed |
 | --- | --- | --- |
@@ -129,9 +143,8 @@ What the first candidate's results left open:
   a second power cut during the repair. Sign-in and lock worked while it ran.
 - `idle`, `recovery`, `upgrade` and `power-cut-setup` passed. The newer version
   was the same build with a higher number, so its own changes were not tested.
-- `chinese`: Pinyin works offline once it is selected. Nothing selects it, and
-  Settings can neither add an input source nor change the keyboard layout. Known.
-  "Pinyin is ready to use without setting it up" stays red until 11d is done.
+- `chinese` required manual input setup on that build. Build 3.2 adds Pinyin
+  alongside the sign-in keyboard for Simplified Chinese installations.
 - It was built before the fixes for GNOME Shell crashing at sign-out and for a
   computer that sleeps between the password and the desktop.
 - `kernel` used an older signed kernel, because Debian had none newer than the
@@ -146,8 +159,8 @@ What the first candidate's results left open:
 Resolve these items before offering an image to download.
 
 - [ ] **11d. Keyboard layouts and input sources in A5OS Settings.** Add, remove and
-  switch them after the installation. A Chinese installation selects Pinyin by
-  itself. Then the last red check in `chinese` must pass.
+  switch them after installation. The automatic Pinyin setup in the installer
+  covers the first sign-in. Editing the list in Settings remains open.
 
 ## Verify on real computers
 

@@ -32,7 +32,9 @@ case "$*" in
     *sda1*) mkdir -p "$MEDIUM/.disk" "$MEDIUM/live"; echo A5OS >"$MEDIUM/.disk/a5os-installer"; printf x >"$MEDIUM/live/filesystem.squashfs" ;;
 esac
 TOOL
+# shellcheck disable=SC2016 # Expanded by the generated umount stub.
 printf '#!/bin/sh\necho "umount $*" >>"$LOG"\n' >"$tmp/bin/umount"
+# shellcheck disable=SC2016 # Expanded by the generated losetup stub.
 printf '#!/bin/sh\necho "losetup $*" >>"$LOG"; echo /dev/loop7\n' >"$tmp/bin/losetup"
 printf '#!/bin/sh\n' >"$tmp/bin/modprobe"
 chmod +x "$tmp"/bin/*
@@ -85,6 +87,7 @@ MEMORY=1000000 stops 'of free memory'
 HOST_TYPE=btrfs stops 'ext4'
 
 # The advice has to fit the reason. Only a damaged medium needs a new download.
+# shellcheck disable=SC2016 # The stub needs its own parent PID.
 printf '#!/bin/sh\nkill "$PPID"\n' >"$tmp/bin/poweroff"
 chmod +x "$tmp/bin/poweroff"
 message() {
@@ -98,6 +101,7 @@ text=$(message)
 [[ $text == *damaged* && $text == *SHA-256* ]] || expect 'Advice' "$text" 'about the download'
 
 # The menu entry must not be able to carry anything else into GRUB.
+# shellcheck disable=SC2016 # A literal dollar sign must be rejected.
 for bad in "x' /a.iso" 'abc relative.iso' 'abc /a;b.iso' 'abc /a$b.iso'; do
     read -r uuid file <<<"$bad"
     if image/disk-entry "$uuid" "$file" >/dev/null 2>&1; then echo "Accepted $bad" >&2; exit 1; fi

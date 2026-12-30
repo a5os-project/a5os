@@ -290,7 +290,10 @@ identifiers. It also
 - selects A5OS sign-in and prepares US English
 - replaces the snapshot with `deb.debian.org` and `security.debian.org`, with
   `contrib`, `non-free` and `non-free-firmware` enabled
-- caches the Chinese input packages, which a Chinese installation adds offline
+- caches the Chinese input packages, which a Chinese installation adds offline.
+  For Simplified Chinese, setup adds Pinyin alongside the first account’s
+  keyboard layout and keeps the sign-in layout first. Press **Super+Shift+Space**
+  to switch input sources
 - keeps initramfs-tools out with an [APT preference](image/a5os-initramfs.pref).
   It would ignore `rd.luks.name=` and leave an encrypted disk locked
 - tells GRUB to keep the fallback loader current on package upgrades

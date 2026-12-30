@@ -94,6 +94,16 @@ def choose_recovery(vm):
     vm.key('ret')
 
 
+def console_sign_in(vm, args):
+    vm.type('mira\n')
+    vm.wait('password', timeout=15)
+    vm.type(args.password + '\n')
+    # Starship omits the account and host on a local console. Wait for
+    # Debian's login notice and verify the account with the running shell.
+    vm.wait('absolutely no warranty', timeout=20)
+    vm.run('whoami', r'(?m)^\s*mira\s*$', timeout=20, name='signed-in')
+
+
 def text_login(vm, args):
     choose_recovery(vm)
     if args.encrypt:
@@ -102,10 +112,7 @@ def text_login(vm, args):
     # Late start messages must not leave a prompt that nobody can find.
     time.sleep(8)
     vm.shot('login-later')
-    vm.type('mira\n')
-    vm.wait('password', timeout=15)
-    vm.type(args.password + '\n')
-    vm.wait(r'mira@\S+', timeout=20, name='signed-in')
+    console_sign_in(vm, args)
 
 
 def check(vm, args):
@@ -149,10 +156,7 @@ def main():
             installed['sign_in'](vm, args)
             vm.key('ctrl', 'alt', 'f3')
             vm.wait('login:', timeout=30)
-            vm.type('mira\n')
-            vm.wait('password', timeout=15)
-            vm.type(args.password + '\n')
-            vm.wait(r'mira@\S+', timeout=20)
+            console_sign_in(vm, args)
             vm.run('sudo mv /usr/sbin/greetd /root/', 'password for mira')
             vm.type(args.password + '\n')
             time.sleep(1)

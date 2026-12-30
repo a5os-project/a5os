@@ -1,24 +1,15 @@
-<h1 align="center">A5OS</h1>
-
-<p align="center">
-  <strong>Horizon · A keyboard-first desktop based on Debian 14</strong><br>
-  GNOME 51 · Wayland · Flatpak and Flathub · amd64
-</p>
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/a5os-project/.github/main/profile/assets/banners/a5os.webp" width="100%" alt="A5OS, a keyboard-first GNOME desktop on Debian 14">
+</h1>
 
 <p align="center">
   <a href="#install-a5os">Install</a> ·
-  <a href="#first-login">First login</a> ·
   <a href="#desktop-tour">Desktop tour</a> ·
-  <a href="artwork/previews/README.md">Screenshots</a> ·
   <a href="docs/shortcuts.md">Shortcuts</a> ·
   <a href="#everyday-apps">Apps</a> ·
-  <a href="#a5snap">a5snap</a> ·
   <a href="#ai-agents-on-the-desktop">AI agents</a> ·
-  <a href="#agent-tools">Agent tools</a> ·
   <a href="#updates">Updates</a> ·
-  <a href="#recovery">Recovery</a> ·
-  <a href="docs/development.md">Development</a> ·
-  <a href="AGENTS.md">Agent guide</a>
+  <a href="docs/development.md">Development</a>
 </p>
 
 <picture>
@@ -292,8 +283,8 @@ the updated session. Personal shortcuts can override the new defaults.
 ### Windows and workspaces
 
 <p align="center">
-  <a href="artwork/previews/overview.png"><img src="artwork/previews/overview.png" width="48%" alt="Five live workspace previews with a window selected in workspace four"></a>
-  <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab showing eleven windows in three rows with Meeting notes selected"></a>
+  <a href="artwork/previews/overview.png"><img src="artwork/previews/overview.png" width="48%" alt="Five live workspace previews with Settings selected in workspace three"></a>
+  <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab showing eight windows in two rows with System Monitor selected"></a>
 </p>
 
 Open two windows and press **Super+J** to split the screen. Press it
@@ -368,7 +359,7 @@ GNOME Shell requires the `gnome-control-center` package. A5OS redirects its laun
 Press <kbd>Print Screen</kbd> or search for **a5snap**. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
 
 <p align="center">
-  <img src="artwork/previews/screen-capture.png" width="82%" alt="a5snap editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
+  <img src="artwork/previews/screen-capture.png" width="82%" alt="a5snap editor with a red arrow and rectangle marking the accent colors in Settings">
 </p>
 
 | In the picker | Action |
@@ -473,8 +464,8 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 The desktop has no icons or special Desktop folder. On sign-in, a new account skips creating that folder. Existing Desktop folders and everything in them stay in place as ordinary folders. Open one from Home or bookmark it. A custom XDG Desktop path stays configured.
 
 <p align="center">
-  <a href="harbor/docs/preview.png"><img src="harbor/docs/preview.png" width="48%" alt="Files with the optional preview pane open"></a>
-  <a href="harbor/docs/properties.png"><img src="harbor/docs/properties.png" width="48%" alt="Folder properties showing storage and size"></a><br>
+  <a href="artwork/previews/files.png"><img src="artwork/previews/files.png" width="48%" alt="Files with the optional preview pane open"></a>
+  <a href="https://github.com/a5os-project/harbor/blob/main/docs/properties.png"><img src="https://raw.githubusercontent.com/a5os-project/harbor/main/docs/properties.png" width="48%" alt="Folder properties showing storage and size"></a><br>
   <a href="artwork/previews/chooser.png"><img src="artwork/previews/chooser.png" width="48%" alt="Open File dialog in light mode"></a>
   <a href="artwork/previews/save.png"><img src="artwork/previews/save.png" width="48%" alt="Save dialog in dark mode"></a>
 </p>

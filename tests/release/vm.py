@@ -158,7 +158,10 @@ class VM:
         else: raise RuntimeError('text sign-in was refused four times')
         self.wrong_console = keys is not self.keys
         self.type("clear; sudo -S -p sec''ret: systemctl start serial-getty@ttyS0 && echo ser''ial-is-on\n", keys=keys)
-        if self.wait('secret:', 'serial.is.on', timeout=30) == 'secret:':  # Some systems do not ask again.
+        # The console reader can insert a space before the colon. Only match
+        # the prompt on its own line, never the command that requested it.
+        prompt = r'^\s*secret\s*:'
+        if self.wait(prompt, 'serial.is.on', timeout=30) == prompt:
             self.type(password + '\n', keys=secret); self.wait('serial.is.on', timeout=30)
         # The console restarts after a logout and takes the screen back from a
         # switch made at the same moment.

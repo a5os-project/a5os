@@ -281,6 +281,16 @@ fn keyboard(layout: &str, us_keys: bool) -> String {
     )
 }
 
+// Only seed a new Simplified Chinese account. Keep the keyboard used for
+// the password first, just as on the text console and at sign-in.
+fn input_sources(locale: &str, layout: &str, us_keys: bool) -> Option<String> {
+    if !matches!(locale, "zh_CN.UTF-8" | "zh_SG.UTF-8") {
+        return None;
+    }
+    let us = if us_keys { "('xkb', 'us'), " } else { "" };
+    Some(format!("[{us}('xkb', '{layout}'), ('ibus', 'libpinyin')]"))
+}
+
 fn uuid(device: &str) -> Result<String> {
     let id = output("blkid", &["-p", "-s", "UUID", "-o", "value", device])?;
     ensure!(
@@ -722,6 +732,25 @@ impl Engine {
             "--",
             &user.login,
         ])?;
+        if let Some(sources) = input_sources(&user.locale, &user.layout, user.us_keys) {
+            // Run the settings service as the new user on a private session
+            // bus. The live console has no desktop session.
+            self.target(&[
+                "runuser",
+                "-u",
+                &user.login,
+                "--",
+                "env",
+                "GIO_USE_VFS=local",
+                "dbus-run-session",
+                "--",
+                "gsettings",
+                "set",
+                "org.gnome.desktop.input-sources",
+                "sources",
+                &sources,
+            ])?;
+        }
         let credentials = Zeroizing::new(format!("{}:{hash}\n", user.login));
         self.run(
             "chroot",
@@ -926,6 +955,21 @@ mod tests {
         let whole = Place::WholeDisk { empty: true };
         let reserved = capacity(&disk, &whole, false) - capacity(&disk, &whole, true);
         assert!(reserved.abs_diff(2 * GIB / 10 * 9) < 10);
+    }
+
+    #[test]
+    fn pinyin_keeps_the_chosen_layout_and_password_keys() {
+        assert_eq!(
+            input_sources("zh_CN.UTF-8", "dk", false).as_deref(),
+            Some("[('xkb', 'dk'), ('ibus', 'libpinyin')]")
+        );
+        assert_eq!(
+            input_sources("zh_SG.UTF-8", "ru", true).as_deref(),
+            Some("[('xkb', 'us'), ('xkb', 'ru'), ('ibus', 'libpinyin')]")
+        );
+        for locale in ["en_US.UTF-8", "zh_TW.UTF-8", "zh_HK.UTF-8"] {
+            assert_eq!(input_sources(locale, "us", false), None);
+        }
     }
 
     #[test]

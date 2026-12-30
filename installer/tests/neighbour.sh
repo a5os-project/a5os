@@ -91,6 +91,7 @@ GRUB
 if [[ -f /installer.iso ]]; then
     # The same file that the guide creates, read the same way.
     "$(dirname "$0")/../image/disk-entry" "$uuid" /boot/a5os.iso >"$root/boot/grub/custom.cfg"
+    # shellcheck disable=SC2016 # GRUB expands the prefix at boot.
     echo 'source $prefix/custom.cfg' >>"$root/boot/grub/grub.cfg"
 fi
 # A menu from the real computer's own grub-mkconfig, with @UUID@ for its disk.
@@ -107,6 +108,7 @@ mkfs.ext4 -q -F -U "$uuid" -L neighbour -d "$root" \
 esp=$disk@@$((2048 * 512))
 mformat -i "$esp" -F -T $((esp_bytes / 512)) -v NEIGHBOUR ::
 mmd -i "$esp" ::/EFI ::/EFI/ubuntu ::/EFI/BOOT
+# shellcheck disable=SC2016 # GRUB expands the root and prefix at boot.
 printf 'search.fs_uuid %s root\nset prefix=($root)/boot/grub\nconfigfile $prefix/grub.cfg\n' "$uuid" >"$tmp/grub.cfg"
 # The real computer's other system calls its firmware entry A5OS as well.
 { printf '\xff\xfe'; printf 'shimx64.efi,A5OS,,The other system\n' | iconv -t UTF-16LE; } >"$tmp/BOOTX64.CSV"

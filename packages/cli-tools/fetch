@@ -21,6 +21,4 @@ fetch "hyperfine-$hyperfine.tar.gz" f4b71df3c78e4cf752ca6fb6ebc4b025f7ea6a5ca5c4
 if [[ ${2-} == --binaries ]]; then
     fetch gh.deb 76a64c047e63e296c7dc193ec56918dd852b6da8f1dbeeab5e60eb1faed01b7f \
         "https://github.com/cli/cli/releases/download/v$gh/gh_${gh}_linux_amd64.deb"
-    fetch hyperfine.deb 880ba127c51c7b9debde2d830fe27dedbfc92cf2885edd44f7dfbe2152f72afe \
-        "https://github.com/sharkdp/hyperfine/releases/download/v$hyperfine/hyperfine_${hyperfine}_amd64.deb"
 fi

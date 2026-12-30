@@ -43,8 +43,8 @@ impl Image {
         file.read_exact_at(&mut info, 16)?;
         let mut offset = index as u64 + 8;
         let mut chunks = Vec::with_capacity(info.len() / 4);
-        for size in info.chunks_exact(4) {
-            let size = u32::from_le_bytes(size.try_into()?) as usize;
+        for &size in info.as_chunks::<4>().0 {
+            let size = u32::from_le_bytes(size) as usize;
             ensure!(
                 (1..=zstd::zstd_safe::compress_bound(CHUNK)).contains(&size),
                 "Invalid compressed block size"
