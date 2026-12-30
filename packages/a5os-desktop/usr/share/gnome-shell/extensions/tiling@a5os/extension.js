@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {focusBorder, showPreview, snapPreview} from './indicators.js';
 import {detach, disjoint, fit, frame, FULL, nearest, resize, snap, split} from './layout.js';
@@ -16,19 +17,22 @@ export default class Tiling extends Extension {
         this._settings = this.getSettings();
         this._tiles = new Map();
         this._displays = displays();
-        this._history = new History(this);
+        const saved = this._suspended;
+        this._suspended = null;
+        this._history = saved?.history ?? new History(this);
         this._dividers = new Dividers(this);
-        this._groups = new Groups(this);
+        this._groups = new Groups(this, saved?.groups);
         this._bindings = [];
         const bind = (key, action, repeat = false) => {
             const name = 'a5os-' + key;
             const flags = repeat ? Meta.KeyBindingFlags.NONE : Meta.KeyBindingFlags.IGNORE_AUTOREPEAT;
             Main.wm.addKeybinding(name, this._settings, flags, Shell.ActionMode.NORMAL,
-                () => action(global.display.focus_window));
+                (_display, _window, event) => action(global.display.focus_window, event));
             this._bindings.push(name);
         };
-        const change = (key, action, repeat) => bind(key, w => {
-            this._checkpoint();
+        const change = (key, action, repeat) => bind(key, (w, event) => {
+            if (!(event?.get_flags() & Clutter.EventFlags.FLAG_REPEATED))
+                this._checkpoint();
             action(w);
         }, repeat);
         for (const dir of ['left', 'right', 'up', 'down']) {
@@ -50,6 +54,8 @@ export default class Tiling extends Extension {
         change('taller', w => this._resize(w, 1, 100), true);
 
         this._commands = new Commands(this, bind);
+        if (saved)
+            this._resume(saved);
         const refresh = () => this._refresh();
         const focus = () => this._focusBorder();
         this._settings.connectObject('changed::gaps-enabled', refresh, 'changed::gap-size', refresh,
@@ -64,9 +70,49 @@ export default class Tiling extends Extension {
         this._focusBorder();
     }
 
+    _resume(saved) {
+        for (const w of windows(null, true)) {
+            const id = w.get_stable_sequence();
+            const pad = saved.pads.get(id);
+            if (pad && pad.ws === w.get_workspace() && !w.is_on_all_workspaces())
+                this._commands.assignPad(w, pad.hidden);
+            const entry = saved.tiles.get(id);
+            if (!entry || !w.get_workspace() || w.get_monitor() < 0)
+                continue;
+            if (entry.ws !== w.get_workspace() && !entry.tile.pop) {
+                if (entry.tile.parked)
+                    w.unminimize();
+                continue;
+            }
+            const {tile} = entry;
+            Object.assign(this._track(w, tile.saved, tile.monitor), tile);
+            saved.tiles.delete(id);
+        }
+        // The display configuration and the set of clients can change while locked.
+        if (saved.displays.size !== this._displays.size ||
+            [...saved.displays].some(([i, id]) => this._displays.get(i) !== id))
+            this._monitorsChanged();
+        else
+            this._refresh();
+        for (const {ws, monitor, tile} of saved.tiles.values()) {
+            this._history.clear(ws);
+            if (this._displays.get(monitor) === tile.connector)
+                this._groups.close(tile, ws, monitor);
+        }
+    }
+
     disable() {
+        // Shell pauses the user session at lock and briefly disables later
+        // extensions when an earlier one changes. Remove every hook and actor
+        // in both cases, leaving the actual windows and user pins in place.
+        const pause = Main.sessionMode.isLocked ||
+            Main.extensionManager.lookup(this.uuid)?.state === ExtensionState.ACTIVE;
         this._cancel();
-        this._commands.destroy();
+        this._dividers.cancel();
+        if (pause)
+            this._suspended = {tiles: new Map(), pads: new Map(), history: this._history,
+                groups: this._groups.suspend(), displays: this._displays};
+        this._commands.destroy(this._suspended);
         this._dividers.destroy();
         this._groups.destroy();
         Main.layoutManager.disconnectObject(this);
@@ -76,10 +122,17 @@ export default class Tiling extends Extension {
         this._border?.destroy();
         this._settings.disconnectObject(this);
         for (const w of this._tiles.keys()) {
+            if (pause) {
+                this._suspended.tiles.set(w.get_stable_sequence(),
+                    {ws: w.get_workspace(), monitor: w.get_monitor(), tile: this._tiles.get(w)});
+                w.disconnectObject(this);
+                continue;
+            }
             const tile = this._forget(w);
             if (movable(w) && !w.is_maximized() && w.get_monitor() >= 0)
                 move(w, fit(tile.saved, w.get_work_area_current_monitor(), tile.monitor !== w.get_monitor()));
         }
+        this._tiles.clear();
         this._settings = null;
     }
 
@@ -174,27 +227,38 @@ export default class Tiling extends Extension {
 
     // Reject a split as a unit if a client cannot shrink to fit its slot.
     _apply(entries, gap = this._gap, resizeDimension = null, destination = null) {
+        const placements = this._placements(entries, destination, gap, resizeDimension);
+        if (!placements)
+            return false;
+        this._commit(placements, resizeDimension);
+        return true;
+    }
+
+    _placements(entries, destination, gap = this._gap, resizeDimension = null) {
         const placements = [];
         for (const [w, cell] of entries) {
             const monitor = destination ?? w.get_monitor();
             const rect = this._frame(cell, w.get_work_area_for_monitor(monitor), gap);
             if ((resizeDimension && rect[resizeDimension] < 100) || !fits(w, rect))
-                return false;
+                return null;
             placements.push({w, cell, monitor, rect});
         }
+        return placements;
+    }
+
+    _commit(placements, resizeDimension = null) {
         for (const {w, cell, monitor, rect} of placements) {
             // A divider still bounds hidden neighbors. Update their cells
             // without moving their live windows or bringing them forward.
             const tile = this._tiles.get(w);
             if (tile && !tile.parked && (w.minimized || w.fullscreen ||
-                (resizeDimension && w !== entries[0][0] && w.is_maximized()))) {
+                (resizeDimension && w !== placements[0].w && w.is_maximized()))) {
                 tile.cell = cell;
                 tile.refreshOnRestore = true;
             } else {
                 this._place(w, cell, monitor, rect);
             }
         }
-        return true;
     }
 
     _monitorsChanged() {
@@ -202,6 +266,7 @@ export default class Tiling extends Extension {
         this._dividers.cancel();
         this._history = new History(this);
         this._displays = displays();
+        const scrolling = new Map();
         for (const [w, tile] of this._tiles) {
             if (tile.pop || !w.get_workspace())
                 continue;
@@ -211,15 +276,22 @@ export default class Tiling extends Extension {
             tile.away = target === undefined;
             if (tile.away) {
                 if (tile.parked) {
+                    tile.offscreen = true;
                     tile.parked = false;
                     w.unminimize();
                 }
                 if (!tileHidden(w) && movable(w) && w.get_monitor() >= 0)
                     move(w, fit(tile.saved, w.get_work_area_current_monitor(), true));
-            } else if (w.get_monitor() !== target) {
-                w.move_to_monitor(target);
+            } else {
+                if (w.get_monitor() !== target)
+                    w.move_to_monitor(target);
+                const ws = w.get_workspace();
+                if (this._groups.mode(ws) === 'scrolling')
+                    scrolling.set(`${ws.index()}:${target}`, [ws, target]);
             }
         }
+        for (const [ws, monitor] of scrolling.values())
+            this._groups.reflow(ws, monitor);
         this._refresh();
     }
 
@@ -320,8 +392,14 @@ export default class Tiling extends Extension {
             return false;
         const origin = w.get_monitor();
         const previous = {...tile};
-        if (!this._groups.join(w, monitor))
-            return false;
+        if (!this._groups.join(w, monitor)) {
+            const rect = fit(tile.saved, w.get_work_area_for_monitor(monitor), true);
+            if (!fits(w, rect))
+                return false;
+            this._forget(w);
+            w.move_to_monitor(monitor);
+            move(w, rect);
+        }
         this._groups.close(previous, w.get_workspace(), origin);
         return true;
     }
@@ -365,7 +443,8 @@ export default class Tiling extends Extension {
                     left: [0, 0, .5, 1], right: [.5, 0, 1, 1],
                     up: [0, 0, 1, .5], down: [0, .5, 1, 1],
                 }[direction];
-                if (disjoint([[w, cell], ...this._entries(w).slice(1)]))
+                if (cell.some((v, i) => v !== tile.cell[i]) &&
+                    disjoint([[w, cell], ...this._entries(w).slice(1)]))
                     this._apply([[w, cell]]);
             }
             return;
@@ -387,15 +466,16 @@ export default class Tiling extends Extension {
             const cell = tile?.pop ? null : tile?.cell;
             const monitor = p === w && original ? original.monitor : p.get_monitor();
             const rect = cell ? this._frame(cell, p.get_work_area_for_monitor(monitor)) : p.get_frame_rect();
-            return {cell, monitor, rect};
+            return {cell, monitor, rect, order: tile?.order};
         });
         if ([w, other].some((p, i) => !fits(p, slots[i].rect)))
             return;
         [w, other].forEach((p, i) => {
-            const {cell, monitor, rect} = slots[i];
-            if (cell)
+            const {cell, monitor, rect, order} = slots[i];
+            if (cell) {
                 this._place(p, cell, monitor, rect);
-            else {
+                this._tiles.get(p).order = order;
+            } else {
                 this._forget(p);
                 move(p, rect);
             }
@@ -555,9 +635,13 @@ export default class Tiling extends Extension {
             this._swap(w, target.other, {monitor});
         } else if (target) {
             const tile = this._track(w, start, monitor);
+            const previous = monitor !== target.monitor && this._groups.auto(w.get_workspace())
+                ? {...tile} : null;
             tile.pseudo = false;
             this._place(w, target.cell, target.monitor, target.rect);
             tile.cover = target.cover;
+            if (previous)
+                this._groups.close(previous, w.get_workspace(), monitor);
         } else if (this._tiles.has(w)) {
             const tile = this._forget(w);
             const {saved} = tile;
