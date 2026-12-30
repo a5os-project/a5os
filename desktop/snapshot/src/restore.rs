@@ -226,14 +226,16 @@ fn tell(path: &Path, text: &str) -> Result<()> {
 
 /// Drop the plan first. Whatever else fails, the next start is an ordinary one. After
 /// an exchange, the same folder holds the replaced system. So only delete what is
-/// certainly the copy. The daily check finds one that was not even finished.
+/// certainly the copy: it has the mark, or it has no description yet, which is always
+/// written before the exchange.
 fn discard(disk: &Disk) {
     note(cancel(disk));
-    if let Some(journal) = journal(disk)
-        && journal.made(&disk.folder(journal.new).join("root"))
-    {
-        note(disk.drop_folder(journal.new, true));
-        note(disk.drop_boot(journal.new));
+    if let Some(journal) = journal(disk) {
+        let folder = disk.folder(journal.new);
+        if journal.made(&folder.join("root")) || !folder.join("info").exists() {
+            note(disk.drop_folder(journal.new, true));
+            note(disk.drop_boot(journal.new));
+        }
     }
     note(end(disk));
 }
