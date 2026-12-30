@@ -168,6 +168,11 @@ export default class TestObserver extends Extension {
         await until(() => !dim(), 'Newly visible bright strip did not darken the panel');
         wallpaper.set_string('picture-uri-dark', dusk);
         await until(dim, 'Dusk tint did not return');
+        const backdrop = new Gio.Settings({schema_id: 'org.a5os.backdrop'});
+        backdrop.set_boolean('enabled', true);
+        await until(() => !dim(), 'Live wallpaper kept the picture tint');
+        backdrop.reset('enabled');
+        await until(dim, 'Switching back to the picture did not restore its tint');
         await until(() => panel.height > 32 && buttons()[2].height === panel.height &&
             layoutManager.getWorkAreaForMonitor(layoutManager.primaryIndex).y === panel.height,
             'Panel did not follow larger text');
