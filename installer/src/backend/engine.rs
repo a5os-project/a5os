@@ -697,7 +697,11 @@ impl Engine {
             if !encrypted {
                 // GRUB names the filesystem by its UUID only once udev knows it.
                 // The kernel can number the disks differently on the next start.
+                // Ask udev to look again. It misses the new UUID if it was still
+                // reading the partition when that was written.
                 let link = format!("/dev/disk/by-uuid/{id}");
+                let change = ["trigger", "--action=change", &parts.root];
+                self.run("udevadm", &change, None)?;
                 self.run("udevadm", &["wait", "--timeout=30", &link], None)?;
             }
             self.target(&["update-grub"])?;

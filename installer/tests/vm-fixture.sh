@@ -117,6 +117,9 @@ busybox mkdir -p /new/run/live/medium
 busybox mount -t iso9660 -o ro "$GOOD" /new/run/live/medium
 busybox stty cols 90 rows 28
 busybox chroot /new /bin/sh -ec '
+# Udev can miss that a tool wrote to a disk, if it reads the disk at that moment.
+# Here it always does, so setup has to ask wherever it needs a new name.
+echo "SUBSYSTEM==\"block\", OPTIONS+=\"nowatch\"" >/etc/udev/rules.d/99-a5os-test.rules
 /usr/lib/systemd/systemd-udevd --daemon
 udevadm trigger --action=add --subsystem-match=block
 udevadm settle
