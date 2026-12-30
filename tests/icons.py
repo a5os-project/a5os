@@ -1,15 +1,11 @@
 """Resolve and render Horizon icons without using the installed A5OS theme."""
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
-
-import gi
-gi.require_version('Gtk', '4.0')
-gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import GdkPixbuf, Gtk
 
 desktop = Path('packages/a5os-desktop')
 share = desktop / 'usr/share'
@@ -163,6 +159,17 @@ def check_accents(theme, root):
 
 
 with TemporaryDirectory() as tmp:
+    # Theme lookups and SVG decoding need neither a display nor a session bus.
+    # Isolate the helper processes too, even under a caller's dbus-run-session.
+    os.environ.clear()
+    os.environ.update(HOME=tmp, XDG_RUNTIME_DIR=tmp, PATH='/usr/bin:/bin', LANG='C.UTF-8',
+                      GSETTINGS_BACKEND='memory', GIO_USE_VFS='local', GTK_A11Y='none')
+    import gi
+    gi.disable_legacy_autoinit()
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf, Gtk
+
     root = Path(tmp) / 'A5OS-Test'
     shutil.copytree(share / 'icons/A5OS', root, symlinks=True)
     subprocess.run(['/usr/bin/python3', '-I', desktop / 'icons/build.py', root], check=True)
