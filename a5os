@@ -170,8 +170,8 @@ build_desktop() {
   find "$tree" -type d -exec chmod 755 {} +
   find "$tree" -type f -exec chmod 644 {} +
   chmod 755 "$tree/usr/share/a5os/updates.py"
-  chmod 755 "$tree/usr/share/kernel/postinst.d/a5os-initrd"
-  chmod 755 "$tree/usr/lib/a5os/"{console-keys,grub-colors,nvidia-module,shell-stopped,shell-stopping}
+  chmod 755 "$tree/usr/share/kernel/postinst.d/a5os-initrd" "$tree/usr/lib/dracut/modules.d/71a5os-snapshot/module-setup.sh"
+  chmod 755 "$tree/usr/lib/a5os/"{console-keys,grub-colors,grub-snapshots,nvidia-module,shell-stopped,shell-stopping}
   chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
   chmod 755 "$tree/usr/lib/a5os/agent-chromium" "$tree/usr/lib/a5os/settings" "$tree/usr/lib/systemd/system-generators/a5os-issue"
   install -m755 "$input/postinst" "$input/prerm" "$input/postrm" "$tree/DEBIAN/"

@@ -7,6 +7,7 @@ import sys
 LINKS = {
     Path('/etc/default/grub.d/00-a5os.cfg'): Path('/usr/share/a5os/grub.cfg'),
     Path('/etc/grub.d/06_a5os'): Path('/usr/lib/a5os/grub-colors'),
+    Path('/etc/grub.d/25_a5os-snapshots'): Path('/usr/lib/a5os/grub-snapshots'),
 }
 MENU = Path('/boot/grub/grub.cfg')
 UPDATE = Path('/usr/sbin/update-grub')

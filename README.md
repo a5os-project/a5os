@@ -655,7 +655,45 @@ The preview shows installed and candidate versions and simulates the transaction
 
 A5OS 0.18 for Ubuntu does not update to this version. Back up and install from the ISO.
 
+**Before each update, A5OS takes a snapshot of the system** if it was installed on Btrfs. See [how to go back](#go-back-to-the-system-before-an-update).
+
 ## Recovery
+
+### Go back to the system before an update
+
+If an update broke something, return to the snapshot from before it. This also works when the
+desktop does not start. It needs an installation on Btrfs. Older installations use ext4 and
+have no snapshots.
+
+1. Restart. When the boot menu appears, press an arrow key within five seconds.
+2. Choose **Go back to an earlier system**, then the date and time.
+3. Choose **Go back to …**. On an encrypted computer, enter the disk passphrase.
+
+| Goes back | Stays as it is now |
+| --- | --- |
+| Programs and updates | Your files in `/home` |
+| The kernel and drivers | Accounts, passwords and groups |
+| Settings for the whole computer in `/etc` | Saved networks, logs and Flatpak apps |
+
+**You can undo it.** The system that you left becomes a snapshot in the same menu. Automatic
+updates pause for seven days, so that the same update does not return at once. Look for a
+newer version in **Settings → Updates**.
+
+In a terminal or in [recovery mode](#start-without-the-desktop), use the number from the list.
+
+```sh
+sudo a5os-snapshot list
+sudo a5os-snapshot restore 12
+sudo a5os-snapshot create "Before trying a new driver"
+sudo a5os-snapshot keep 12
+sudo a5os-snapshot delete 12
+```
+
+A5OS deletes old snapshots by itself, but never the newest one or one that you created or
+kept. **A snapshot is not a backup.** It is on the same disk and does not contain your files.
+The [snapshot guide](docs/snapshots.md) explains the limits.
+
+### Start without the desktop
 
 **If the screen stays black or the desktop does not start**, use recovery mode. It
 starts without the sign-in screen and without the graphics driver.

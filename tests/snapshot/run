@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Take snapshots, break the system and go back, in a small Debian guest with the Btrfs
+# layout of A5OS, with and without encryption. Needs KVM, QEMU, OVMF and rootless Podman.
+# Usage: tests/snapshot/run [CHECK...]     See check.py for their names.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ -r /dev/kvm && -w /dev/kvm ]] || { echo 'This test needs access to /dev/kvm.' >&2; exit 1; }
+work=${A5OS_TEST_VM:-$(mktemp -d "${TMPDIR:-/var/tmp}/a5os-snapshot.XXXXXX")}
+mkdir -p "$work"
+guest=a5os-snapshot-$$
+cleanup() {
+    podman rm --force "$guest" >/dev/null 2>&1 || true
+    if [[ -z ${A5OS_TEST_VM:-} ]]; then rm -rf -- "$work"; fi
+}
+trap cleanup EXIT
+image=localhost/a5os-snapshot-guest:$(sha256sum tests/snapshot/Containerfile | cut -c1-16)
+podman image exists "$image" || podman build --quiet --tag "$image" - <tests/snapshot/Containerfile >/dev/null
+cache=${A5OS_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/a5os-tests}
+tests/debian/run bash -c 'cd desktop && cargo build --quiet --locked --release -p a5os-snapshot && cp /cache/target/release/a5os-snapshot /cache/'
+# With A5OS_TEST_VM, a later run uses the disks again if nothing in them changed.
+inputs=$(find tests/snapshot/{setup,layout,guest.py,Containerfile} "$cache/a5os-snapshot" packages/a5os-desktop/{etc,usr/lib,usr/share/a5os} -type f -print0 |
+    sort -z | xargs -0 sha256sum | sha256sum)
+if [[ $(cat "$work/inputs" 2>/dev/null) != "$inputs" ]]; then
+    rm -f "$work"/*.done "$work/inputs"
+    podman run --name "$guest" --network=none --volume "$PWD:/src:ro" --volume "$cache/a5os-snapshot:/a5os-snapshot:ro" \
+        "$image" bash /src/tests/snapshot/setup >"$work/setup.log" 2>&1 || { tail -30 "$work/setup.log" >&2; exit 1; }
+    # shellcheck disable=SC2016
+    podman unshare bash -euc '
+        root=$(podman mount "$1")
+        rm -f "$2/first.raw"
+        truncate -s 8G "$2/first.raw"
+        mke2fs -q -t ext4 -E lazy_itable_init=1 -d "$root" "$2/first.raw"
+        cp -L "$root"/boot/vmlinuz-* "$2/vmlinuz"
+        cp -L "$root"/boot/initrd.img-* "$2/initrd"
+        chmod 644 "$2/vmlinuz" "$2/initrd"
+        podman unmount "$1" >/dev/null' _ "$guest" "$work"
+    echo "$inputs" >"$work/inputs"
+fi
+/usr/bin/python3 -IBu tests/snapshot/check.py "$work" "$@"

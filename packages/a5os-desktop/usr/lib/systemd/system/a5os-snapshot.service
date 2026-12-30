@@ -1,0 +1,13 @@
+[Unit]
+Description=Finish or cancel going back to a snapshot
+# The initramfs removes these. One that remains needs a look before anyone signs in.
+ConditionPathExists=|/.snapshots/pending.cfg
+ConditionPathExists=|/.snapshots/restoring
+ConditionPathExists=|/boot/a5os-snapshots/pending.cfg
+ConditionVirtualization=!container
+RequiresMountsFor=/.snapshots /boot
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/a5os-snapshot settle

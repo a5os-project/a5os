@@ -1,0 +1,83 @@
+#!/bin/bash
+# Copy a system onto an empty disk in the Btrfs layout that A5OS installs, and make it
+# start there. Runs as root in a virtual machine. SOURCE is a mounted system, by default
+# the running one. The packages in the folder PACKAGES are installed on the copy.
+# Usage: layout DISK [PASSPHRASE [SOURCE PACKAGES]]
+set -euo pipefail
+disk=$1 phrase=${2-} source=${3-} packages=${4-}
+systemd-detect-virt -q --vm || { echo 'Only for virtual machines.' >&2; exit 2; }
+[[ -z $(lsblk -nro FSTYPE "$disk" | tr -d '\n') ]] || { echo "$disk is not empty." >&2; exit 2; }
+target=/run/layout
+part() { echo "$disk$([[ $disk == *[0-9] ]] && echo p)$1"; }
+{
+    echo 'label: gpt'
+    echo 'size=512M, type=uefi'
+    if [[ -n $phrase ]]; then echo 'size=2G, type=linux'; fi
+    echo 'type=linux'
+} | sfdisk --quiet "$disk"
+udevadm settle
+mkfs.vfat -F32 "$(part 1)" >/dev/null
+root=$(part 2)
+if [[ -n $phrase ]]; then
+    mkfs.ext4 -q "$(part 2)"
+    outer=$(part 3)
+    # The cost of guessing a passphrase does not matter here. Time does.
+    cryptsetup luksFormat --batch-mode --type=luks2 --pbkdf-force-iterations=4 --pbkdf-memory=65536 --key-file=- "$outer" < <(printf %s "$phrase")
+    cryptsetup open --allow-discards --persistent --key-file=- "$outer" a5os-root < <(printf %s "$phrase")
+    root=/dev/mapper/a5os-root
+fi
+mkfs.btrfs -q "$root"
+mkdir -p "$target"
+mount "$root" "$target"
+for name in @ @home @log @flatpak @snapshots; do btrfs -q subvolume create "$target/$name"; done
+chmod 700 "$target/@snapshots"
+umount "$target"
+uuid=$(blkid -s UUID -o value "$root")
+places=(@:/ @home:/home @log:/var/log @flatpak:/var/lib/flatpak @snapshots:/.snapshots)
+fstab=
+for place in "${places[@]}"; do
+    mkdir -p "$target${place#*:}"
+    mount -o "subvol=/${place%%:*}" "$root" "$target${place#*:}"
+    fstab+="UUID=$uuid ${place#*:} btrfs subvol=/${place%%:*} 0 0"$'\n'
+done
+if [[ -n $phrase ]]; then
+    mkdir "$target/boot"
+    mount "$(part 2)" "$target/boot"
+    fstab+="UUID=$(blkid -s UUID -o value "$(part 2)") /boot ext4 defaults 0 2"$'\n'
+fi
+mkdir -p "$target/boot/efi"
+mount "$(part 1)" "$target/boot/efi"
+fstab+="UUID=$(blkid -s UUID -o value "$(part 1)") /boot/efi vfat umask=0077 0 2"$'\n'
+# Debian's kernel in /boot is a second name of one below /usr. Copy /boot by itself.
+cp -a "$source"/boot/. "$target/boot/"
+rm -rf "$target/boot/efi/"*
+tar -C "$source/" --one-file-system --xattrs --acls -c --exclude=./run/layout --exclude='./boot/*' . | tar -C "$target" --xattrs --acls -xp
+printf %s "$fstab" >"$target/etc/fstab"
+chmod 700 "$target/.snapshots"
+if [[ -n $phrase ]]; then
+    outer_uuid=$(blkid -s UUID -o value "$outer")
+    echo "a5os-root UUID=$outer_uuid none luks,discard" >"$target/etc/crypttab"
+    mkdir -p "$target/etc/default/grub.d"
+    # shellcheck disable=SC2016
+    echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX rd.luks.name='"$outer_uuid"'=a5os-root splash"' >"$target/etc/default/grub.d/10-a5os-encryption.cfg"
+fi
+for name in dev proc sys; do mount --rbind --make-rslave "/$name" "$target/$name"; done
+mount -t tmpfs tmpfs "$target/run"
+run() { chroot "$target" "$@"; }
+if [[ -n $packages ]]; then
+    mkdir "$target/run/packages"
+    cp "$packages"/*.deb "$target/run/packages/"
+    # shellcheck disable=SC2016
+    run sh -c 'DEBIAN_FRONTEND=noninteractive dpkg --force-confold -i /run/packages/*.deb'
+fi
+for kernel in "$target"/boot/vmlinuz-*; do
+    kernel=${kernel##*/vmlinuz-}
+    run dracut --quiet --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-$kernel" "$kernel"
+done
+run grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=debian --no-nvram --uefi-secure-boot --force-extra-removable
+run update-grub
+grep -q a5os_snapshots "$target/boot/grub/grub.cfg"
+umount --recursive "$target"
+if [[ -n $phrase ]]; then cryptsetup close --deferred a5os-root; fi
+sync
+echo 'LAYOUT READY'
