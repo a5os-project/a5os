@@ -268,7 +268,7 @@ for name in dev proc run sys; do mount --rbind --make-rslave /$name /mnt/new/$na
         for kind in ('hostonly', 'no-hostonly'):
             built = g.sh(f'dracut --{kind} --force /root/initrd $(uname -r) >/root/dracut.log 2>&1; echo "exit $?"; lsinitrd /root/initrd | '
                          'grep -oE "a5os-snapshot-restore.service$|/btrfs.ko" | sort -u', 200)
-            c.check(f'the {kind} initramfs builds without it and still starts Btrfs', built.split() == ['exit', '0', '/btrfs.ko'], built)
+            c.check(f'the {kind} initramfs builds without it and has the Btrfs driver', built.split() == ['exit', '0', '/btrfs.ko'], built)
         # Something else goes wrong instead.
         out = g.sh("printf '#!/bin/sh\\necho ERROR: broken >&2\\nexit 1\\n' >/usr/bin/btrfs; chmod 755 /usr/bin/btrfs; apt-get install -y four; mv /root/btrfs /usr/bin/")
         c.check('a failure says so once and changes nothing else', out.count('could not take a snapshot') == 1 and
