@@ -213,6 +213,8 @@ Fullscreen hides it.
 Turn on **Auto-hide Top Bar** under **Settings → Appearance → Desktop Controls**
 to give windows the full work area. Move the pointer to the top edge of the
 primary display to reveal the bar. Keyboard shortcuts still open its menus.
+Privacy alerts and agent requests keep the bar visible until they clear.
+Running a workspace on its own leaves auto-hide active.
 **Settings → Power → Battery Percentage** shows the charge beside the battery.
 
 Right-click or long-press the wallpaper for **Wallpaper**, **Display Settings**,

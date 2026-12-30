@@ -124,7 +124,7 @@ export class AutoHide {
             if (agent !== this._agent) {
                 this._agent?.disconnectObject(this);
                 this._agent = agent;
-                agent?.connectObject('notify::visible', sync, this);
+                agent?.connectObject('notify::visible', sync, 'notify::style-class', sync, this);
                 sync();
             }
         };
@@ -152,7 +152,9 @@ export class AutoHide {
         const visible = !this._enabled || !panel.mapped || layoutManager._startingUp ||
             Main.overview.visible || panel.hover || (focus && panel.contains(focus)) ||
             menu || this._alerts?.some(actor => actor.visible) ||
-            this._agent?.visible;
+            // Long-running workspaces can stay open all day. Reveal the
+            // bar when an agent needs a response, even if it was already running.
+            (this._agent?.visible && this._agent.has_style_class_name('agents-attention'));
         if (visible) {
             this._show();
             if (this._enabled && menu && menu !== this._menu) {
