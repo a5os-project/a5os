@@ -31,7 +31,7 @@ Press **Super** to find an app or file, **Super+3** to switch workspaces and **S
 
 **Horizon** runs GNOME 51 on Wayland in its own [A5OS Session](desktop/session/README.md). Rust handles the dock, tray protocols, window layouts and dictation status. GNOME Shell handles the panel, input and window management.
 
-A5OS uses [Flathub for desktop software](#software-and-flatpak), including Chromium. APT delivers the OS and native A5OS apps.
+A5OS uses [Flathub for desktop software](#software-and-flatpak). **The installation has no web browser.** Welcome offers Chromium once you are online. APT delivers the OS and native A5OS apps.
 
 | What you want to do | Where to start |
 | --- | --- |
@@ -59,7 +59,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 | --- | --- |
 | Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
 | Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, a5snap and Flow |
-| Software and devices | Stable Chromium from Flathub, Flatpak, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
+| Software and devices | Flatpak with Flathub ready to use, an offer to install Chromium, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -123,7 +123,7 @@ fastfetch
 
 - [GNOME defaults](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override), [file and link handlers](packages/a5os-desktop/usr/share/applications/a5os-mimeapps.list), the terminal and dock pins apply to the A5OS session. Personal choices always win.
 - Ghostty opens for **Ctrl+Alt+T**, the dock, Files’ **Open in Terminal** and Welcome. The [terminal profile](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once per account.
-- The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition and installs Chromium while the image is prepared. A conflicting or disabled remote needs administrator review.
+- The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition while the image is prepared, without a network. The image contains no Flatpak. Until a browser is installed, [its launcher](packages/a5os-desktop/usr/share/applications/org.chromium.Chromium.desktop) answers links and the dock pin with an offer to install Chromium. A conflicting or disabled remote needs administrator review.
 - The [system identity](packages/a5os-desktop/usr/share/a5os/identity.py) and boot splash replace Debian's through dpkg diversions. Removing the desktop package restores them.
 - The [agent tools](#agent-tools) include system-wide limits.
 
@@ -151,7 +151,7 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 | --- | --- |
 | [Appearance](artwork/previews/appearance.png) | Choose light or dark mode, reposition the dock and apply the day and dusk wallpapers. |
 | [Hardware](artwork/previews/hardware.png) | Open display and network settings, **Firmware** for device updates or **Software Updater** for system packages. **Additional drivers** offers an optional driver review. |
-| [Accounts](artwork/previews/accounts.png) | Sign in through Settings and installed apps. Credentials stay in those tools. |
+| [Accounts](artwork/previews/accounts.png) | Install Chromium from Flathub, which most sign-ins need, and sign in through Settings and installed apps. Credentials stay in those tools. |
 | [Finish](artwork/previews/finish.png) | Review your appearance and dock position. |
 
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
@@ -166,13 +166,21 @@ Choose **Start → Install** to open Software and search for an app. Open its de
   <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="GNOME Software showing the installed Chromium Web Browser and its Flathub Flatpak source"></a>
 </p>
 
+**A new installation has no web browser**, and installing one needs a network.
+Choose **Install** on the Accounts page of Welcome, or press **Super+Shift+B**,
+click a link or use **Web Browser** in the dock at any time. Each leads to the
+same offer. It shows the size, about 780 MB with its runtimes, and installs
+Chromium for every account. The download continues when you close the window. A
+standard account needs an administrator's approval. If you install another
+browser from Software, A5OS uses that one and stops asking.
+
 **Super+Shift+B** opens Chromium. Its default GTK theme uses Horizon colors
 for tabs, the toolbar, the address bar and menus. Switch between light and
 dark in **Settings → Appearance** and open windows update immediately.
 Chromium keeps your own theme choice. To return to the desktop theme, open
 `chrome://settings/appearance` and choose **Use GTK**.
 
-To check the system installation, run the commands below. The first should print `flathub`. The second lists the applications available to every account.
+To check an installed Chromium, run the commands below. The first should print `flathub`. The second lists the applications available to every account.
 
 ```sh
 flatpak info --system --show-origin org.chromium.Chromium stable
@@ -651,7 +659,7 @@ A5OS includes tools for running builds and testing applications alongside a work
 | Connect a coding client or check optional tools | `agent-mcp` (stdio), `agent-tools`, `agent-guide` |
 | Check system limits and disk use | `agent-doctor`, `agent-clean` |
 
-Graphical sessions use private Xvfb displays and D-Bus sessions. The browser helpers use the system Chromium Flatpak with sandboxing and a fresh profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. The viewer uses a private Unix socket with clipboard sharing off. Agent clients and sign-in are opt-in. The helpers enable no network listener, automatic login or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
+Graphical sessions use private Xvfb displays and D-Bus sessions. The browser helpers use the system Chromium Flatpak, once [you install it](#software-and-flatpak), with sandboxing and a fresh profile. The helpers run as your user, so they can still access your files. A5OS raises low limits for file watches and memory mappings while keeping AppArmor and sudo authentication in place. The viewer uses a private Unix socket with clipboard sharing off. Agent clients and sign-in are opt-in. The helpers enable no network listener, automatic login or telemetry. Run `a5os-agent --help` or read the [workspace guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) for examples.
 
 ## Updates
 
@@ -754,7 +762,7 @@ Desktop folder again, run `xdg-user-dirs-update --set DESKTOP "$HOME/Desktop"`.
 - **Missing wallpaper, dock or shortcut** · Check that `echo $XDG_CURRENT_DESKTOP` prints `A5OS:GNOME`. After a dock upgrade, sign out and back in and check `gnome-extensions info dock@a5os`. If you see a second dock, disable any personal Dash to Dock extension. Compare a fresh account with your usual account before changing personal settings.
 - **Unexpected boot splash** · Run `/usr/bin/python3 -I /usr/share/a5os/splash.py verify`. Check `/etc/plymouth/plymouthd.conf` for another theme and the kernel’s `splash` option.
 - **NVIDIA driver not in use** · Open **Settings → About → NVIDIA Driver**. It names the reason and the next step. A new Linux version that the driver does not support yet waits under **Advanced options** in the boot menu, while the previous one keeps starting. To choose yourself, set `GRUB_DEFAULT` in `/etc/default/grub`. The build log is `/var/log/a5os-nvidia-build.log` after a stopped update, or `/var/lib/dkms/nvidia/` otherwise.
-- **Browser missing** · Check `flatpak remotes --system --show-disabled`, free space and network access.
+- **Browser missing** · A new installation has none. Press **Super+Shift+B** to install Chromium. If that fails, check `flatpak remotes --system --show-disabled`, free space and network access. If the `flathub` remote is missing, restore it with `sudo python3 -I /usr/share/a5os/browser.py remote`.
 - **Verification reports a different version** · Compare `./a5os version` with `apt-cache policy a5os-desktop`. Use the source revision matching the installed build.
 
 </details>
@@ -831,7 +839,7 @@ bash tests/apps-default.sh
 | [a5snap](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Pointer and keyboard access to Start, launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
-The first run downloads the desktop's dependencies and keeps them. The package test itself has no network and simulates Flatpak provisioning. Test reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
+The first run downloads the desktop's dependencies and keeps them. The package test itself has no network and simulates an installed Chromium. Test reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
 
 <details>
 <summary><strong>Artwork, packaging and optional setup</strong></summary>

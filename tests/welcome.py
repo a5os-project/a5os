@@ -4,8 +4,12 @@ from pathlib import Path
 import runpy
 import subprocess
 import sys
+import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import warnings
 
 if os.environ.get('GSETTINGS_BACKEND') != 'memory' or not os.environ.get('A5OS_TEST_HOME'):
     sys.exit('Run via tests/check.sh with an isolated home and GSettings backend.')
@@ -16,6 +20,9 @@ Adw = welcome['Adw']
 app = Adw.Application(application_id='org.a5os.Welcome.Test')
 app.register(None)
 css = welcome['install_style']()
+Gio, GLib = welcome['Gio'], welcome['GLib']
+setup_module = welcome['browser_setup']
+browser = setup_module['browser']
 
 
 class TestWelcome(unittest.TestCase):
@@ -226,6 +233,327 @@ class TestWelcome(unittest.TestCase):
             with self.subTest(name=name), patch.object(self.window, 'launch') as launch:
                 actions[name].emit('clicked')
                 launch.assert_called_once_with(command)
+
+
+class Operation:
+    def __init__(self, ref, size, subpaths=()):
+        self.ref, self.size, self.subpaths = ref, size, subpaths
+
+    def get_ref(self):
+        return self.ref
+
+    def get_download_size(self):
+        return self.size
+
+    def get_subpaths(self):
+        return self.subpaths
+
+
+class Progress:
+    percent = 0
+
+    def set_update_frequency(self, _):
+        pass
+
+    def connect(self, _, handler):
+        self.handler = handler
+
+    def get_progress(self):
+        return self.percent
+
+
+class FakeFlatpak:
+    """Stands in for libflatpak and polkit. Each test decides how a run goes."""
+    operations = [Operation('runtime/org.example.Platform/x86_64/1', 300_000_000),
+                  Operation('runtime/org.example.Platform.Locale/x86_64/1', 400_000_000, ['/en']),
+                  Operation('app/org.chromium.Chromium/x86_64/stable', 190_000_000)]
+
+    def __init__(self):
+        self.present, self.remote, self.allowed = False, True, True
+        self.errors, self.approve, self.installs = [], None, 0
+        self.step = threading.Semaphore(0)  # Released once for each half of an operation.
+        self.reached = threading.Semaphore(0)
+        fake = self
+
+        class Transaction:
+            @classmethod
+            def new_for_installation(cls, *_):
+                return cls()
+
+            def __init__(self):
+                self.handlers = {}
+
+            def connect(self, signal, handler):
+                self.handlers[signal] = handler
+
+            def add_install(self, *wanted):
+                assert wanted == ('flathub', 'app/org.chromium.Chromium/x86_64/stable', None), wanted
+
+            def get_operations(self):
+                return fake.operations
+
+            def run(self, cancellable):
+                if not self.handlers['ready'](self):
+                    raise GLib.Error('Aborted by user', 'flatpak-error-quark', 4)
+                fake.installs += 1
+                for operation in fake.operations:
+                    progress = Progress()
+                    self.handlers['new-operation'](self, operation, progress)
+                    progress.percent = 50
+                    progress.handler(progress)
+                    fake.reached.release()
+                    assert fake.step.acquire(timeout=10)
+                    error = fake.errors.pop(0) if fake.errors else None
+                    if cancellable.is_cancelled():
+                        error = GLib.Error('Operation was cancelled', 'g-io-error-quark', Gio.IOErrorEnum.CANCELLED)
+                    if error and not self.handlers['operation-error'](self, operation, error, 0):
+                        raise GLib.Error('Aborted due to failure', 'flatpak-error-quark', 4)
+                    self.handlers['operation-done'](self, operation, 'commit', 0)
+                fake.present = True
+
+        class Permission:
+            @staticmethod
+            def new_sync(action, *_):
+                assert action == 'org.freedesktop.Flatpak.app-install'
+                return SimpleNamespace(get_allowed=lambda: fake.allowed, acquire=fake.acquire)
+
+        self.Flatpak = SimpleNamespace(Transaction=Transaction, get_default_arch=lambda: 'x86_64',
+                                       Installation=SimpleNamespace(new_system=lambda _: None))
+        self.Polkit = SimpleNamespace(Permission=Permission)
+
+    def acquire(self, _):
+        if self.approve is not True:
+            raise GLib.Error('Not authorized', 'polkit-error-quark', 1)
+
+    def check_remote(self):
+        if not self.remote:
+            raise ValueError('The system Flathub remote is missing.')
+
+    def launcher(self):
+        return self.app if self.present else None
+
+
+class TestBrowser(unittest.TestCase):
+    """The offer to install Chromium, without a network or a real Flatpak."""
+
+    def setUp(self):
+        self.fake = fake = FakeFlatpak()
+        fake.app = Mock(get_display_name=lambda: 'Chromium')
+        self.online, self.metered, self.elsewhere = True, False, None
+        network = self.network = Mock(get_network_available=lambda: self.online, get_network_metered=lambda: self.metered)
+        for name, value in dict(check_remote=fake.check_remote, installed=lambda: fake.present,
+                                chromium=fake.launcher, other=lambda: self.elsewhere).items():
+            patcher = patch.object(browser, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        scope = patch.dict(setup_module['Setup'].install.__globals__,
+                           libraries=lambda: (fake.Flatpak, fake.Polkit))
+        scope.start()
+        self.addCleanup(scope.stop)
+        self.app = Mock(get_windows=lambda: [object()], inhibit=Mock(return_value=7))
+        with patch.object(Gio.NetworkMonitor, 'get_default', lambda: network):
+            self.setup = setup_module['Setup'](self.app)
+        app.browser_setup = self.setup
+        self.addCleanup(lambda: delattr(app, 'browser_setup'))
+        state = Path(welcome['state_path']())
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text('Accounts')
+        self.window = welcome['Welcome'](app)
+        self.window.present()
+        self.addCleanup(lambda: [window.destroy() for window in app.get_windows()])
+        self.group = self.window.browser
+        self.wait(self.group.get_mapped)
+
+    def wait(self, condition):
+        end = time.monotonic() + 5
+        with warnings.catch_warnings():
+            # PyGObject's own use of asyncio.
+            warnings.simplefilter('ignore', DeprecationWarning)
+            while not condition():
+                self.assertLess(time.monotonic(), end, 'Timed out')
+                GLib.MainContext.default().iteration(False)
+                time.sleep(.002)
+
+    def settle(self):
+        self.wait(lambda: not self.setup.running)
+
+    def click(self, label):
+        self.assertEqual(self.group.action.get_label(), label)
+        self.group.action.emit('clicked')
+
+    @property
+    def text(self):
+        return self.group.row.get_subtitle()
+
+    def test_offers_without_starting(self):
+        self.wait(lambda: self.setup.size)
+        # The language pack counts with what is really fetched.
+        self.assertEqual(self.setup.size, 500_000_000)
+        self.assertIn('for everyone on this computer', self.text)
+        self.assertIn('500', self.text)
+        self.assertEqual(self.group.action.get_label(), 'Install')
+        self.assertFalse(self.group.progress.get_visible())
+        self.assertEqual(self.fake.installs, 0)
+        self.app.hold.assert_not_called()
+
+    def test_installs_with_progress(self):
+        self.wait(lambda: self.setup.size)
+        self.click('Install')
+        self.app.hold.assert_called_once()
+        self.assertTrue(self.group.progress.get_visible())
+        seen = []
+        for _ in self.fake.operations:
+            self.assertTrue(self.fake.reached.acquire(timeout=5))
+            self.wait(lambda: self.setup.fraction > (seen[-1] if seen else 0))
+            seen.append(self.group.bar.get_fraction())
+            self.assertIn('You can continue', self.text)
+            self.fake.step.release()
+        self.settle()
+        self.assertEqual([round(value, 2) for value in seen], [.3, .61, .81])
+        self.assertEqual(self.text, 'Installed and ready to use.')
+        self.assertFalse(self.group.progress.get_visible())
+        self.app.release.assert_called_once()
+        self.app.uninhibit.assert_called_once_with(7)
+        self.app.send_notification.assert_not_called()
+        self.click('Open')
+        self.fake.app.launch_uris.assert_called_once_with([], None)
+        self.assertEqual(self.fake.installs, 1)
+
+    def test_cancels_and_continues(self):
+        self.click('Install')
+        self.assertTrue(self.fake.reached.acquire(timeout=5))
+        self.click('Cancel')
+        self.assertEqual(self.text, 'Stopping…')
+        self.assertFalse(self.group.action.get_sensitive())
+        self.fake.step.release()
+        self.settle()
+        self.assertIn('Canceled', self.text)
+        self.assertFalse(self.setup.problem)
+        self.app.release.assert_called_once()
+        for _ in self.fake.operations:
+            self.fake.step.release()
+        self.click('Install')
+        self.settle()
+        self.assertEqual(self.group.action.get_label(), 'Open')
+
+    def test_offline_then_online(self):
+        self.wait(lambda: self.setup.size)
+        self.window.goto(4)
+        self.online = False
+        self.setup.size = 0
+        self.window.goto(3)
+        self.wait(self.group.get_mapped)
+        self.assertIn('You are offline', self.text)
+        self.fake.errors = [GLib.Error('Could not resolve hostname', 'g-io-error-quark', Gio.IOErrorEnum.HOST_NOT_FOUND)]
+        self.fake.step.release()
+        self.click('Install')
+        self.settle()
+        self.assertIn('no network connection', self.text)
+        self.assertEqual(self.group.action.get_label(), 'Try again')
+        self.online, self.setup.size = True, 0
+        self.network.connect.call_args.args[1]()  # The connection is back.
+        self.wait(lambda: self.setup.size)
+        self.assertIn('to download', self.text)
+        for _ in self.fake.operations:
+            self.fake.step.release()
+        self.click('Install')
+        self.settle()
+        self.assertEqual(self.text, 'Installed and ready to use.')
+
+    def test_unknown_size_is_asked_once(self):
+        self.wait(lambda: self.setup.size)
+        self.window.goto(4)
+        self.setup.size, asked = 0, []
+        with patch.object(self.setup, 'transact', side_effect=lambda *_, **__: asked.append(1) or 0):
+            self.window.goto(3)
+            self.wait(lambda: asked and not self.setup.measuring)
+            self.setup.refresh()
+            self.assertEqual(len(asked), 1)
+        self.assertNotIn('to download', self.text)
+        self.assertEqual(self.group.action.get_label(), 'Install')
+
+    def test_metered_network_is_left_alone(self):
+        self.wait(lambda: self.setup.size)
+        self.window.goto(4)
+        self.metered, self.setup.size = True, 0
+        self.window.goto(3)
+        self.wait(self.group.get_mapped)
+        self.assertFalse(self.setup.measuring)
+
+    def test_needs_an_administrator(self):
+        self.wait(lambda: not self.setup.measuring)
+        self.fake.allowed, self.setup.size, self.setup.measured = False, 0, False
+        self.setup.measure()
+        self.wait(lambda: self.setup.approval)
+        self.assertIn('An administrator has to approve it', self.text)
+        self.click('Install')
+        self.settle()
+        self.assertIn('Only an administrator', self.text)
+        self.assertEqual(self.fake.installs, 0)  # Refused before the download.
+        self.fake.approve = True
+        for _ in self.fake.operations:
+            self.fake.step.release()
+        self.click('Try again')
+        self.settle()
+        self.assertEqual(self.group.action.get_label(), 'Open')
+
+    def test_explains_failures(self):
+        explain = setup_module['explain']
+        io = Gio.IOErrorEnum
+        for error, words in [
+            (GLib.Error('x', 'flatpak-error-quark', 18), 'free space'),
+            (GLib.Error('x', 'g-io-error-quark', io.NO_SPACE), 'free space'),
+            (GLib.Error('x', 'flatpak-error-quark', 12), 'signature'),
+            (GLib.Error('x', 'g-io-error-quark', io.TIMED_OUT), 'could not be reached'),
+            (GLib.Error('x', 'g-dbus-error-quark', 9), 'Only an administrator'),
+            (GLib.Error('Odd', 'flatpak-error-quark', 11), 'Odd'),
+            (ValueError('remote'), 'Flathub is missing'),
+        ]:
+            with self.subTest(words=words):
+                self.assertIn(words, explain(error, True))
+        self.fake.remote = False
+        self.click('Install')
+        self.settle()
+        self.assertIn('Flathub is missing', self.text)
+        self.assertEqual(self.fake.installs, 0)
+
+    def test_knows_the_present_state(self):
+        self.fake.present = True
+        self.setup.monitor.emit('changed')
+        self.assertEqual(self.text, 'Installed and ready to use.')
+        self.fake.present = False
+        self.elsewhere = Mock(get_display_name=lambda: 'Firefox')
+        self.setup.refresh()
+        self.assertIn('Firefox is ready to use. Chromium is optional.', self.text)
+
+    def test_finish_and_close_keep_the_download(self):
+        self.window.goto(4)
+        self.assertIn('No web browser yet', self.window.browser_note.get_label())
+        self.window.goto(3)
+        self.click('Install')
+        self.window.goto(4)
+        self.assertIn('still installing', self.window.browser_note.get_label())
+        self.app.get_windows = lambda: []
+        self.window.next.emit('clicked')
+        self.assertTrue(self.window.completed)
+        self.assertTrue(self.setup.running)
+        for _ in self.fake.operations:
+            self.fake.step.release()
+        self.settle()
+        self.app.send_notification.assert_called_once()
+
+    def test_link_waits_for_the_browser(self):
+        setup_module['offer'](app, ['https://example.org/'])
+        setup_module['offer'](app, ['https://example.org/', 'file:///tmp/page.html'])
+        window, = [w for w in app.get_windows() if isinstance(w, setup_module['Offer'])]
+        self.assertIn('as soon as Chromium is installed', window.page.get_description())
+        self.wait(window.group.get_mapped)
+        for _ in self.fake.operations:
+            self.fake.step.release()
+        window.group.action.emit('clicked')
+        self.settle()
+        self.fake.app.launch_uris.assert_called_once_with(['https://example.org/', 'file:///tmp/page.html'], None)
+        self.assertNotIn(window, app.get_windows())
 
 
 if __name__ == '__main__':

@@ -33,10 +33,13 @@ UBUNTU_BYTES = re.compile(
 SIGNED = re.compile(rb'Canonical Ltd\.')
 # Debian's apparmor package writes this empty tunable on every system.
 GENERATED = {'etc/apparmor.d/tunables/home.d/ubuntu': 'apparmor'}
-# Checked in other ways: package database, signed indexes, package archives
-# and Flathub's own content, whose commits are recorded with the image.
-ELSEWHERE = ('var/lib/dpkg/', 'var/lib/apt/lists/', 'var/cache/apt/archives/', 'var/lib/flatpak/repo/',
-             'var/lib/flatpak/app/', 'var/lib/flatpak/runtime/', 'var/lib/flatpak/appstream/')
+# Checked in other ways: package database, signed indexes and package archives.
+ELSEWHERE = ('var/lib/dpkg/', 'var/lib/apt/lists/', 'var/cache/apt/archives/')
+# A5OS cannot offer the complete source of Flathub's apps and runtimes yet, so
+# no image may contain one. Look for deployed files, for references and for the
+# commits of any OSTree repository, wherever it is.
+FLATPAK = re.compile(r'(^|/)flatpak/(app|runtime)/[^/]+/|(^|/)flatpak/repo/refs/(heads|remotes|mirrors)/.*[^/]$'
+                     r'|(^|/)objects/[0-9a-f]{2}/[0-9a-f]{62}\.commit')
 
 
 def records(text):
@@ -192,10 +195,13 @@ def main():
                        if not (state == 'missing' and any(f'/{p}' in f'/{name}/' for p in args.pruned))]
         packaged_links = {canonical(name) for name in links}
         others, unowned = [], []
+        flatpaks = []
         for folder, folders, names in os.walk(root):
             for name in names + [d for d in folders if os.path.islink(os.path.join(folder, d))]:
                 path = os.path.join(folder, name)
                 relative = os.path.relpath(path, root)
+                if FLATPAK.search(relative):
+                    flatpaks.append(relative)
                 if relative.startswith(ELSEWHERE) or relative in verified:
                     continue
                 if name.endswith('.pyc') and os.path.basename(folder) == '__pycache__':
@@ -211,6 +217,8 @@ def main():
                     unowned.append(relative)
                     if UBUNTU_PATH.search(relative) and GENERATED.get(relative) not in debian:
                         errors.append(f'Ubuntu path /{relative}')
+        if flatpaks:
+            errors.append(f'Flatpak content without complete source: {len(flatpaks)} files such as /{min(flatpaks)}')
         for found in pool.map(scan, *zip(*((root, part) for part in chunks(others, 200)))):
             errors += [f'Ubuntu content in /{name}: {hit}' for name, hit in found]
     for path in (root / 'var/cache/apt/archives').glob('*.deb'):

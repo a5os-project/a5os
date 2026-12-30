@@ -66,8 +66,6 @@ cp /work/packed/a5os.ext4.zst /work/packed/a5os.ext4.zst.sha256 "$media/a5os/"
 awk -F'\t' 'NR > 1 { print $1, $2 }' /work/records/desktop.packages.tsv >"$media/a5os/a5os.manifest"
 cp /debs/SHA256SUMS "$media/a5os/packages.sha256"
 cp /work/records/{console,desktop}.packages.tsv "$here/inputs.env" "$media/a5os/"
-cp /work/lists/flatpaks.tsv "$media/a5os/desktop.flatpaks.tsv"
-cp /work/lists/flatpak-sources.tsv "$media/a5os/desktop.flatpak-sources.tsv"
 cp -r /work/records/licenses "$media/a5os/licenses"
 if [[ -d /work/drivers ]]; then
     cp -r /work/drivers "$media/a5os/drivers"

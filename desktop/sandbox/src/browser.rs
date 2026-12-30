@@ -468,7 +468,12 @@ fn removals(folder: &Path) -> Res<Vec<String>> {
     command.args(["info", "--system", "--show-permissions"]);
     let output = command.args([APP, "stable"]).output()?;
     if !output.status.success() {
-        return Err("Complete the A5OS Chromium Flatpak setup.".into());
+        return Err(
+            "Chromium is not installed for this computer. A person can install it from \
+             Accounts in A5OS Welcome or with: \
+             flatpak install --system flathub org.chromium.Chromium//stable"
+                .into(),
+        );
     }
     parse_permissions(&String::from_utf8(output.stdout)?)
 }
