@@ -24,15 +24,30 @@ export function detach(current, saved, area, x, y) {
     return rect(Tiling.detach([...coords(current), ...coords(saved), ...coords(area)], x, y));
 }
 
-export function layout(count, columns, toggle = false) {
-    const cells = Tiling.layout(count, columns, toggle);
+function unpack(cells) {
     const result = [];
     for (let i = 0; i < cells.length; i += 4)
         result.push(cells.slice(i, i + 4));
     return result;
 }
 
-// Split and resize return only changed windows as [index, left, top, right, bottom].
+export function layout(count, columns, toggle = false) {
+    return unpack(Tiling.layout(count, columns, toggle));
+}
+
+// Keep these in sync with partition::preset in the Rust geometry helper.
+const PRESETS = ['split', 'columns', 'master', 'centered', 'three-column', 'monocle', 'scrolling'];
+
+export function preset(count, name) {
+    const mode = PRESETS.indexOf(name);
+    return mode < 0 ? [] : unpack(Tiling.preset(count, mode));
+}
+
+function cells(entries) {
+    return entries.flatMap(([, cell]) => cell);
+}
+
+// Edits return only changed windows as [index, left, top, right, bottom].
 function placements(entries, changes) {
     const result = [];
     for (let i = 0; i < changes.length; i += 5)
@@ -46,8 +61,24 @@ export function split(entries, columns) {
 }
 
 export function resize(entries, axis, delta, span) {
-    const cells = entries.flatMap(([, cell]) => cell);
-    return placements(entries, Tiling.resize(cells, axis, delta, span));
+    return placements(entries, Tiling.resize(cells(entries), axis, delta, span));
+}
+
+export function resizeEdge(entries, axis, delta, span, leading) {
+    return placements(entries, Tiling.resize_edge(cells(entries), axis, delta, span, leading));
+}
+
+export function disjoint(entries) {
+    return Tiling.disjoint(cells(entries));
+}
+
+export function insert(entries, window, area) {
+    const changes = Tiling.insert(cells(entries), area.width, area.height);
+    return placements([...entries, [window]], changes);
+}
+
+export function remove(entries) {
+    return placements(entries, Tiling.remove(cells(entries)));
 }
 
 export function nearest(origin, candidates, direction) {
