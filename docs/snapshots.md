@@ -109,9 +109,9 @@ There is no swap file, swap partition or hibernation.
 | Memory | Swap | Memory that it takes when full |
 | --- | --- | --- |
 | 4 GB | 4 GB | About 1.4 GB |
-| 8 GB | 8 GB | About 2.8 GB |
-| 16 GB | 8 GB | About 2.8 GB |
-| 32 GB | 16 GB | About 5.5 GB |
+| 8 GB | 8 GB | About 2.7 GB |
+| 16 GB | 8 GB | About 2.7 GB |
+| 32 GB | 16 GB | About 5.4 GB |
 | 64 GB | 32 GB | About 11 GB |
 
 Small computers need it most, so they get the most for their size. `zstd` shrank a mix
@@ -120,7 +120,7 @@ instead of 4. This was one virtual machine with made-up program data, so expect 
 numbers on real work.
 
 The kernel keeps its own `vm.swappiness` and `vm.page-cluster`. With a disk as fast as a
-SATA SSD, higher or lower values made reading files no faster, and an idle program took
+SATA SSD, higher values made reading files no faster, and an idle program took
 0.2 seconds longer to return.
 
 Agents and containers may each move idle memory worth 15% of the computer's memory there.
@@ -137,7 +137,7 @@ They keep ext4, which has no snapshots.
 ## Tests
 
 ```sh
-tests/snapshot/run                  # everything, about 20 minutes
+tests/snapshot/run                  # everything, about 40 minutes
 tests/snapshot/run back:encrypted   # one check with one layout
 ```
 
