@@ -95,6 +95,7 @@ desktop: build greeter
 	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/services.sh'" desktop_bindings -- --ignored
 	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/wifi.sh'" wifi_dialogs -- --ignored
 	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/ai.sh'" ai_page -- --ignored
+	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-settings --config "target.'cfg(unix)'.runner = '$(CURDIR)/apps/settings/tests/keyboard.sh'" keyboard_page -- --ignored
 
 check: quick desktop
 	bash display-manager/tests/selection.sh

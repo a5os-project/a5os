@@ -58,7 +58,7 @@ Section: utils
 Priority: optional
 Provides: btop
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
+Depends: libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, iso-codes, xkb-data, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
  Settings, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
  Includes a5top, Starship, GitHub CLI and Hyperfine.
