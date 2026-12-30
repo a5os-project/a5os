@@ -1,6 +1,6 @@
 [Unit]
 Description=Raise low development file watcher and memory map limits
-After=systemd-sysctl.service
+After=systemd-sysctl.service swap.target
 ConditionVirtualization=!container
 ConditionPathIsReadWrite=/proc/sys
 

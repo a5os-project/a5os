@@ -8,3 +8,6 @@ IOWeight=10
 CPUQuota=800%
 CPUQuotaPeriodSec=20ms
 MemoryHigh=40%
+# Leave compressed swap for the desktop. This is a share of the memory, not of the
+# swap, which is at least half as large. Agents and containers each get this much.
+MemorySwapMax=15%

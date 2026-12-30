@@ -33,7 +33,9 @@ Without a user manager, the command still runs with lower CPU priority.
 
 At 40% of physical RAM, Linux starts reclaiming memory and slowing the
 group's allocations. This soft threshold includes file cache. Jobs can
-exceed it or use swap. Check `agent-status` for current memory and swap use.
+exceed it. If the computer has compressed swap, they can also move idle
+memory worth 15% of RAM there. Containers get the same amount again, and
+the rest stays free for the desktop. Check `agent-status` for current memory and swap use.
 If several builds compete for memory, try `agent-job cargo build -j2`.
 Use `agent-job agent-run COMMAND` when a long task needs to inhibit sleep.
 The inhibitor ends with that command. Normal sleep policy stays intact.
@@ -421,7 +423,9 @@ or test failure. Avoid using personal accounts or secrets in this profile.
 
 At boot, `a5os-agent-limits.service` raises lower limits to 1,048,576 file
 watches, 1,024 inotify instances and 1,048,576 memory mappings. Larger host
-values are preserved. No kernel changes run during package installation in
+values are preserved. If all swap is compressed memory, it also raises
+`vm.swappiness` to 150 and sets `vm.page-cluster` to 0, unless you changed
+them. No kernel changes run during package installation in
 an image or container. To keep locally managed values, administrators can
 mask the service before boot. Jobs and workspace servers raise their own soft
 open-file limit up to 65,536 when the account hard limit permits it.

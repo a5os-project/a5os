@@ -126,6 +126,7 @@ fastfetch
 - The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition and installs Chromium while the image is prepared. A conflicting or disabled remote needs administrator review.
 - The [system identity](packages/a5os-desktop/usr/share/a5os/identity.py) and boot splash replace Debian's through dpkg diversions. Removing the desktop package restores them.
 - The [agent tools](#agent-tools) include system-wide limits.
+- [Compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) keeps idle memory in RAM at about a third of its size. There is no swap file. Replace the link `/etc/systemd/zram-generator.conf` with your own file to change it, or with an empty one to turn it off.
 
 </details>
 

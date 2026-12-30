@@ -135,6 +135,7 @@ def fixture():
         'unchanged': ({}, []),
         'dependency': ({'desktop': {'Depends': 'a5os-session-base (= 2), a5os-lumen, base-tool, new-tool'}}, pinned),
         'recommendation': ({'desktop': {'Recommends': 'new-tool'}}, pinned),
+        'suggestion': ({'desktop': {'Suggests': 'new-tool'}}, []),
         'conflict': ({'lumen': {'Conflicts': 'base-tool'}}, ['a5os-lumen']),
     }
     with TemporaryDirectory() as tmp:
