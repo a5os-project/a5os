@@ -25,7 +25,7 @@ OVMF and KVM support for VM tests. Run `make help` to see the targets. If the wo
 | `make remote-build` | Send committed HEAD to a [private builder](../builder/README.md) and verify the returned packages under `dist/remote/` |
 | `bash tests/launch.sh dist 3` | [Measure packaged app startup](performance.md) and collect memory, idle CPU and close times in a private display |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
-| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, a5snap, Flow, Shell menus, the seven desktop applications and display rollback |
+| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, a5snap, Flow, Shell menus, the desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/$(./a5os version --public)/`. Rejects a different existing set |
 | `make release MEDIA=/path/to/prepared-media` | Assembles the [ISO](updates.md#standard-release-downloads) in `dist/releases/<public-version>/` |
@@ -189,7 +189,7 @@ about responsiveness.
 
 ### Desktop application checks
 
-Use the [Rust workspace](https://github.com/a5os-project/a5os-apps/blob/main/README.md) for the seven apps and [a5os-ui](https://github.com/a5os-project/a5os-ui) for shared GTK controls. Run the package tests from the project root. They use isolated
+Use the [Rust workspace](https://github.com/a5os-project/a5os-apps/blob/main/README.md) for the native apps and [a5os-ui](https://github.com/a5os-project/a5os-ui) for shared GTK controls. Run the package tests from the project root. They use isolated
 displays, test files, private settings and temporary bus sessions.
 
 ```sh
@@ -198,6 +198,10 @@ cargo clippy --manifest-path apps/Cargo.toml --locked --workspace --all-targets 
 cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
 bash a5os-ui/tests/gallery.sh
 bash apps/calculator/tests/ui.sh
+bash apps/software/tests/ui.sh
+bash apps/software/tests/wayland.sh
+bash apps/software/tests/repository.sh
+bash apps/software/tests/transactions.sh
 bash apps/disks/tests/ui.sh
 bash apps/monitor/tests/ui.sh
 bash apps/monitor/tests/extended.sh
@@ -233,7 +237,7 @@ of the captures. Use the same light and dark wallpapers as a new account.
 | Workspaces, switching, overlays and lock | Run `make windows`. Crop a multiple-output capture to the relevant display. Check focus, selected workspace and cancellation. |
 | Welcome | Follow the [isolated Welcome test](../tests/welcome.py). Capture all five pages after the wallpaper loads. Use the default launchers for Accounts. |
 | Files, Open and Save | Run `bash tests/harbor-default.sh` and `bash tests/file-portal.sh`. Check the private chooser outputs under `dist/portal/`. |
-| Software | In a disposable session, search for Chromium, open **Chromium Web Browser** and expand the source selector. Check that the source reads **Flathub**. |
+| Software | Run the [A5OS Software checks](https://github.com/a5os-project/a5os-apps/blob/main/software/README.md) with the packaged binary. The fixture uses a private Flatpak command to exercise personal and system app changes. |
 | System Monitor | Use `bash apps/monitor/tests/ui.sh` and the [Monitor checks](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md). Use a disposable process for thread history. Review every row before publishing. |
 | Console installer | Boot the [diskless preview](../installer/README.md#diskless-uefi-preview) in QEMU. Capture each step with fictional details and empty password fields. Check for **PREVIEW** and **F10 Finish preview** on Review. |
 
