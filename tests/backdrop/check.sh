@@ -32,7 +32,7 @@ for size; do
         XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" GSETTINGS_BACKEND=keyfile \
         GSETTINGS_SCHEMA_DIR="$tmp/schemas" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=A5OS:GNOME \
         XDG_DATA_DIRS="$tmp/share:/usr/share" LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY="backdrop-$size" \
-        timeout 55s dbus-run-session -- bash -eu -s -- "$share" >"$out/session.log" 2>&1 <<'SH'
+        timeout 105s dbus-run-session -- bash -eu -s -- "$share" >"$out/session.log" 2>&1 <<'SH'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment DBUS_SYSTEM_BUS_ADDRESS
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
@@ -48,9 +48,10 @@ outputs=(--virtual-monitor "$SIZE@60")
 if [[ $SIZE == dual ]]; then
     outputs=(--virtual-monitor 1280x720@60 --virtual-monitor 640x480@60)
 fi
-gnome-shell --mode=a5os --headless --no-x11 "${outputs[@]}" --wayland-display="$WAYLAND_DISPLAY" &
+# Shell otherwise inhibits animations under the software renderer used here.
+gnome-shell --mode=a5os --force-animations --headless --no-x11 "${outputs[@]}" --wayland-display="$WAYLAND_DISPLAY" &
 pid=$!
-gdbus wait --session --timeout 45 org.a5os.BackdropTest.Done
+gdbus wait --session --timeout 90 org.a5os.BackdropTest.Done
 SH
     then
         tail -60 "$out/session.log" >&2

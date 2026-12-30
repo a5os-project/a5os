@@ -28,5 +28,8 @@ shim-signed
 sudo
 systemd-cryptsetup
 systemd-timesyncd
+# Include compressed swap on new installs. The automatic updater cannot add
+# a new dependency to systems installed from older images.
+systemd-zram-generator
 tzdata
 zstd
