@@ -28,4 +28,76 @@
     <scolor>#0b1021</scolor>
     <shade_type>solid</shade_type>
   </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Cobalt</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-cobalt-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-cobalt-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#0c1533</pcolor>
+    <scolor>#0c1533</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Terrace</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-terrace-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-terrace-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#171a4e</pcolor>
+    <scolor>#171a4e</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Inlay</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-inlay-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-inlay-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#14151a</pcolor>
+    <scolor>#14151a</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Veil</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-veil-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-veil-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#0a2029</pcolor>
+    <scolor>#0a2029</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Stream</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-stream-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-stream-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#101412</pcolor>
+    <scolor>#101412</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Bokeh</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-bokeh-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-bokeh-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#0e0d2c</pcolor>
+    <scolor>#0e0d2c</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Cubes</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-cubes-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-cubes-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#0a2029</pcolor>
+    <scolor>#0a2029</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>A5OS Comet</name>
+    <filename>/usr/share/backgrounds/a5os/horizon-comet-day.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/a5os/horizon-comet-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <pcolor>#0f0a2c</pcolor>
+    <scolor>#0f0a2c</scolor>
+    <shade_type>solid</shade_type>
+  </wallpaper>
 </wallpapers>

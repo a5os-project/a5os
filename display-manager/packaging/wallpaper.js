@@ -2,7 +2,7 @@
 // physical extent on either axis, including fractional and mixed scaling.
 function horizonTexture(file, style, monitors) {
     if (style !== GDesktopEnums.BackgroundStyle.ZOOM ||
-        !/^\/usr\/share\/backgrounds\/a5os\/horizon-(?:(?:ascent|beacon)-)?(?:day|dusk)\.jpg$/.test(file.get_path()))
+        !/^\/usr\/share\/backgrounds\/a5os\/horizon-(?:[a-z]+-)?(?:day|dusk)\.jpg$/.test(file.get_path()))
         return null;
 
     // The ultrawide render extends the sides of the same 16:9 scene.

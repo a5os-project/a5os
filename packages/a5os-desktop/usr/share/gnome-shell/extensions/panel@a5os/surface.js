@@ -10,6 +10,9 @@ export class WallpaperTint {
     constructor() {
         this._background = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
         this._background.connectObject('changed', () => this.update(), this);
+        const live = Gio.SettingsSchemaSource.get_default().lookup('org.a5os.backdrop', true);
+        this._live = live && new Gio.Settings({settings_schema: live});
+        this._live?.connectObject('changed::enabled', () => this.update(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this.update(), this);
         Main.panel.connectObject('notify::height', () => this._syncTint(), this);
         this.update();
@@ -23,7 +26,8 @@ export class WallpaperTint {
         const dark = Main.getStyleVariant() === 'dark';
         const uri = this._background.get_string(dark ? 'picture-uri-dark' : 'picture-uri');
         const mode = this._background.get_string('picture-options');
-        if (!monitor || !uri.startsWith('file:///') || !['zoom', 'stretched'].includes(mode))
+        // The colors behind the bar change while a live wallpaper moves.
+        if (this._live?.get_boolean('enabled') || !monitor || !uri.startsWith('file:///') || !['zoom', 'stretched'].includes(mode))
             return;
 
         const pending = new Gio.Cancellable();
@@ -85,6 +89,7 @@ export class WallpaperTint {
         this._thumbnail = null;
         Main.panel.disconnectObject(this);
         this._background.disconnectObject(this);
+        this._live?.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
         Main.panel.remove_style_class_name('a5os-dim-wallpaper');
     }

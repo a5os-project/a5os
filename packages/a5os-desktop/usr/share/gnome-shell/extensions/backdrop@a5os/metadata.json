@@ -1,0 +1,8 @@
+{
+  "uuid": "backdrop@a5os",
+  "name": "A5OS Live Wallpaper",
+  "description": "Show the A5 mark on an animated background.",
+  "shell-version": ["51"],
+  "settings-schema": "org.a5os.backdrop",
+  "version": 1
+}

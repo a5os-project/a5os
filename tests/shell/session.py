@@ -14,7 +14,7 @@ from windows import Gtk, make_window, switched, wait_for as gtk_wait
 
 COMPONENTS = {'panel@a5os', 'controls@a5os', 'calendar@a5os'}
 REQUIRED = {'lumen@local', 'dock@a5os', 'tray@a5os', 'dictation@a5os', 'shell-test@local', 'lumen-test-observer@local',
-            'shortcuts@a5os', 'screensaver@a5os', 'power@a5os', 'system@a5os', 'osd@a5os', 'switcher@a5os', 'tiling@a5os', 'overview@a5os', 'agents@a5os'}
+            'shortcuts@a5os', 'screensaver@a5os', 'backdrop@a5os', 'power@a5os', 'system@a5os', 'osd@a5os', 'switcher@a5os', 'tiling@a5os', 'overview@a5os', 'agents@a5os'}
 
 
 def wait_for(predicate, message):
