@@ -79,7 +79,7 @@ installed.write_text(json.dumps(mode))
 PY
 cp "$share/backgrounds/a5os/horizon-day.jpg" "$tmp/home/Horizon.jpg"
 echo '# A5OS' > "$tmp/home/Trial.md"
-ffmpeg -v error -f lavfi -i color=c=orange:s=640x360:r=24 -t 25 -threads 2 -c:v mpeg4 "$tmp/home/Movie.mp4"
+ffmpeg -v error -f lavfi -i color=c=orange:s=640x360:r=24 -t 90 -threads 2 -c:v mpeg4 "$tmp/home/Movie.mp4"
 if ! env -i HARBOR_DISABLE_TAILSCALE=1 FONTCONFIG_FILE="$tmp/fonts.conf" HOME="$tmp/home" USER="$(id -un)" PATH="$tmp/usr/bin:/usr/bin:/bin" LANG=C.UTF-8 \
   XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \
   XDG_STATE_HOME="$tmp/state" XDG_DATA_HOME="$tmp/data" XDG_CURRENT_DESKTOP=A5OS:GNOME \
@@ -87,7 +87,7 @@ if ! env -i HARBOR_DISABLE_TAILSCALE=1 FONTCONFIG_FILE="$tmp/fonts.conf" HOME="$
   XDG_SESSION_TYPE=wayland GSETTINGS_BACKEND=keyfile GSETTINGS_SCHEMA_DIR="$share/glib-2.0/schemas" \
   XCURSOR_PATH="$share/icons" GDK_BACKEND=wayland GSK_RENDERER=cairo WAYLAND_DISPLAY=lumen-test \
   GI_TYPELIB_PATH="$lib/girepository-1.0" LD_LIBRARY_PATH="$lib" tmp="$tmp" A5OS_SHELL_BENCH="${A5OS_SHELL_BENCH:-0}" \
-  A5OS_DOCK_TEST=1 GTK_A11Y=atspi LIBGL_ALWAYS_SOFTWARE=1 timeout 100s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
+  A5OS_DOCK_TEST=1 GTK_A11Y=atspi LIBGL_ALWAYS_SOFTWARE=1 timeout 150s dbus-run-session -- bash -eu -o pipefail >"$tmp/session.log" 2>&1 <<'SH'
 export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 # No access to physical network, Bluetooth or power devices from Shell.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
@@ -99,6 +99,7 @@ G_RESOURCE_OVERLAYS="$overlays:/org/gnome/shell/ui/background.js=$tmp/usr/lib/a5
 shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 20 org.a5os.TestDesktop
+trap 'echo "Failed in line $LINENO: $BASH_COMMAND"' ERR
 test "$(gsettings get org.gnome.desktop.interface gtk-theme)" = "'A5OS'"
 test "$(gsettings get org.gnome.desktop.interface font-name)" = "'Geist 11'"
 test "$(gsettings get org.gnome.desktop.interface font-hinting)" = "'none'"
@@ -110,12 +111,20 @@ gio open "$HOME/Trial.md"
 gio open "$HOME/Horizon.jpg"
 sleep 1
 GSK_RENDERER=gl gio open "$HOME/Movie.mp4"
-gdbus wait --session --timeout 8 org.mpris.MediaPlayer2.a5osPlayer
-sleep 4
-gdbus call --session --dest org.mpris.MediaPlayer2.a5osPlayer --object-path /org/mpris/MediaPlayer2 --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player PlaybackStatus | grep Playing
-gdbus call --session --dest org.gnome.Shell --object-path /org/a5os/DockTest --method org.a5os.DockTest.Capture media
-magick "$HOME/media.png" -gravity center -crop 128x80+0+0 -format '%[fx:mean.r] %[fx:mean.g] %[fx:mean.b]' info: |
-  awk '{exit !($1 > .92 && $2 > .55 && $2 < .75 && $3 < .08)}'
+gdbus wait --session --timeout 25 org.mpris.MediaPlayer2.a5osPlayer
+# A busy machine needs longer for the first video frame. Wait for the picture
+# itself, since the pixels are what this step has to prove.
+playing() {
+  gdbus call --session --dest org.mpris.MediaPlayer2.a5osPlayer --object-path /org/mpris/MediaPlayer2 --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player PlaybackStatus | grep -q Playing &&
+    gdbus call --session --dest org.gnome.Shell --object-path /org/a5os/DockTest --method org.a5os.DockTest.Capture media >/dev/null &&
+    magick "$HOME/media.png" -gravity center -crop 128x80+0+0 -format '%[fx:mean.r] %[fx:mean.g] %[fx:mean.b]' info: |
+    awk '{exit !($1 > .92 && $2 > .55 && $2 < .75 && $3 < .08)}'
+}
+for _ in {1..20}; do
+  if playing; then break; fi
+  sleep 1
+done
+playing
 python3 -I - <<'PY'
 import gi
 gi.require_version("Atspi","2.0")
