@@ -15,7 +15,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 version=$(./a5os version --public)
 iso=$(./a5os filename iso)
 mkdir -p "$tmp"/{installer,dist,media/{EFI/boot,live,a5os/licenses}}
-cp --parents a5os release.py check-defaults.py Makefile VERSION LICENSE installer/release.py packages/apt-source.py \
+cp --parents a5os release.py check-defaults.py Makefile VERSION LICENSE installer/release.py installer/image/display.cfg packages/apt-source.py \
     packages/{sculta,flow-torrent,xdg-desktop-portal-gnome,ghostty}/VERSION packages/nvidia/{files,VERSION} "$tmp"
 cd "$tmp"
 # One tiny package per name and version that a complete release must contain.
@@ -140,6 +140,8 @@ done
 mtype -i "$esp" ::/boot/grub/x86_64-efi/grub.cfg | grep -F "configfile \$prefix/grub.cfg"
 mtype -i "$esp" ::/boot/grub/x86_64-efi/grub.cfg | grep -F -- '--fs-uuid --set=root 2031-02-03-04-05-06-07'
 grep -Fxq A5OS image/.disk/a5os-installer
+head -c "$(stat -c %s installer/image/display.cfg)" image/boot/grub/grub.cfg | cmp - installer/image/display.cfg
+grep -Fq ' $display' image/boot/grub/grub.cfg
 for option in boot=live nopersistence a5os.install=1 systemd.swap=0 systemd.gpt_auto=0; do
     grep -qw -- "$option" image/boot/grub/grub.cfg
 done
