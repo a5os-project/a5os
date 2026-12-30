@@ -7,8 +7,8 @@ its programs run on this computer. Its boot files go into a disk image laid out 
 Ventoy2Disk does it, with the ISO as an ordinary file on an exFAT partition. An
 offline guest boots that image over USB, and keys choose the ISO in Ventoy's menu.
 
-By default this stops at the page that chooses a disk. --install continues on a
-fresh virtual disk, removes the stick and starts the installed system.
+This stops at the page that chooses a disk. full-iso.py --ventoy RELEASE continues
+from there, on a fresh virtual disk, and starts the installed system without the stick.
 """
 import argparse
 import hashlib
@@ -131,20 +131,35 @@ def digest(path):
         return hashlib.file_digest(data, 'sha256').hexdigest()
 
 
-def menu(vm, needle, timeout):
+def menu(shot, needle, timeout):
     """Read the light text of Ventoy's menu, which has a picture behind it."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        with Image.open(vm.shot('menu-frame')) as frame:
+        path = shot('menu-frame')
+        with Image.open(path) as frame:
             if frame.size == (1024, 768):
                 light = frame.convert('L').crop((102, 240, 921, 614)).point(lambda v: 0 if v > 215 else 255)
-                light.resize((light.width * 3, light.height * 3)).save(vm.work / 'menu-text.png')
-                text = subprocess.run(['tesseract', vm.work / 'menu-text.png', 'stdout', '--psm', '6'], text=True,
-                                      capture_output=True, timeout=60, env={**os.environ, 'OMP_THREAD_LIMIT': '1'}).stdout
+                large = path.with_name('menu-text.png')
+                light.resize((light.width * 3, light.height * 3)).save(large)
+                text = subprocess.run(['tesseract', large, 'stdout', '--psm', '6'], text=True, capture_output=True,
+                                      timeout=60, env={**os.environ, 'OMP_THREAD_LIMIT': '1'}).stdout
                 if re.search(needle, text, re.I):
                     return
         time.sleep(.5)
     raise RuntimeError(f'{needle} is not in the menu.')
+
+
+def choose(shot, press, iso, grub2=False, seen=lambda name: None):
+    """Start the only ISO on the stick with keys. Its name can be read with one wrong letter."""
+    menu(shot, '|'.join(word for word in re.split(r'\W+', iso.stem) if len(word) > 3), 120)
+    seen('menu')
+    press('ret')
+    menu(shot, 'normal mode', 30)
+    seen('mode')
+    if grub2:
+        press('down')
+        time.sleep(.5)
+    press('ret')
 
 
 def main():
@@ -154,7 +169,6 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--grub2', action='store_true', help="choose Ventoy's GRUB2 mode instead of the normal one")
     parser.add_argument('--sata', action='store_true', help='attach the stick as an internal disk')
-    parser.add_argument('--install', action='store_true')
     parser.add_argument('--memory', type=int, default=4096)
     args = parser.parse_args()
     iso, release, output = args.iso.resolve(), args.release.resolve(), args.output.resolve()
@@ -171,23 +185,14 @@ def main():
                   ['-device', 'qemu-xhci', '-device', 'usb-storage,drive=stick,serial=VENTOY1,removable=on,bootindex=1'])
         more = ['-drive', f'if=none,id=stick,format=raw,file={usb},cache=none', *attach,
                 '-fw_cfg', 'name=opt/a5os/timing,string=1']
-        shots = output if output.is_dir() else work
         # Ventoy's own loader is not signed by Microsoft. Its key has to be enrolled
         # once per computer when Secure Boot is on, so that is off here.
         with VM(work / 'guest', disk, secure=False, mem=args.memory, more=more) as vm:
             def keep(name):
-                shutil.copyfile(vm.shot(name), shots / f'{name}.png')
+                shutil.copyfile(vm.shot(name), output / f'{name}.png')
             try:
-                menu(vm, '|'.join(w for w in re.split(r'\W+', iso.stem) if len(w) > 3), 120)
-                keep('menu')
-                vm.key('ret')
-                menu(vm, 'normal mode', 30)
-                keep('mode')
-                if args.grub2:
-                    vm.key('down')
-                    time.sleep(.5)
-                vm.key('ret')
-                vm.wait('could not start', 'choose .*disk', 'where .*install', 'step 1', '40 GB', '42.9', timeout=150)
+                choose(vm.shot, vm.key, iso, args.grub2, keep)
+                vm.wait('could not start', 'choose a disk', timeout=150)
                 time.sleep(2)
                 keep('setup')
                 seen = vm.text()
@@ -196,7 +201,7 @@ def main():
                     raise SystemExit('FAIL the installer did not find its medium')
             except BaseException:
                 keep('failed')
-                shutil.copyfile(vm.work / 'serial.log', shots / 'serial.log')
+                shutil.copyfile(vm.work / 'serial.log', output / 'serial.log')
                 raise
             stats = {d['device']: d['stats'] for d in vm.qmp('query-blockstats')}
             for name in ('os', 'stick'):

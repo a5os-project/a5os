@@ -91,8 +91,8 @@ security updates and checks that are overdue.
 | Software | Update path |
 | --- | --- |
 | Debian and A5OS packages | **Settings → Updates** checks the configured APT sources with PackageKit. `./a5os updates` previews only installed A5OS packages. |
-| Chromium and other system Flatpaks | **Software → Updates** or `flatpak update --system`. |
-| Flatpaks installed for one account | `flatpak update --user` as that user. |
+| Chromium and other system Flatpaks | **A5OS Software → Updates** or `flatpak update --system`. |
+| Flatpaks installed for one account | **A5OS Software → Updates** or `flatpak update --user` as that user. |
 | Device firmware | **Firmware**, from Lumen or the Hardware page of Welcome. |
 
 APT channels leave Flathub unchanged. A new installation has the `flathub` remote
@@ -281,9 +281,11 @@ each by SHA-256, and clients accept exactly that list. The packages go into
 
 The command `nvidia-smi` comes from `nvidia-driver-cuda`. The identically
 named `nvidia-smi` package in the 620 series is empty. Include `nvidia-settings`
-and its launcher. The first update from Build 3 or 3.1 requires a package
-review on NVIDIA machines. First install the Lumen update to extend the
-managed package list, then check for updates again. Keep custom lists intact.
+and its launcher. Setup and the guided driver review request both tools.
+On Build 3.1, the automatic updater can update the core driver without
+adding these packages. After the Lumen update extends the managed package
+list, existing NVIDIA users can add them with
+`sudo apt install nvidia-driver-cuda nvidia-settings`. Keep custom lists intact.
 Test the offline transaction with `tests/nvidia-install.sh` and check both
 utilities on a real card.
 

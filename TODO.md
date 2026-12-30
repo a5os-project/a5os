@@ -50,7 +50,7 @@ the [release checklist](docs/first-release.md). Keep VM and hardware results sep
 
 ## Installation and updates
 
-- [x] **Flatpak desktop** — Offer stable Chromium from Flathub in Welcome and behind links. Include GNOME Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
+- [x] **Flatpak desktop** — Offer stable Chromium from Flathub in Welcome and behind links. Include A5OS Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
 - [x] **[Offline installer](installer/README.md)** — Use the Rust engine and verify the provenance of both filesystems. Test the [diskless preview](installer/README.md#diskless-uefi-preview), cancellation, damaged media, two disks and Secure Boot through GRUB with a small test image.
 - [ ] **Existing accounts** — Migrate a populated multi-user desktop. Check browser profiles, exported backups, personal handlers, launchers, updates and restart behavior.
 - [x] **[Disk encryption](installer/README.md#disk-encryption)** — Offer LUKS2 in the installer with a separate boot partition. Type passphrases on the chosen keyboard.
@@ -107,9 +107,11 @@ Follow [Lumen’s interaction model](https://github.com/a5os-project/lumen/blob/
 ## Native Settings
 
 - [x] Add per-account desktop controls, shortcut editing, pairing, extended displays, saved networks, print queues, color profiles, user preferences and regional formats.
+- [x] Add, order, try and remove keyboard layouts and input methods. Keep the system keyboard for sign-in and disk unlock.
+- [ ] Offer a layout for sign-in, disk unlock and text consoles too. Test the passphrase on it before replacing the initramfs.
 - [ ] Edit mirrored layouts and validate mixed-scale monitor hotplug and rollback on physical displays.
 - [ ] Create VPN profiles, provision printers and calibrate displays.
-- [ ] Create and delete users safely, and install additional language packs.
+- [ ] Install additional language packs.
 
 ## Before enabling each replacement
 

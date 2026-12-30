@@ -45,14 +45,27 @@ def steam():
     return 'debian' if installed('steam-installer') or installed('steam-launcher') else None
 
 
-def graphics():
-    """Return the 32-bit driver that Steam's sandbox lacks, or None.
+def scope(place):
+    return f'--{place}' if place in ('system', 'user') else f'--installation={place}'
 
-    It must match the running driver exactly. After a driver update, games stop
-    starting until Flatpak has fetched the new one.
-    """
-    driver = GRAPHICS + flatpak('--gl-drivers').split()[0]
-    return None if driver in flatpak('list', '--runtime', '--columns=application').split() else driver
+
+def graphics(place):
+    """Check Steam's installation, including the runtime branch for Mesa."""
+    drivers = flatpak('--gl-drivers').split()
+    if not drivers:
+        raise ValueError('Flatpak did not report a graphics driver.')
+    driver = GRAPHICS + drivers[0]
+    location = scope(place)
+    # NVIDIA embeds the driver version in its ID. Mesa keeps the same ID
+    # across different, incompatible Freedesktop runtime branches.
+    branch = None
+    if drivers[0] == 'default':
+        branch = flatpak('info', location, '--show-runtime', STEAM).strip().rsplit('/', 1)[-1]
+    for line in flatpak('list', location, '--runtime', '--columns=application,branch').splitlines():
+        name, _, version = line.partition('\t')
+        if name == driver and (branch is None or version == branch):
+            return None
+    return driver
 
 
 def helpers():
@@ -68,7 +81,7 @@ def helpers():
 def report():
     """Print the state. Return the missing packages, Steam's place and its missing driver."""
     packages, place = helpers(), steam()
-    driver = graphics() if place not in (None, 'debian') else None
+    driver = graphics(place) if place not in (None, 'debian') else None
     for name, missing in (('Steam', place is None),
                           ('Controller access', 'steam-devices' in packages),
                           ('Kernel support for Windows games (ntsync)', 'ntsync-autoload' in packages)):
@@ -111,7 +124,7 @@ def review():
     if not place or driver:
         # Either command also fetches the 32-bit libraries and drivers that are missing.
         command = (['install', '--system', '-y', 'flathub', STEAM + '//stable'] if not place else
-                   ['update', f'--{place}' if place in ('system', 'user') else f'--installation={place}', '-y', STEAM])
+                   ['update', scope(place), '-y', STEAM])
         if subprocess.run([FLATPAK, *command], check=False).returncode:
             say('\nFlatpak did not finish. Check your connection and free space, then open Gaming Setup again.')
             return 1

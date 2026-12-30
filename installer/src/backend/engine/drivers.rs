@@ -196,14 +196,16 @@ impl Engine {
         // be set up before they are ready. Then the tested module would not be
         // used, and the computer would compile one for minutes.
         let result = apt(&["update"]).and_then(|()| {
-            [["linux-headers-amd64", "dkms"].as_slice(), &[PACKAGE]]
-                .into_iter()
-                .try_for_each(|names| {
-                    let mut action =
-                        vec!["--yes", "--no-remove", "--no-install-recommends", "install"];
-                    action.extend(names);
-                    apt(&action)
-                })
+            [
+                ["linux-headers-amd64", "dkms"].as_slice(),
+                &[PACKAGE, "nvidia-driver-cuda", "nvidia-settings"],
+            ]
+            .into_iter()
+            .try_for_each(|names| {
+                let mut action = vec!["--yes", "--no-remove", "--no-install-recommends", "install"];
+                action.extend(names);
+                apt(&action)
+            })
         });
         match previous {
             Some(data) => fs::write(&hold, data)?,

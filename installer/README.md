@@ -340,6 +340,11 @@ ordinary live system.
 - The console has no network, Bluetooth or radio drivers. The wizard also runs
   in its own empty network namespace.
 
+The medium also starts from a [Ventoy](https://www.ventoy.net/) stick. Ventoy
+unpacks the initramfs by itself and stops after the first compressed archive, so
+[`build-media`](image/build-media) puts the ID and digest first, uncompressed.
+Keep that order and run the [Ventoy test](#start-from-ventoy) after changing it.
+
 Without native display drivers the console stays on the firmware's framebuffer
 and needs no graphics firmware. Firmware often starts at 800 × 600, which a wide
 monitor stretches. [`display.cfg`](image/display.cfg) therefore has the kernel
@@ -641,6 +646,21 @@ For a visual check, add `--capture-progress` to a separate run. This saves
 briefly occupy QEMU's main thread. Save the generated JSON and screenshots
 with the exact ISO checksum.
 Report competing storage workloads and slow runs alongside the normal case.
+
+### Start from Ventoy
+
+Unpack a [Ventoy release](https://github.com/ventoy/Ventoy/releases) for Linux after
+checking its SHA-256. The test copies its boot files into a disk image, adds the ISO on
+an exFAT partition and chooses it in Ventoy's menu with keys. No Ventoy program runs on
+the host. Secure Boot is off, since it needs Ventoy's key enrolled on the computer.
+
+```sh
+agent-job python3 -I tests/ventoy.py "$ISO" "$VENTOY" "$WORK/ventoy"
+agent-job python3 -I tests/full-iso.py "$ISO" "$WORK/ventoy-install" --ventoy "$VENTOY" --repeats 1 --first-boot
+```
+
+The first stops at the disk page and takes a minute. The second installs, checks that
+the stick is unchanged and signs in without it.
 
 ### Time a desktop candidate
 

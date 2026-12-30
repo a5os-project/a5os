@@ -148,5 +148,5 @@ video-x-generic org.gnome.Showtime org.gnome.Totem
 audio-x-generic org.gnome.Rhythmbox3
 x-office-calendar org.gnome.Calendar
 camera-photo org.gnome.Snapshot
-package-x-generic org.gnome.FileRoller org.gnome.Software
+package-x-generic org.gnome.FileRoller application-vnd.flatpak application-vnd.flatpak.ref application-vnd.flatpak.repo
 scanner org.gnome.SimpleScan

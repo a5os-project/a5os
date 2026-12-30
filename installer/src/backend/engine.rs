@@ -66,7 +66,7 @@ fn check_source(root: &Path, login: &str, packed: bool) -> Result<()> {
         "usr/bin/bash",
         "usr/bin/harbor",
         "usr/bin/flatpak",
-        "usr/bin/gnome-software",
+        "usr/bin/a5os-software",
         "usr/bin/gnome-firmware",
         "usr/bin/python3",
         "usr/bin/systemctl",

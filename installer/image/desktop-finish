@@ -80,7 +80,7 @@ if (( ${#driver[@]} )); then
         -o APT::Get::List-Cleanup=0 update
     cached() { find "$root/var/cache/apt/archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort; }
     cached >"$stage/before"
-    run apt-get --download-only --no-remove --no-install-recommends -y install a5os-nvidia
+    run apt-get --download-only --no-remove --no-install-recommends -y install a5os-nvidia nvidia-driver-cuda nvidia-settings
     while read -r deb; do
         mv "$root/var/cache/apt/archives/$deb" /work/drivers/
     done < <(cached | LC_ALL=C comm -13 "$stage/before" -)

@@ -23,10 +23,18 @@ UNREACHABLE = [Gio.IOErrorEnum[name] for name in (
     'CONNECTION_CLOSED', 'TIMED_OUT', 'PROXY_FAILED')]
 
 
+def direct_install():
+    # Older desktops already have Software, but may lack these bindings.
+    try:
+        gi.require_version('Flatpak', '1.0')
+        gi.require_version('Polkit', '1.0')
+    except (ImportError, ValueError):
+        return False
+    return True
+
+
 def libraries():
-    # Loaded on demand. Most starts of Welcome never need them.
-    gi.require_version('Flatpak', '1.0')
-    gi.require_version('Polkit', '1.0')
+    # Load the libraries on demand, off the UI thread.
     from gi.repository import Flatpak, Polkit
     return Flatpak, Polkit
 
@@ -74,6 +82,7 @@ class Setup(GObject.Object):
         self.inhibitor = 0
         self.measuring = self.measured = False
         self.approval = False
+        self.direct = direct_install()
         self.size = 0
         self.fraction = 0.0
         self.problem = ''
@@ -112,7 +121,7 @@ class Setup(GObject.Object):
 
     def measure(self):
         """Ask for the size once. This reads Flathub's catalog and downloads no app."""
-        if (self.measuring or self.measured or self.size or self.running or self.chromium
+        if (not self.direct or self.measuring or self.measured or self.size or self.running or self.chromium
                 or not self.online or self.network.get_network_metered()):
             return
         self.measuring = self.measured = True
@@ -141,9 +150,14 @@ class Setup(GObject.Object):
         def work():
             error = None
             try:
-                Flatpak, Polkit = libraries()
                 browser.check_remote()
                 if not browser.installed():
+                    running.set_error_if_cancelled()
+                    if not self.direct:
+                        Gio.Subprocess.new(['/usr/bin/a5os-software', f'--details={browser.APP}'],
+                                           Gio.SubprocessFlags.NONE)
+                        return
+                    Flatpak, Polkit = libraries()
                     # Ask before the download instead of after it.
                     permission = Polkit.Permission.new_sync(ACTION, None, running)
                     if not permission.get_allowed():
@@ -157,7 +171,8 @@ class Setup(GObject.Object):
                         raise RuntimeError('Flatpak did not add it.')
             except Exception as problem:  # Every failure has to end in the window.
                 error = problem
-            GLib.idle_add(self.finish, running, error)
+            finally:
+                GLib.idle_add(self.finish, running, error)
 
         self.update(running=running, fraction=0.0, problem='', canceled=False)
         Thread(target=work, daemon=True).start()
@@ -221,7 +236,7 @@ class Setup(GObject.Object):
         self.refresh()
         if self.inhibitor:
             self.app.uninhibit(self.inhibitor)
-        if not canceled and not self.app.get_windows():
+        if self.direct and not canceled and not self.app.get_windows():
             note = Gio.Notification.new('Chromium was not installed' if self.problem else 'Chromium is ready')
             note.set_body(f'{self.problem} Web Browser in the dock leads back to the offer.' if self.problem
                           else 'Open it from the dock or click any link.')
@@ -238,6 +253,8 @@ class Setup(GObject.Object):
         size = f' About {amount(self.size)} to download.' if self.size else ''
         if self.stopping:
             return 'Stopping…'
+        if self.running and not self.direct:
+            return 'Opening Software…'
         if self.running:
             return (f'Installing from Flathub, about {amount(self.size)}. You can continue meanwhile.'
                     if self.size and self.fraction else 'Preparing the download…')
@@ -249,6 +266,8 @@ class Setup(GObject.Object):
             return 'Canceled. Parts that were complete are kept for the next try.'
         if not self.online:
             return 'You are offline. Connect to a network to install it, now or later.'
+        if not self.direct:
+            return 'Choose Chromium from Flathub in Software to install it.'
         approval = ' An administrator has to approve it.' if self.approval else ''
         if self.other:
             return f'{self.other.get_display_name()} is ready to use. Chromium is optional.{size}{approval}'
@@ -304,7 +323,7 @@ class BrowserGroup(Adw.PreferencesGroup):
         setup = self.setup
         setup.measure()
         self.action.set_label('Cancel' if setup.running else 'Open' if setup.chromium
-                              else 'Try again' if setup.problem else 'Install')
+                              else 'Open in Software' if not setup.direct else 'Try again' if setup.problem else 'Install')
         self.action.set_sensitive(not setup.stopping)
         self.row.set_subtitle(setup.describe())
         self.progress.set_visible(bool(setup.running))
@@ -346,7 +365,8 @@ class Offer(Adw.ApplicationWindow):
         self.page.set_title('Your browser is ready' if ready else 'No web browser yet')
         self.page.set_description(
             None if ready else 'Your link opens as soon as Chromium is installed.' if self.uris
-            else 'Install Chromium here. Software has other browsers.')
+            else 'Install Chromium here. Software has other browsers.' if self.setup.direct
+            else 'Choose a browser in Software.')
         if ready and self.uris and not self.setup.running:
             uris, self.uris = self.uris, []
             self.setup.open(uris)

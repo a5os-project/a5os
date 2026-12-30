@@ -185,11 +185,12 @@ impl Form {
         // names, PAM messages, typed text or keyboard events.
         let guidance = match self.page.get() {
             Page::Username => "Enter your local username, then press Enter.",
-            Page::Secret if self.column.has_css_class("failed") => {
-                "Sign-in failed. Try again, or press F2 to change accounts."
+            Page::Secret if self.column.has_css_class("failed") => "Sign-in failed. Try again.",
+            Page::Secret if self.users.len() > 1 => {
+                "Enter your secret response, then press Enter. F2 changes accounts. Control Alt F3 opens a recovery console."
             }
             Page::Secret => {
-                "Enter your secret response, then press Enter. F2 changes accounts. Control Alt F3 opens a recovery console."
+                "Enter your secret response, then press Enter. Control Alt F3 opens a recovery console."
             }
             Page::Visible => "Enter a visible response, then press Enter.",
             Page::Busy => "Please wait.",

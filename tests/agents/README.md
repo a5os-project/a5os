@@ -15,6 +15,7 @@ temporary home, bus and runtime directory. Captures and logs go to
 
 | Case | What it checks |
 | --- | --- |
+| `autohide` | Running workspaces let the top bar hide and waiting requests reveal it |
 | `events` | Following the systemd manager, idle calls, lock and disable |
 | `presence` | Menu, states, View, Take Control, Open Terminal and Stop |
 | `reach` | What a row says about a sandbox, from good, damaged, newer and missing policies |

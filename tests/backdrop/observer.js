@@ -38,7 +38,8 @@ async function run() {
     check(live._power.size === 0, 'Off, but already asking for the power source');
 
     prefs.set_boolean('enabled', true);
-    await until(() => live._views.size === monitors && live._timer, 'One view on every monitor');
+    await until(() => live._views.size === monitors, 'One view on every monitor');
+    await until(() => live._timer, 'Animation did not start');
     for (const scene of Object.keys(live.catalog.scenes)) {
         prefs.set_string('scene', scene);
         await until(() => live.scene === scene, `${scene} did not load`);
@@ -60,6 +61,11 @@ async function run() {
     check(!live._timer, 'Speed 0 keeps a timer');
     prefs.reset('speed');
     check(live._timer, 'Speed does not resume');
+    const desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+    desktop.set_boolean('enable-animations', false);
+    await until(() => !live._timer, 'Animation preference ignored');
+    desktop.reset('enable-animations');
+    await until(() => live._timer, 'Animation did not resume');
     motion.set_string('reduced-motion', 'reduce');
     await until(() => St.Settings.get().reduced_motion === St.ReducedMotion.REDUCE && !live._timer, 'Reduced motion');
     motion.reset('reduced-motion');

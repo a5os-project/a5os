@@ -106,6 +106,7 @@ a different window. Pinned windows stay out of the scratchpad.
 | Super+Shift+N | Open Editor |
 | Super+Ctrl+T | Open [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) |
 | Calculator key | Open Calculator |
+| A shortcut you choose in Start → Apps → Install Web App | Return to the [web app](https://github.com/a5os-project/lumen/blob/main/README.md#web-apps) or open it |
 | Super+Ctrl+A, Super+Ctrl+B or Super+Ctrl+W | Open sound, Bluetooth or Wi-Fi settings |
 | Super+Ctrl+Space | Open the [wallpaper picker](../artwork/previews/wallpaper.png). Use arrows to browse and hold Space for a full preview. Enter keeps, Shift+Enter applies the pair and Esc cancels. F10 opens options. |
 | Super+Ctrl+H or Super+S | Open Control Center |
@@ -116,7 +117,7 @@ a different window. Pinned windows stay out of the scratchpad.
 | Print Screen | Open a5snap |
 | Super+Mute | Switch audio outputs |
 | Alt+Brightness or Alt+Volume | Adjust brightness by one percentage point or volume by two |
-| Super+Shift+Space | Switch the keyboard input source |
+| Super+Shift+Space | Switch to the next keyboard layout or input method. Add them in **Settings → Keyboard**. |
 
 ## In System Monitor
 

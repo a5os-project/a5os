@@ -19,7 +19,7 @@ control() {
     printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: A5OS <maintainers@a5os.invalid>\nDepends: %s\nDescription: %s\n' \
         "$1" "$version" "$2" 'Installer test placeholder. Never distribute.'
 }
-control a5os-standin 'gnome-core, gdm3, flatpak, gnome-software, gnome-firmware, plymouth-themes, zenity, python3' >"$tree/DEBIAN/control"
+control a5os-standin 'gnome-core, gdm3, flatpak, gnome-firmware, plymouth-themes, zenity, python3' >"$tree/DEBIAN/control"
 cat >"$tree/DEBIAN/preinst" <<'E1'
 #!/bin/sh
 set -e
@@ -59,6 +59,7 @@ GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
 case "${0##*/}" in grub-mkconfig) GRUB_DISTRIBUTOR=A5OS ;; *) GRUB_DISTRIBUTOR=Debian ;; esac
 E1
 printf '#!/bin/sh\nexec nautilus "$@"\n' >"$tree/usr/bin/harbor"
+printf '#!/bin/sh\nexit 0\n' >"$tree/usr/bin/a5os-software"
 for tool in check-apps check-harbor dock identity; do
     printf '"""Stand-in. The A5OS package supplies the real tool."""\n' >"$tree/usr/share/a5os/$tool.py"
 done
@@ -100,7 +101,7 @@ WantedBy=multi-user.target
 E1
 cp "$repo/packages/a5os-desktop/usr/share/a5os/stable.sources" "$tree/usr/share/a5os/"
 cp "$repo"/packages/a5os-desktop/usr/share/applications/{org.chromium.Chromium.desktop,a5os-mimeapps.list} "$tree/usr/share/applications/"
-chmod 755 "$tree"/DEBIAN/{preinst,postinst} "$tree"/usr/bin/harbor "$tree"/usr/lib/a5os-greeter/select "$tree"/usr/share/a5os/updates.py
+chmod 755 "$tree"/DEBIAN/{preinst,postinst} "$tree"/usr/bin/{harbor,a5os-software} "$tree"/usr/lib/a5os-greeter/select "$tree"/usr/share/a5os/updates.py
 desktop=$tmp/a5os-desktop session=$tmp/a5os-session
 mkdir -p "$desktop/DEBIAN" "$session/DEBIAN"
 control a5os-desktop "a5os-standin (= $version)" >"$desktop/DEBIAN/control"

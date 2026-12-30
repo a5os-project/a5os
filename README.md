@@ -59,7 +59,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 | --- | --- |
 | Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
 | Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, a5snap and Flow |
-| Software and devices | Flatpak with Flathub ready to use, an offer to install Chromium, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
+| Software and devices | Flatpak with Flathub ready to use, an offer to install Chromium, A5OS Software, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -126,15 +126,15 @@ fastfetch
 - The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition while the image is prepared, without a network. The image contains no Flatpak. Until a browser is installed, [its launcher](packages/a5os-desktop/usr/share/applications/org.chromium.Chromium.desktop) answers links and the dock pin with an offer to install Chromium. A conflicting or disabled remote needs administrator review.
 - The [system identity](packages/a5os-desktop/usr/share/a5os/identity.py) and boot splash replace Debian's through dpkg diversions. Removing the desktop package restores them.
 - The [agent tools](#agent-tools) include system-wide limits.
-- [Compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) keeps idle memory in RAM at about a third of its size. There is no swap file. Replace the link `/etc/systemd/zram-generator.conf` with your own file to change it, or with an empty one to turn it off.
+- New installations use [compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) in RAM. On an older installation, run `sudo apt install systemd-zram-generator` and restart to enable it. A5OS preserves an existing `/etc/systemd/zram-generator.conf`. To customize the default, replace the link at that path with your own file. An empty file turns it off.
 
 </details>
 
 ## First login
 
-With one eligible local account, the password field has focus immediately.
-Press **F2** for another account or **F1** for options. Multiple accounts
-start at a username field. Debian's greetd and PAM authenticate the login.
+A5OS is designed for one desktop account. The password field has focus
+immediately. Press **F1** for options. Debian's greetd and PAM authenticate
+the login. Change your password in **Settings → System → Change Password**.
 The sign-in screen requests the highest refresh rate available at its
 current resolution. **F6** moves the prompt to the next display. Your
 desktop keeps its own display settings.
@@ -152,7 +152,7 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 | --- | --- |
 | [Appearance](artwork/previews/appearance.png) | Choose light or dark mode, reposition the dock and apply the day and dusk wallpapers. |
 | [Hardware](artwork/previews/hardware.png) | Open display and network settings, **Firmware** for device updates or **Software Updater** for system packages. **Additional drivers** offers an optional driver review. |
-| [Accounts](artwork/previews/accounts.png) | Install Chromium from Flathub, which most sign-ins need, and sign in through Settings and installed apps. Credentials stay in those tools. |
+| [Accounts](artwork/previews/accounts.png) | Install Chromium from Flathub, which most sign-ins need, and sign in through Online Accounts and installed apps. Credentials stay in those tools. |
 | [Finish](artwork/previews/finish.png) | Review your appearance and dock position. |
 
 **Skip setup** and **Finish setup** stop automatic launches. Search for **A5OS Welcome** to return at any time. The current page lives in `$XDG_STATE_HOME/a5os/welcome`, normally `~/.local/state/a5os/welcome`.
@@ -161,10 +161,13 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 
 ### Software and Flatpak
 
-Choose **Start → Install** to open Software and search for an app. Open its details and select the source below the action button to check for **Flathub** and **Flatpak**. Choose **Install** to add it. Installed apps appear in Lumen and can be pinned to the dock.
+Choose **Start → Install** to open [A5OS Software](https://github.com/a5os-project/a5os-apps/blob/main/software/README.md).
+Search Flathub or compare saved apps. Open an app to review its source, access and installation scope before confirming.
+Use **Start → Remove** to manage installed apps and **Start → Update → App Updates** to check Flatpaks.
+**Update History** lists recent Flatpak changes. **Ctrl+5** opens the optional Labs collection.
 
 <p align="center">
-  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="GNOME Software showing the installed Chromium Web Browser and its Flathub Flatpak source"></a>
+  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="A5OS Software showing the Labs collection of Rust and Blood projects"></a>
 </p>
 
 **A new installation has no web browser**, and installing one needs a network.
@@ -229,6 +232,8 @@ Fullscreen hides it.
 Turn on **Auto-hide Top Bar** under **Settings → Appearance → Desktop Controls**
 to give windows the full work area. Move the pointer to the top edge of the
 primary display to reveal the bar. Keyboard shortcuts still open its menus.
+Privacy alerts and agent requests keep the bar visible until they clear.
+Running a workspace on its own leaves auto-hide active.
 **Settings → Power → Battery Percentage** shows the charge beside the battery.
 
 Right-click or long-press the wallpaper for **Wallpaper**, **Display Settings**,
@@ -384,7 +389,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 
 | App | Try it |
 | --- | --- |
-| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search 19 sections with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search all sections with **Ctrl+F**. Edit shortcuts, add keyboard layouts and input methods, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
 | [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
@@ -429,7 +434,7 @@ Click the **Start** button or tap **Super** to open [Lumen](https://github.com/a
 The menu opens as a single list with **Apps** selected. Choose **Apps**
 for all applications, dock pins and frequently used apps. Choose **Windows**
 to switch windows, or **Files** for file search, recent documents and folders.
-**Setup** opens Settings and account options. **System** holds the power
+**Setup** opens Settings and its individual sections. **System** holds the power
 and session controls. The five numbered workspaces remain beside Start.
 
 Type immediately to search apps, windows and actions. Try `do not disturb`
@@ -626,7 +631,7 @@ still take precedence. Apps can supply their own fonts and rendering.
 
 In A5OS apps, the focused window casts a slightly deeper shadow. Context menus align shortcut hints along the edge, and dialogs use the same spacing and rounded buttons. The desktop still handles permission requests and file access.
 
-**Settings → About** shows the split A5 mark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. The desktop hides Debian's wallpaper catalogs and keeps the images.
+**Settings → About** shows the computer model, A5OS release and hardware details. **Settings → Dock** previews all four positions, icon size and opacity. You can also adjust hiding, slide timing and app badges. The desktop hides Debian's wallpaper catalogs and keeps the images.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. The system identifies as `a5os` in `/etc/os-release`, with `ID_LIKE=debian` and the Debian code name, so tools that support Debian derivatives keep working. Package sources and the package vendor stay Debian's.
 
@@ -636,7 +641,9 @@ kernel updates reuse the same defaults. Custom distributor names take precedence
 The signed boot files stay under `EFI/debian`, the only directory in which
 Debian's signed GRUB looks for its configuration.
 
-In **Settings → Displays**, adjust resolution, refresh rate and scaling. For extended desktops, choose a primary display and arrange the screens side by side or stacked. Confirm the layout before the countdown ends or the previous layout returns. Mirrored layouts are read-only.
+In **Settings → Displays**, adjust resolution, refresh rate and scaling. Drag the screens to arrange them, choose a primary display or mirror compatible monitors. Confirm the layout before the countdown ends or the previous layout returns. The **Color** tab manages ICC profiles. Find print queues under **Hardware → Printers**.
+
+In **Settings → Appearance**, choose the multicolor swatch to preview a custom accent. Settings, Calculator, Editor, Disks, Player, Preview and System Monitor use your custom color. Shell and other apps that use the GNOME palette follow the closest preset.
 
 [A5OS Dock](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
 

@@ -52,7 +52,7 @@ echo update_initramfs=no >"$conf"
 start=$SECONDS
 install=("${options[@]}" --yes --no-remove --no-install-recommends install)
 { run apt-get "${options[@]}" update && run apt-get "${install[@]}" linux-headers-amd64 dkms &&
-    run apt-get "${install[@]}" a5os-nvidia
+    run apt-get "${install[@]}" a5os-nvidia nvidia-driver-cuda nvidia-settings
 } >/tmp/install 2>&1 || { tail -40 /tmp/install; fail 'offline installation'; }
 echo "Installed offline in $((SECONDS - start)) s, $(packages | comm -13 /tmp/before - | wc -l) packages added."
 run apt-get check >/dev/null

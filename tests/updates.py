@@ -171,7 +171,10 @@ class Updates(unittest.TestCase):
         self.assertIn('could not be installed', self.send.call_args.args[0])
 
     @patch('subprocess.run', return_value=Mock(stdout='true\n'))
-    def test_silence_ends_after_three_days_without_a_check(self, run):
+    # Repeating the same failure must use the same last successful check,
+    # even if the two notifications span a wall-clock second.
+    @patch('time.time', return_value=1_800_000_000)
+    def test_silence_ends_after_three_days_without_a_check(self, clock, run):
         self.configure(True, False)
         for days, failing, expected in ((2, True, None), (30, False, None), (4, True, 'a5os'), (4, True, None)):
             with self.subTest(days=days, failing=failing):

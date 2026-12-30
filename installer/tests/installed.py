@@ -95,7 +95,7 @@ def sign_in(vm, args):
     if args.standin:
         vm.wait('mira', 'not listed', timeout=90)
         vm.key('ret')
-    vm.wait('password' if args.standin else 'other account', timeout=90, name='sign-in')
+    vm.wait('password' if args.standin else 'sign in as', timeout=90, name='sign-in')
     time.sleep(1)
     vm.type(args.password + '\n')
     vm.wait('welcome', timeout=60, name='welcome')

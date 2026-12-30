@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=A5OS Software
+Exec=a5os-software %u
+Icon=org.a5os.Software
+NoDisplay=true
+Terminal=false
+StartupNotify=true

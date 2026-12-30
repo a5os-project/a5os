@@ -16,7 +16,7 @@ share = desktop / 'usr/share'
 
 
 def references():
-    names = {'com.mitchellh.ghostty', 'flow', 'org.chromium.Chromium', 'org.gnome.Software',
+    names = {'com.mitchellh.ghostty', 'flow', 'org.chromium.Chromium',
              'steam', 'com.valvesoftware.Steam', 'org.mozilla.firefox', 'com.obsproject.Studio',
              'org.videolan.VLC', 'com.visualstudio.code', 'libreoffice-writer', 'org.gimp.GIMP',
              'cursor', 'co.anysphere.cursor', 'windsurf', 'kiro', 'antigravity', 'code-insiders', 'warp-terminal',
