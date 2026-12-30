@@ -353,14 +353,15 @@ def back(c):
         c.check('nothing is pending', not g.sh('ls /.snapshots/{pending.cfg,restoring} /boot/a5os-snapshots/pending.cfg 2>/dev/null', check=False))
         c.check('no unit failed', g.sh('systemctl --failed --no-legend --plain') == '', g.sh('systemctl --failed --no-legend'))
         c.check('dpkg is clean', g.sh('dpkg --audit; apt-get check >/dev/null') == '')
-        c.check('automatic updates wait', "'undo': '2'" in g.sh('python3 -Ic "import runpy; print(runpy.run_path(\'/usr/share/a5os/updates.py\')[\'went_back\']())"'))
-        c.check('the system that was left is kept', numbers(g.sh(LIST)) == [2, 1], g.sh(LIST))
-        c.check('it holds no way in for others', g.sh('runuser -u mira -- cat /.snapshots/2/root/etc/shadow', check=False).endswith('Permission denied'))
+        left = numbers(g.sh(LIST))[0]  # Not always 2, since numbers are never used again.
+        c.check('automatic updates wait', f"'undo': '{left}'" in g.sh('python3 -Ic "import runpy; print(runpy.run_path(\'/usr/share/a5os/updates.py\')[\'went_back\']())"'))
+        c.check('the system that was left is kept', numbers(g.sh(LIST)) == [left, 1] and 'left for the system' in g.sh(LIST), g.sh(LIST))
+        c.check('it holds no way in for others', g.sh(f'runuser -u mira -- cat /.snapshots/{left}/root/etc/shadow', check=False).endswith('Permission denied'))
         g.sh('update-grub 2>&1; echo mira:third-password | chpasswd')
         today = accounts(g)
 
         # Undo it from the command line. The menu starts the rest by itself.
-        g.send('a5os-snapshot restore 2 --yes\r')
+        g.send(f'a5os-snapshot restore {left} --yes\r')
         if c.phrase:
             g.expect('(?i)passphrase for|enter passphrase', 60)
             time.sleep(.5)
@@ -378,7 +379,7 @@ def back(c):
         g.choose('left for the system')
         g.choose('Your files, logs and Flatpak apps stay')
         c.start(g)
-        c.check('undo and redo work', g.sh('uname -r') == old and accounts(g) == today and numbers(g.sh(LIST))[:2] == [4, 3], g.sh(LIST))
+        c.check('undo and redo work', g.sh('uname -r') == old and accounts(g) == today and numbers(g.sh(LIST)) == [left + 2, left + 1, left, 1], g.sh(LIST))
         c.check('and leave no extra subvolumes', g.sh("btrfs subvolume list / | grep -c '@snapshots/.*/root$'") == str(len(numbers(g.sh(LIST)))),
                 g.sh('btrfs subvolume list /'))
         g.off()
