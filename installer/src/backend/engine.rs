@@ -12,13 +12,15 @@ use super::{
     output,
 };
 use crate::{image::Image, keys::Keys, verify::Payload};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
 use zeroize::Zeroizing;
 
 const GENERIC: &str = "usr/share/a5os/generic-initramfs.sha256";
@@ -294,6 +296,19 @@ fn input_sources(locale: &str, layout: &str, us_keys: bool) -> Option<String> {
     Some(format!("[{us}('xkb', '{layout}'), ('ibus', 'libpinyin')]"))
 }
 
+/// Look every 100 ms, for up to 30 seconds. `udevadm wait` cannot do this here.
+/// Udev announces its work over the network namespace it runs in, and setup has
+/// one of its own. The command would never hear of anything that comes later.
+fn wait_until(what: &str, mut ready: impl FnMut(u32) -> Result<bool>) -> Result<()> {
+    for tenth in 0..300 {
+        if ready(tenth)? {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    bail!("{what} did not appear within 30 seconds.")
+}
+
 fn uuid(device: &str) -> Result<String> {
     let id = output("blkid", &["-p", "-s", "UUID", "-o", "value", device])?;
     ensure!(
@@ -435,9 +450,9 @@ impl Engine {
         // for its own devtmpfs nodes, not unrelated system-wide udev jobs.
         // Recheck identity, mount state and parentage before formatting.
         if packed {
-            let mut wait = vec!["wait", "--initialized=no", "--timeout=30"];
-            wait.extend(parts.all().map(String::as_str));
-            self.run("udevadm", &wait, None)?;
+            wait_until("The new partitions", |_| {
+                Ok(parts.all().all(|part| Path::new(part).exists()))
+            })?;
         } else {
             self.run("udevadm", &["settle", "--timeout=30"], None)?;
         }
@@ -697,12 +712,20 @@ impl Engine {
             if !encrypted {
                 // GRUB names the filesystem by its UUID only once udev knows it.
                 // The kernel can number the disks differently on the next start.
-                // Ask udev to look again. It misses the new UUID if it was still
-                // reading the partition when that was written.
+                // Udev misses the new UUID if it was still reading the partition
+                // when that was written, so ask it to look again.
                 let link = format!("/dev/disk/by-uuid/{id}");
-                let change = ["trigger", "--action=change", &parts.root];
-                self.run("udevadm", &change, None)?;
-                self.run("udevadm", &["wait", "--timeout=30", &link], None)?;
+                let root = fs::canonicalize(&parts.root)?;
+                wait_until("The new filesystem", |tenth| {
+                    if fs::canonicalize(&link).is_ok_and(|found| found == root) {
+                        return Ok(true);
+                    }
+                    if tenth % 20 == 0 {
+                        let change = ["trigger", "--action=change", &parts.root];
+                        self.run("udevadm", &change, None)?;
+                    }
+                    Ok(false)
+                })?;
             }
             self.target(&["update-grub"])?;
         }
@@ -892,6 +915,19 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn waiting_ends_with_the_device_or_the_first_error() {
+        let mut looks = Vec::new();
+        wait_until("It", |tenth| {
+            looks.push(tenth);
+            Ok(tenth == 2)
+        })
+        .unwrap();
+        assert_eq!(looks, [0, 1, 2]);
+        let problem = wait_until("It", |_| bail!("no udev")).unwrap_err();
+        assert_eq!(problem.to_string(), "no udev");
+    }
+
     #[test]
     fn only_a_verified_generic_pair_with_matching_defaults_can_be_reused() {
         let temp = std::env::temp_dir().join(format!("a5os-kernel-{}", getrandom::u64().unwrap()));
