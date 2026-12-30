@@ -340,7 +340,7 @@ class TestBrowser(unittest.TestCase):
         self.fake = fake = FakeFlatpak()
         fake.app = Mock(get_display_name=lambda: 'Chromium')
         self.online, self.metered, self.elsewhere = True, False, None
-        network = Mock(get_network_available=lambda: self.online, get_network_metered=lambda: self.metered)
+        network = self.network = Mock(get_network_available=lambda: self.online, get_network_metered=lambda: self.metered)
         for name, value in dict(check_remote=fake.check_remote, installed=lambda: fake.present,
                                 chromium=fake.launcher, other=lambda: self.elsewhere).items():
             patcher = patch.object(browser, name, value)
@@ -437,6 +437,7 @@ class TestBrowser(unittest.TestCase):
         self.assertEqual(self.group.action.get_label(), 'Open')
 
     def test_offline_then_online(self):
+        self.wait(lambda: self.setup.size)
         self.window.goto(4)
         self.online = False
         self.setup.size = 0
@@ -448,12 +449,28 @@ class TestBrowser(unittest.TestCase):
         self.click('Install')
         self.settle()
         self.assertIn('no network connection', self.text)
-        self.online = True
+        self.assertEqual(self.group.action.get_label(), 'Try again')
+        self.online, self.setup.size = True, 0
+        self.network.connect.call_args.args[1]()  # The connection is back.
+        self.wait(lambda: self.setup.size)
+        self.assertIn('to download', self.text)
         for _ in self.fake.operations:
             self.fake.step.release()
-        self.click('Try again')
+        self.click('Install')
         self.settle()
         self.assertEqual(self.text, 'Installed and ready to use.')
+
+    def test_unknown_size_is_asked_once(self):
+        self.wait(lambda: self.setup.size)
+        self.window.goto(4)
+        self.setup.size, asked = 0, []
+        with patch.object(self.setup, 'transact', side_effect=lambda *_, **__: asked.append(1) or 0):
+            self.window.goto(3)
+            self.wait(lambda: asked and not self.setup.measuring)
+            self.setup.refresh()
+            self.assertEqual(len(asked), 1)
+        self.assertNotIn('to download', self.text)
+        self.assertEqual(self.group.action.get_label(), 'Install')
 
     def test_metered_network_is_left_alone(self):
         self.wait(lambda: self.setup.size)
@@ -465,7 +482,7 @@ class TestBrowser(unittest.TestCase):
 
     def test_needs_an_administrator(self):
         self.wait(lambda: not self.setup.measuring)
-        self.fake.allowed, self.setup.size = False, 0
+        self.fake.allowed, self.setup.size, self.setup.measured = False, 0, False
         self.setup.measure()
         self.wait(lambda: self.setup.approval)
         self.assertIn('An administrator has to approve it', self.text)

@@ -72,14 +72,14 @@ class Setup(GObject.Object):
         self.app = app
         self.running = None  # The cancellable of an installation.
         self.inhibitor = 0
-        self.measuring = False
+        self.measuring = self.measured = False
         self.approval = False
         self.size = 0
         self.fraction = 0.0
         self.problem = ''
         self.canceled = False
         self.network = Gio.NetworkMonitor.get_default()
-        self.network.connect('network-changed', lambda *_: self.emit('changed'))
+        self.network.connect('network-changed', lambda *_: self.reconsider())
         # Software or another account may install a browser meanwhile.
         self.monitor = Gio.AppInfoMonitor.get()
         self.monitor.connect('changed', lambda _: self.refresh())
@@ -97,6 +97,11 @@ class Setup(GObject.Object):
         self.chromium, self.other = browser.chromium(), browser.other()
         self.emit('changed')
 
+    def reconsider(self):
+        # An earlier answer says nothing about a new connection.
+        self.measured = False
+        self.update(problem='')
+
     def update(self, **values):
         for name, value in values.items():
             setattr(self, name, value)
@@ -106,11 +111,11 @@ class Setup(GObject.Object):
         GLib.idle_add(lambda: self.update(**values))
 
     def measure(self):
-        """Ask for the size. This reads Flathub's catalog and downloads no app."""
-        if (self.measuring or self.size or self.running or self.chromium
+        """Ask for the size once. This reads Flathub's catalog and downloads no app."""
+        if (self.measuring or self.measured or self.size or self.running or self.chromium
                 or not self.online or self.network.get_network_metered()):
             return
-        self.measuring = True
+        self.measuring = self.measured = True
 
         def work():
             size, approval = 0, False
@@ -273,8 +278,8 @@ class BrowserGroup(Adw.PreferencesGroup):
 
     def on_map(self, _):
         self.handler = self.setup.connect('changed', self.sync)
+        self.setup.measured = False
         self.setup.refresh()
-        self.setup.measure()
 
     def on_unmap(self, _):
         self.setup.disconnect(self.handler)
@@ -289,6 +294,7 @@ class BrowserGroup(Adw.PreferencesGroup):
 
     def sync(self, *_):
         setup = self.setup
+        setup.measure()
         self.action.set_label('Cancel' if setup.running else 'Open' if setup.chromium
                               else 'Try again' if setup.problem else 'Install')
         self.action.set_sensitive(not setup.stopping)
