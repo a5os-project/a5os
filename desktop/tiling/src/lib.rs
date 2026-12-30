@@ -1,6 +1,7 @@
 //! Stateless tiling policy. Shell keeps Meta.Window objects and supplies only
 //! the eligible windows on each workspace/monitor, in stable or MRU order.
 mod ffi;
+mod partition;
 
 #[cfg(test)]
 mod tests;
@@ -206,10 +207,47 @@ fn resize(cells: &[Cell], axis: usize, delta: f64, span: f64) -> Vec<Placement> 
     }
     let trailing = origin[axis + 2] < 1. || origin[axis] == 0.;
     let side = if trailing { axis + 2 } else { axis };
-    let edge = origin[side];
     let change = if trailing { delta } else { -delta };
-    let boundary = (edge + change / span).clamp(0., 1.);
-    let cross = 1 - axis;
+    move_edge(cells, side, change / span)
+}
+
+// Pointer motion is a signed coordinate change, independent of which side
+// of the divider was grabbed. Only a genuine interior divider can be dragged.
+fn resize_edge(
+    cells: &[Cell],
+    axis: usize,
+    delta: f64,
+    span: f64,
+    leading: bool,
+) -> Vec<Placement> {
+    if cells.len() < 2
+        || axis > 1
+        || span <= 0.
+        || !span.is_finite()
+        || !delta.is_finite()
+        || !partition::disjoint(cells)
+    {
+        return Vec::new();
+    }
+    let side = if leading { axis } else { axis + 2 };
+    let changes = move_edge(cells, side, delta / span);
+    if changes.len() < 2 || changes[0].1 == cells[0] {
+        return Vec::new();
+    }
+    let mut updated = cells.to_vec();
+    for &(i, cell) in &changes {
+        updated[i] = cell;
+    }
+    if !partition::disjoint(&updated) {
+        return Vec::new();
+    }
+    changes
+}
+
+fn move_edge(cells: &[Cell], side: usize, change: f64) -> Vec<Placement> {
+    let edge = cells[0][side];
+    let boundary = (edge + change).clamp(0., 1.);
+    let cross = 1 - side % 2;
     // Follow overlapping shared edges through a subdivided branch. Separate
     // dividers that merely line up in a grid stay independent.
     let mut queue = vec![(0, side)];

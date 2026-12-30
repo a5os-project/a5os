@@ -2,7 +2,7 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-function followContrast(actor) {
+export function followContrast(actor) {
     const settings = St.Settings.get();
     const sync = () => {
         if (settings.high_contrast)
@@ -14,7 +14,10 @@ function followContrast(actor) {
     sync();
 }
 
-export function focusBorder(w) {
+export function focusBorder(w, settings) {
+    const width = settings.get_int('border-width');
+    if (!width)
+        return null;
     const actor = w.get_compositor_private();
     if (!actor)
         return null;
@@ -24,7 +27,8 @@ export function focusBorder(w) {
     actor.add_child(border);
     followContrast(border);
     const sync = () => {
-        border.visible = !w.fullscreen && !w.minimized;
+        border.visible = !w.fullscreen && !w.minimized &&
+            (!w.is_maximized() || settings.get_boolean('border-maximized'));
         if (!border.visible)
             return;
         // Client-side shadows occupy the space between the buffer and frame.
@@ -32,14 +36,21 @@ export function focusBorder(w) {
         const buffer = w.get_buffer_rect();
         border.set_position(frame.x - buffer.x, frame.y - buffer.y);
         border.set_size(frame.width, frame.height);
-        if (w.is_maximized() || buffer.width === frame.width)
-            border.add_style_pseudo_class('square');
-        else
-            border.remove_style_pseudo_class('square');
+        // Wayland has no corner radius protocol. A GTK client with shadows
+        // normally has rounded top corners. Shadowless frames sit flush.
+        const rounded = !w.is_maximized() && buffer.width > frame.width;
+        border.set_style(`border-width: ${width}px; border-radius: ${rounded ? 12 : 0}px;`);
     };
     w.connectObject('size-changed', sync, 'notify::fullscreen', sync,
-        'notify::minimized', sync, 'unmanaged', () => border.destroy(), border);
+        'notify::minimized', sync, 'notify::maximized-horizontally', sync,
+        'notify::maximized-vertically', sync, 'unmanaged', () => border.destroy(), border);
     sync();
+    if (settings.get_boolean('animations') && St.Settings.get().enable_animations &&
+        !St.Settings.get().reduced_motion &&
+        !St.Settings.get().high_contrast) {
+        border.opacity = 150;
+        border.ease({opacity: 255, duration: 95, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
     return border;
 }
 
@@ -57,13 +68,14 @@ export function snapPreview() {
     return overlay;
 }
 
-export function showPreview(overlay, {rect, title}) {
+export function showPreview(overlay, {rect, title}, dimensions) {
     const size = `${rect.width} × ${rect.height}`;
     const label = overlay.child;
     const heading = label.get_first_child();
     const detail = label.get_last_child();
     heading.text = title;
-    detail.text = `${size}   ·   Esc to cancel`;
+    detail.visible = dimensions;
+    detail.text = dimensions ? `${size}   ·   Esc to cancel` : '';
     // Keep dimensions readable in thin splits and at large text sizes.
     // Measure only when changing targets, never for motion in the same slot.
     const node = overlay.get_theme_node();
@@ -71,13 +83,17 @@ export function showPreview(overlay, {rect, title}) {
         label.get_preferred_height(-1)[1] <= node.adjust_for_height(rect.height);
     label.show();
     heading.show();
-    label.remove_style_pseudo_class('compact');
+    if (dimensions)
+        label.remove_style_pseudo_class('compact');
+    else
+        label.add_style_pseudo_class('compact');
     if (!fitsLabel()) {
-        detail.text = size;
+        if (dimensions)
+            detail.text = size;
         label.add_style_pseudo_class('compact');
         if (!fitsLabel()) {
             heading.hide();
-            label.visible = fitsLabel();
+            label.visible = dimensions && fitsLabel();
         }
     }
     overlay.accessible_name = `${title}   ·   ${size}`;

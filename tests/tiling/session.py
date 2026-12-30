@@ -3,6 +3,9 @@ import json
 import os
 from pathlib import Path
 import time
+import sys
+import commands
+import advanced
 import gi
 from PIL import Image
 gi.require_version('Gtk', '4.0')
@@ -47,16 +50,16 @@ def check_border(title, contrast=False):
     assert s['borders'] == [dict(title=title, rect=bounds, reactive=False, contrast=contrast)], s
 
 
-def border_color(title, label):
+def border_color(title, label, thickness=2):
     capture(label)
     x, y, width, height = rect(title)
     with Image.open(Path.home() / f'tiling-{label}.png') as image:
         # Sample inwards from every edge, away from rounded corners.
         color = image.getpixel((x, y + height // 2))
-        for i in range(3):
+        for i in range(thickness + 1):
             for point in [(x + i, y + height // 2), (x + width - 1 - i, y + height // 2),
                           (x + width // 2, y + i), (x + width // 2, y + height - 1 - i)]:
-                assert (image.getpixel(point) == color) == (i < 2), (label, point, color)
+                assert (image.getpixel(point) == color) == (i < thickness), (label, point, color)
         return color
 
 
@@ -142,7 +145,14 @@ def check_restoration(packing, notes, panel, half):
     left, right = packing.get_title(), notes.get_title()
     packing.maximize()
     settle()
+    assert not state()['borders'], state()
+    settings = Gio.Settings.new('org.a5os.tiling')
+    settings.set_boolean('border-maximized', True)
+    Gio.Settings.sync()
+    settle()
     check_border(left)
+    settings.reset('border-maximized')
+    Gio.Settings.sync()
     chord(0xff08, True)
     assert packing.is_maximized() and rect(left) == (0, panel, 1440, 900 - panel), state()
     packing.unmaximize()
@@ -203,9 +213,14 @@ def check_preview(left, right, panel, half):
     previous = state()['windows']
     chord('-')
     assert state()['windows'] == previous, state()
+    settings = Gio.Settings.new('org.a5os.tiling')
+    settings.set_boolean('show-dimensions', True)
+    Gio.Settings.sync()
     drag(left, 2, 400)
     assert state()['detail'] == f'202 × {half[3]}' and not state()['clipped'], state()
     capture('narrow')
+    settings.reset('show-dimensions')
+    Gio.Settings.sync()
     drop()
     for _ in range(5):
         chord('=')
@@ -487,6 +502,10 @@ def run():
 
 try:
     run()
+    commands.run(sys.modules[__name__])
+    keys.tap(keys.ESC)
+    settle(.4)
+    advanced.run(sys.modules[__name__])
 finally:
     keys.tap(keys.ESC)
     settle(.2)

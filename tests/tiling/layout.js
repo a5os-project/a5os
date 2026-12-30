@@ -1,5 +1,6 @@
 import Tiling from 'gi://A5Tiling?version=1.0';
-import {detach, fit, frame, layout, nearest, resize, snap, split, FULL} from
+import {detach, disjoint, fit, frame, insert, layout, nearest, preset, remove, resize,
+    resizeEdge, snap, split, FULL} from
     '../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/layout.js';
 
 function equal(actual, expected) {
@@ -13,6 +14,12 @@ equal(Tiling.split([0, 0, 1], true, false), []);
 equal(Tiling.resize([], 0, 100, 800), []);
 equal(Tiling.layout(0xffffffff, true, false), []);
 equal(Tiling.nearest([], 0), -1);
+equal(Tiling.preset(0xffffffff, 2), []);
+equal(Tiling.preset(3, 7), []);
+equal(Tiling.disjoint([0, 0, 1]), false);
+equal(Tiling.insert([0], 1600, 900), []);
+equal(Tiling.remove([]), []);
+equal(Tiling.resize_edge([0], 0, 20, 1000, true), []);
 
 const area = {x: -1601, y: 48, width: 1601, height: 953};
 const left = [0, 0, .5, 1], right = [.5, 0, 1, 1];
@@ -30,6 +37,29 @@ equal(layout(2, false), [left, right]);
 equal(layout(2, false, true), [top, bottom]);
 equal(layout(3, false), [left, tr, br]);
 equal(layout(0, false), []);
+equal(preset(3, 'split'), [left, tr, br]);
+equal(preset(2, 'columns'), [left, right]);
+equal(preset(3, 'master'), [[0, 0, .6, 1], [.6, 0, 1, .5], [.6, .5, 1, 1]]);
+equal(preset(4, 'centered'), [[.25, 0, .75, 1], [0, 0, .25, .5], [.75, 0, 1, 1], [0, .5, .25, 1]]);
+equal(preset(4, 'three-column'), [[0, 0, 1 / 3, .5], [1 / 3, 0, 2 / 3, 1],
+    [2 / 3, 0, 1, 1], [0, .5, 1 / 3, 1]]);
+equal(preset(2, 'monocle'), [FULL, FULL]);
+equal(preset(3, 'scrolling'), layout(3, true));
+equal(preset(3, 'unknown'), []);
+
+const pair = [['a', left], ['b', right]];
+equal(disjoint(pair), true);
+equal(disjoint([['a', left], ['c', tl]]), false);
+equal(insert([], 'a', area), [['a', FULL]]);
+equal(insert(pair, 'c', area), [['a', tl], ['c', bl]]);
+equal(insert(pair, 'c', {width: 350, height: 190}), []);
+equal(remove([['a', left], ['b', br], ['c', tr]]), [['c', top], ['b', bottom]]);
+equal(remove([['a', left], ['b', br]]), []);
+equal(resizeEdge(pair, 0, 100, 1000, false), [['a', [0, 0, .6, 1]], ['b', [.6, 0, 1, 1]]]);
+equal(resizeEdge([...pair].reverse(), 0, 100, 1000, true),
+    [['b', [.6, 0, 1, 1]], ['a', [0, 0, .6, 1]]]);
+equal(resizeEdge(pair, 0, 100, 1000, true), []);
+equal(resizeEdge(pair, 0, 500, 1000, false), []);
 equal(fit({x: 400, y: -20, width: 500, height: 250}, area),
     {x: -500, y: 48, width: 500, height: 250});
 
