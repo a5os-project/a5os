@@ -9,6 +9,48 @@
       <default>true</default>
       <summary>Apply the configured gap size</summary>
     </key>
+    <key name="border-width" type="i">
+      <range min="0" max="4"/>
+      <default>2</default>
+      <summary>Focused window border width in logical pixels, or zero to hide</summary>
+    </key>
+    <key name="border-maximized" type="b">
+      <default>false</default>
+      <summary>Show the focus border on maximized windows</summary>
+    </key>
+    <key name="animations" type="b">
+      <default>true</default>
+      <summary>Ease in the focus border when desktop animations are enabled</summary>
+    </key>
+    <key name="show-dimensions" type="b">
+      <default>false</default>
+      <summary>Show window dimensions in snap previews</summary>
+    </key>
+    <key name="smart-gaps" type="b">
+      <default>false</default>
+      <summary>Remove gaps when a single tile fills the work area</summary>
+    </key>
+    <key name="auto-workspaces" type="ai">
+      <default>[]</default>
+      <summary>Workspace numbers starting at one on which to tile new windows</summary>
+    </key>
+    <key name="floating-apps" type="as">
+      <default>[]</default>
+      <summary>Application IDs excluded from automatic tiling</summary>
+    </key>
+    <key name="layout" type="s">
+      <choices>
+        <choice value="split"/>
+        <choice value="columns"/>
+        <choice value="master"/>
+        <choice value="centered"/>
+        <choice value="three-column"/>
+        <choice value="monocle"/>
+        <choice value="scrolling"/>
+      </choices>
+      <default>'split'</default>
+      <summary>Default layout for tiled windows</summary>
+    </key>
     <key name="a5os-split" type="as">
       <default>['&lt;Super&gt;j']</default>
       <summary>Split or Rotate Windows</summary>
