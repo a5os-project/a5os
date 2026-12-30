@@ -104,10 +104,10 @@ def main():
         unlock(vm, encrypted)
         check('the update breaks the desktop', not sign_in(vm, CHANGED, 'broken'))
         vm.qmp('system_reset')
-        # The menu waits five seconds. An arrow key stops that.
+        # The menu waits five seconds. A key stops that. The snapshots come last.
         vm.wait('advanced options', timeout=60)
-        vm.key('down')
-        vm.key('down')
+        vm.key('end')
+        time.sleep(1)
         vm.shot('menu')
         vm.key('ret')
         vm.wait(r'changing \d+ packages', timeout=20, name='menu-snapshots')
