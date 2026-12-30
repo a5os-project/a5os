@@ -11,7 +11,7 @@
 //! again. After step 3 it continues with step 4. Nothing in step 5 can stop the
 //! computer from starting. What does not move is named, and stays where it was.
 use crate::disk::{Disk, btrfs, exchange};
-use crate::store::{Info, Kind, Snapshot, lock};
+use crate::store::{Info, Kind, Snapshot, set_fixed};
 use crate::{Result, accounts, clock, now, write};
 use std::ffi::OsStr;
 use std::fs;
@@ -191,7 +191,7 @@ fn finish(disk: &Disk, journal: &Journal) -> Result<()> {
     // From here on the computer starts as usual, whatever happens.
     let left = disk.folder(journal.new).join("root");
     let stayed = move_nested(disk, &left);
-    note(lock(&left));
+    note(set_fixed(&left, true));
     if !stayed.is_empty() {
         if let Some(mut snapshot) = disk.snapshot(journal.new) {
             snapshot.info.holds = stayed.join("\t");
@@ -360,7 +360,7 @@ fn move_nested(disk: &Disk, left: &Path) -> Vec<String> {
 }
 
 /// The subvolumes directly inside another one, by their paths in it.
-fn nested(disk: &Disk, root: &Path) -> Result<Vec<PathBuf>> {
+pub fn nested(disk: &Disk, root: &Path) -> Result<Vec<PathBuf>> {
     let words = ["subvolume", "list", "-o"].map(OsStr::new);
     let list = btrfs(&[words[0], words[1], words[2], root.as_os_str()])?;
     let paths = list
@@ -414,21 +414,9 @@ fn move_one(from: &Path, left: &Path, system: &Path, name: &Path) -> Result<()> 
         return Ok(());
     }
     // One that cannot be written, like a backup, cannot be moved either.
-    let writable = |path: &Path, value: &str| {
-        let words = ["property", "set", "-ts", "ro"].map(OsStr::new);
-        btrfs(&[
-            words[0],
-            words[1],
-            words[2],
-            path.as_os_str(),
-            words[3],
-            value.as_ref(),
-        ])
-        .map(drop)
-    };
-    writable(from, "false")?;
+    set_fixed(from, false)?;
     let moved = fs::rename(from, &to).map_err(|e| e.to_string());
-    writable(if moved.is_ok() { &to } else { from }, "true")?;
+    set_fixed(if moved.is_ok() { &to } else { from }, true)?;
     moved
 }
 

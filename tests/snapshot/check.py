@@ -582,10 +582,10 @@ def leftovers(c):
         listed = g.sh('a5os-snapshot list', 120)
         c.check('and when the disk is nearly full, with its size', 2 in numbers(g.sh(LIST)) and re.search(r'delete snapshot 2, which takes [0-9.]+ [GM]B', listed), listed)
         g.sh('rm /home/filler; sync')
-        g.sh('a5os-snapshot delete 2 --yes', check=False)
+        deleted = g.sh('a5os-snapshot delete 2 --yes', check=False)
         out = g.sh(f'{INSTALL} two=2')
         c.check('a person can delete it, also with a subvolume inside', 2 not in numbers(g.sh(LIST)) and
-                g.sh('ls -d /.snapshots/2', check=False).startswith('ls:') and 'A5OS took snapshot' in out, re.findall('A5OS.*', out))
+                g.sh('ls -d /.snapshots/2', check=False).startswith('ls:') and 'A5OS took snapshot' in out, deleted)
         g.off()
 
 
@@ -735,7 +735,7 @@ def images(c):
         g.sh(SECOND.replace('second=1', "a5os.snapshot=1:$(findmnt -no UUID /)").replace("<<'END'", '<<END').replace('$0', '\\$0'))
         g.send('sync; systemctl reboot\r')
         c.start(g)
-        told = g.sh('cat /proc/cmdline; a5os-snapshot list; cat /var/lib/a5os/snapshot-failed', check=False)
+        told = g.sh('cat /proc/cmdline /var/lib/a5os/snapshot-failed; a5os-snapshot list', check=False)
         c.check('a wish that nothing could fulfil is not passed over in silence', 'a5os.snapshot=1' in told and
                 told.count('cannot go back') >= 1 and 'No such file' not in told, told)
         g.sh('rm /etc/default/grub.d/98-test.cfg; for kernel in $(a5os-snapshot images); do update-initramfs -u -k $kernel; done', 200, check=False)

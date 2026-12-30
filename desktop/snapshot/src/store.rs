@@ -243,7 +243,7 @@ impl Disk {
                 let _ = fs::remove_file(entry.path());
             }
         }
-        lock(&root)?;
+        set_fixed(&root, true)?;
         self.save_boot(id)?;
         let time = now();
         let info = Info {
@@ -437,15 +437,35 @@ impl Disk {
         let folder = self.folder(id);
         let root = folder.join("root");
         if root.exists() {
-            let mut words = vec![OsStr::new("subvolume"), OsStr::new("delete")];
             if everything {
-                words.push(OsStr::new("--recursive"));
+                self.drop_nested(&root)?;
             }
-            words.push(root.as_os_str());
-            btrfs(&words)?;
+            btrfs(&[
+                OsStr::new("subvolume"),
+                OsStr::new("delete"),
+                root.as_os_str(),
+            ])?;
         }
         if folder.exists() {
             fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        Ok(())
+    }
+
+    /// Nothing can be removed from a subvolume that is read-only, as snapshots are.
+    fn drop_nested(&self, root: &Path) -> Result<()> {
+        let inside = restore::nested(self, root)?;
+        if !inside.is_empty() {
+            set_fixed(root, false)?;
+        }
+        for name in inside {
+            let path = root.join(name);
+            self.drop_nested(&path)?;
+            btrfs(&[
+                OsStr::new("subvolume"),
+                OsStr::new("delete"),
+                path.as_os_str(),
+            ])?;
         }
         Ok(())
     }
@@ -468,9 +488,16 @@ impl Disk {
     }
 }
 
-/// Make a snapshot unchangeable, also for root.
-pub fn lock(root: &Path) -> Result<()> {
-    let words = ["property", "set", "-ts", "ro", "true"].map(OsStr::new);
+/// Make a subvolume unchangeable, also for root, or changeable again.
+pub fn set_fixed(root: &Path, fixed: bool) -> Result<()> {
+    let words = [
+        "property",
+        "set",
+        "-ts",
+        "ro",
+        if fixed { "true" } else { "false" },
+    ]
+    .map(OsStr::new);
     btrfs(&[
         words[0],
         words[1],
