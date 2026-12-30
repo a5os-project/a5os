@@ -160,7 +160,10 @@ Resolve these items before offering an image to download.
 
 - [ ] **11d. Keyboard layouts and input sources in A5OS Settings.** Add, remove and
   switch them after installation. The automatic Pinyin setup in the installer
-  covers the first sign-in. Editing the list in Settings remains open.
+  covers the first sign-in. **Settings → Keyboard** edits the list. It passed
+  its own checks and typed Danish and Pinyin in a private GNOME session. Tick
+  this once a candidate contains the page and it works there after installation,
+  also with an encrypted disk whose passphrase keeps the layout from setup.
 
 ## Verify on real computers
 
