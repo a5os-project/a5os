@@ -24,7 +24,7 @@
     </key>
     <key name="show-dimensions" type="b">
       <default>false</default>
-      <summary>Show window dimensions in snap previews</summary>
+      <summary>Show window dimensions in tiling previews</summary>
     </key>
     <key name="smart-gaps" type="b">
       <default>false</default>
