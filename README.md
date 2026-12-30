@@ -288,13 +288,19 @@ the updated session. Personal shortcuts can override the new defaults.
 </p>
 
 A thin border in your accent color follows the [focused window](artwork/previews/windows.png),
-whether floating or tiled. It disappears in fullscreen.
+whether floating or tiled. It hides in fullscreen and, by default, when maximized.
 
 Open two windows and press **Super+J** to split the screen. Press it
-again to rotate the split. **Super+arrow** moves focus and
-**Super+Shift+arrow** swaps windows. **Super+T** restores the floating
-window. You can also drag a title bar to an edge or corner and check
-the size before you release. Set the gap in **Settings → Workspaces**.
+again to rotate the split. **Super+arrow** moves focus. **Super+Shift+arrow**
+moves a floating window or swaps neighboring tiles. Add **Ctrl** to move
+to the next display. Press **Super+U** to undo a move or **Super+T** to
+switch between tiled and floating.
+
+Drag a title bar to an edge or corner to snap, or drop a tile on the center
+of another to swap. Drag the gap between tiles to resize them together.
+**Settings → Workspaces** lets you preview seven layouts, adjust the gaps
+and focus border, and turn on automatic tiling for selected workspaces.
+New windows open floating by default.
 
 **Super+Tab** cycles workspaces. **Super+Ctrl+Tab** returns to the previous
 one. To move a window to workspace 3, press **Super+Shift+3**. Add **Alt**

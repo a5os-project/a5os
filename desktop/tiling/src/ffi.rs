@@ -117,3 +117,63 @@ unsafe extern "C" fn a5_tiling_nearest(data: *const f64, len: u32, direction: u3
     let rects = unsafe { rows(data, len) };
     super::nearest(rects, direction).map_or(-1, |i| i as i32)
 }
+
+#[unsafe(no_mangle)]
+extern "C" fn a5_tiling_preset(count: u32, mode: u32, length: &mut MaybeUninit<u32>) -> *mut f64 {
+    if count as usize > MAX_WINDOWS {
+        length.write(0);
+        return ptr::null_mut();
+    }
+    let cells = super::partition::preset(count as usize, mode);
+    length.write(cells.len() as u32 * 4);
+    export(cells.as_flattened())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn a5_tiling_disjoint(data: *const f64, len: u32) -> i32 {
+    let cells = unsafe { rows(data, len) };
+    i32::from(cells.len() * 4 == len as usize && super::partition::disjoint(cells))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn a5_tiling_insert(
+    data: *const f64,
+    len: u32,
+    width: f64,
+    height: f64,
+    length: &mut MaybeUninit<u32>,
+) -> *mut f64 {
+    let cells = unsafe { rows(data, len) };
+    if cells.len() * 4 != len as usize || cells.len() >= MAX_WINDOWS {
+        length.write(0);
+        return ptr::null_mut();
+    }
+    placements(super::partition::insert(cells, width, height), length)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn a5_tiling_remove(
+    data: *const f64,
+    len: u32,
+    length: &mut MaybeUninit<u32>,
+) -> *mut f64 {
+    let cells = unsafe { rows(data, len) };
+    placements(super::partition::remove(cells), length)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn a5_tiling_resize_edge(
+    data: *const f64,
+    len: u32,
+    axis: u32,
+    delta: f64,
+    span: f64,
+    leading: i32,
+    length: &mut MaybeUninit<u32>,
+) -> *mut f64 {
+    let cells = unsafe { rows(data, len) };
+    placements(
+        super::resize_edge(cells, axis as usize, delta, span, leading != 0),
+        length,
+    )
+}

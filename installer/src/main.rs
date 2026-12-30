@@ -107,14 +107,21 @@ fn run(real: bool, dedicated: bool) -> Result<()> {
         return Ok(());
     };
     let Some(mut verification) = verification else {
-        drop(terminal);
         if dedicated {
-            return ui::notice(
+            drop(terminal);
+            return ui::finished(
                 "A5OS preview complete",
                 "No target disks were probed or changed.",
                 "The preview will power off.",
             );
         }
+        // The same ending as an installation, before the terminal comes back.
+        ui::finished(
+            "Preview complete",
+            "This is how an installation ends. No disks were probed or changed.",
+            "",
+        )?;
+        drop(terminal);
         println!("A5OS preview complete. No target disks were probed or changed.");
         return Ok(());
     };
@@ -194,6 +201,8 @@ fn run(real: bool, dedicated: bool) -> Result<()> {
     } = result?;
     // Keep the result visible on tty1 after the installer service exits.
     drop(terminal);
+    // Keys pressed during the installation must not answer the pages below.
+    let _ = rustix::termios::tcflush(io::stdin(), rustix::termios::QueueSelector::IFlush);
     if let Some(code) = code {
         let _ = ui::enroll(&code);
         let _ = io::stdin().read_line(&mut String::new());

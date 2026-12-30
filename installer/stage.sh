@@ -38,6 +38,10 @@ python3 -I keymaps.py "$root/usr/share/X11/xkb/rules/base.lst" "$maps"
 test -s "$maps/us.kmap"
 install -d "$root/usr/lib/a5os-installer/keymaps"
 install -m644 "$maps"/*.kmap "$maps"/*.dead "$root/usr/lib/a5os-installer/keymaps/"
+# Without these fonts the logo and progress bar show placeholder boxes.
+install -d "$root/usr/lib/a5os-installer/fonts"
+python3 -I fonts.py "$root/usr/share/consolefonts" "$root/usr/lib/a5os-installer/fonts"
+chmod 644 "$root"/usr/lib/a5os-installer/fonts/*.psf
 install -Dm644 units/a5os-* -t "$root/usr/lib/systemd/system"
 # Only the live installer owns tty1. A late framebuffer event would
 # otherwise reapply the cached 8x16 font over the wizard's chosen size.

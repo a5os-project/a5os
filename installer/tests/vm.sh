@@ -165,7 +165,7 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
         previous = start
         durations = []
         for phase in ('Verify', 'Partition', 'Copy', 'Configure', 'Bootloader', 'Account'):
-            guest.expect_exact('[+]')
+            guest.expect_exact('✓')
             now = time.monotonic()
             durations.append(f'{phase} {now - previous:.3f}')
             previous = now

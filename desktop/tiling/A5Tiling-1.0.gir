@@ -112,5 +112,66 @@
         <parameter name="direction" transfer-ownership="none"><type name="guint32"/></parameter>
       </parameters>
     </function>
+    <function name="preset" c:identifier="a5_tiling_preset">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="2" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="count" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="mode" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="disjoint" c:identifier="a5_tiling_disjoint">
+      <return-value transfer-ownership="none"><type name="gboolean"/></return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="insert" c:identifier="a5_tiling_insert">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="width" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="height" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="remove" c:identifier="a5_tiling_remove">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="2" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="resize_edge" c:identifier="a5_tiling_resize_edge">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="6" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="axis" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="delta" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="span" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="leading" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
   </namespace>
 </repository>

@@ -22,13 +22,12 @@ ln -s busybox "$ram/bin/sh"
 install -m755 /work/target/release/a5os-installer "$ram/bin/wizard"
 bins=(usr/bin/{busybox,setfont,loadkeys,gzip})
 (cd "$console" && cp -L --parents "${bins[@]}" usr/share/i18n/SUPPORTED usr/share/X11/xkb/rules/base.lst \
-    usr/share/zoneinfo/{zone.tab,iso3166.tab} usr/share/iso-codes/json/iso_639-2.json \
-    usr/share/consolefonts/Lat15-Terminus{12x6,Bold16,Bold20x10,Bold24x12,Bold28x14,Bold32x16}.psf.gz \
-    usr/share/consolefonts/Lat15-DejaVu{36x20,43x24,51x28,59x32,74x40,89x48,118x64}.psf.gz "$ram")
+    usr/share/zoneinfo/{zone.tab,iso3166.tab} usr/share/iso-codes/json/iso_639-2.json "$ram")
 { for file in "${bins[@]}"; do chroot "$console" ldd "/$file" || true; done; ldd "$ram/bin/wizard"; } 2>/dev/null |
     awk '/=> \// {print $3} /ld-linux/ {print $1}' | sort -u |
     while read -r lib; do install -Dm755 "$console$lib" "$ram$lib"; done
-mkdir -p "$ram/usr/lib/a5os-installer/keymaps"
+mkdir -p "$ram"/usr/lib/a5os-installer/{keymaps,fonts}
+python3 -I fonts.py "$console/usr/share/consolefonts" "$ram/usr/lib/a5os-installer/fonts"
 python3 -I keymaps.py "$console/usr/share/X11/xkb/rules/base.lst" "$ram/usr/lib/a5os-installer/keymaps"
 cat >"$ram/init" <<'INIT'
 #!/bin/sh
@@ -45,16 +44,16 @@ INIT
 chmod 755 "$ram/init"
 (cd "$ram" && find . -print0 | cpio --quiet --null -o -H newc --owner=0:0 | zstd -q -T2 -6 -c >"$iso/boot/initrd")
 cp /work/boot/vmlinuz "$iso/boot/vmlinuz"
-cat >"$iso/boot/grub/grub.cfg" <<'GRUB'
-terminal_output console
-clear
-echo A5OS
-linux /boot/vmlinuz a5os.preview=1 quiet logo.nologo console=tty1 rdinit=/init panic=-1
-initrd /boot/initrd
-boot
+cat image/display.cfg - >"$iso/boot/grub/grub.cfg" <<'GRUB'
+set timeout=0
+set default=0
+menuentry 'Preview A5OS setup' {
+    linux /boot/vmlinuz a5os.preview=1 quiet logo.nologo console=tty1 rdinit=/init panic=-1 $display
+    initrd /boot/initrd
+}
 GRUB
 truncate -s 8M "$iso/efi.img"
-mformat -i "$iso/efi.img" -F -v A5OS_BOOT ::
+mformat -i "$iso/efi.img" -v A5OS_BOOT ::
 mmd -i "$iso/efi.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$iso/efi.img" /usr/lib/shim/shimx64.efi.signed ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$iso/efi.img" /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed ::/EFI/BOOT/grubx64.efi
