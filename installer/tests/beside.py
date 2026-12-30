@@ -26,6 +26,7 @@ import time
 HERE = Path(__file__).resolve().parent
 VM = runpy.run_path(str(HERE / 'reading.py'))['readable'](
     runpy.run_path(str(HERE.parents[1] / 'tests/release/vm.py'))['VM'])
+note = runpy.run_path(str(HERE.parents[1] / 'tests/release/recovery_key.py'))['note']
 OVMF = Path('/usr/share/OVMF')
 DISK, ESP_BYTES, ROOT_START, ROOT_SECTORS = 1_024_209_543_168, 1_127_219_200, 2_203_648, 1_509_922_816
 
@@ -169,6 +170,7 @@ def setup(vm, args):
     vm.type('\n')
     if args.encrypt:
         vm.type(' \n' + 'vault-word-one\n' * 2)
+        note(lambda: vm.shot('recovery'), vm.type, '/' if args.keyboard == 'dk' else '-')
     else:
         vm.type('\n')
     vm.type('mira\nsign-in-word\nsign-in-word\n')

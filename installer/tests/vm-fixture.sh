@@ -28,7 +28,21 @@ for layout in us dk; do test -s "$live/usr/lib/a5os-installer/keymaps/$layout.km
 printf '#!/bin/sh\nexit 0\n' >"$live/usr/bin/systemctl.fixture"
 chmod 755 "$live/usr/bin/systemctl.fixture"
 mv "$live/usr/bin/systemctl.fixture" "$live/usr/bin/systemctl"
-if [[ $ENCRYPTED == true ]]; then touch "$live/encrypted"; fi
+if [[ $ENCRYPTED == true ]]; then
+    touch "$live/encrypted"
+    # Setup holds both secrets whenever it starts this tool. Keep what every
+    # process shows to others at that moment, and look for them afterwards.
+    mv "$live/usr/sbin/cryptsetup" "$live/usr/sbin/cryptsetup.real"
+    cat >"$live/usr/sbin/cryptsetup" <<'WATCH'
+#!/bin/sh
+for process in /proc/[0-9]*; do
+    # Only this test's own shell has the passphrase in its script.
+    grep -qa A5OS_GUEST_OK "$process/cmdline" || cat "$process/cmdline" "$process/environ"
+done >>/run/visible 2>/dev/null
+exec /usr/sbin/cryptsetup.real "$@"
+WATCH
+    chmod 755 "$live/usr/sbin/cryptsetup"
+fi
 if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
 mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
 
@@ -112,6 +126,19 @@ if test -e /encrypted; then
     test "$(blkid -p -s TYPE -o value "$1")" = crypto_LUKS
     cryptsetup luksDump "$1" | grep -q "argon2id"
     cryptsetup luksDump "$1" | grep -q "allow-discards"
+    echo A5OS_NEEDS_RECOVERY
+    read -r recovery
+    test "${#recovery}" = 39
+    # The passphrase has the slow slot. Both work without the other one.
+    cryptsetup luksDump "$1" | grep -A8 "^  0: luks2" | grep -q "argon2id"
+    cryptsetup luksDump "$1" | grep -A8 "^  1: luks2" | grep -q "pbkdf2"
+    cryptsetup luksDump "$1" | grep -A1 "0: systemd-recovery" | grep -Eq "Keyslot: +1$"
+    test "$(cryptsetup luksDump "$1" | grep -c "^  [0-9]*: luks2")" = 2
+    printf %s "$recovery" | cryptsetup open --test-passphrase --key-slot=1 --key-file=- "$1"
+    printf %s "vault-fixture-pass" | cryptsetup open --test-passphrase --key-slot=0 --key-file=- "$1"
+    for wrong in "${recovery}x" "${recovery%?}" "$recovery vault-fixture-pass"; do
+        if printf %s "$wrong" | cryptsetup open --test-passphrase --key-file=- "$1"; then exit 1; fi
+    done
     grep -Eq "Discarded /dev/vd[a-z] before|cannot discard" /run/a5os-installer/install.log
     if printf %s "vault-fixture-passx" | cryptsetup open --key-file=- "$1" test; then exit 1; fi
     printf %s "vault-fixture-pass" | cryptsetup open --key-file=- "$1" test
@@ -124,7 +151,14 @@ if test -e /encrypted; then
     test "$(cat /tmp/etc/crypttab)" = "a5os-root UUID=$id none luks,discard"
     grep -q "rd.luks.name=$id=a5os-root splash" /tmp/boot/grub/grub.cfg
     grep -q "^UUID=$(blkid -p -s UUID -o value "${disk}2") /boot ext4" /tmp/etc/fstab
-    if grep -q "vault-fixture" /run/a5os-installer/install.log; then exit 1; fi
+    # Neither secret in the log, in a process list or on the target.
+    grep -qa "luksAddKey" /run/visible
+    half=${recovery%-*-*-*-*}
+    test "${#half}" = 19
+    for secret in "vault-fixture" "$half" "${recovery#"$half-"}"; do
+        if grep -qaF -e "$secret" /run/a5os-installer/install.log /run/visible; then exit 1; fi
+        if grep -rqaF -e "$secret" /tmp; then exit 1; fi
+    done
 else
     set -- /dev/vd?2
     test "$#" = 1 && test -b "$1"
