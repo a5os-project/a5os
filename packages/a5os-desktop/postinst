@@ -40,4 +40,9 @@ if [ "$1" = configure ]; then
         mkdir -p /etc/xdg/fastfetch
         ln -s /usr/share/fastfetch/presets/a5os.jsonc "$config"
     fi
+    # Debian's generator reads this at the next start, if it is installed.
+    config=/etc/systemd/zram-generator.conf
+    if [ ! -e "$config" ] && [ ! -L "$config" ] && [ -d /etc/systemd ]; then
+        ln -s /usr/share/a5os/zram.conf "$config"
+    fi
 fi

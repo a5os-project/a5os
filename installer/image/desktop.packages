@@ -2,8 +2,11 @@
 # dependencies: kernel, signed boot chain, early boot and Debian's archive key.
 # dracut is explicit. Debian prefers initramfs-tools, which ignores the
 # rd.luks.name= argument that unlocks an encrypted disk.
+# btrfs-progs and systemd-zram-generator serve snapshots and compressed swap.
+# a5os-desktop only suggests them. A dependency would keep its updates back.
 apparmor
 bolt
+btrfs-progs
 ca-certificates
 console-setup
 cryptsetup-bin
@@ -28,5 +31,6 @@ shim-signed
 sudo
 systemd-cryptsetup
 systemd-timesyncd
+systemd-zram-generator
 tzdata
 zstd
