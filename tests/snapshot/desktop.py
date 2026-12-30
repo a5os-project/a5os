@@ -120,7 +120,7 @@ def main():
         vm.key('down')
         vm.shot('menu')
         vm.key('ret')
-        vm.wait('before changing', timeout=20, name='menu-snapshots')
+        vm.wait(r'changing \d+ packages', timeout=20, name='menu-snapshots')
         vm.key('ret')
         vm.wait('cancel', timeout=20, name='menu-confirm')
         vm.key('down')
