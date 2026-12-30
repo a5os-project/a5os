@@ -580,7 +580,7 @@ def leftovers(c):
         free = "$(( $(stat -f -c '%a*%S' /) / 1048576 ))"
         g.sh(f'fallocate -l $(( {free} - 2300 ))M /home/filler; sync; a5os-snapshot prune')
         listed = g.sh('a5os-snapshot list', 120)
-        c.check('and when the disk is nearly full, with its size', 2 in numbers(g.sh(LIST)) and re.search(r'2 .*GB|Snapshot 2 .*[GM]B', listed), listed)
+        c.check('and when the disk is nearly full, with its size', 2 in numbers(g.sh(LIST)) and re.search(r'delete snapshot 2, which takes [0-9.]+ [GM]B', listed), listed)
         g.sh('rm /home/filler; sync')
         g.sh('a5os-snapshot delete 2 --yes', check=False)
         out = g.sh(f'{INSTALL} two=2')

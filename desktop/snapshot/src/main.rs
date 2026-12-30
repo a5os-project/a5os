@@ -148,13 +148,12 @@ fn large(disk: &Disk) -> Option<String> {
             continue;
         }
         let size = disk.size(id).map_or_else(String::new, |size| {
-            format!(" It takes {}.", megabytes(size))
+            format!(", which takes {}", megabytes(size))
         });
-        text += &format!(
-            "\nThe disk is nearly full.{size} Snapshot {id} is only deleted by you: sudo a5os-snapshot delete {id}"
-        );
+        text +=
+            &format!("\nOnly you can delete snapshot {id}{size}: sudo a5os-snapshot delete {id}");
     }
-    (!text.is_empty()).then(|| text.trim_start().to_owned())
+    (!text.is_empty()).then(|| format!("The disk is nearly full.{text}"))
 }
 
 fn megabytes(size: u64) -> String {

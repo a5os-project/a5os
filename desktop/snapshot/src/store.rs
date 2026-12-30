@@ -14,6 +14,7 @@ const DAYS: usize = 4;
 /// Going back further would undo a month of security fixes.
 const AGE: u64 = 30 * 86400;
 pub const GIB: u64 = 1 << 30;
+const ADVICE: &str = "To see what can go: sudo a5os-snapshot list";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -204,7 +205,7 @@ impl Disk {
         let (_, free) = disk::space(self.top())?;
         if free < needed + 2 * GIB {
             return Err(format!(
-                "Only {} GB of the disk are free. This needs {} GB. To see what can go: sudo a5os-snapshot list",
+                "Only {} GB of the disk are free. This needs {} GB. {ADVICE}",
                 free / GIB,
                 (needed + 3 * GIB) / GIB
             ));
@@ -329,7 +330,9 @@ impl Disk {
             .max();
         let (_, free) = disk::space(&boot)?;
         if free < largest.unwrap_or_default() * 5 / 2 {
-            return Err("There is no room for older kernels in /boot".into());
+            return Err(format!(
+                "There is no room for older kernels in /boot. {ADVICE}"
+            ));
         }
         Ok(())
     }
