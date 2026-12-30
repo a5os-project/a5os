@@ -1,6 +1,7 @@
 {
   "highlights": [],
   "fixes": [
-    "Lumen now uses A5OS icons for supported web apps such as X and refreshes icons for apps you already installed."
+    "Lumen now uses A5OS icons for supported web apps such as X and refreshes icons for apps you already installed.",
+    "Clicking a running app such as Discord in Start now restores its minimized window."
   ]
 }

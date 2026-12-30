@@ -55,10 +55,10 @@ def pinned(path, pattern):
     return match[1]
 
 
-def archive(source, commit, prefix, target, folders=()):
+def archive(source, commit, prefix, target, folders=(), paths=()):
     """Write a reproducible archive of one commit."""
     tar = target / f'{prefix}.tar'
-    run('git', '-C', source, 'archive', f'--prefix={prefix}/', '-o', tar, commit)
+    run('git', '-C', source, 'archive', f'--prefix={prefix}/', '-o', tar, commit, *paths)
     if folders:
         # git archive omits the verified component exports. Include them at
         # their build paths so the corresponding source also works offline.
@@ -229,7 +229,11 @@ def main():
     found = {}
     (out / 'a5os').mkdir()
     folders = ('lumen',) if lumen else components['PROJECTS'].values()
-    archive(ROOT, 'HEAD', name, out / 'a5os', folders)
+    # Include the builder and its version inputs without the desktop artwork.
+    paths = ('LICENSE', 'VERSION', 'components.lock', 'a5os', 'release.py', 'packages/components.py',
+             'packages/a5os-lumen', 'packages/apt-source.py', 'packages/notices.py', 'packages/nvidia/files',
+             'packages/*/VERSION') if lumen else ()
+    archive(ROOT, 'HEAD', name, out / 'a5os', folders, paths)
     workspaces = {'apps': ('apps', 'desktop'), 'lumen': ('lumen',)}
     for workspace in workspaces.get(args.target, WORKSPACES):
         crates(ROOT / workspace / 'Cargo.toml', workspace, out / 'a5os', found)
