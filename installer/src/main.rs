@@ -1,6 +1,7 @@
 mod backend;
 mod console;
 mod image;
+mod keys;
 mod region;
 mod ui;
 mod verify;

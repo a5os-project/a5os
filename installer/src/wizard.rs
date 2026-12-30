@@ -1,5 +1,6 @@
 use crate::{
     backend::{Contents, Disk, Held, Place, Profile, Space},
+    keys::guessable,
     region::{Kind, Region},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -43,42 +44,7 @@ pub const FIELDS: [Field; 5] = [Login, Password, Repeat, Name, Host];
 // The Encryption page starts on its switch. The two entries follow it.
 pub const DISK_FIELDS: [Field; 2] = [Passphrase, Confirm];
 pub const MIN_PASSPHRASE: usize = 8;
-
-/// Someone who has the disk can try passphrases without limit. Refuse the
-/// first ones anybody would try. This is no measure of strength.
-pub fn guessable(passphrase: &str, login: &str) -> bool {
-    const COMMON: [&str; 9] = [
-        "password",
-        "passphrase",
-        "passw0rd",
-        "qwerty",
-        "qwertyuiop",
-        "letmein",
-        "iloveyou",
-        "administrator",
-        "a5os",
-    ];
-    let text = Zeroizing::new(passphrase.trim().to_ascii_lowercase());
-    let bytes = text.as_bytes();
-    // One or two characters over and over, or a run such as 12345678.
-    let mut seen = [false; 256];
-    bytes.iter().for_each(|&b| seen[usize::from(b)] = true);
-    let steps = |by: i16| {
-        bytes
-            .windows(2)
-            .all(|pair| i16::from(pair[1]) - i16::from(pair[0]) == by)
-    };
-    // The same word with digits or symbols around it is no better.
-    let word = text.trim_matches(|c: char| !c.is_ascii_alphabetic());
-    let login = login.to_ascii_lowercase();
-    seen.iter().filter(|&&b| b).count() < 4
-        || steps(1)
-        || steps(-1)
-        || COMMON.contains(&word)
-        || (!login.is_empty()
-            && (word == login.trim_matches(|c: char| !c.is_ascii_alphabetic())
-                || text.replace(&login, "").is_empty()))
-}
+const NAMED_AFTER: &str = "The disk passphrase is too close to this. Press Esc.";
 
 impl Field {
     pub fn hidden(self) -> bool {
@@ -381,6 +347,17 @@ impl Wizard {
         };
     }
 
+    // The disk passphrase came before the names. Compare them as soon as both
+    // are there, with everything that is known so far.
+    fn named_after(&self) -> bool {
+        self.encrypt && self.easy_passphrase()
+    }
+
+    fn easy_passphrase(&self) -> bool {
+        let known = [Login, Name, Host].map(|field| self.value(field));
+        guessable(self.answer(Passphrase), &known)
+    }
+
     fn check(&self, field: Field) -> Option<&'static str> {
         let value = self.value(field);
         let simple = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
@@ -393,10 +370,7 @@ impl Wizard {
             {
                 Some("Use 1-32 characters, starting with a lowercase letter.")
             }
-            // The passphrase came first, so only now can the two be compared.
-            Login if self.encrypt && guessable(self.answer(Passphrase), value) => {
-                Some("Your disk passphrase is this login. Press Esc to change it.")
-            }
+            Login if self.named_after() => Some(NAMED_AFTER),
             Login => match crate::backend::login_taken(value) {
                 Err(_) => Some("Cannot check logins. Check the installation media."),
                 Ok(false) if !matches!(value, "root" | "nobody" | "admin") => None,
@@ -412,16 +386,17 @@ impl Wizard {
             {
                 Some("Use 1-32 characters. Do not end with a hyphen.")
             }
+            Name | Host if self.named_after() => Some(NAMED_AFTER),
             Password if value.trim().is_empty() => {
                 Some("Enter a password. Spaces alone won't work.")
             }
             Repeat if value != self.answer(Password) => {
                 Some("Passwords did not match. Repeat or press Up to edit.")
             }
-            Passphrase if value.trim().len() < MIN_PASSPHRASE => {
+            Passphrase if value.trim().chars().count() < MIN_PASSPHRASE => {
                 Some("Use at least 8 characters. Several words work well.")
             }
-            Passphrase if guessable(value, "") => {
+            Passphrase if self.easy_passphrase() => {
                 Some("Easy to guess for anyone with the disk. Use several words.")
             }
             Confirm if value != self.answer(Passphrase) => {
@@ -1217,32 +1192,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_guesses_do_not_protect_a_disk() {
-        for bad in [
-            "aaaaaaaa",
-            "abababab",
-            "        a",
-            "12345678",
-            "hgfedcba",
-            "Password",
-            "password123!",
-            "1qwerty1",
-            "A5OS2026",
-        ] {
-            assert!(guessable(bad, "mira"), "{bad}");
-        }
-        for bad in ["miramira", "Mira2026", "mira-mira-!"] {
-            assert_eq!(guessable(bad, "mira"), bad != "mira-mira-!", "{bad}");
-            assert!(!guessable(bad, ""), "{bad}");
-        }
-        for good in [
-            "correct horse",
-            "password for my disk",
-            "mirabelle tart",
-            "12345679",
-        ] {
-            assert!(!guessable(good, "mira"), "{good}");
-        }
+    fn a_passphrase_is_compared_with_every_name_as_soon_as_it_is_known() {
         let mut w = Wizard::new(false, vec![Disk::demo()]);
         for answer in ["", "", " ", "aaaaaaaa"] {
             type_text(&mut w, answer);
@@ -1251,18 +1201,45 @@ mod tests {
         assert!(w.warning.contains("Easy to guess"));
         assert_eq!((w.page, w.focus), (Page::Encrypt, 1));
         press(&mut w, KeyCode::Esc);
-        w.set_encrypt(false);
-        press(&mut w, KeyCode::Enter);
-        // The login comes later. Matching it is caught before the password.
-        for answer in [" ", "miramira", "miramira", "mira"] {
-            type_text(&mut w, answer);
+        // Nothing connects these words with anyone until the names are there.
+        for (field, name, passphrase) in [
+            (Login, "tovelund", "tove lund 42"),
+            (Name, "Tove Quistgaard", "tove quistgaard"),
+            (Host, "quistlab", "quist-lab 42"),
+        ] {
+            let mut w = Wizard::new(false, vec![Disk::demo()]);
+            for answer in ["", "", " ", passphrase, passphrase] {
+                type_text(&mut w, answer);
+                press(&mut w, KeyCode::Enter);
+            }
+            for answer in ["ab", "short", "short"] {
+                type_text(&mut w, answer);
+                if answer == "ab" && field == Login {
+                    w.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+                } else {
+                    press(&mut w, KeyCode::Enter);
+                }
+            }
+            w.account_field(field);
+            w.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+            type_text(&mut w, name);
             press(&mut w, KeyCode::Enter);
+            assert!(w.warning.contains("too close to this"), "{name}");
+            assert_eq!((w.page, w.focus), (Page::Account, field as usize));
+            // Skipping the field does not skip the comparison.
+            w.account_field(Repeat);
+            type_text(&mut w, "short");
+            press(&mut w, KeyCode::Enter);
+            assert_ne!(w.page, Page::Review, "{name}");
+            press(&mut w, KeyCode::Esc);
+            assert_eq!(w.page, Page::Encrypt);
+            assert!(w.answer(Passphrase).is_empty());
+            // The names are known now, so the page itself refuses it.
+            press(&mut w, KeyCode::Enter);
+            type_text(&mut w, passphrase);
+            press(&mut w, KeyCode::Enter);
+            assert!(w.warning.contains("Easy to guess"), "{name}");
         }
-        assert!(w.warning.contains("disk passphrase is this login"));
-        assert_eq!((w.page, w.focus), (Page::Account, Login as usize));
-        press(&mut w, KeyCode::Esc);
-        assert_eq!(w.page, Page::Encrypt);
-        assert!(w.answer(Passphrase).is_empty());
     }
 
     #[test]
@@ -1292,17 +1269,17 @@ mod tests {
         press(&mut w, KeyCode::Tab);
         press(&mut w, KeyCode::Enter);
         assert_eq!((w.page, w.focus), (Page::Encrypt, 1));
-        type_text(&mut w, "long enough");
+        type_text(&mut w, "long enough words");
         press(&mut w, KeyCode::Enter);
-        type_text(&mut w, "long enoughh");
+        type_text(&mut w, "long enough wordss");
         press(&mut w, KeyCode::Enter);
         assert_eq!((w.page, w.focus), (Page::Encrypt, 2));
         assert!(w.answer(Confirm).is_empty());
-        type_text(&mut w, "long enough");
+        type_text(&mut w, "long enough words");
         press(&mut w, KeyCode::Enter);
         assert_eq!(w.page, Page::Account);
         assert!(w.answer(Confirm).is_empty());
-        assert_eq!(w.take_passphrase().unwrap().as_str(), "long enough");
+        assert_eq!(w.take_passphrase().unwrap().as_str(), "long enough words");
     }
 
     #[test]

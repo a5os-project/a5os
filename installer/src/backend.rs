@@ -411,13 +411,13 @@ pub fn install(
     ensure!(
         passphrase
             .as_ref()
-            .is_none_or(|p| p.trim().len() >= crate::wizard::MIN_PASSPHRASE),
+            .is_none_or(|p| p.trim().chars().count() >= crate::wizard::MIN_PASSPHRASE),
         "Enter a longer disk passphrase."
     );
     ensure!(
         passphrase
             .as_ref()
-            .is_none_or(|p| !crate::wizard::guessable(p, &user.login)),
+            .is_none_or(|p| !crate::keys::guessable(p, &[&user.login, &user.name, &user.host])),
         "Enter a disk passphrase that is harder to guess."
     );
     let payload = verification.finish()?;
