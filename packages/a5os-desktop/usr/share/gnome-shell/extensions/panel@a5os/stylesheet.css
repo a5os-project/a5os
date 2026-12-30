@@ -7,7 +7,8 @@
     transition-duration: 220ms;
 }
 
-/* Let the blurred wallpaper tint the bar while keeping white text readable. */
+/* Tint the wallpaper directly. A background blur on panelBox can leave seams
+   when Shell repaints only part of the status row. */
 .a5os-session-light #panel.a5os-panel {
     background-color: rgba(19, 25, 38, 0.66) !important;
 }

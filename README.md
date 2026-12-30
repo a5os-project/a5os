@@ -204,8 +204,8 @@ Click it for **New Window**, **Minimize**, **Hide** and **Quit** when supported.
 Click a workspace number or scroll over the numbers to switch workspaces.
 A rounded highlight and short accent underline mark the active workspace.
 If you use more than five workspaces, the strip follows the selection
-and keeps the clock clear. The bar picks up the wallpaper through a blurred
-tint that adjusts to the wallpaper’s brightness. Maximized windows and high
+and keeps the clock clear. The translucent bar adjusts its tint to
+the wallpaper’s brightness. Maximized windows and high
 contrast switch it to a solid background. Fullscreen hides it.
 
 Turn on **Auto-hide Top Bar** under **Settings → Appearance → Desktop Controls**

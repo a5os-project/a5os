@@ -1,7 +1,5 @@
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {NotificationMessage} from 'resource:///org/gnome/shell/ui/messageList.js';
@@ -140,14 +138,15 @@ export class Notifications {
     constructor(dateMenu) {
         this._cards = new Map();
         this._list = dateMenu._messageList;
-        this._menu = dateMenu.menu.actor;
         this._bin = Main.messageTray._bannerBin;
         this._theme = St.ThemeContext.get_for_stage(global.stage);
-        this._view = this._list._messageView;
-        this._scroll = this._list._scrollView;
         this._sizeStyle = this._list.style;
-        this._glass = [];
-        this._bannerBlur = new Shell.BlurEffect({mode: Shell.BlurMode.BACKGROUND, brightness: 1});
+        // The native placeholder floats in a BinLayout at its natural width.
+        // Put it in the card column so it fills the row and precedes the controls.
+        const placeholder = this._list._placeholder;
+        this._placeholderExpand = placeholder.x_expand;
+        placeholder.x_expand = true;
+        move(placeholder, this._list._scrollView.get_parent(), 0);
         const resize = () => {
             const scale = this._theme.scale_factor;
             const monitor = Main.layoutManager.primaryMonitor;
@@ -155,22 +154,10 @@ export class Notifications {
                 const width = Math.min(370, Math.floor(monitor.width / scale) - 24);
                 this._list.style = `width: ${width}px;`;
             }
-            this._bannerBlur.radius = 26 * scale;
-            this._queue();
         };
         this._theme.connectObject('notify::scale-factor', resize, this);
         Main.layoutManager.connectObject('monitors-changed', resize, this);
         resize();
-        const sync = () => this._queue();
-        this._menu.connectObject('notify::allocation', sync, 'notify::translation-y', sync,
-            'notify::mapped', sync, this);
-        this._scroll.connectObject('notify::allocation', sync, 'destroy', () => {
-            this._enabled = false;
-        }, this);
-        this._view.vadjustment.connectObject('notify::value', sync, this);
-        this._view.connectObject('notify::expanded-group', sync, this);
-        this._bannerGlass = new St.Widget({reactive: false, x_expand: true, y_expand: true});
-        this._bannerGlass.add_effect_with_name('a5os-banner-glass', this._bannerBlur);
         this._bin.connectObject('child-added', (_, card) => this._add(card), this);
         this._footer = this._list._clearButton.get_parent();
         this._track = this._footer.track_hover;
@@ -190,63 +177,8 @@ export class Notifications {
         }, this);
     }
 
-    _queue() {
-        if (!this._enabled || !this._menu.mapped) {
-            for (const layer of this._glass)
-                layer.hide();
-        } else if (!this._pending) {
-            // Coalesce allocation changes before touching siblings of the menu.
-            this._pending = GLib.idle_add_once(GLib.PRIORITY_HIGH_IDLE, () => {
-                this._pending = 0;
-                if (this._enabled && this._scroll.mapped)
-                    this._position();
-            });
-        }
-    }
-
-    _position() {
-        // Shell paints the scroll view offscreen. Sample the desktop behind
-        // each visible card separately, leaving the gaps completely clear.
-        const scale = this._theme.scale_factor;
-        const inset = 5 * scale;
-        const [, top] = this._scroll.get_transformed_position();
-        const bottom = top + this._scroll.height;
-        let count = 0;
-        for (const card of this._cards.keys()) {
-            if (!card.mapped || !card.has_allocation() || !card.child.opacity || !this._view.contains(card))
-                continue;
-            const [x, y] = card.get_transformed_position();
-            const [width, height] = card.get_transformed_size();
-            const start = Math.max(top, y + inset);
-            const end = Math.min(bottom, y + height - inset);
-            // New groups start at zero scale and can lack a usable
-            // stage transform until their first real allocation.
-            if (![x, start, end, width].every(Number.isFinite) ||
-                end - start < 2 || width - 2 * inset < 2)
-                continue;
-            let layer = this._glass[count++];
-            if (!layer) {
-                layer = new St.Widget({reactive: false});
-                layer.add_effect_with_name('a5os-history-glass', new Shell.BlurEffect({
-                    mode: Shell.BlurMode.BACKGROUND, brightness: 1,
-                }));
-                Main.uiGroup.insert_child_below(layer, this._menu);
-                this._glass.push(layer);
-            }
-            layer.get_effect('a5os-history-glass').radius = 28 * scale;
-            layer.set_position(x + inset, start);
-            layer.set_size(width - 2 * inset, end - start);
-            layer.show();
-        }
-        for (let i = count; i < this._glass.length; i++)
-            this._glass[i].hide();
-    }
-
     watch(group) {
-        const sync = () => this._queue();
-        group.connectObject('child-added', (_, item) => this._add(item.child),
-            'notify::expanded', sync, 'notify::allocation', sync, this);
-        group.get_parent().connectObject('notify::allocation', sync, 'notify::scale-y', sync, this);
+        group.connectObject('child-added', (_, item) => this._add(item.child), this);
         for (const card of group._notificationToMessage.values())
             this._add(card);
     }
@@ -255,31 +187,21 @@ export class Notifications {
         if (!this._enabled || !(card instanceof NotificationMessage) || this._cards.has(card))
             return;
         this._cards.set(card, arrange(card));
-        const sync = () => this._queue();
-        card.connectObject('notify::allocation', sync, 'notify::mapped', sync, 'destroy', () => {
-            this._cards.delete(card);
-            this._queue();
-        }, this);
-        this._queue();
+        card.connectObject('destroy', () => this._cards.delete(card), this);
     }
 
     style(enabled) {
         if (this._enabled === enabled)
             return;
         this._enabled = enabled;
-        this._queue();
         this._update();
         if (enabled) {
-            this._bannerGlass.set_style('margin: 17px;');
-            this._bin.insert_child_at_index(this._bannerGlass, 0);
             this._add(Main.messageTray._banner);
             for (const group of this._list._messageView._notificationSourceToGroup.values()) {
                 for (const card of group._notificationToMessage.values())
                     this._add(card);
             }
         } else {
-            if (this._bannerGlass.get_parent())
-                this._bin.remove_child(this._bannerGlass);
             for (const [card, restore] of this._cards) {
                 card.disconnectObject(this);
                 restore();
@@ -290,24 +212,15 @@ export class Notifications {
 
     destroy() {
         this.style(false);
-        if (this._pending)
-            GLib.Source.remove(this._pending);
-        for (const group of this._view._notificationSourceToGroup.values()) {
-            group.get_parent().disconnectObject(this);
+        for (const group of this._list._messageView._notificationSourceToGroup.values())
             group.disconnectObject(this);
-        }
         Main.layoutManager.disconnectObject(this);
         this._list.style = this._sizeStyle;
-        this._scroll.disconnectObject(this);
-        this._view.disconnectObject(this);
-        this._view.vadjustment.disconnectObject(this);
+        const placeholder = this._list._placeholder;
+        move(placeholder, this._list, 0);
+        placeholder.x_expand = this._placeholderExpand;
         this._bin.disconnectObject(this);
         this._theme.disconnectObject(this);
-        this._menu.disconnectObject(this);
-        for (const layer of this._glass)
-            layer.destroy();
-        this._glass = [];
-        this._bannerGlass.destroy();
         this._footer.disconnectObject(this);
         global.stage.disconnectObject(this);
         this._footer.track_hover = this._track;

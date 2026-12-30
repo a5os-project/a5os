@@ -65,6 +65,22 @@ if [[ $failed == 1 ]] || ! grep -q '^PANEL PASS' "$tmp/session.log" ||
   exit 1
 fi
 grep -E 'CRITICAL|JS (ERROR|WARNING)|panel@|panel-test@' "$tmp/session.log" | head -15 || :
+# Compare the 24px bar away from the clock, which can tick between frames.
+python3 -I - "$tmp/home" <<'PYTHON'
+from pathlib import Path
+import sys
+from PIL import Image, ImageChops
+
+def changes(before, after, left):
+    def bar(name):
+        with Image.open(Path(sys.argv[1]) / f'{name}.png') as image:
+            return image.crop((left, 0, 1200, 24)).convert('RGB')
+    return ImageChops.difference(bar(before), bar(after))
+
+# Allow a faint window shadow at the bottom edge.
+assert max(high for _, high in changes('focused', 'near-panel', 400).getextrema()) <= 3, 'window tinted panel'
+assert changes('occupied', 'hover', 80).getbbox() is None, 'hover changed the rest of the panel'
+PYTHON
 grep '^PANEL' "$tmp/session.log"
 if [[ -n $out ]]; then
   mkdir -p "$out"

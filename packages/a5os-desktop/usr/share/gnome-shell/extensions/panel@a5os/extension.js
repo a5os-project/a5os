@@ -4,7 +4,6 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -94,14 +93,6 @@ export default class Panel extends Extension {
         const {activities, dateMenu, quickSettings} = Main.panel.statusArea;
         Main.panel.add_style_class_name('a5os-panel');
         quickSettings.add_style_class_name('a5os-status');
-        const theme = St.ThemeContext.get_for_stage(global.stage);
-        this._blur = new Shell.BlurEffect({
-            mode: Shell.BlurMode.BACKGROUND, brightness: 1, radius: 18 * theme.scale_factor,
-        });
-        Main.layoutManager.panelBox.add_effect(this._blur);
-        theme.connectObject('notify::scale-factor', () => {
-            this._blur.radius = 18 * theme.scale_factor;
-        }, this);
 
         // Shell rebuilds the panel boxes on mode changes. Keep the native
         // calendar button and its menu together at the end of the status row.
@@ -180,10 +171,7 @@ export default class Panel extends Extension {
         this._application = applicationMenu(activities, this._strip);
         this._tint = new WallpaperTint();
         const prefs = this.getSettings('org.a5os.panel');
-        const syncBlur = () => this._syncBlur();
-        this._autoHide = new AutoHide(prefs, syncBlur);
-        Main.overview.connectObject('showing', syncBlur, 'hidden', syncBlur, this);
-        syncBlur();
+        this._autoHide = new AutoHide(prefs);
         this._preferences = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'});
         // A single window transition often emits several restack, size and
         // monitor signals. Read the final state once before repaint.
@@ -296,10 +284,6 @@ export default class Panel extends Extension {
         });
     }
 
-    _syncBlur() {
-        this._blur.enabled = !this._solid && !Main.overview.visible && !this._autoHide?.hidden;
-    }
-
     _syncBackground() {
         const workspace = global.workspace_manager.get_active_workspace();
         // Desktop icon extensions use a maximized, taskbar-hidden window.
@@ -309,7 +293,6 @@ export default class Panel extends Extension {
         if (solid === this._solid)
             return;
         this._solid = solid;
-        this._syncBlur();
         if (solid)
             Main.panel.add_style_class_name('a5os-solid');
         else
@@ -321,14 +304,10 @@ export default class Panel extends Extension {
         this._privacy = null;
         this._status.destroy();
         this._status = null;
-        Main.overview.disconnectObject(this);
         this._autoHide.destroy();
         this._autoHide = null;
         this._tint.destroy();
         this._tint = null;
-        St.ThemeContext.get_for_stage(global.stage).disconnectObject(this);
-        Main.layoutManager.panelBox.remove_effect(this._blur);
-        this._blur = null;
         this._application.destroy();
         this._application = null;
         Main.sessionMode.disconnectObject(this);

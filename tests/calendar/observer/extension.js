@@ -80,9 +80,7 @@ export default class Probe extends Extension {
             const [left, top] = front._bodyLabel.get_transformed_position();
             check(top + front._bodyLabel.height <= y + front.height &&
                 left + front._bodyLabel.width <= x + front.width, 'preview fits its card');
-            const layers = ext._notifications._glass.filter(layer => layer.mapped);
-            check(layers.length === 3 && layers.every(layer => layer.width > 0 && layer.height < 155),
-                'expected separate blur layers for three visible cards, got ' + layers.length);
+            check(front.get_theme_node().get_background_color().alpha >= 230, 'readable card tint');
             check(list._clearButton.get_parent().opacity === 0, 'no toolbar on open');
             check(date.menu.box.get_theme_node().get_background_color().alpha === 0,
                 'transparent space between cards');
@@ -144,7 +142,7 @@ export default class Probe extends Extension {
         case 'dark':
             check(!date.menu.box.has_style_class_name('a5os-calendar'), 'native high contrast');
             check(badge(this._mail).translation_x === 0, 'count uses native spacing');
-            check(ext._notifications._glass.every(layer => !layer.visible) && !message(this._mail).has_style_class_name('a5os-notice'),
+            check(!message(this._mail).has_style_class_name('a5os-notice'),
                 'high contrast restores opaque cards');
             checkLayout();
             this._appearance.set_string('color-scheme', 'prefer-dark');
@@ -157,7 +155,7 @@ export default class Probe extends Extension {
             break;
         case 'dismiss':
             check(view.expandedGroup?.source === this._mail, 'group expanded');
-            check(ext._notifications._glass.filter(layer => layer.mapped).length >= 3, 'expanded backdrops');
+            check(message(this._mail).mapped, 'expanded message visible');
             check(view.expandedGroup._headerBox.get_child_at_index(1).text === '3' &&
                 !badge(this._mail), 'expanded count');
             this._click(message(this._mail)._header.closeButton);
@@ -198,7 +196,7 @@ export default class Probe extends Extension {
             send(this._files, 'Copy finished', 'A second transfer finished');
             break;
         case 'critical':
-            check(ext._notifications._glass.every(layer => !layer.mapped), 'no backdrops after close');
+            check(!list.mapped, 'history hidden after close');
             check(!tray._banner && this._files.count === 2, 'ordinary notification retained silently');
             this._alert = send(source('Power', 'battery-caution-symbolic'),
                 'Battery low', 'Connect a charger to keep working.', MessageTray.Urgency.CRITICAL);
@@ -207,7 +205,7 @@ export default class Probe extends Extension {
         case 'dismiss-banner':
             check(tray._banner?.notification === this._alert && tray._banner.mapped, 'critical banner');
             check(tray._banner.has_style_class_name('a5os-notice') &&
-                ext._notifications._bannerGlass.mapped, 'banner backdrop and layout');
+                tray._banner.get_theme_node().get_background_color().alpha >= 230, 'banner tint and layout');
             this._click(tray._banner._header.closeButton);
             break;
         case 'reopen':
@@ -296,12 +294,18 @@ export default class Probe extends Extension {
         case 'late':
             checkLayout();
             check(list._placeholder.mapped && list.height < 180, 'compact empty state');
+            this._emptyX = list._placeholder.get_transformed_position()[0];
+            this._emptyWidth = list._placeholder.width;
+            check(list._placeholder.y + list._placeholder.height <= list._clearButton.get_parent().y,
+                'empty card above controls');
             this._appearance.set_boolean('enable-animations', false);
             this._late = send(source('Notes', 'accessories-text-editor-symbolic'), 'Saved', 'Trip notes');
             break;
         case 'arrived':
             checkLayout();
             check(!list._placeholder.visible && message(this._late.source).mapped, 'arrival in empty list');
+            check(Math.abs(message(this._late.source).get_transformed_position()[0] - this._emptyX) < 1 &&
+                message(this._late.source).width === this._emptyWidth, 'empty and populated card edges match');
             for (let i = 0; i < 16; i++)
                 send(source('Notes', 'accessories-text-editor-symbolic'), 'Note ' + i, 'Trip notes');
             break;
@@ -312,12 +316,11 @@ export default class Probe extends Extension {
             break;
         case 'bottom': {
             checkLayout();
-            const layers = ext._notifications._glass.filter(layer => layer.mapped);
-            const [, y] = view.messages.at(-1).get_first_child().child.get_transformed_position();
+            const last = view.messages.at(-1).get_first_child().child;
+            const [, y] = last.get_transformed_position();
             const [, top] = list._scrollView.get_transformed_position();
-            check(layers.length < view.messages.length && layers.some(layer => Math.abs(layer.y - y - 5) < 1) &&
-                layers.every(layer => layer.y >= top && layer.y + layer.height <= top + list._scrollView.height + 1),
-                'blur follows scrolling and stays in the viewport');
+            check(y >= top && y + last.height <= top + list._scrollView.height + 1,
+                'last card fits the scrolled viewport');
             break;
         }
         case 'clear-all':
@@ -354,11 +357,11 @@ export default class Probe extends Extension {
         case 'restore':
             check(message(this._mail).child.get_first_child() === message(this._mail)._header &&
                 !message(this._mail).has_style_class_name('a5os-notice'), 'original notification layout');
+            check(list._placeholder.get_parent() === list, 'native placeholder restored');
             check(date._calendar.get_parent().visible && date._date.visible && date._calendar._topBox.get_n_children() === 3 &&
                 date._calendar._topBox.get_child_at_index(1) === date._calendar._monthLabel &&
                 !date.menu.box.has_style_class_name('a5os-date-layout'), 'native month and date restored');
-            check(!badge(this._mail) && !date.menu.actor.get_action('a5os-calendar-keys') &&
-                !Main.uiGroup.get_children().some(actor => actor.get_effect('a5os-history-glass')), 'decorations removed');
+            check(!badge(this._mail) && !date.menu.actor.get_action('a5os-calendar-keys'), 'decorations removed');
             check(date === this._date && !ext._notifications && !date.menu.box.has_style_class_name('a5os-calendar') &&
                 !tray.has_style_class_name('a5os-banners') && list._clearButton.get_parent().get_n_children() === 1,
                 'stock actors restored');

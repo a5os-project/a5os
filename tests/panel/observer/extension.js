@@ -101,8 +101,10 @@ export default class TestObserver extends Extension {
         check(area.y === panel.height, 'Panel strut differs from panel height');
         check(panel.height === 24, `Unexpected panel height: ${panel.height}`);
         const topBar = () => extensionManager.lookup('panel@a5os').stateObj;
-        const blur = topBar()._blur;
-        check(blur.enabled && blur.get_actor() === layoutManager.panelBox, 'Missing panel blur');
+        const alpha = () => panel.get_theme_node().get_background_color().alpha;
+        check(alpha() > 0 && alpha() < 255, 'Expected translucent wallpaper tint');
+        check(!layoutManager.panelBox.get_effects().some(effect => effect instanceof Shell.BlurEffect),
+            'Panel repaint must not sample the framebuffer');
         await until(() => panel.has_style_class_name('a5os-dim-wallpaper'), 'Dusk tint unavailable');
         const clockAtEnd = () => Main.messageTray.bannerAlignment === Clutter.ActorAlign.END &&
             panel._rightBox.get_last_child() === dateMenu.container &&
@@ -217,7 +219,14 @@ export default class TestObserver extends Extension {
         const window = global.display.focus_window;
         await until(() => topBar()._application.mapped && topBar()._application.accessible_name !== window.get_title(),
             'Focused app missing or leaking window title');
+        window.move_frame(false, 500, 300);
+        await delay(250);
         await capture('focused');
+        window.move_frame(false, 500, area.y + 1);
+        await until(() => window.get_frame_rect().y === area.y + 1, 'Window did not reach panel');
+        await delay(250);
+        await capture('near-panel');
+        window.move_frame(false, 500, 300);
         const appButton = topBar()._application;
         await click(appButton);
         await until(() => appButton.menu.isOpen, 'Application menu did not open');
@@ -301,7 +310,7 @@ export default class TestObserver extends Extension {
         window.maximize();
         await until(() => panel.has_style_class_name('a5os-solid') &&
             window.get_frame_rect().y === area.y, 'Maximized window or background failed');
-        check(!blur.enabled, 'Unnecessary blur behind a solid panel');
+        check(alpha() === 255, 'Maximized panel must be opaque');
         window.minimize();
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Stale background on minimize');
         check(occupied(2), 'Minimized window lost');
@@ -325,7 +334,7 @@ export default class TestObserver extends Extension {
         await until(() => occupied(2), 'Restored window not indicated');
         window.delete(global.get_current_time());
         await fixture.wait_check_async(null);
-        await until(() => !topBar()._application.visible && blur.enabled, 'Stale app name or blur');
+        await until(() => !topBar()._application.visible && alpha() < 255, 'Stale app name or opaque panel');
         await until(() => !occupied(2) && buttons()[2].accessible_name === 'Studio, empty',
             'Closed window still indicated');
         print('PANEL maximize, work area and fullscreen verified');

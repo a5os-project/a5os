@@ -72,9 +72,8 @@ export class WallpaperTint {
 }
 
 export class AutoHide {
-    constructor(settings, syncBlur) {
+    constructor(settings) {
         this._settings = settings;
-        this._syncBlur = syncBlur;
         const {panel, layoutManager: layout} = Main;
         this._box = layout.panelBox;
         this._track = layout._trackedActors.find(entry => entry.actor === this._box);
@@ -152,7 +151,6 @@ export class AutoHide {
             this._timer = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, 380, () => {
                 this._timer = 0;
                 this.hidden = true;
-                this._syncBlur();
                 // Keep one logical pixel reactive. Clip at the primary
                 // monitor boundary even with another screen above it.
                 panel.ease({translation_y: 1 - panel.height, duration: 150,
@@ -167,7 +165,6 @@ export class AutoHide {
         this.hidden = false;
         Main.panel.remove_transition('translation-y');
         Main.panel.translation_y = 0;
-        this._syncBlur();
     }
 
     destroy() {
