@@ -3,6 +3,51 @@
 Track the [desktop shell](README.md#a5os-shell) and [native applications](https://github.com/a5os-project/a5os-apps).
 Keep the existing session available while each replacement is tested.
 
+## Daily driver roadmap
+
+Work through these goals in priority order. The component checklists below track
+individual changes. Record the build, machine, result and remaining gaps against
+the [release checklist](docs/first-release.md). Keep VM and hardware results separate.
+
+### Reliability on a secondary machine
+
+- [ ] **1. Boot and use real hardware** — Install on a spare UEFI PC. Check encrypted unlock with the chosen keyboard, Secure Boot, firmware updates, NVIDIA and hybrid graphics, and the fallback driver. Try fingerprint sign-in where available and verify password fallback.
+- [ ] **2. Restore the previous system** — Integrate the existing Btrfs installer and snapshot work. Create a restore point before updates and offer recovery from the boot menu even when sign-in fails. Test a broken upgrade, low disk space, retention and a kernel change with encryption and Secure Boot. Verify that newer personal files survive rollback.
+- [ ] **3. Verify updates end to end** — Authenticate the ISO, checksums and APT sources. Test automatic security fixes, held packages, stale checks, visible failure warnings, interrupted upgrades and booting a known-good kernel. Repeat on the same candidate after each fix.
+- [ ] **Document security maintenance** — Explain who tracks fixes, how users receive them and what Debian Testing covers. Plan the transition when Forky becomes stable. Evaluate separate Stable and Preview base releases alongside the existing [A5OS package channels](docs/updates.md).
+- [ ] **4. Exercise laptop power and displays** — Repeat lid close, suspend, wake and unlock on battery and AC. Measure overnight battery drain. Dock and undock with mixed refresh rates and fractional scales. Verify monitor placement and window recovery.
+- [ ] **Check everyday connectivity** — Roam between Wi-Fi networks, reconnect after sleep, switch Bluetooth headset output and microphone, and join a call with camera, audio and screen sharing.
+- [ ] **5. Restore personal backups** — Evaluate Restic or Borg behind a Horizon interface. Schedule encrypted backups to external drives, NAS or remote storage. Set retention, report failures and test both individual file recovery and a fresh install restored through Welcome.
+
+### Recreate a workstation across machines
+
+- [ ] **6. Export and apply a personal profile** — Preview changes before importing apps, shortcuts, appearance, workspace layouts, terminal and developer preferences, dock pins, web apps and file associations. Keep hardware overrides local and exclude credentials, tokens, private keys and browser data. Apply twice on a second machine and check for unintended changes.
+- [ ] **Unify desktop and terminal actions** — Provide a consistent A5OS CLI for profile export, import and application, update checks, recovery and desktop actions. Share behavior and authorization with Settings and Lumen. Document examples and failure messages.
+- [ ] **7. Offer Developer Setup** — Let users select tools in Welcome or Settings, alongside Gaming Setup. Show package sources and confirm third-party installs. Reuse existing tools and preserve personal configuration on repeat runs.
+  - [ ] Offer Rust, Go, Python, Node.js, Bun, PHP, Java and mise for version management.
+  - [ ] Offer Podman or Docker, PostgreSQL, Redis and MariaDB.
+  - [ ] Offer Neovim, VS Code, Zed, GitHub CLI, Lazygit, Delta, Zellij, tmux, Yazi, fzf, zoxide and the existing AI agent tools.
+- [ ] **8. Manage web apps** — Add, edit and remove a site from Lumen by name and URL. Support a custom icon, dedicated window identity, launcher entry, isolated browser profile, shortcut and workspace assignment. Confirm separately before deleting profile data.
+
+### Everyday desktop workflows
+
+- [ ] **9. Expand Lumen actions** — Find the same power controls with “battery”, “power saving” or “performance”. Cover themes, installs, updates, restore points, web apps, audio outputs, headphones, screen recording, text extraction, projects and Do Not Disturb. Show a review step for system changes and preserve the [existing submission rules](#lumen-commands).
+- [ ] **Unify copy and paste** — Offer consistent shortcuts in Ghostty, native apps and browsers. Preserve terminal interrupts, app-specific bindings and clipboard privacy. Test keyboard-only history selection and paste.
+- [ ] **Extract text from the screen** — Start region selection from Lumen or a shortcut, run local OCR with the installed language data, then preview and copy the result. Handle cancellation, missing languages and empty selections.
+- [ ] **10. Switch complete themes** — Extend Horizon’s day, dusk and accent controls with preview, apply, undo, import and export. Use data-only theme files. Coordinate wallpaper, shell, notifications, lock screen, borders, icons, folders, terminal, editor syntax and supported browsers. Preserve app overrides and check contrast.
+- [ ] **11. Open a project workspace** — Save a project directory, editor, terminals, web apps, agent tools, documentation and window layout. Reopen from Lumen, reuse matching windows and handle missing apps or displays without disturbing other workspaces.
+- [ ] **12. Show system health** — Add a System Monitor view for failed services, updates, latest backup, restore points, disk and battery health, firmware, drivers, security settings and sign-in or lock failures. Link each warning to a diagnostic or recovery action.
+- [ ] **13. Finish [Native Settings](#native-settings)** — Cover remaining display, VPN, printer, account and language tasks. Make each panel searchable from Lumen.
+- [ ] **Review permissions in one place** — Show camera, microphone, location, screen capture, background and startup apps, Flatpak grants and agent access and activity. Offer revocation where supported and identify permissions managed elsewhere.
+- [ ] **14. Group windows as tabs** — Explore grouping within a tile. Test keyboard navigation, moving a tab between groups, ungrouping, closing the last tab and restoring focus across workspaces.
+- [ ] **15. Polish after the trial** — Prioritize recurring problems over new screensavers, animations and standalone apps. Run the [replacement checks](#before-enabling-each-replacement) on affected workflows.
+
+### Two-week daily use trial
+
+- [ ] Keep a working fallback and a verified backup. Use the secondary machine for ordinary development, calls, browsing and file management for two weeks.
+- [ ] Record each switch to another computer, manual terminal repair or missing Omarchy workflow. Include the task, steps to reproduce, workaround, frequency and time lost.
+- [ ] Rank the findings by impact and frequency. Retest blockers, a signed upgrade, system rollback and personal file recovery before moving a primary machine.
+
 ## Installation and updates
 
 - [x] **Flatpak desktop** — Install stable Chromium from Flathub, GNOME Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
