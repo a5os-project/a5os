@@ -50,7 +50,7 @@ the [release checklist](docs/first-release.md). Keep VM and hardware results sep
 
 ## Installation and updates
 
-- [x] **Flatpak desktop** — Install stable Chromium from Flathub, GNOME Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
+- [x] **Flatpak desktop** — Install stable Chromium from Flathub, A5OS Software with Flatpak support and GNOME Firmware. Keep APT for the OS and native apps.
 - [x] **[Offline installer](installer/README.md)** — Use the Rust engine and verify the provenance of both filesystems. Test the [diskless preview](installer/README.md#diskless-uefi-preview), cancellation, damaged media, two disks and Secure Boot through GRUB with a small test image.
 - [ ] **Existing accounts** — Migrate a populated multi-user desktop. Check browser profiles, exported backups, personal handlers, launchers, updates and restart behavior.
 - [x] **[Disk encryption](installer/README.md#disk-encryption)** — Offer LUKS2 in the installer with a separate boot partition. Type passphrases on the chosen keyboard.

@@ -51,6 +51,7 @@ class Frames(unittest.TestCase):
         self.files = self.active / 'files'
         self.folder = self.files / 'extra/share/music'
         self.folder.mkdir(parents=True)
+        (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
         (self.folder / 'libcef.so').touch()
         (self.folder / 'music').write_bytes(b'program')
         (self.folder / 'music').chmod(0o755)
@@ -87,6 +88,18 @@ class Frames(unittest.TestCase):
             frames['launch'](APP, args, self.runtime)
             self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
 
+    def test_fallback_keeps_the_requested_flatpak_deployment(self):
+        # A cached launcher can outlive a change of branch or default command.
+        with (patch.dict(frames['FRAMES'], {100: self.digest, 200: self.digest}),
+              patch.object(os, 'execv') as execute):
+            frames['launch'](APP, ['--branch=stable', APP], self.runtime)
+            self.assertTrue(execute.call_args.args[1][2].startswith('--app-path='))
+            for option in ('--branch=beta', '--arch=i386', '--command=other', '--user'):
+                with self.subTest(option=option):
+                    args = [option, APP, '--branch=stable']
+                    frames['launch'](APP, args, self.runtime)
+                    self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
+
     @unittest.skipUnless(os.uname().machine == 'x86_64', 'amd64 adapter')
     def test_runtime_api(self):
         src = ROOT / 'desktop/frames'
@@ -110,7 +123,6 @@ class Frames(unittest.TestCase):
         library = self.root / 'cef-bar.so'
         library.write_bytes(b'controls')
         module = frames['launch'].__globals__
-        (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
         args = ['--branch=stable', '--command=music', APP]
         api = frames['CEF_API'] + b'\0'
         with (patch.dict(module, BAR=library, FRAMES={100: self.digest, 200: self.digest}),
@@ -168,7 +180,6 @@ class Frames(unittest.TestCase):
         library = self.root / 'cef-bar.so'
         library.write_bytes(b'controls')
         module = frames['launch'].__globals__
-        (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
         args = ['--branch=stable', '--command=music', APP]
         with (patch.dict(module, BAR=library, FRAMES={100: self.digest, 200: self.digest}),
               patch.object(os, 'execv') as execute):
