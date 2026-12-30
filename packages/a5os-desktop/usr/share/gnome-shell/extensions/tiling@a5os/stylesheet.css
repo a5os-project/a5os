@@ -30,6 +30,11 @@
     text-align: center;
 }
 
+.a5os-snap-label:compact {
+    border-radius: 10px;
+    padding: 6px 8px;
+}
+
 .a5os-snap-title {
     font-weight: bold;
     font-size: 11pt;

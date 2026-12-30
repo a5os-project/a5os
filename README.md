@@ -296,8 +296,8 @@ the updated session. Personal shortcuts can override the new defaults.
   <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab showing eleven windows in three rows with Meeting notes selected"></a>
 </p>
 
-A thin border in your accent color follows the focused window, whether
-floating or tiled. It disappears in fullscreen.
+A thin border in your accent color follows the [focused window](artwork/previews/windows.png),
+whether floating or tiled. It disappears in fullscreen.
 
 Open two windows and press **Super+J** to split the screen. Press it
 again to rotate the split. **Super+arrow** moves focus and

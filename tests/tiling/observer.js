@@ -42,6 +42,9 @@ export default class TestObserver extends Extension {
         return JSON.stringify({windows, borders, area, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
             preview: overlay?.accessible_name ?? null,
             outline: overlay ? [overlay.x, overlay.y, overlay.width, overlay.height] : null,
+            detail: overlay?.child.visible ? overlay.child.get_last_child().text : null,
+            clipped: overlay?.child.get_children().some(c =>
+                c.visible && c.clutter_text.get_layout().is_ellipsized()) ?? false,
             contrast: overlay?.has_style_pseudo_class('high-contrast') ?? false});
     }
 
