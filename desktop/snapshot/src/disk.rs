@@ -13,9 +13,8 @@ use std::ptr::null;
 use std::time::{Duration, Instant};
 
 const WORK: &str = "/run/a5os-snapshot";
-// From linux/fs.h.
-const FIFREEZE: libc::c_ulong = 0xC004_5877;
-const FITHAW: libc::c_ulong = 0xC004_5878;
+// From linux/ext4.h.
+const EXT4_IOC_CHECKPOINT: libc::c_ulong = 0x4004_662B;
 
 pub struct Disk {
     top: PathBuf,
@@ -213,18 +212,19 @@ impl Disk {
             .map_or_else(|| self.system().join("boot"), |boot| boot.path.clone())
     }
 
-    /// Make everything so far survive a power cut, also for GRUB. It reads both
-    /// filesystems without their journals, so a plain sync is not enough on ext4.
+    /// Make everything so far survive a power cut, also for GRUB. It reads ext4 without
+    /// its journal, so a plain sync is not enough there. Freezing the filesystem would
+    /// do as well, but it stays frozen if this program ends in between.
     pub fn flush(&self) -> Result<()> {
         sync(&self.top)?;
         if let Some(boot) = &self.boot {
             sync(&boot.path)?;
             let file = File::open(&boot.path).map_err(|e| e.to_string())?;
-            // SAFETY: the file is open. The argument is unused.
-            unsafe {
-                if libc::ioctl(file.as_raw_fd(), FIFREEZE, 0) == 0 {
-                    libc::ioctl(file.as_raw_fd(), FITHAW, 0);
-                }
+            let flags: u32 = 0;
+            // SAFETY: the file is open, and the flags are valid for the call.
+            if unsafe { libc::ioctl(file.as_raw_fd(), EXT4_IOC_CHECKPOINT, &raw const flags) } != 0
+            {
+                return Err(format!("/boot: {}", io::Error::last_os_error()));
             }
         }
         Ok(())

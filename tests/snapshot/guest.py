@@ -173,7 +173,7 @@ def interrupt(separate, count):
         # Kill at the start of the call, so that the call itself does not happen.
         command = ['strace', '-f', '-o', '/dev/null', '-e', f'trace={CALLS}', '-e',
                    f'inject={CALLS}:signal=KILL:when={count}', 'a5os-snapshot', 'apply', f'1:{loop.root_uuid}']
-        if subprocess.run(command, capture_output=True, text=True).returncode == 0:
+        if subprocess.run(command, capture_output=True, text=True, timeout=60).returncode == 0:
             return None
         # One whole system is always in place. Its kernels are there, or the menu continues.
         version = loop.version()
@@ -183,7 +183,7 @@ def interrupt(separate, count):
         named = re.findall(r'/vmlinuz-(\S+)', (loop.boot / 'grub/grub.cfg').read_text())
         if missing := set(named) - set(loop.kernels()):
             raise SystemExit(f'call {count}: the menu names {missing}, which are gone')
-        second = subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True)
+        second = subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True, timeout=60)
         if problems := verify(loop) if second.returncode == 0 else second.stdout + second.stderr:
             raise SystemExit(f'call {count}, {version} system: {problems}')
         return version
