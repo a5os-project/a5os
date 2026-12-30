@@ -123,7 +123,8 @@ tests GNOME’s prompt policy in Bubblewrap with the null power backend.
 The [screensaver check](../tests/screensaver/check.sh) exercises preview,
 playback, reduced motion and idle inhibitors on landscape, portrait and dual
 virtual monitors. Review the captures under `dist/screensaver/`.
-[Lock](../tests/lock/README.md) uses a simulated
+The [live wallpaper check](../tests/backdrop/README.md) draws every background and
+tests when the motion pauses. [Lock](../tests/lock/README.md) uses a simulated
 verifier. Check the wordmark, prompt, stock restoration and high contrast
 under `dist/lock/`. Changing high contrast during the simulated lock can
 trigger a GNOME 51 stylesheet error even with the extension absent. Test

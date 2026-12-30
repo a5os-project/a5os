@@ -74,10 +74,35 @@ support a memory advantage in this configuration. Repeat on physical
 hardware with the same display and drivers before drawing conclusions
 about CPU, battery life or accelerated rendering.
 
+### Live wallpaper
+
+The [live wallpaper](../tests/backdrop/README.md) is off by default. It then reads
+no files, draws no frames and has no timer. In motion it redraws 25 times a second.
+Soft backgrounds are drawn with at most 540 rows and the others with at most 1080,
+then scaled up. The logo keeps the full resolution. A maximized or fullscreen
+window stops the drawing on its display.
+
+We measured GNOME Shell 51 in a headless session with one 3840 × 2160
+virtual display at 1× on the Intel UHD Graphics 770 of a Core i7-14700. Each value
+covers 1.2 seconds of an otherwise empty desktop. Render engine time comes from the
+kernel's per-process counters. It depends on the clock the GPU chooses.
+
+| Background | Render engine | One CPU core |
+| --- | --- | --- |
+| Glow, Silk, Aurora, Beams | 14–17% | 3–4% |
+| Ripple, Stream, Lava | 17–21% | 3–5% |
+| Tide, Dots, Pixels | 23–25% | 3% |
+| Stars, Contour | 29–31% | 3–6% |
+| Speed zero, paused or off | 0% | 0% |
+
+Before the reduced resolution, the same backgrounds took 25–58% at 30 frames a
+second. These short runs exclude scanout and power draw. Measure battery life on
+the target hardware.
+
 ### Matching wallpaper size to the displays
 
-The desktop build generates 720p, 1080p and 1440p versions of all six 4K
-wallpapers. The [greetd session](../display-manager/README.md) also supports
+The desktop build generates 720p, 1080p and 1440p versions of every 4K
+wallpaper. The [greetd session](../display-manager/README.md) also supports
 separately rendered 3440 × 1440 scenes for ultrawide displays. GSettings
 keeps the original 4K paths. Custom images and non-zoom modes
 keep GNOME's normal behavior. A change to GNOME's background module disables

@@ -546,15 +546,23 @@ To use Sculta with an MCP client, add a **stdio** server with `/usr/bin/sculta-m
 ### Appearance and system information
 
 Press **Super+Ctrl+Space** or choose **Style → Wallpaper** in Lumen.
-Use the arrow keys, scroll or click a side card to preview Horizon, Ascent
-and Beacon. Hold **Space** to hide the cards and see the full picture.
+Use the arrow keys, scroll or click a side card to preview the Horizon
+landscapes, the A5 letter designs and the live wallpapers. Hold **Space**
+to hide the cards and see the full picture.
 Press **Enter** or click the center card to keep it for the current style.
 **Esc** cancels. **Shift+Enter** applies the matching day and dusk pair.
 Type to filter by name, or press **Ctrl+O** to open a local image.
 Right-click or press **F10** for placement and style options.
 
-All six pictures ship at 3840 × 2160 and 3440 × 1440. With **Crop** selected,
-A5OS automatically uses the wider view on supported ultrawide displays.
+All eleven day and dusk pairs ship at 3840 × 2160 and 3440 × 1440. With **Crop**
+selected, A5OS automatically uses the wider view on supported ultrawide displays.
+
+**Live** wallpapers show the A5 logo in white on one of twelve moving backgrounds.
+Type **live** to see only these. Choose a color set or your own three colors below
+the cards, along with the speed and the size of the logo. Set the speed to zero for
+a still background. The motion pauses behind maximized and fullscreen windows, in
+Power Saver, on battery power and when animations are off or reduced. The lock
+screen keeps your chosen picture. Pick any picture to turn the live wallpaper off.
 
 The [split A5 mark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg) is white in the top bar. The 5 uses your accent color in Welcome, on the lock and unlock screens and in Settings. Before login, boot and sign-in use the default sunset orange. The system name stays **A5OS** in text and screen readers.
 

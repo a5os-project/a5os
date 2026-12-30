@@ -1,0 +1,10 @@
+vec2 b = abs(p) - vec2(0.13, 0.055);
+float d = length(max(b, 0.0));
+float ring = d / 0.074 - t * 0.16;
+float n = floor(ring), f = fract(ring);
+float tone = exp(-max(d, 0.0) * 2.3);
+col = mix(A, B, clamp(tone * 1.05 + 0.05 * sin(n * 2.4), 0.0, 1.0));
+col = mix(col, C, 0.55 * tone * tone);
+float open = smoothstep(0.0, 0.030, d);
+col *= 1.0 - 0.20 * exp(-f * 4.5) * open;
+col += 0.05 * C * exp(-(1.0 - f) * 16.0) * tone * open;

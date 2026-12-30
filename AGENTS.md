@@ -216,8 +216,9 @@ the installer logo, boot, unlock and sign-in free of release suffixes.
 information. The Debian build number is a separate value in `VERSION`.
 Leave internal artwork filenames alone unless all references move together.
 
-- [`artwork/horizon.py`](artwork/horizon.py) renders all three day and dusk
-  pairs at 3840 × 2160 and 3440 × 1440, plus the greeter artwork. Keep the
+- [`artwork/horizon.py`](artwork/horizon.py) renders every day and dusk
+  pair at 3840 × 2160 and 3440 × 1440, plus the greeter artwork. The letter
+  designs take their outline from the wordmark SVG. Keep the
   4K paths in the GNOME catalog and GSettings. The [Shell selector](display-manager/packaging/wallpaper.js)
   chooses the matching texture. Horizon at dusk is the default.
 - [`artwork/boot.py`](artwork/boot.py) uses the [wordmark SVG](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg)
@@ -294,11 +295,15 @@ Leave internal artwork filenames alone unless all references move together.
   change. Disconnect signals, destroy only added actors and restore native
   behavior on disable. Keep test observers out of packages.
 - The session also loads `shortcuts@a5os`, `overview@a5os`, `tiling@a5os`,
-  `switcher@a5os`, `osd@a5os` and `power@a5os`. Keep Mutter edge
+  `switcher@a5os`, `osd@a5os`, `power@a5os` and `backdrop@a5os`. Keep Mutter edge
   tiling disabled. The [lock decoration](tests/lock/README.md) runs only
   in unlock-dialog mode. Keep it alongside Lumen in the 92 schema override,
   since GNOME drops the session's mode list while locked. Never take over
   authentication or replace an explicit personal extension list.
+- `backdrop@a5os` draws the [live wallpaper](tests/backdrop/README.md), off until
+  someone picks it. Shell and the wallpaper picker load the same GLSL files from
+  `usr/share/a5os/live`, so check both after a change. Keep the timer stopped
+  whenever nothing visible moves, and measure on an integrated GPU.
 - GNOME turns all added extensions off when Shell fails within a minute of its
   start. Only a crash may do that, never a requested end, even if Shell is slow
   and has to be killed. The person is told and can undo it. Lumen is part of the
