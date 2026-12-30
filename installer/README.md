@@ -141,7 +141,8 @@ cleaned up before the next try. Restart
 normally, because setup does not replay the journal of a disk that was cut off.
 Afterwards delete `/boot/a5os.iso` and `/boot/grub/custom.cfg` from the old
 system. The initramfs reads the filesystem with `ro,noload` and changes nothing
-on it. Make the entry with the `disk-entry` of the same version as the ISO.
+on it. Make the entry with the `disk-entry` of the same version as the ISO. A computer
+that already runs A5OS from Btrfs needs a USB stick.
 
 ### Disk encryption
 
@@ -172,6 +173,36 @@ or stolen computer, not one that someone tampers with and returns.
   how much space is free, never what is stored.
 - Suspending keeps the key in memory. Power off for full protection.
 - Encryption cannot be added or removed without reinstalling.
+
+### File system
+
+The system is on Btrfs, so that it can be restored to an earlier state. Every
+installation has the same five subvolumes. They cannot be changed on an
+installed computer, and tools for snapshots rely on the names.
+
+| Subvolume | Mounted at | In a snapshot of the system |
+| --- | --- | --- |
+| `@` | `/` | Yes, with the kernels unless the disk is encrypted |
+| `@home` | `/home` | No. Personal files stay as they are |
+| `@log` | `/var/log` | No. The logs show what went wrong |
+| `@flatpak` | `/var/lib/flatpak` | No |
+| `@snapshots` | `/.snapshots` | No. Only root can open it |
+
+- All five are directly under the top level, which stays the default subvolume.
+  `/etc/fstab` and the kernel find them by name, for example
+  `rootflags=subvol=@`. A restore replaces `@` by renaming. Never mount one by
+  its number.
+- New files are compressed with zstd at level 1. Access times are not recorded.
+  SSDs receive discards in the background.
+- An encrypted disk keeps `/boot` on its own ext4 partition. The EFI partition
+  is at `/boot/efi` on every computer.
+- There is no swap partition and no swap file.
+- A subvolume inside `@` is empty in every snapshot. systemd would create some
+  by itself. The image contains those as ordinary directories, and setup stops
+  if it finds any other subvolume. `machinectl` and Docker's Btrfs driver can
+  still create their own later.
+
+Computers that were installed with ext4 keep it. Nothing converts them.
 
 ### Diskless UEFI preview
 
@@ -322,12 +353,23 @@ full test. The installer substitutes the fresh UUID and runs
 ### Packing
 
 [`pack-desktop.sh`](pack-desktop.sh) checks the root in an offline disposable
-overlay, then creates a private ext4 file just large enough for it and compares
+overlay. Then [`image/filesystem`](image/filesystem) makes a Btrfs image with
+the [five subvolumes](#file-system), just large enough for the desktop, in the
+pinned builder. `mkfs.btrfs` compresses the files with zstd at level 9, so setup
+writes less than half of their size. The script checks the filesystem and all its
+checksums, reads the kernel and initramfs back with GRUB's own code and compares
 the entire decompressed archive with the original. It stops if the desktop no
 longer fits the 32 GiB minimum disk. The
 Rust packer produces independent checksummed Zstandard frames with a bounded
 index. The console stores the complete digest, ordered SHA-256 digests for
 every 8 MiB range, account databases and boot digests.
+
+The same root gives an identical image. btrfs-progs takes all times from
+`SOURCE_DATE_EPOCH` and derives the internal UUIDs from one fixed template UUID.
+Setup gives each computer a new filesystem UUID. The template stays inside as the
+metadata UUID, and the UUIDs of the device and the five subvolumes are the same on
+every computer installed from one image. Linux tells such disks apart by the
+filesystem UUID.
 
 ### Test images
 
@@ -351,7 +393,7 @@ candidate and assembles the ISO. Layout of the medium:
 | --- | --- |
 | `live/vmlinuz`, `live/initrd` | Debian's signed kernel and the console's initramfs |
 | `live/filesystem.squashfs` | Console with the wizard and the desktop's digests |
-| `a5os/a5os.ext4.zst`, `.sha256` | Complete desktop image and its digest |
+| `a5os/a5os.btrfs.zst`, `.sha256` | Complete desktop image and its digest |
 | `a5os/*.packages.tsv`, `a5os.manifest` | Every package with version, archive and SHA-256 |
 | `a5os/packages.sha256`, `inputs.env`, `medium-id` | A5OS candidate, pinned inputs and the medium's ID |
 | `a5os/licenses/` | Firmware licenses |
@@ -370,7 +412,7 @@ If verification fails, setup stops even when the keyboard is idle. F10
 waits for any remaining checks. Packed images also supply a list of users
 and groups so the wizard can flag a login conflict before password entry.
 
-For packed ext4 the installer requires the
+For a packed image the installer requires the
 expected full-file digest and verifies every byte in parallel against the
 ordered range digests in the console. It validates the index, superblock,
 capacity and account names before writing. For SquashFS it checks the
@@ -381,12 +423,14 @@ Authenticate the entire ISO separately. On-media digests detect corruption
 and cannot establish who built the image.
 
 On a disk of its own the engine writes GPT with a 1 GiB FAT32 EFI System Partition and an
-ext4 root using the remaining disk. With encryption it adds a 2 GiB ext4
+Btrfs root using the remaining disk. With encryption it adds a 2 GiB ext4
 `/boot`, moves the kernel files there and puts the root filesystem inside LUKS2.
-The passphrase reaches cryptsetup only through standard input. For packed ext4, up to 12
+The passphrase reaches cryptsetup only through standard input. For a packed image, up to 12
 workers decode and write aligned blocks to the exclusive root partition.
-The installer flushes the image, assigns a new filesystem UUID, grows the
-filesystem and checks the installed tree. The default US English setup
+The installer flushes the image, assigns a new filesystem UUID, mounts the
+subvolumes, grows the filesystem and checks the installed tree. Growing also
+replaces the spare superblocks that an earlier Btrfs filesystem may have left
+64 MiB and 256 GiB into the partition. The default US English setup
 can reuse the offline package checks. Other settings run the full package
 and locale configuration. For SquashFS it extracts with four workers, a
 256 MiB cache budget and strict metadata checks. Both paths write UUID-based
@@ -410,7 +454,7 @@ no automatic login or password file. Installation diagnostics stay in
 `/run/a5os-installer/install.log` on private live storage.
 
 The progress bar measures the current operation in bytes. Verification
-measures the compressed file and copying measures the restored ext4 image.
+measures the compressed file and copying measures the restored image.
 The elapsed timer starts at F10 and continues through the remaining
 configuration, bootloader, account and disk flush steps.
 
@@ -433,6 +477,8 @@ python3 -I tests/provenance.py
 agent-job bash tests/vm.sh "$OUT"
 agent-job bash tests/vm.sh --encrypted "$OUT"
 agent-job bash tests/vm.sh --no-discard "$OUT"
+agent-job bash tests/vm.sh --packed "$OUT"
+agent-job bash tests/vm.sh --packed --encrypted "$OUT"
 agent-job bash tests/drivers.sh "$OUT"
 agent-job python3 -I tests/media.py "$ISO" "$WORK/media"
 agent-job python3 -I tests/beside.py "$ISO" "$WORK/beside" --build "$OUT" --neighbour "$OTHER"
@@ -453,7 +499,10 @@ It verifies cancellation and rejection of corrupted media before any write,
 deploys to one of two disposable disks, checks hard links, modes and account
 creation, then starts the installed disk with Secure Boot through GRUB.
 `--encrypted` also checks that discarding removes the files of an earlier
-system. `--no-discard` checks setup on a disk without that support.
+system. `--no-discard` checks setup on a disk without that support. `--packed`
+restores a filesystem image, as a real medium does, onto a 300 GiB disk with the
+superblocks of an older Btrfs. Without it setup unpacks the desktop file by file.
+Every run compares the subvolumes, mounts and boot entries.
 The fixture substitutes for the desktop, locale generation, initramfs and
 boot menu. It does not boot an installed desktop kernel.
 
@@ -483,13 +532,14 @@ appear by itself. Then it chooses the recovery entry of the boot menu, signs in 
 the text console, repairs the system with `sudo` and restarts to the desktop. Run it
 without `--encrypt` as well.
 
-`installed.py` encrypts a disk, signs in, rebuilds the initramfs, reinstalls the
-loader packages and changes the passphrase.
+`installed.py` encrypts a disk, signs in, compares the subvolumes and mounts,
+rebuilds the initramfs, reinstalls the loader packages and changes the passphrase.
 
 ### Time a full ISO
 
 Use a **trusted** bootable ISO, a disk-backed output directory, KVM, QEMU,
-Microsoft-enrolled OVMF, Tesseract, sfdisk and debugfs.
+Microsoft-enrolled OVMF, Tesseract, sfdisk, debugfs and the image builder's
+container, which reads the installed Btrfs disk with GRUB's code.
 The test requests elapsed microseconds and phase names over the guest
 serial port. No account data or command output goes to that channel.
 
