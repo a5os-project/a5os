@@ -250,31 +250,36 @@ notes. The builder embeds reviewed text in the desktop package’s
 Git history. The workflow never commits a draft, signs packages or changes
 a channel. Follow the normal publication and promotion steps below.
 
-## Publish an apps-only Testing update
+## Publish a Lumen or apps update to Testing
 
-For a compatible fix in Settings or another application in `a5os-apps`, keep
-the current Testing desktop and its other packages. Start from the verified,
-unexpired Testing archive. Append a positive revision to its **desktop**
-version, such as `0.19.0+debian14.3.6.1` for desktop build 3.6. Increment the
-last number for further app fixes on that desktop. Commit the new version and
-source pins. Use the same build and signing environments as for a full build.
+Use `--lumen-only` for compatible launcher, web app and dock changes.
+For Settings and the other applications in `a5os-apps`, substitute
+`--apps-only` and `dist/apps-only` throughout. Use a full build for changes
+that also need a new desktop package, such as a dock bridge change.
+
+Check the signed Testing index with `./a5os repo status`. Both packages
+share one sequence of point revisions on the current desktop. For example,
+after an apps update to 3.5.1 on desktop 3.5, use 3.5.2 for Lumen. Commit
+the new VERSION, reviewed notes and source pins before building. The Lumen
+build prepares only the pinned Lumen repository.
 
 ```sh
-./a5os build --apps-only
-cp dist/apps-only/SHA256SUMS first-apps
-./a5os build --apps-only
-cmp first-apps dist/apps-only/SHA256SUMS
-rm first-apps
-packages/sources.py --apps-only --packages dist/apps-only/SHA256SUMS "$root/source/$(./a5os version --public)"
+./a5os build --lumen-only
+cp dist/lumen-only/SHA256SUMS first-lumen
+./a5os build --lumen-only
+cmp first-lumen dist/lumen-only/SHA256SUMS
+rm first-lumen
+packages/sources.py --lumen-only --packages dist/lumen-only/SHA256SUMS "$root/source/$(./a5os version --public)"
 ```
 
 Check the package and sign the source inventory as for a full build. Use
-`./a5os repo publish --apps-only --root "$root" --signer "$signer"`. Check
-that only the `a5os-apps` paragraph changed and simulate the upgrade against
-the preceding Testing index. The signed release version tracks the new apps
-revision. Every other package keeps its existing version, pool and source
-offer. Keep the updated archive verifier on the upload and hosting machines,
-including for renewals. A later full release must exceed the point revision.
+`./a5os repo publish --lumen-only --root "$root" --signer "$signer"`. Check
+that only the `a5os-lumen` paragraph changed and simulate the upgrade against
+the preceding Testing index. The signed release version tracks the latest
+point revision. Every other package keeps its existing version, pool and
+source offer. Keep the updated archive verifier on the upload and hosting
+machines, including for renewals. A later full release must exceed the
+latest point revision.
 
 ## Publish a build
 
