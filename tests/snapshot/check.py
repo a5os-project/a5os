@@ -636,7 +636,7 @@ def limits(c):
         # A file that cannot be removed, and too little space.
         free = "$(( $(stat -f -c '%a*%S' /) / 1048576 ))"
         g.sh(f'{INSTALL} three=2; chattr +i /.snapshots/1/info; fallocate -l $(( {free} - 2900 ))M /home/filler; sync')
-        out = g.sh(f'timeout 50 {INSTALL} four=2; echo "exit $?"', 80)
+        out = g.sh(f'timeout 50 env {INSTALL} four=2; echo "exit $?"', 80)
         c.check('a snapshot that cannot be deleted does not stop APT', out.endswith('exit 0'), out[-300:])
         g.sh('chattr -i /.snapshots/1/info; rm /home/filler; sync')
         out = g.sh('timeout 60 a5os-snapshot prune; echo "exit $?"', 70)
@@ -654,7 +654,7 @@ menuentry 'Second system' {
 }
 END
 kernel=$(uname -r); line=$(grep -m1 vmlinuz-$kernel /boot/grub/grub.cfg)
-path=$(sed -E 's,.*linux[[:space:]]+(.*)/vmlinuz.*,\1,' <<<"$line"); arguments=$(sed -E 's,.*vmlinuz-[^ ]+ ,,' <<<"$line")
+path=$(sed -E 's,.*linux[[:space:]]+(.*)/vmlinuz.*,\\1,' <<<"$line"); arguments=$(sed -E 's,.*vmlinuz-[^ ]+ ,,' <<<"$line")
 boot=$(findmnt -no UUID -T /boot)
 sed -i "s,PATH,$path,g; s,KERNEL,$kernel,g; s|ARGUMENTS|$arguments|; s,BOOT,$boot," /etc/grub.d/40_custom
 chmod -x /etc/grub.d/30_uefi-firmware; echo GRUB_DEFAULT=2 >/etc/default/grub.d/98-test.cfg; update-grub 2>&1"""
