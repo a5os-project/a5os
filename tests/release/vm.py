@@ -35,7 +35,7 @@ class VM:
     worst = 0.0  # The highest value of stalled() while waiting for a guest, over all guests.
     loaded = True  # Only guests started below have this firmware. Others keep their own way.
 
-    def __init__(self, work, disk, *extra, iso=None, net=False, mem=4096, smp=4, secure=True, vga='virtio', layout='us'):
+    def __init__(self, work, disk, *extra, iso=None, net=False, mem=4096, smp=4, secure=True, vga='virtio', layout='us', more=()):
         self.keys, self.typed = LAYOUTS[layout]
         self.layout, self.wrong_console = layout, False
         self.work = Path(work); self.work.mkdir(parents=True, exist_ok=True)
@@ -59,6 +59,7 @@ class VM:
                      '-fw_cfg', 'name=opt/a5os/timing,string=1']
         for i, path in enumerate(extra):
             args += ['-drive', f'if=none,id=x{i},format=raw,file={path},readonly=on', '-device', f'virtio-blk-pci,drive=x{i},serial=EXTRA{i}']
+        args += more
         # The guest ends with its test, however that ends. A forgotten one slows down all others.
         libc = ctypes.CDLL(None)
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,

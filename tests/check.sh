@@ -31,6 +31,7 @@ finish() {
 start source env A5OS_TEST_CPUS=4 A5OS_TEST_MEMORY=3g tests/debian/run bash tests/debian/static
 start grub env A5OS_TEST_CPUS=2 A5OS_TEST_MEMORY=1g bash tests/grub.sh
 start stop bash tests/session-stop.sh
+start shutdown bash tests/shutdown.sh
 start splash env A5OS_TEST_CPUS=2 A5OS_TEST_MEMORY=1g tests/debian/run --root bash tests/splash.sh
 start browser env A5OS_TEST_CPUS=2 A5OS_TEST_MEMORY=3g tests/debian/run --root bash tests/browser.sh
 start kernels env A5OS_TEST_CPUS=2 A5OS_TEST_MEMORY=1g tests/debian/run --root bash tests/nvidia-kernels.sh
