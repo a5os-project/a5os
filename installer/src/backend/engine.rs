@@ -1,6 +1,7 @@
 //! Offline deployment from the verified, complete desktop filesystem.
 //! The installer service runs in private mount and network namespaces.
 mod beside;
+mod btrfs;
 mod crypt;
 pub(super) mod drivers;
 mod efi;
@@ -10,7 +11,7 @@ use super::{
     Contents, Disk, GIB, IMAGE, Outcome, PREFLIGHT, Phase, Place, Profile, RUNTIME, disks, inspect,
     output,
 };
-use crate::{image::Image, verify::Payload};
+use crate::{image::Image, keys::Keys, verify::Payload};
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -51,13 +52,13 @@ fn check_source(root: &Path, login: &str, packed: bool) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound),
         "Desktop image contains a machine-specific Braille API key."
     );
-    // mkfs.ext4 creates its own lost+found. Reject a conflicting payload
-    // before partitioning instead of forcing an overwrite during extraction.
+    // Setup creates the place for snapshots itself, for a packed image right
+    // before this check. Reject a conflicting payload before partitioning.
     ensure!(
         packed
-            || matches!(root.join("lost+found").symlink_metadata(),
+            || matches!(root.join(".snapshots").symlink_metadata(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound),
-        "Omit lost+found from the desktop image."
+        "Omit .snapshots from the desktop image."
     );
 
     for path in [
@@ -83,7 +84,9 @@ fn check_source(root: &Path, login: &str, packed: bool) -> Result<()> {
         "usr/sbin/chpasswd",
         "usr/sbin/locale-gen",
         "usr/sbin/update-locale",
-        "var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop",
+        // Answers links until someone installs a browser from Flathub.
+        "usr/share/applications/org.chromium.Chromium.desktop",
+        "var/lib/flatpak/repo/config",
         "etc/shadow",
         "etc/group",
         "etc/passwd",
@@ -455,16 +458,16 @@ impl Engine {
         place: &Place,
         user: &Profile,
         image: Option<&Image>,
-        passphrase: Option<Zeroizing<String>>,
+        keys: Option<Keys>,
         status: &mut impl FnMut(Phase),
     ) -> Result<(Partitions, Vec<File>)> {
-        let encrypt = passphrase.is_some();
+        let encrypt = keys.is_some();
         let parts = match place {
             Place::WholeDisk { empty } => self.erase(disk, *empty, encrypt, image.is_some())?,
             Place::Beside { space, .. } => self.join(disk, space, encrypt)?,
         };
-        let root = match passphrase {
-            Some(passphrase) => self.encrypt(&parts.root, &passphrase)?,
+        let root = match keys {
+            Some(keys) => self.encrypt(&parts.root, &keys)?,
             None => parts.root.clone(),
         };
         let root_fs = if let Some(image) = image {
@@ -482,25 +485,30 @@ impl Engine {
             let workers = std::thread::available_parallelism()?.get();
             image.restore(&out, workers)?;
             drop(out);
-            self.run("tune2fs", &["-U", "random", &root], None)?;
-            self.run("resize2fs", &[&root], None)?;
-            self.mount(&["-t", "ext4", &root], TARGET)?;
+            self.identify(&root)?;
+            self.mount_system(&root)?;
+            // Before the first write, as below.
             let root_fs = File::open(TARGET)?;
+            self.grow()?;
             check_source(Path::new(TARGET), &user.login, true)?;
             root_fs
         } else {
             self.recheck()?;
-            self.run("mkfs.ext4", &["-q", &root], None)?;
-            self.mount(&["-t", "ext4", &root], TARGET)?;
+            self.format(&root)?;
+            self.mount_system(&root)?;
             // Keep a descriptor from before the first write on each filesystem
             // so syncfs reports delayed writeback errors for the entire install.
+            // All subvolumes belong to the same one.
             let root_fs = File::open(TARGET)?;
             status(Phase::Copy);
-            // Extract the verified image in parallel to the new filesystem.
-            // Never overwrite existing files or ignore a metadata error.
+            // Extract the verified image in parallel to the new filesystem. It
+            // holds nothing but the places where the subvolumes are mounted,
+            // which take on the image's modes and owners. Never ignore a
+            // metadata error.
             self.run(
                 "unsquashfs",
                 &[
+                    "-force",
                     "-strict-errors",
                     "-no-progress",
                     "-processors",
@@ -516,7 +524,7 @@ impl Engine {
             root_fs
         };
         let mut filesystems = vec![root_fs];
-        let mut fstab = format!("UUID={} / ext4 defaults 0 1\n", uuid(&root)?);
+        let mut fstab = btrfs::fstab(&uuid(&root)?);
         if let Some(boot) = &parts.boot {
             filesystems.push(self.separate_boot(boot)?);
             fstab += &format!("UUID={} /boot ext4 defaults 0 2\n", uuid(boot)?);
@@ -671,11 +679,11 @@ impl Engine {
         }
         // The template describes a disk without a separate /boot or LUKS.
         let template = source.join("grub.cfg.in");
+        let id = uuid(&parts.root)?;
         if generic && !encrypted && source == Path::new(PREFLIGHT) && template.is_file() {
-            let root = uuid(&parts.root)?;
             let menu = fs::read_to_string(template)?;
             ensure!(
-                menu.contains("root=UUID=@A5OS_ROOT_UUID@"),
+                btrfs::starts_from(&menu, Some("@A5OS_ROOT_UUID@")),
                 "Invalid GRUB template."
             );
             File::options()
@@ -683,14 +691,23 @@ impl Engine {
                 .write(true)
                 .mode(0o600)
                 .open(format!("{TARGET}/boot/grub/grub.cfg"))?
-                .write_all(menu.replace("@A5OS_ROOT_UUID@", &root).as_bytes())?;
+                .write_all(menu.replace("@A5OS_ROOT_UUID@", &id).as_bytes())?;
             self.target(&["grub-script-check", "/boot/grub/grub.cfg"])?;
         } else {
+            if !encrypted {
+                // GRUB names the filesystem by its UUID only once udev knows it.
+                // The kernel can number the disks differently on the next start.
+                let link = format!("/dev/disk/by-uuid/{id}");
+                self.run("udevadm", &["wait", "--timeout=30", &link], None)?;
+            }
             self.target(&["update-grub"])?;
         }
+        let menu = fs::read_to_string(format!("{TARGET}/boot/grub/grub.cfg"))?;
+        ensure!(
+            btrfs::starts_from(&menu, (!encrypted).then_some(&id)),
+            "The boot menu cannot start this system."
+        );
         if encrypted {
-            let id = uuid(&parts.root)?;
-            let menu = fs::read_to_string(format!("{TARGET}/boot/grub/grub.cfg"))?;
             ensure!(
                 menu.contains(&format!("{} splash", crypt::unlock_argument(&id))),
                 "The boot menu cannot unlock this disk."
@@ -774,7 +791,7 @@ pub(super) fn deploy(
     place: &Place,
     user: &Profile,
     hash: &str,
-    passphrase: Option<Zeroizing<String>>,
+    keys: Option<Keys>,
     payload: Payload,
     status: impl FnMut(Phase),
 ) -> Result<Outcome> {
@@ -790,7 +807,7 @@ pub(super) fn deploy(
         driver: false,
         old_data: false,
     };
-    let result = engine.deploy(disk, place, user, hash, passphrase, payload, status);
+    let result = engine.deploy(disk, place, user, hash, keys, payload, status);
     if result.is_err() && engine.joined.is_some() {
         let undone = engine.unmount().and_then(|()| engine.withdraw());
         return result.context(if undone.is_ok() {
@@ -810,13 +827,13 @@ impl Engine {
         place: &Place,
         user: &Profile,
         hash: &str,
-        passphrase: Option<Zeroizing<String>>,
+        keys: Option<Keys>,
         payload: Payload,
         mut status: impl FnMut(Phase),
     ) -> Result<Outcome> {
-        let limit = capacity(disk, place, passphrase.is_some());
+        let limit = capacity(disk, place, keys.is_some());
         let (source, packed) = match &payload {
-            Payload::Ext4(image) => {
+            Payload::Packed(image) => {
                 ensure!(
                     image.size() < limit,
                     "Insufficient disk space for the desktop."
@@ -832,8 +849,7 @@ impl Engine {
             }
         };
         status(Phase::Partition);
-        let (parts, filesystems) =
-            self.partition(disk, place, user, packed, passphrase, &mut status)?;
+        let (parts, filesystems) = self.partition(disk, place, user, packed, keys, &mut status)?;
         status(Phase::Configure);
         self.configure(user, packed.is_some())?;
         let code = self.graphics()?;
@@ -841,6 +857,7 @@ impl Engine {
         self.boot(user, source, place, &parts)?;
         status(Phase::Account);
         self.account(user, hash)?;
+        self.check_layout()?;
         status(Phase::Sync);
         for filesystem in filesystems {
             rustix::fs::syncfs(filesystem).context("Failed to sync the installed system")?;
@@ -987,15 +1004,15 @@ mod tests {
         fs::create_dir(&tmp).unwrap();
         assert!(ubuntu_free(&tmp));
         assert!(check_source(&tmp, "mira", false).is_err());
-        let lost = tmp.join("lost+found");
-        symlink("missing", &lost).unwrap();
+        let place = tmp.join(".snapshots");
+        symlink("missing", &place).unwrap();
         assert!(
             check_source(&tmp, "mira", false)
                 .unwrap_err()
                 .to_string()
-                .contains("lost+found")
+                .contains(".snapshots")
         );
-        fs::remove_file(lost).unwrap();
+        fs::remove_file(place).unwrap();
         for path in [
             "usr/bin/snap",
             "usr/lib/systemd/system/snapd.socket",

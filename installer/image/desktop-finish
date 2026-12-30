@@ -7,45 +7,14 @@ here=$(dirname "$(realpath "$0")")
 run() { chroot "$root" "$@"; }
 a5os() { run /usr/bin/python3 -I "/usr/share/a5os/$1.py" "${@:2}"; }
 stage=$root/tmp/a5os-build
-standin=false
-if compgen -G '/debs/a5os-standin_*.deb' >/dev/null; then standin=true; fi
 shopt -s nullglob
 driver=(/debs/a5os-nvidia_*.deb)
 
-# Flatpak picks graphics runtimes for the computer it runs on. Show it none,
-# so the image does not depend on the build machine. An installed system adds
-# its own with the first update. It only looks for names, so hide the parents.
-# The sandbox around its hooks also needs a root that is a mount of its own.
-view=$(mktemp -d)
-mount --rbind "$root" "$view"
-mount --make-rslave "$view"
-mount -t tmpfs -o ro tmpfs "$view/sys/module"
-mount -t tmpfs -o ro tmpfs "$view/sys/bus/pci/devices"
-mount -t tmpfs -o ro tmpfs "$view/sys/class/drm"
-mount --bind /dev/null "$view/proc/modules"
-if [[ -d $view/proc/driver/nvidia ]]; then mount -t tmpfs -o ro tmpfs "$view/proc/driver/nvidia"; fi
-# Leave out translations for every language. Without the setting, the first
-# update on an installed system adds the ones its users need.
-chroot "$view" flatpak config --system --set languages en
-status=0
-chroot "$view" env FLATPAK_GL_DRIVERS=default /usr/bin/python3 -I /usr/share/a5os/browser.py apply || status=$?
-chroot "$view" flatpak config --system --unset languages
-umount --recursive --lazy "$view"
-rmdir "$view"
-(( ! status )) || exit "$status"
-if ! $standin; then
-    run flatpak list --system --columns=ref >"$stage/flatpaks"
-    if grep -iE 'nvidia|VAAPI|intel' "$stage/flatpaks" >&2; then
-        echo 'Flatpak chose runtimes for the build machine' >&2
-        exit 1
-    fi
-    grep -q . "$root/var/lib/flatpak/exports/share/applications/mimeinfo.cache" ||
-        { echo 'The browser is not registered. A Flatpak hook failed.' >&2; exit 1; }
-fi
+# Prepare Flathub without a network, so nothing can come from it. The image has
+# no Flatpaks, because their corresponding source is incomplete. provenance.py
+# enforces that. People install a browser from Welcome.
+unshare --net chroot "$root" /usr/bin/python3 -I /usr/share/a5os/browser.py remote
 a5os browser verify
-install -m755 "$here/flatpaks.py" "$stage/flatpaks.py"
-run /usr/bin/python3 -I /tmp/a5os-build/flatpaks.py /tmp/a5os-build/records
-cp "$stage"/records/*.tsv /work/lists/
 for tool in identity dock; do a5os "$tool" verify; done
 for tool in check-harbor check-apps; do a5os "$tool"; done
 run apt-get check
@@ -75,11 +44,23 @@ version=$(basename "$root"/usr/lib/modules/*)
 [[ -d $root/usr/lib/modules/$version ]]
 run dracut --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-$version" "$version"
 run lsinitrd "/boot/initrd.img-$version" >"$stage/initramfs"
-for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko nvme.ko ahci.ko vmd.ko \
+for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko btrfs.ko nvme.ko ahci.ko vmd.ko \
             virtio_blk.ko usbhid.ko i2c-hid-acpi.ko plymouthd usr/share/X11/xkb/rules/evdev; do
     grep -q -- "$need" "$stage/initramfs" || { echo "Early boot is missing $need" >&2; exit 1; }
 done
 (cd "$root" && sha256sum "boot/vmlinuz-$version" "boot/initrd.img-$version" >usr/share/a5os/generic-initramfs.sha256)
+
+# systemd makes a missing directory of these kinds a Btrfs subvolume, and a
+# snapshot of the system leaves out the contents of any subvolume inside it.
+# The last two belong to systemd-container, which someone may add later.
+{
+    run systemd-tmpfiles --cat-config | awk '$1 ~ /^[vqQ]/ { print $2, $3 }'
+    printf '%s 0700\n' /var/lib/machines /var/lib/portables
+} >"$stage/directories"
+while read -r path mode; do
+    [[ $path == /* && $path != *[%*?]* && $mode =~ ^[0-7]{3,4}$ ]] || { echo "Unexpected directory $path $mode" >&2; exit 1; }
+    [[ -d $root$path ]] || install -d -m "$mode" "$root$path"
+done <"$stage/directories"
 
 # A separate offline repository for computers with a supported NVIDIA card:
 # NVIDIA's unmodified packages, our module and what Debian adds to this exact

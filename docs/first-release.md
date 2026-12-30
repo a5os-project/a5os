@@ -49,7 +49,8 @@ if the new candidate does not have a higher version.
   hard disks cannot do it at all.
 - [ ] **7. Encrypted disks over time.** Wrong passphrase, `~` and `^` on a
   layout with dead keys, a long wait at the
-  prompt, a rebuilt boot image, a kernel update and a changed passphrase.
+  prompt, a rebuilt boot image, a kernel update and a changed passphrase. The
+  recovery key from setup still unlocks after all of them.
 - [ ] **8. Sign-in and lock.** A session started without the A5OS lock screen is
   refused. Two accounts, wrong password, Escape, idle lock,
   sleep and wake, and a GNOME Shell version nobody has reviewed.
@@ -98,7 +99,7 @@ The tests now recognize the Starship console, a truncated notification
 title and variable spacing in a prompt. The double interruption passed
 with fewer VMs running. An encrypted recovery restart timed out once at
 the splash screen and passed on a fresh VM with the same timeout. The
-intermittent restart delay below remains open. These are VM results.
+restart delay below may explain it. These are VM results.
 Recheck the offline NVIDIA tools on the release image and complete the
 hardware and distribution checks before publishing.
 
@@ -117,10 +118,24 @@ Second candidate:
   that or with an X11 program open. A third candidate follows because of it. The
   natural checks `early-off`, `early-reboot` and `early-logout` pass here too, so only
   `early-slow-off` and `early-slow-logout`, which force it, prove the guard.
-- **Open: some restarts take 90 seconds longer.** 2 of 18 from the desktop, at 95 and
-  about 90 seconds, one more at 13. All services had stopped after about a second. It
-  is not known whether the last phase waits for a program or the virtual firmware
-  hangs.
+- **Some restarts took 90 seconds longer.** 2 of 18 from the desktop, at 95 and about
+  90 seconds, one more at 13. On Build 3.3 one of 33 took 92 seconds, and the console
+  named the cause: `systemd-shutdown` waited for `brltty`, the braille service.
+  Debian's unit is never stopped at shutdown, and brltty can miss its own wake-up
+  while it ends. A5OS now stops it like other services, with a limit of 3 seconds.
+  `tests/shutdown.sh` and `tests/restart-vm.py` force the fault. In 69 random
+  restarts with the fix brltty never ran until the end. The 13 seconds are not
+  explained.
+- **`systemd-hostnamed` could cost 90 seconds too.** Seen once in 102 restarts,
+  after the host had frozen the virtual machine for a minute. The service was ending
+  because nobody used it, and waited for D-Bus without a limit when the restart
+  began. The fault is in systemd. A5OS now stops it after 10 seconds, shown in a
+  container with a frozen D-Bus and not yet in a restart of the whole system. Virtual
+  machines on an overloaded computer can also need minutes by themselves, so read the
+  journal before blaming a restart on A5OS.
+- **A restart in the first seconds after sign-in can wait 60 seconds.** GNOME gives
+  every part of the session one second to answer. If its power service is still
+  starting, a dialog counts down from 60, with a button to restart at once.
 - `a5os-shell-check` checked the lock's files while the repair after a power cut
   was replacing them, failed and stayed off until the next start. Two of five power
   cut checks. The updates themselves finished in all five.
@@ -243,7 +258,7 @@ system is a source only.
 ## Release
 
 - [x] **18. Hosting.** Both signed channels are live under `https://apt.a5os.dev/debian`.
-- [ ] **18a. Media.** Collect corresponding source for the preinstalled Flatpaks or omit them. Sign the final ISO checksums and verify every download.
+- [ ] **18a. Media.** The image contains no Flatpaks, and its build fails if one returns. An offline installation therefore starts without a browser. Sign the final ISO checksums and verify every download.
 - [ ] **19. Honest limits.** Never resizes another system, password sign-in only, no upgrade
   from 0.18. Offer a backup app or recommend one, since moving depends on it.
 - [ ] **20. Say that forky is unfinished.** Debian freezes on 15 March, 15 April
@@ -293,15 +308,20 @@ are the assumptions I trust least. **Confirmed** means I checked the code.
    backtick typed as a dead key followed by Space. Danish and many other layouts
    work that way. Whether the startup prompt and sign-in compose them the same
    way is untested. I only tested `+` on a Danish keyboard.
-9. **Weak passphrases pass.** The only rule is eight characters, so `aaaaaaaa`
-   is accepted.
+9. **Weak passphrases.** Fixed since. Setup estimates how many guesses a passphrase
+   takes and compares it with the login, the name and the computer. It knows only
+   English words. Of other languages it refuses single words, but not a well-known
+   sentence.
 10. **The boot files are not protected.** Secure Boot does not cover the
     initramfs on `/boot`. Someone with repeated access can replace it and
     capture the passphrase. The guide says so. The installer screen does not.
 11. **Argon2 is tuned on the machine during setup.** Unlocking after moving the
     disk to a computer with much less memory is untested.
-12. **Memory hygiene is best effort.** Buffers are cleared on drop. Copies in
-    the terminal, pipes and kernel are not.
+12. **Memory hygiene is best effort.** Setup clears every block up to 64 KiB when it
+    frees it, which covers the strength estimate and the screen. Copies in the
+    terminal, pipes and the kernel are not cleared.
+12a. **The recovery key exists once, on paper.** Setup checks two of its eight groups.
+    A mistake in the others shows only when someone needs the key.
 
 ### Updates and operations
 

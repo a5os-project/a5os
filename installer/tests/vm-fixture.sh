@@ -28,9 +28,39 @@ for layout in us dk; do test -s "$live/usr/lib/a5os-installer/keymaps/$layout.km
 printf '#!/bin/sh\nexit 0\n' >"$live/usr/bin/systemctl.fixture"
 chmod 755 "$live/usr/bin/systemctl.fixture"
 mv "$live/usr/bin/systemctl.fixture" "$live/usr/bin/systemctl"
-if [[ $ENCRYPTED == true ]]; then touch "$live/encrypted"; fi
+if [[ $ENCRYPTED == true ]]; then
+    touch "$live/encrypted"
+    # Setup holds both secrets whenever it starts this tool. Keep what every
+    # process shows to others at that moment, and look for them afterwards.
+    mv "$live/usr/sbin/cryptsetup" "$live/usr/sbin/cryptsetup.real"
+    cat >"$live/usr/sbin/cryptsetup" <<'WATCH'
+#!/bin/sh
+for process in /proc/[0-9]*; do
+    # Only this test's own shell has the passphrase in its script.
+    grep -qa A5OS_GUEST_OK "$process/cmdline" || cat "$process/cmdline" "$process/environ"
+done >>/run/visible 2>/dev/null
+exec /usr/sbin/cryptsetup.real "$@"
+WATCH
+    # The first filesystem goes away right after encryption. The recovery key has
+    # to be gone from setup's memory by then, long before the closing page.
+    mv "$live/usr/bin/umount" "$live/usr/bin/umount.real"
+    cat >"$live/usr/bin/umount" <<'MEMORY'
+#!/bin/sh
+if grep -qa a5os-installer/wizard "/proc/$PPID/cmdline" && test ! -e /run/memory; then
+    while read -r range mode _; do
+        case $mode in rw*) ;; *) continue ;; esac
+        from=$((0x${range%-*} / 4096))
+        dd if="/proc/$PPID/mem" bs=4096 skip="$from" count="$((0x${range#*-} / 4096 - from))"
+    done <"/proc/$PPID/maps" >/run/memory 2>/dev/null
+fi
+exec /usr/bin/umount.real "$@"
+MEMORY
+    chmod 755 "$live/usr/sbin/cryptsetup" "$live/usr/bin/umount"
+fi
 if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
-mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
+console_image() {
+    mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
+}
 
 # A tiny initramfs mounts that console the way live-boot does. The full ISO
 # test covers live-boot itself. Number the modules in their loading order.
@@ -112,10 +142,24 @@ if test -e /encrypted; then
     test "$(blkid -p -s TYPE -o value "$1")" = crypto_LUKS
     cryptsetup luksDump "$1" | grep -q "argon2id"
     cryptsetup luksDump "$1" | grep -q "allow-discards"
+    echo A5OS_NEEDS_RECOVERY
+    read -r recovery
+    test "${#recovery}" = 39
+    # The passphrase has the slow slot. Both work without the other one.
+    cryptsetup luksDump "$1" | grep -A8 "^  0: luks2" | grep -q "argon2id"
+    cryptsetup luksDump "$1" | grep -A8 "^  1: luks2" | grep -q "pbkdf2"
+    cryptsetup luksDump "$1" | grep -A1 "0: systemd-recovery" | grep -Eq "Keyslot: +1$"
+    test "$(cryptsetup luksDump "$1" | grep -c "^  [0-9]*: luks2")" = 2
+    printf %s "$recovery" | cryptsetup open --test-passphrase --key-slot=1 --key-file=- "$1"
+    printf %s "vault-fixture-pass" | cryptsetup open --test-passphrase --key-slot=0 --key-file=- "$1"
+    for wrong in "${recovery}x" "${recovery%?}" "$recovery vault-fixture-pass"; do
+        if printf %s "$wrong" | cryptsetup open --test-passphrase --key-file=- "$1"; then exit 1; fi
+    done
     grep -Eq "Discarded /dev/vd[a-z] before|cannot discard" /run/a5os-installer/install.log
     if printf %s "vault-fixture-passx" | cryptsetup open --key-file=- "$1" test; then exit 1; fi
     printf %s "vault-fixture-pass" | cryptsetup open --key-file=- "$1" test
-    mount /dev/mapper/test /tmp
+    root=/dev/mapper/test
+    mount -t btrfs -o subvol=/@ $root /tmp
     # The kernel belongs on /boot alone, with no copy left underneath it.
     test -z "$(ls -A /tmp/boot)"
     mount "${disk}2" /tmp/boot
@@ -124,16 +168,56 @@ if test -e /encrypted; then
     test "$(cat /tmp/etc/crypttab)" = "a5os-root UUID=$id none luks,discard"
     grep -q "rd.luks.name=$id=a5os-root splash" /tmp/boot/grub/grub.cfg
     grep -q "^UUID=$(blkid -p -s UUID -o value "${disk}2") /boot ext4" /tmp/etc/fstab
-    if grep -q "vault-fixture" /run/a5os-installer/install.log; then exit 1; fi
+    # Neither secret in the log, in a process list or on the target.
+    grep -qa "luksAddKey" /run/visible
+    half=${recovery%-*-*-*-*}
+    test "${#half}" = 19
+    for secret in "vault-fixture" "$half" "${recovery#"$half-"}"; do
+        if grep -qaF -e "$secret" /run/a5os-installer/install.log /run/visible; then exit 1; fi
+        if grep -rqaF -e "$secret" /tmp; then exit 1; fi
+    done
+    grep -qa "a5os-root" /run/memory
+    for secret in "$half" "${recovery#"$half-"}"; do
+        if grep -qaF -e "$secret" /run/memory; then exit 1; fi
+    done
 else
     set -- /dev/vd?2
     test "$#" = 1 && test -b "$1"
     disk=${1%2}
-    test ! -e "${disk}3" && test ! -e /tmp/etc/crypttab
-    mount "$1" /tmp
+    test ! -e "${disk}3"
+    root=$1
+    mount -t btrfs -o subvol=/@ $root /tmp
+    test ! -e /tmp/etc/crypttab
 fi
+id=$(blkid -p -s UUID -o value $root)
+# Everything that belongs to another subvolume leaves an empty place in @.
+for place in home var/log var/lib/flatpak .snapshots; do
+    test -d /tmp/$place && test -z "$(ls -A /tmp/$place)"
+done
+while read -r name place; do
+    echo "UUID=$id $place btrfs noatime,compress=zstd:1,subvol=/$name 0 0"
+done >/run/layout <<LAYOUT
+@ /
+@home /home
+@log /var/log
+@flatpak /var/lib/flatpak
+@snapshots /.snapshots
+LAYOUT
+grep " btrfs " /tmp/etc/fstab | cmp - /run/layout
+while read -r _ place _ options _; do
+    test "$place" = / || mount -t btrfs -o "$options" $root "/tmp$place"
+done </run/layout
+test -d /tmp/home/mira && test -e /tmp/var/lib/flatpak/repo/config
+test "$(stat -c "%a %u %g" /tmp/.snapshots)" = "700 0 0" && test -z "$(ls -A /tmp/.snapshots)"
+btrfs subvolume list /tmp | cut -d" " -f5- | sort >/run/found
+printf "top level 5 path %s\n" @ @flatpak @home @log @snapshots | cmp - /run/found
+btrfs subvolume get-default /tmp | grep -q "^ID 5 "
+# Setup grew the image to the whole partition, down to a multiple of 4 KiB.
+bytes=$(blockdev --getsize64 $root)
+btrfs inspect-internal dump-super $root | grep -q "^total_bytes[[:space:]]*$((bytes / 4096 * 4096))$"
 udevadm info --query=property --name "$disk" | grep -q "TEST-0001"
 grep -q "^UUID=.* /boot/efi vfat" /tmp/etc/fstab
+grep "^[[:space:]]*linux[[:space:]]" /tmp/boot/grub/grub.cfg | grep -q "rootflags=subvol=@ "
 grep -q "^mira:" /tmp/etc/passwd
 grep -q "^mira:[$]6[$]" /tmp/etc/shadow
 grep -q "forky-security" /tmp/etc/apt/sources.list.d/debian.sources
@@ -146,6 +230,7 @@ for file in debian/shimx64.efi debian/grubx64.efi debian/mmx64.efi debian/grub.c
             BOOT/BOOTX64.EFI BOOT/fbx64.efi; do
     test -s "/tmp/boot/efi/EFI/$file" || { echo "Missing $file"; ls -R /tmp/boot/efi; exit 1; }
 done
+if test ! -e /encrypted; then grep -q "^set prefix=.*/@/boot/grub" /tmp/boot/efi/EFI/debian/grub.cfg; fi
 tr -d "\000" </tmp/boot/efi/EFI/debian/BOOTX64.CSV | grep -q "^shimx64.efi,A5OS,,"
 cmp /tmp/boot/efi/EFI/BOOT/BOOTX64.EFI /tmp/usr/lib/shim/shimx64.efi.signed
 cmp /tmp/boot/efi/EFI/debian/grubx64.efi /tmp/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed
@@ -158,7 +243,18 @@ if test ! -e /benchmark; then
 fi
 if grep -q "tinykey" /run/a5os-installer/install.log; then exit 1; fi
 if test -e /encrypted; then umount /tmp/boot; fi
-umount /tmp
+umount /tmp/.snapshots /tmp/var/lib/flatpak /tmp/var/log /tmp/home /tmp
+btrfs check --readonly --check-data-csum $root
+if test -d /usr/lib/a5os-installer/desktop; then
+    # A new identity. The one from the image stays inside, and no copy of the
+    # superblock is left from the filesystem that used the partition before.
+    template=a5050000-0000-4000-8000-000000000000
+    test "$id" != $template
+    btrfs inspect-internal dump-super -a $root >/run/supers
+    test "$(grep -c "^superblock: bytenr=" /run/supers)" = 3
+    test "$(grep -c "^fsid[[:space:]]*$id" /run/supers)" = 3
+    test "$(grep -c "^metadata_uuid[[:space:]]*$template" /run/supers)" = 3
+fi
 if test -e /encrypted; then cryptsetup close test; fi
 echo A5OS_GUEST_OK
 ' || { busybox echo A5OS_GUEST_FAILED; busybox tail -n 40 /new/run/a5os-installer/install.log
@@ -172,14 +268,18 @@ chmod 755 "$ram/init" "$ram/modprobe"
 cp /work/boot/vmlinuz "$tmp/vmlinuz"
 
 echo A5OS >"$iso/.disk/a5os-installer"
-echo 'version: 2
-sources: [{default: true, id: a5os, type: fsimage, path: a5os.squashfs, variant: desktop}]' >"$iso/a5os/install-sources.yaml"
 payload=$iso/a5os/a5os.squashfs
+if [[ $PACKED == true ]]; then payload=$iso/a5os/a5os.btrfs.zst; fi
+echo "version: 2
+sources: [{default: true, id: a5os, type: fsimage, path: ${payload##*/}, variant: desktop}]" >"$iso/a5os/install-sources.yaml"
 make_iso() { xorriso -as mkisofs -follow-links -iso-level 3 -quiet -R -V "$1" -o "$2" "$iso"; }
-echo corrupt >"$payload"
-printf '%064d\n' 0 >"$payload.sha256"
-make_iso A5OS_BAD "$tmp/bad.iso"
-rm "$payload" "$payload.sha256"
+if [[ $PACKED == false ]]; then
+    console_image
+    echo corrupt >"$payload"
+    printf '%064d\n' 0 >"$payload.sha256"
+    make_iso A5OS_BAD "$tmp/bad.iso"
+    rm "$payload" "$payload.sha256"
+fi
 if [[ -n $CANDIDATE ]]; then
     ln -s /candidate/desktop "$payload"
     cp /candidate/checksum "$payload.sha256"
@@ -201,7 +301,7 @@ mkdir -p "$desktop"/{etc/{default,apt/sources.list.d},run,tmp,usr/{bin,sbin,lib}
 for name in bin sbin lib; do ln -s "usr/$name" "$desktop/$name"; done
 if [[ -L $desktop_root/lib64 ]]; then ln -s "$(readlink "$desktop_root/lib64")" "$desktop/lib64"; fi
 mkdir -p "$desktop/usr/lib64"
-binaries /usr/sbin/{grub-install,grub-probe,useradd,chpasswd} /usr/bin/{bash,cat,true}
+binaries /usr/sbin/{grub-install,grub-probe,useradd,chpasswd} /usr/bin/{bash,cat,cut,grub-mkrelpath,true}
 ln -s bash "$desktop/usr/bin/sh"
 (cd "$desktop_root" && cp -a --parents usr/lib/grub/{x86_64-efi,x86_64-efi-signed} usr/lib/shim usr/share/zoneinfo/Etc/UTC \
     usr/share/zoneinfo/UTC etc/login.defs etc/apt/sources.list.d/debian.sources etc/apt/sources.list.d/a5os.sources \
@@ -210,10 +310,10 @@ ln -s /proc/mounts "$desktop/etc/mtab"
 echo 'root:x:0:0:root:/root:/bin/bash' >"$desktop/etc/passwd"
 printf '%s\n' 'root:x:0:' 'adm:x:4:' 'sudo:x:27:' >"$desktop/etc/group"
 echo 'root:!:19000:0:99999:7:::' >"$desktop/etc/shadow"
-mkdir -p "$desktop"/{usr/lib/a5os-greeter,usr/share/a5os,var/lib/flatpak/exports/share/applications,usr/lib/modules}
+mkdir -p "$desktop"/{usr/lib/a5os-greeter,usr/share/{a5os,applications},var/lib/flatpak/repo,usr/lib/modules}
 mkdir "$desktop/usr/lib/modules/$version"
 touch "$desktop"/usr/bin/{harbor,flatpak,a5os-software,gnome-firmware} "$desktop"/usr/share/a5os/{browser,updates}.py \
-    "$desktop/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+    "$desktop/usr/share/applications/org.chromium.Chromium.desktop" "$desktop/var/lib/flatpak/repo/config"
 chmod 640 "$desktop/etc/login.defs"
 ln "$desktop/etc/login.defs" "$desktop/etc/login.copy"
 echo fixture >"$desktop/usr/lib/modules/$version/modules.dep"
@@ -230,6 +330,11 @@ cat >"$desktop/usr/sbin/update-grub" <<'GRUB'
 GRUB_CMDLINE_LINUX=
 for file in /etc/default/grub.d/*.cfg; do if [ -e "$file" ]; then . "$file"; fi; done
 echo "# $GRUB_CMDLINE_LINUX" >/boot/grub/grub.cfg
+# The words that Debian's 10_linux writes for a Btrfs root.
+root=$(grub-probe --target=fs_uuid /)
+echo "menuentry A5OS {
+    linux $(grub-mkrelpath /boot)/vmlinuz root=UUID=$root ro rootflags=subvol=$(grub-mkrelpath / | cut -c2-) $GRUB_CMDLINE_LINUX quiet
+}" >>/boot/grub/grub.cfg
 cat >>/boot/grub/grub.cfg <<'CFG'
 serial --speed=115200
 terminal_output serial
@@ -239,6 +344,41 @@ halt
 CFG
 GRUB
 chmod 755 "$desktop/usr/sbin/update-grub"
+if [[ $PACKED == true ]]; then
+    # The same steps as pack-desktop.sh, on a root small enough to split by hand.
+    layout=$tmp/layout
+    mkdir -p "$layout" "$desktop/var/log"
+    mkdir -m 700 "$layout/@snapshots"
+    for part in @home:home @log:var/log @flatpak:var/lib/flatpak; do
+        mv "$desktop/${part#*:}" "$layout/${part%%:*}"
+        mkdir "$desktop/${part#*:}"
+    done
+    mv "$desktop" "$layout/@"
+    "$source/image/filesystem" "$layout" "$tmp/root.btrfs"
+    checks=$live/usr/lib/a5os-installer/desktop
+    mkdir -p "$checks"/{etc,usr/share/a5os}
+    for file in etc/passwd etc/group usr/share/a5os/generic-initramfs.sha256; do
+        cp "$layout/@/$file" "$checks/$file"
+    done
+    /work/target/release/examples/pack "$tmp/root.btrfs" "$payload"
+    "$source/image/digests.py" "$payload" "$checks"
+    console_image
+    make_iso A5OS_TEST "$tmp/live.iso"
+    # Damage one byte in the middle. The digests on the medium stay as they are.
+    middle=$(($(stat -c %s "$payload") / 2))
+    byte=$(od -An -tu1 -j "$middle" -N 1 "$payload")
+    printf '%b' "\\x$(printf %02x $((byte ^ 1)))" | dd of="$payload" bs=1 seek="$middle" conv=notrunc status=none
+    make_iso A5OS_BAD "$tmp/bad.iso"
+    # An older, larger Btrfs filesystem in the place of the new partition.
+    # Its three superblocks lie at fixed distances from the start.
+    truncate -s 298G "$tmp/older"
+    mkfs.btrfs --quiet "$tmp/older"
+    for offset in 65536 67108864 274877906944; do
+        dd if="$tmp/older" bs=4096 skip=$((offset / 4096)) count=1 status=none
+    done >"$tmp/older-superblocks"
+    rm "$tmp/older"
+    exit
+fi
 mksquashfs "$desktop" "$payload" -comp zstd -b 1M -noappend -all-root -quiet -no-progress
 sha256sum "$payload" | cut -d' ' -f1 >"$payload.sha256"
 make_iso A5OS_TEST "$tmp/live.iso"

@@ -85,9 +85,10 @@ launch() {
     path=$("${mux[@]}" show-environment -g PATH)
     "${mux[@]}" new-window -d -P -F '#{pane_pid}' -t work -c "$PWD" -- /usr/bin/env -- "$path" "$@"
 }
+no_chromium='Chromium is not installed for this computer. Install it from Accounts in A5OS Welcome, or run
+flatpak install --system flathub org.chromium.Chromium//stable'
 browser_session() {
-    flatpak info --system --show-ref org.chromium.Chromium stable >/dev/null ||
-        die 'Complete the A5OS Chromium Flatpak setup.'
+    flatpak info --system --show-ref org.chromium.Chromium stable >/dev/null 2>&1 || die "$no_chromium"
     local homes=$base/browsers
     if [[ -n ${A5OS_BROWSER_GROUP:-} ]]; then
         [[ $A5OS_BROWSER_GROUP =~ ^[0-9a-f-]{36}$ ]] || die 'Invalid browser workspace.'
@@ -505,7 +506,7 @@ case "$action" in
             systemd-run X0tigervnc xtigervncviewer magick flatpak node npm cargo just tig tokei cloc; do
             command -v "$tool" || { echo "Missing $tool"; missing=1; }
         done
-        flatpak info --system --show-ref org.chromium.Chromium stable || missing=1
+        flatpak info --system --show-ref org.chromium.Chromium stable 2>/dev/null || { echo "$no_chromium"; missing=1; }
         for key in fs/inotify/max_user_instances fs/inotify/max_user_watches vm/max_map_count; do
             echo "$key $(cat "/proc/sys/$key")"
         done

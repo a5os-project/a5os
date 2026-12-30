@@ -1,0 +1,13 @@
+# Answers until Chromium is installed. Flatpak's launcher then comes first.
+[Desktop Entry]
+Type=Application
+Name=Web Browser
+Comment=Open the web, or choose to install Chromium
+Exec=/usr/bin/python3 -I /usr/share/a5os/browser.py open %U
+Icon=web-browser
+Terminal=false
+StartupNotify=true
+Categories=Network;WebBrowser;
+Keywords=Internet;Web;Chromium;Browser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
+X-AppStream-Ignore=true

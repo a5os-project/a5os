@@ -34,7 +34,7 @@ pub struct Verification {
 #[derive(Debug)]
 pub enum Payload {
     Squashfs(Option<u64>),
-    Ext4(Image),
+    Packed(Image),
 }
 
 struct Verified {
@@ -99,7 +99,7 @@ impl Verification {
             self.verified.context("Image verification is incomplete.")?;
         media.check()?;
         if media.image.path == std::path::Path::new(PACKED) {
-            Ok(Payload::Ext4(Image::open(media.image.file)?))
+            Ok(Payload::Packed(Image::open(media.image.file)?))
         } else {
             Ok(Payload::Squashfs(size))
         }

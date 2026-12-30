@@ -102,7 +102,7 @@ a different window. Pinned windows stay out of the scratchpad.
 | Super+Enter | Open Terminal |
 | F12 | Toggle the quick terminal |
 | Super+Shift+F | Open Files |
-| Super+Shift+B or Super+Shift+Enter | Open [Chromium from Flathub](../README.md#software-and-flatpak) |
+| Super+Shift+B or Super+Shift+Enter | Open [Chromium](../README.md#software-and-flatpak), or your other browser while Chromium is not installed. Without any browser, offer to install it |
 | Super+Shift+N | Open Editor |
 | Super+Ctrl+T | Open [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) |
 | Calculator key | Open Calculator |

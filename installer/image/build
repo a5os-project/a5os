@@ -60,12 +60,11 @@ while IFS='=' read -r name _; do
 done < <(grep -E '^[A-Z0-9_]+=' "$here/inputs.env")
 
 # Root in this container is the calling user's subordinate root. The extra
-# capabilities only cover its own namespaces: mounts for the chroots, and a
-# loopback device for the sandbox around Flatpak's installation hooks.
+# capability only covers its own namespaces, for mounts in the chroots.
 # The host's devices are not passed through.
 builder() {
     podman run --rm --init --memory="${A5OS_IMAGE_MEMORY:-7g}" --cpus="${A5OS_IMAGE_CPUS:-8}" --pids-limit=4096 \
-        --cap-add=SYS_ADMIN,NET_ADMIN --security-opt=seccomp=unconfined --security-opt=unmask=ALL --security-opt=label=disable \
+        --cap-add=SYS_ADMIN --security-opt=seccomp=unconfined --security-opt=unmask=ALL --security-opt=label=disable \
         --security-opt=apparmor=unconfined "${environment[@]}" \
         -v "$out:/work" -v "$cache:/cache" -v "$cargo:/cargo" -v "$repo:/source:ro" -v "$here:/work/image:ro" -v "$debs:/debs:ro" \
         "$@"

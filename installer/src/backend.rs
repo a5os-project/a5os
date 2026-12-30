@@ -1,6 +1,7 @@
 //! Only the interactive wizard can enter the installation backend.
 mod engine;
 mod space;
+use crate::keys::Keys;
 use crate::verify::{self, Verification};
 use anyhow::{Result, anyhow, ensure};
 use serde::Deserialize;
@@ -18,7 +19,7 @@ const RUNTIME: &str = "/run/a5os-installer";
 // live-boot would stack any filesystem image it finds there onto the console.
 const MEDIUM: &str = "/run/live/medium";
 const IMAGE: &str = "/run/live/medium/a5os/a5os.squashfs";
-pub(crate) const PACKED: &str = "/run/live/medium/a5os/a5os.ext4.zst";
+pub(crate) const PACKED: &str = "/run/live/medium/a5os/a5os.btrfs.zst";
 pub(crate) const PREFLIGHT: &str = "/usr/lib/a5os-installer/desktop";
 const GIB: u64 = 1 << 30;
 
@@ -195,7 +196,7 @@ fn catalog_ok(catalog: &Value, packed: bool) -> bool {
         && item["type"] == "fsimage"
         && item["path"]
             == if packed {
-                "a5os.ext4.zst"
+                "a5os.btrfs.zst"
             } else {
                 "a5os.squashfs"
             }
@@ -402,27 +403,30 @@ pub fn install(
     confirmed: &crate::wizard::ConfirmedDisk,
     user: &Profile,
     password: zeroize::Zeroizing<String>,
-    passphrase: Option<zeroize::Zeroizing<String>>,
+    keys: Option<Keys>,
     verification: Verification,
     status: impl FnMut(Phase),
 ) -> Result<Outcome> {
     guard()?;
     ensure!(!password.trim().is_empty(), "Enter a password.");
-    ensure!(
-        passphrase
-            .as_ref()
-            .is_none_or(|p| p.trim().len() >= crate::wizard::MIN_PASSPHRASE),
-        "Enter a longer disk passphrase."
-    );
-    ensure!(
-        passphrase
-            .as_ref()
-            .is_none_or(|p| !crate::wizard::guessable(p, &user.login)),
-        "Enter a disk passphrase that is harder to guess."
-    );
+    if let Some(keys) = &keys {
+        let known = [&*user.login, &user.name, &user.host];
+        ensure!(
+            keys.passphrase.trim().chars().count() >= crate::wizard::MIN_PASSPHRASE,
+            "Enter a longer disk passphrase."
+        );
+        ensure!(
+            !crate::keys::guessable(&keys.passphrase, &known),
+            "Enter a disk passphrase that is harder to guess."
+        );
+        ensure!(
+            crate::keys::is_recovery(&keys.recovery),
+            "The recovery key is missing. Nothing was written."
+        );
+    }
     let payload = verification.finish()?;
     ensure!(
-        matches!(payload, verify::Payload::Ext4(_)) == Path::new(PREFLIGHT).is_dir(),
+        matches!(payload, verify::Payload::Packed(_)) == Path::new(PREFLIGHT).is_dir(),
         "Desktop source changed."
     );
     let disk = confirmed.disk();
@@ -435,7 +439,7 @@ pub fn install(
         confirmed.place(),
         user,
         hash.as_str(),
-        passphrase,
+        keys,
         payload,
         status,
     )
@@ -569,7 +573,7 @@ mod tests {
           "default":true,"variant":"desktop","path":"a5os.squashfs","preinstalled_langs":[]}]});
         assert!(catalog_ok(&cat, false));
         assert!(!catalog_ok(&cat, true));
-        cat["sources"][0]["path"] = json!("a5os.ext4.zst");
+        cat["sources"][0]["path"] = json!("a5os.btrfs.zst");
         assert!(catalog_ok(&cat, true));
         assert!(!catalog_ok(&cat, false));
         cat["sources"][0]["path"] = json!("a5os.squashfs");

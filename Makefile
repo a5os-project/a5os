@@ -36,6 +36,7 @@ quick: sources
 	bash installer/tests/pack-session.sh
 	bash installer/tests/live-file.sh
 	/usr/bin/python3 -I installer/tests/provenance.py
+	/usr/bin/python3 -I installer/tests/layouts.py
 	cargo test --locked --release --manifest-path lumen/Cargo.toml --workspace
 
 remote-build:

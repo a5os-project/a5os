@@ -1,8 +1,8 @@
-//! Build a seekable ext4 payload from a private, unmounted regular file.
+//! Build a seekable Btrfs payload from a private, unmounted regular file.
 #[path = "../src/image/format.rs"]
 mod format;
 use anyhow::{Result, ensure};
-use format::{CHUNK, MAGIC, MAX_CHUNKS, TAG, check_ext4};
+use format::{CHECKED, CHUNK, MAGIC, MAX_CHUNKS, TAG, check_btrfs};
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
@@ -15,9 +15,9 @@ fn pack(src: &File, mut dest: File) -> Result<()> {
         size.is_multiple_of(CHUNK) && (1..=MAX_CHUNKS).contains(&count),
         "Expected whole 2 MiB blocks, up to 30 GiB"
     );
-    let mut first = [0; 2048];
+    let mut first = vec![0; CHECKED];
     src.read_exact_at(&mut first, 0)?;
-    check_ext4(&first, size as u64)?;
+    check_btrfs(&first, size as u64)?;
     let mut index = vec![0; 4 * count];
     dest.write_all(&MAGIC.to_le_bytes())?;
     dest.write_all(&((index.len() + TAG.len()) as u32).to_le_bytes())?;
@@ -63,7 +63,7 @@ fn pack(src: &File, mut dest: File) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
-    ensure!(args.len() == 3, "Usage: pack DESKTOP.ext4 DESKTOP.zst");
+    ensure!(args.len() == 3, "Usage: pack DESKTOP.btrfs DESKTOP.zst");
     let src = File::open(&args[1])?;
     ensure!(
         src.metadata()?.is_file(),

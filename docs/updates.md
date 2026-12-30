@@ -95,7 +95,8 @@ security updates and checks that are overdue.
 | Flatpaks installed for one account | **A5OS Software → Updates** or `flatpak update --user` as that user. |
 | Device firmware | **Firmware**, from Lumen or the Hardware page of Welcome. |
 
-APT channels leave Flathub unchanged. The system browser is
+APT channels leave Flathub unchanged. A new installation has the `flathub` remote
+and no Flatpaks. Chromium, installed through Welcome, is
 `org.chromium.Chromium` on the stable branch. To check it without changing
 anything, run
 
@@ -458,13 +459,13 @@ together are the corresponding source of `a5os-nvidia`.
 
 Leave `/usr/share/doc/*/copyright` in both images. It carries Debian's notices.
 
-**Flatpaks are not covered yet.** The image preinstalls Chromium and its runtimes
-from Flathub. `desktop.flatpaks.tsv` records the exact commit, license and source
-of each one, and `desktop.flatpak-sources.tsv` lists every source that their build
-manifests name, with its checksum. Flathub publishes a `.Sources` bundle only for
-Chromium itself. The runtime's manifest names its sources, but its own patches are
-only in the freedesktop-sdk repository. Entries marked `missing` name no source at
-all. Collect the source of every entry by hand, or hold the release.
+**The image contains no Flatpaks.** Flathub does not offer the complete source of its
+runtimes and extensions, so A5OS could not pass it on. Each user downloads
+Chromium from Flathub, which then distributes it. The image build fails if an app, a
+runtime or any OSTree commit is in either filesystem, and `installer/release.py`
+refuses media from older builds that recorded Flatpaks. Before adding one to the
+image, collect the source of its exact commits, including the runtime, its
+extensions and their patches.
 
 ### Sculta source distribution
 

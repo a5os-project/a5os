@@ -385,8 +385,10 @@ your own Chromium profile. The command prints the PNG path under
 cannot verify interactive behavior. Exercise the affected controls in a
 dedicated test profile and inspect the results.
 Keep personal profiles, sign-ins, clipboard contents and the physical display
-out of tests. The browser command requires the system Chromium Flatpak installed by
-the A5OS transformation.
+out of tests. The browser commands need the system Chromium Flatpak, which A5OS
+does not preinstall. Install it from **Accounts** in A5OS Welcome or run
+`flatpak install --system flathub org.chromium.Chromium//stable`. `agent-doctor`
+reports whether it is there.
 
 For interactions, save a trusted Python file such as `check.py`:
 

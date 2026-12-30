@@ -25,7 +25,7 @@ agent-job cargo build --release --locked
 | --- | --- |
 | Disk | Choose with Up or Down and press Enter. Preview offers a fictional 512 GiB SSD. A disk with room beside another system then asks **Keep or erase?** See [use free space](#use-free-space). |
 | Region | Press Enter for US English, US keyboard and UTC. Press **1** for language, **2** for keyboard or **3** for time zone. Type a name or code such as `Danish`, `dk` or `Copenhagen` and press Enter to choose a result. |
-| Encrypt | Press Enter to continue without encryption. Press **Space** to turn it on, then enter a passphrase of at least 8 characters twice. See [disk encryption](#disk-encryption). |
+| Encrypt | Press Enter to continue without encryption. Press **Space** to turn it on, then enter a passphrase of at least 8 characters twice. Setup shows a [recovery key](#recovery-key). Write it down and type the two groups that setup asks for. See [disk encryption](#disk-encryption). |
 | Account | Enter a login starting with a lowercase letter, then enter your password twice. The display name defaults to the login and the computer name to `a5os`. Use Tab to edit either. |
 | Review | Check the device path, model, serial suffix and settings. Press **1**, **2** or **3** to return to Disk, Region or Account and **5** to change encryption. Press **4** to switch between daily Stable update checks and Off. Automatic installation starts off. F10 finishes the preview. On installation media **F10 erases the selected disk and installs A5OS**. Repeated Enter presses cannot start installation. |
 
@@ -37,7 +37,8 @@ agent-job cargo build --release --locked
 With the defaults, setup takes six Enter presses and F10. Setup starts on a US
 keyboard and switches as soon as you choose another layout, so passwords match
 the keys you use later. Layouts that cannot type every Latin letter and symbol,
-such as Greek or Russian, stay on US keys. The installed system then starts on
+such as Greek or Russian, stay on US keys. So does Burmese, which has Latin letters
+behind AltGr where the startup prompt cannot reach them. The installed system then starts on
 US and switches with Alt+Shift. Many layouts type `^`, `~` or a backtick with a
 dead key followed by Space. Passwords and passphrases refuse those symbols on
 such a layout, because the startup prompt and sign-in may combine them
@@ -146,7 +147,8 @@ cleaned up before the next try. Restart
 normally, because setup does not replay the journal of a disk that was cut off.
 Afterwards delete `/boot/a5os.iso` and `/boot/grub/custom.cfg` from the old
 system. The initramfs reads the filesystem with `ro,noload` and changes nothing
-on it. Make the entry with the `disk-entry` of the same version as the ISO.
+on it. Make the entry with the `disk-entry` of the same version as the ISO. A computer
+that already runs A5OS from Btrfs needs a USB stick.
 
 ### Disk encryption
 
@@ -157,15 +159,17 @@ The kernel, initramfs and boot menu stay readable on a separate 2 GiB `/boot`.
 Secure Boot checks the kernel but not the initramfs. Encryption protects a lost
 or stolen computer, not one that someone tampers with and returns.
 
-- The passphrase is separate from the account password. There is no recovery
-  key. **If you forget the passphrase, your data is gone.** Write it down and
-  keep it somewhere safe.
-- Someone who has the disk can try passphrases without limit. Setup refuses the
-  first guesses: a repeated character or two, a run such as `12345678`, a few
-  common words and your login. Everything else is up to you. Several words work
-  well.
-- To change it later, run `sudo cryptsetup luksChangeKey` with the partition
-  from `lsblk -f`. To add a second one, use `luksAddKey`.
+- The passphrase is separate from the account password. The [recovery
+  key](#recovery-key) opens the disk if you forget it. **Without either one, your
+  data is gone.**
+- Someone who has the disk can try passphrases without limit. Setup refuses what
+  is guessed first: common passwords, single words, names and dates, also with
+  digits or symbols added, keyboard patterns, two common words, and your login,
+  name and computer name. `Summer2026`, `password1!` and `correct horse` are
+  refused. Three or more words normally pass, such as `my cat likes milk`. The estimate comes from
+  [zxcvbn](https://github.com/shssoichiro/zxcvbn-rs), which knows English words
+  and names. Of other languages setup recognizes only that something is a single
+  word.
 - Setup discards the whole disk before encrypting it, or only its own new
   partitions when it uses free space. Files from an earlier system normally
   disappear on an SSD. A hard disk **keeps its old data until something
@@ -177,6 +181,77 @@ or stolen computer, not one that someone tampers with and returns.
   how much space is free, never what is stored.
 - Suspending keeps the key in memory. Power off for full protection.
 - Encryption cannot be added or removed without reinstalling.
+
+### Recovery key
+
+Setup makes a recovery key for every encrypted disk and shows it once, before
+anything is written. Copy it to paper and keep it away from the computer. Setup
+then hides it and asks for two of its eight groups. It never saves the key.
+Going back makes a new key, and the earlier one opens nothing.
+
+```text
+abde-fghk-mnpr-stuz-abde-fghk-mnpr-stuz
+```
+
+At startup, type the key instead of the passphrase, with small letters and the
+hyphens. It has 128 random bits and only 16 letters that are hard to confuse. They
+sit on a key of their own in every keyboard layout that setup offers.
+[`tests/layouts.py`](tests/layouts.py) checks this for the console and for the
+startup prompt.
+
+The passphrase and the recovery key have separate LUKS2 key slots, so changing one
+keeps the other. On the installed system, find the partition first:
+
+```sh
+disk=$(sudo blkid -t TYPE=crypto_LUKS -o device); echo "$disk"
+```
+
+This should print exactly one partition. With several encrypted disks, set `disk`
+to the right one yourself.
+
+| To | Run |
+| --- | --- |
+| Change the passphrase | `sudo cryptsetup luksChangeKey "$disk"` |
+| Set a new passphrase after you forgot it | `sudo systemd-cryptenroll --wipe-slot=password --password "$disk"`, and enter the recovery key when it asks for the current passphrase |
+| Replace the recovery key | `sudo systemd-cryptenroll --wipe-slot=recovery --recovery-key "$disk"` |
+| List both slots | `sudo systemd-cryptenroll "$disk"` |
+
+The new recovery key from `systemd-cryptenroll` is longer, with 64 letters. Write it
+down before you close the terminal. The old one stops working at once. Type the
+new one at the next restart to be sure that your copy is right.
+
+A change takes effect only in the disk's current header. Someone who copied the
+start of the disk earlier can still use the old passphrase or key with that copy.
+
+### File system
+
+The system is on Btrfs, so that it can be restored to an earlier state. Every
+installation has the same five subvolumes. They cannot be changed on an
+installed computer, and tools for snapshots rely on the names.
+
+| Subvolume | Mounted at | In a snapshot of the system |
+| --- | --- | --- |
+| `@` | `/` | Yes, with the kernels unless the disk is encrypted |
+| `@home` | `/home` | No. Personal files stay as they are |
+| `@log` | `/var/log` | No. The logs show what went wrong |
+| `@flatpak` | `/var/lib/flatpak` | No |
+| `@snapshots` | `/.snapshots` | No. Only root can open it |
+
+- All five are directly under the top level, which stays the default subvolume.
+  `/etc/fstab` and the kernel find them by name, for example
+  `rootflags=subvol=@`. A restore replaces `@` by renaming. Never mount one by
+  its number.
+- New files are compressed with zstd at level 1. Access times are not recorded.
+  SSDs receive discards in the background.
+- An encrypted disk keeps `/boot` on its own ext4 partition. The EFI partition
+  is at `/boot/efi` on every computer.
+- There is no swap partition and no swap file.
+- A subvolume inside `@` is empty in every snapshot. systemd would create some
+  by itself. The image contains those as ordinary directories, and setup stops
+  if it finds any other subvolume. `machinectl` and Docker's Btrfs driver can
+  still create their own later.
+
+Computers that were installed with ext4 keep it. Nothing converts them.
 
 ### Diskless UEFI preview
 
@@ -225,14 +300,9 @@ stops if APT accepts any other index. To move to newer packages, change the
 timestamps, run the `tools` stage and compare the digests it reports with
 [Debian's own](https://deb.debian.org/debian/dists/forky/InRelease).
 
-The Flathub apps are the exception. Flathub has no dated archive, so
-[`flatpaks.py`](image/flatpaks.py) records what a build received.
-`desktop.flatpaks.tsv` lists each commit with its license and whether Flathub
-offers its source as a bundle. Flathub keeps old commits, so
-`--flatpaks RECORD` repeats those of an earlier build and fails if one is not
-available. `desktop.flatpak-sources.tsv` lists every source
-that a manifest inside the Flatpak names, with its checksum. A runtime marked
-`missing` has neither. **Collect its source before you publish an ISO with it.**
+Nothing comes from Flathub. The image only knows its address and signing key.
+Flathub has no dated archive, and [the source of its runtimes is
+incomplete](../docs/updates.md#source-and-notices).
 
 ### What goes in
 
@@ -252,7 +322,8 @@ everything in `non-free-firmware`. Review the texts again when the list changes.
 unless each installed package comes from the pinned indexes or the A5OS
 directory, in that exact version. Files of Debian packages must match their
 checksums. All other files are searched for Ubuntu paths, archives, signatures
-and compilers, so an A5OS program built on Ubuntu is rejected too.
+and compilers, so an A5OS program built on Ubuntu is rejected too. A Flatpak app,
+runtime or commit anywhere in a root also stops the build.
 
 ### Live environment
 
@@ -299,7 +370,8 @@ The desktop starts with the right packages, so nothing is removed afterwards.
 Debian system and leaves a locked root account, no users and no machine
 identifiers. It also
 
-- installs Chromium and its Flatpak runtimes through the packaged `browser.py`
+- adds the Flathub remote through the packaged `browser.py`, without a network. No
+  Flatpak is preinstalled, so the installed system starts without a browser
 - selects A5OS sign-in and prepares US English
 - replaces the snapshot with `deb.debian.org` and `security.debian.org`, with
   `contrib`, `non-free` and `non-free-firmware` enabled
@@ -335,12 +407,26 @@ full test. The installer substitutes the fresh UUID and runs
 ### Packing
 
 [`pack-desktop.sh`](pack-desktop.sh) checks the root in an offline disposable
-overlay, then creates a private ext4 file just large enough for it and compares
+overlay. Then [`image/filesystem`](image/filesystem) makes a Btrfs image with
+the [five subvolumes](#file-system), just large enough for the desktop, in the
+pinned builder. `mkfs.btrfs` compresses the files with zstd at level 9, so setup
+writes less than half of their size. The script checks the filesystem and all its
+checksums, reads the kernel and initramfs back with GRUB's own code and compares
 the entire decompressed archive with the original. It stops if the desktop no
 longer fits the 32 GiB minimum disk. The
 Rust packer produces independent checksummed Zstandard frames with a bounded
 index. The console stores the complete digest, ordered SHA-256 digests for
 every 8 MiB range, account databases and boot digests.
+
+The image is **not fully reproducible**. Files, their order and times, and the
+UUIDs of the filesystem and device repeat for the same root. The UUID and creation
+time of each subvolume do not, because `mkfs.btrfs` 7.3 ignores
+`SOURCE_DATE_EPOCH` and `DETERMINISTIC_SEED` for them.
+
+Setup gives each computer a new filesystem UUID. The one from the image stays
+inside as the metadata UUID, and the UUIDs of the device and the five subvolumes
+are the same on every computer installed from one image. Linux tells such disks
+apart by the filesystem UUID.
 
 ### Test images
 
@@ -364,7 +450,7 @@ candidate and assembles the ISO. Layout of the medium:
 | --- | --- |
 | `live/vmlinuz`, `live/initrd` | Debian's signed kernel and the console's initramfs |
 | `live/filesystem.squashfs` | Console with the wizard and the desktop's digests |
-| `a5os/a5os.ext4.zst`, `.sha256` | Complete desktop image and its digest |
+| `a5os/a5os.btrfs.zst`, `.sha256` | Complete desktop image and its digest |
 | `a5os/*.packages.tsv`, `a5os.manifest` | Every package with version, archive and SHA-256 |
 | `a5os/packages.sha256`, `inputs.env`, `medium-id` | A5OS candidate, pinned inputs and the medium's ID |
 | `a5os/licenses/` | Firmware licenses |
@@ -383,7 +469,7 @@ If verification fails, setup stops even when the keyboard is idle. F10
 waits for any remaining checks. Packed images also supply a list of users
 and groups so the wizard can flag a login conflict before password entry.
 
-For packed ext4 the installer requires the
+For a packed image the installer requires the
 expected full-file digest and verifies every byte in parallel against the
 ordered range digests in the console. It validates the index, superblock,
 capacity and account names before writing. For SquashFS it checks the
@@ -394,12 +480,18 @@ Authenticate the entire ISO separately. On-media digests detect corruption
 and cannot establish who built the image.
 
 On a disk of its own the engine writes GPT with a 1 GiB FAT32 EFI System Partition and an
-ext4 root using the remaining disk. With encryption it adds a 2 GiB ext4
+Btrfs root using the remaining disk. With encryption it adds a 2 GiB ext4
 `/boot`, moves the kernel files there and puts the root filesystem inside LUKS2.
-The passphrase reaches cryptsetup only through standard input. For packed ext4, up to 12
+The recovery key goes into key slot 1 with a fast key derivation, which is enough
+for 128 random bits. It then authorizes the passphrase in slot 0 with Argon2id, and
+the passphrase opens the container. So both have worked before the first file is
+written, and any failure stops the installation. A `systemd-recovery` token marks
+slot 1. Both reach cryptsetup only through standard input. For a packed image, up to 12
 workers decode and write aligned blocks to the exclusive root partition.
-The installer flushes the image, assigns a new filesystem UUID, grows the
-filesystem and checks the installed tree. The default US English setup
+The installer flushes the image, assigns a new filesystem UUID, mounts the
+subvolumes, grows the filesystem and checks the installed tree. Growing also
+replaces the spare superblocks that an earlier Btrfs filesystem may have left
+64 MiB and 256 GiB into the partition. The default US English setup
 can reuse the offline package checks. Other settings run the full package
 and locale configuration. For SquashFS it extracts with four workers, a
 256 MiB cache budget and strict metadata checks. Both paths write UUID-based
@@ -423,7 +515,7 @@ no automatic login or password file. Installation diagnostics stay in
 `/run/a5os-installer/install.log` on private live storage.
 
 The progress bar measures the current operation in bytes. Verification
-measures the compressed file and copying measures the restored ext4 image.
+measures the compressed file and copying measures the restored image.
 The elapsed timer starts at F10 and continues through the remaining
 configuration, bootloader, account and disk flush steps.
 
@@ -439,13 +531,17 @@ Run from this directory.
 cargo fmt --check
 agent-job cargo clippy --locked --all-targets -- -D warnings
 agent-job cargo test --release --locked
+python3 -I tests/memory.py target/release/a5os-installer
 shellcheck stage.sh pack-desktop.sh tests/*.sh
 bash tests/pack-session.sh
 bash tests/live-file.sh
 python3 -I tests/provenance.py
+python3 -I tests/layouts.py
 agent-job bash tests/vm.sh "$OUT"
 agent-job bash tests/vm.sh --encrypted "$OUT"
 agent-job bash tests/vm.sh --no-discard "$OUT"
+agent-job bash tests/vm.sh --packed "$OUT"
+agent-job bash tests/vm.sh --packed --encrypted "$OUT"
 agent-job bash tests/drivers.sh "$OUT"
 agent-job python3 -I tests/media.py "$ISO" "$WORK/media"
 agent-job python3 -I tests/beside.py "$ISO" "$WORK/beside" --build "$OUT" --neighbour "$OTHER"
@@ -466,7 +562,13 @@ It verifies cancellation and rejection of corrupted media before any write,
 deploys to one of two disposable disks, checks hard links, modes and account
 creation, then starts the installed disk with Secure Boot through GRUB.
 `--encrypted` also checks that discarding removes the files of an earlier
-system. `--no-discard` checks setup on a disk without that support.
+system, that the passphrase and the recovery key each open the disk, and that
+neither shows up in the log, in a process list or on the disk. The recovery key also
+has to be gone from memory before the desktop is copied. `--no-discard` checks setup
+on a disk without that support. `--packed` restores a filesystem image, as a real
+medium does, onto a 300 GiB disk with the superblocks of an older Btrfs. Without it
+setup unpacks the desktop file by file. Every run compares the subvolumes, mounts and
+boot entries.
 The fixture substitutes for the desktop, locale generation, initramfs and
 boot menu. It does not boot an installed desktop kernel.
 
@@ -496,13 +598,23 @@ appear by itself. Then it chooses the recovery entry of the boot menu, signs in 
 the text console, repairs the system with `sudo` and restarts to the desktop. Run it
 without `--encrypt` as well.
 
-`installed.py` encrypts a disk, signs in, rebuilds the initramfs, reinstalls the
-loader packages and changes the passphrase.
+`installed.py` encrypts a disk, signs in, compares the subvolumes and mounts, rebuilds
+the initramfs, reinstalls the loader packages and changes the passphrase. It unlocks
+with the recovery key, replaces that as well and checks that each old secret fails
+while the other one still works.
+
+`memory.py` runs the preview and searches its memory for the passphrase and the
+recovery key while the closing page is on the screen.
+
+`layouts.py` types a recovery key and every passphrase character on each layout,
+through the console map and through libxkbcommon, which reads the startup prompt's
+keys. It needs `console-setup` and `libxkbcommon0`.
 
 ### Time a full ISO
 
 Use a **trusted** bootable ISO, a disk-backed output directory, KVM, QEMU,
-Microsoft-enrolled OVMF, Tesseract, sfdisk and debugfs.
+Microsoft-enrolled OVMF, Tesseract, sfdisk, debugfs and the image builder's
+container, which reads the installed Btrfs disk with GRUB's code.
 The test requests elapsed microseconds and phase names over the guest
 serial port. No account data or command output goes to that channel.
 
@@ -559,5 +671,6 @@ first login.
 Before distributing media, boot a complete ISO in a disposable UEFI guest.
 Check tty1, disk replacement, checksum failure and cancellation before any
 write. Install offline, detach the ISO and check login, Welcome, default apps,
-Chromium, Software, firmware discovery, networking and updates. Validate
-Secure Boot on its own and check that installer logs contain no credentials.
+the offer behind a link without a browser, the Chromium installation,
+Software, firmware discovery, networking and updates. Validate Secure Boot on
+its own and check that installer logs contain no credentials.

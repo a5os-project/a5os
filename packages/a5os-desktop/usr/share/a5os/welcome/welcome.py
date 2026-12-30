@@ -26,11 +26,12 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--autostart']:
         if 'A5OS' not in os.environ.get('XDG_CURRENT_DESKTOP', '').split(':') or read_state() == 'done':
             sys.exit(0)
-    elif sys.argv[1:]:
-        sys.exit('Usage: welcome.py [--autostart]')
+    elif sys.argv[1:] and sys.argv[1] != '--browser':
+        sys.exit('Usage: welcome.py [--autostart | --browser [URI...]]')
 
 from functools import cached_property
 from pathlib import Path
+import runpy
 from threading import Thread
 
 import gi
@@ -41,6 +42,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GioUnix, GLib, GObject, Gtk
 
 
 HERE = Path(__file__).resolve().parent
+browser_setup = runpy.run_path(str(HERE.parent / 'browser_setup.py'), run_name='a5os_browser')
 ART = HERE.parents[1] / 'backgrounds/a5os'
 WALLPAPERS = {'picture-uri': (ART / 'horizon-day.jpg').as_uri(),
               'picture-uri-dark': (ART / 'horizon-dusk.jpg').as_uri()}
@@ -138,6 +140,7 @@ class Welcome(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay()
         self.set_content(self.toasts)
         self.dock_previews = []
+        self.setup = browser_setup['shared'](app)
         self.modes = []
         self.finish_image = None
         self.dusk = start_preview('horizon-dusk.jpg')
@@ -424,6 +427,9 @@ class Welcome(Adw.ApplicationWindow):
 
     def accounts(self, page):
         self.heading(page, 'Your accounts', label('Sign in through each app now or later.', 'hint'))
+        # Most sign-ins open a web page, so the browser comes first.
+        self.browser = browser_setup['BrowserGroup'](self.setup)
+        page.append(self.browser)
         group = Adw.PreferencesGroup()
         page.append(group)
         self.link(group, 'system-users', 'Online Accounts', 'Mail, calendars and cloud storage',
@@ -448,7 +454,23 @@ class Welcome(Adw.ApplicationWindow):
         self.finish_image.add_named(picture(self.dusk), 'dusk')
         page.append(self.desktop_preview(self.finish_image, 'summary'))
         page.append(label('Press Super and search for A5OS Welcome to return here.', 'hint'))
+        self.browser_note = label('', 'hint')
+        page.append(self.browser_note)
+        self.summary_text.connect('map', self.follow_browser)
+        self.summary_text.connect('unmap', lambda _: self.setup.disconnect(self.browser_change))
+        self.sync_browser()
         self.sync_dock()
+
+    def follow_browser(self, _):
+        self.browser_change = self.setup.connect('changed', self.sync_browser)
+        self.setup.refresh()
+
+    def sync_browser(self, *_):
+        self.browser_note.set_label(
+            'Chromium is still installing. It continues after you finish.' if self.setup.running
+            else '' if self.setup.chromium or self.setup.other
+            else 'No web browser yet. Open Web Browser from the dock whenever you want to install one.')
+        self.browser_note.set_visible(bool(self.browser_note.get_label()))
 
     def sync_summary(self):
         if self.finish_image is None:
@@ -497,14 +519,21 @@ def install_style():
 
 
 def activate(app):
-    window = app.get_active_window()
-    if not window:
-        window = Welcome(app)
+    window = next((w for w in app.get_windows() if isinstance(w, Welcome)), None) or Welcome(app)
     window.present()
 
 
+def command_line(app, command):
+    # The first instance also receives the requests of later ones.
+    if command.get_arguments()[1:2] == ['--browser']:
+        browser_setup['offer'](app, command.get_arguments()[2:])
+    else:
+        activate(app)
+    return 0
+
+
 if __name__ == '__main__':
-    application = Adw.Application(application_id='org.a5os.Welcome')
+    application = Adw.Application(application_id='org.a5os.Welcome', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
     application.connect('startup', lambda _: install_style())
-    application.connect('activate', activate)
-    sys.exit(application.run([sys.argv[0]]))
+    application.connect('command-line', command_line)
+    sys.exit(application.run([sys.argv[0], *(sys.argv[1:] if sys.argv[1:2] == ['--browser'] else [])]))

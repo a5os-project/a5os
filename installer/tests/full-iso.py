@@ -17,6 +17,8 @@ import time
 
 OVMF = Path('/usr/share/OVMF')
 READING = runpy.run_path(str(Path(__file__).with_name('reading.py')))
+note = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'tests/release/recovery_key.py'))['note']
+TARGET = runpy.run_path(str(Path(__file__).with_name('target.py')))
 
 
 def command(vm, name, **args):
@@ -78,13 +80,19 @@ def key(vm, code):
 
 # Physical keys, named after their US symbols. With another layout the same
 # keys type other characters, in setup and again on the installed system.
-KEYS = {'\n': 'ret', ' ': 'spc', '-': 'minus', '[': 'bracket_left', ';': 'semicolon'}
+KEYS = {'\n': 'ret', ' ': 'spc', '-': 'minus', '/': 'slash', '[': 'bracket_left', ';': 'semicolon'}
 
 
 def type_keys(vm, value, delay):
     for char in value:
         key(vm, KEYS.get(char, char))
         time.sleep(delay)
+
+
+def capture(vm, work):
+    # Holds the recovery key of a disposable disk. It goes with the directory.
+    command(vm, 'screendump', filename='recovery.png', format='png')
+    return work / 'recovery.png'
 
 
 def screen(vm, work, output, expected, label):
@@ -161,43 +169,35 @@ def wait_for_install(vm, work, output, start, capture_progress):
 def inspect_install(disk, output, encrypted):
     # QEMU has powered off. Read only the disposable disk without mounting
     # the filesystem on the host. Keep a reusable menu for this payload.
-    table = json.loads(subprocess.check_output(['sfdisk', '--json', disk]))['partitiontable']
-    esp, *boot, root = table['partitions']
-    sector = table['sectorsize']
-    if table['label'] != 'gpt' or esp['size'] * sector != 1024**3 or len(boot) != encrypted:
+    esp, *boot, root = TARGET['partitions'](disk)
+    if esp['size'] != 1024**3 or len(boot) != encrypted:
         raise RuntimeError('Unexpected disk layout')
-
-    def read(request, part=root):
-        return subprocess.check_output(
-            ['debugfs', '-R', request, f"{disk}?offset={part['start'] * sector}"],
-            stderr=subprocess.DEVNULL, text=True, timeout=15)
 
     if encrypted:
         # Nothing but the container's own header may be recognizable here.
         with disk.open('rb') as data:
-            data.seek(root['start'] * sector)
+            data.seek(root['start'])
             header = data.read(4096)
         uuid = header[168:208].rstrip(b'\0').decode()
         if header[:8] != b'LUKS\xba\xbe\0\2' or not re.fullmatch('[0-9a-f-]{36}', uuid):
             raise RuntimeError('Expected a LUKS2 root')
-        if f'rd.luks.name={uuid}=a5os-root' not in read('cat /grub/grub.cfg', boot[0]):
+        menu = subprocess.check_output(['debugfs', '-R', 'cat /grub/grub.cfg', f"{disk}?offset={boot[0]['start']}"],
+                                       stderr=subprocess.DEVNULL, text=True, timeout=15)
+        TARGET['check_menu'](menu)
+        if f'rd.luks.name={uuid}=a5os-root' not in menu:
             raise RuntimeError('The boot menu cannot unlock the disk')
-        return {'root_uuid': uuid, 'root_bytes': root['size'] * sector, 'encrypted': True}
+        return {'root_uuid': uuid, 'root_bytes': root['size'], 'encrypted': True}
 
-    stats = read('stats')
-    fields = dict(line.split(':', 1) for line in stats.splitlines() if ':' in line)
-    uuid = fields['Filesystem UUID'].strip()
-    if (not re.fullmatch('[0-9a-f-]{36}', uuid) or fields['Filesystem state'].strip() != 'clean'
-            or int(fields['Block count']) * int(fields['Block size']) != root['size'] * sector
-            or f'UUID={uuid} / ext4 ' not in read('cat /etc/fstab')):
-        raise RuntimeError('Incorrect root UUID, size or unclean filesystem')
-    menu = read('cat /boot/grub/grub.cfg')
-    if f'root=UUID={uuid}' not in menu or '@A5OS_ROOT_UUID@' in menu or '/dev/vd' in menu:
+    uuid = TARGET['filesystem'](disk, root)
+    TARGET['check_mounts'](TARGET['read'](disk, 2, '/@/etc/fstab'), uuid)
+    menu = TARGET['read'](disk, 2, '/@/boot/grub/grub.cfg')
+    TARGET['check_menu'](menu, uuid)
+    if '@A5OS_ROOT_UUID@' in menu or '/dev/vd' in menu:
         raise RuntimeError('Invalid installed boot menu')
     if not re.search(r"^menuentry 'A5OS(?: GNU/Linux)?' .*'gnulinux-simple-", menu, re.M):
         raise RuntimeError('Missing A5OS entry in the installed GRUB menu')
     (output / 'grub.cfg.in').write_text(menu.replace(uuid, '@A5OS_ROOT_UUID@'))
-    return {'root_uuid': uuid, 'root_bytes': root['size'] * sector, 'root_clean': True}
+    return {'root_uuid': uuid, 'root_bytes': root['size'], 'root_clean': True}
 
 
 def exercise(args, work, output, first_boot):
@@ -221,8 +221,12 @@ def exercise(args, work, output, first_boot):
             screen(vm, work, output, 'this keyboard', 'region')
         type_keys(vm, '\n', args.delay)
         if args.encrypt:
-            type_keys(vm, f' \n{passphrase}\n{passphrase}', args.delay)
-        type_keys(vm, f'\nmira\n{password}\n{password}\n', args.delay)
+            type_keys(vm, f' \n{passphrase}\n{passphrase}\n', args.delay)
+            note(lambda: capture(vm, work), lambda text: type_keys(vm, text, args.delay),
+                 '/' if args.keyboard == 'dk' else '-')
+        else:
+            type_keys(vm, '\n', args.delay)
+        type_keys(vm, f'mira\n{password}\n{password}\n', args.delay)
         screen(vm, work, output, 'review installation', 'review')
         check_target(vm, disk)
         print('Confirmed zero writes, discards and allocated blocks before F10', flush=True)

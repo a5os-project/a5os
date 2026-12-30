@@ -63,7 +63,17 @@ def cached_package(fixture):
     fixture.write('var/cache/apt/archives/other_1_all.deb', b'not from Debian')
 
 
+COMMIT = '5e/' + 'a' * 62 + '.commit'
+FLATHUB = 'Flatpak content without complete source: 1 files such as /'
 CASES = {
+    FLATHUB + 'var/lib/flatpak/repo/objects/': lambda f: f.write(f'var/lib/flatpak/repo/objects/{COMMIT}', b'x'),
+    FLATHUB + 'var/lib/flatpak/repo/refs/': lambda f: f.write(
+        'var/lib/flatpak/repo/refs/remotes/flathub/runtime/org.example.Platform/x86_64/1', b'x'),
+    FLATHUB + 'var/lib/flatpak/app/': lambda f: f.write('var/lib/flatpak/app/org.example.App/x86_64/stable/x/metadata', b'x'),
+    FLATHUB + 'var/lib/flatpak/runtime/': lambda f: f.write('var/lib/flatpak/runtime/org.example.Platform/current', b'x'),
+    # Another installation or a personal one counts as well.
+    FLATHUB + 'etc/skel/': lambda f: f.write('etc/skel/.local/share/flatpak/app/org.example.App/x', b'x'),
+    FLATHUB + 'opt/extra/': lambda f: f.write(f'opt/extra/objects/{COMMIT}', b'x'),
     'Package mystery 1.0 is in neither': lambda f: f.install('mystery', '1.0'),
     'Package tool 1.0-1ubuntu1 is in neither': lambda f: f.status.write_text(
         stanza('tool', '1.0-1ubuntu1', 'install ok installed')),
@@ -102,6 +112,10 @@ def main():
         clean = fresh('clean')
         # A vendor list may name Canonical. Only signed files may not.
         clean.write('usr/lib/udev/hwdb.bin', b'OUI Canonical Ltd.')
+        # The prepared remote and the theme for later apps are not Flatpaks.
+        clean.write('var/lib/flatpak/repo/config', b'[remote "flathub"]')
+        clean.write('var/lib/flatpak/extension/org.gtk.Gtk3theme.A5OS/x86_64/3.22', b'x')
+        (clean.root / 'var/lib/flatpak/repo/refs/remotes').mkdir(parents=True)
         result = clean.check()
         if result.returncode or 'nothing from Ubuntu' not in result.stdout:
             sys.exit('A clean root was rejected.\n' + result.stderr)
