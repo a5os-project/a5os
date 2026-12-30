@@ -98,6 +98,7 @@ for swaps, before, after in ((zram, (60, 3), (150, 0)), (zram, (10, 2), (10, 2))
     limits['tune_zram'](root)
     assert tuple(int(path.read_text()) for path in paths) == after, swaps
 PY
+grep -Fxq systemd-zram-generator installer/image/desktop.packages
 # systemd takes MemorySwapMax=N% of the memory, not of the swap. Both groups together
 # must leave the desktop a fifth of the memory's size on any computer.
 python3 -I - "$usr" <<'PY'
