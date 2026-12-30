@@ -248,6 +248,9 @@ class Operation:
     def get_subpaths(self):
         return self.subpaths
 
+    def get_metadata(self):
+        return Mock(get_string=lambda *key: {('Application', 'runtime'): 'org.example.Platform/x86_64/1'}[key])
+
 
 class Progress:
     percent = 0
@@ -306,9 +309,11 @@ class FakeFlatpak:
                     error = fake.errors.pop(0) if fake.errors else None
                     if cancellable.is_cancelled():
                         error = GLib.Error('Operation was cancelled', 'g-io-error-quark', Gio.IOErrorEnum.CANCELLED)
-                    if error and not self.handlers['operation-error'](self, operation, error, 0):
+                    if not error:
+                        self.handlers['operation-done'](self, operation, 'commit', 0)
+                    # PyGObject always passes 0 for the details.
+                    elif not self.handlers['operation-error'](self, operation, error, 0):
                         raise GLib.Error('Aborted due to failure', 'flatpak-error-quark', 4)
-                    self.handlers['operation-done'](self, operation, 'commit', 0)
                 fake.present = True
 
         class Permission:
@@ -459,6 +464,21 @@ class TestBrowser(unittest.TestCase):
         self.click('Install')
         self.settle()
         self.assertEqual(self.text, 'Installed and ready to use.')
+
+    def test_only_the_essential_parts_can_fail_it(self):
+        broken = GLib.Error('Odd', 'flatpak-error-quark', 11)
+        for step, complete in enumerate((False, True, False)):  # Runtime, extension, app.
+            with self.subTest(part=self.fake.operations[step].get_ref()):
+                self.fake.present, self.fake.errors = False, [None] * step + [broken]
+                self.setup.refresh()
+                while self.fake.step.acquire(blocking=False):
+                    pass
+                for _ in self.fake.operations:
+                    self.fake.step.release()
+                self.setup.install()
+                self.settle()
+                self.assertEqual(bool(self.setup.chromium), complete)
+                self.assertEqual('Odd' in self.text, not complete)
 
     def test_unknown_size_is_asked_once(self):
         self.wait(lambda: self.setup.size)

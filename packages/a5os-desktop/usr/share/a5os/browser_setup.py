@@ -166,14 +166,18 @@ class Setup(GObject.Object):
     def transact(self, Flatpak, cancellable, dry=False):
         """Install with Flatpak's own checks, or only return the size of the download."""
         transaction = Flatpak.Transaction.new_for_installation(Flatpak.Installation.new_system(cancellable), cancellable)
-        weights, finished, errors = {}, [], []
+        app = f'app/{browser.APP}/{Flatpak.get_default_arch()}/stable'
+        weights, needed, finished, errors = {}, {app}, [], []
 
         def share(ref=None, percent=0):
             done = sum(weights[name] for name in finished) + weights.get(ref, 0) * percent / 100
             self.post(fraction=min(done / max(sum(weights.values()), 1), 1.0))
 
         def ready(_):
-            weights.update((op.get_ref(), weight(op)) for op in transaction.get_operations())
+            for operation in transaction.get_operations():
+                weights[operation.get_ref()] = weight(operation)
+                if operation.get_ref() == app:
+                    needed.add('runtime/' + operation.get_metadata().get_string('Application', 'runtime'))
             if not dry:
                 self.post(size=sum(weights.values()))
             return not dry
@@ -186,10 +190,10 @@ class Setup(GObject.Object):
             finished.append(operation.get_ref())
             share()
 
-        def fail(_, _operation, error, details):
-            # Flatpak continues without an optional extension. The bit is its
-            # NON_FATAL, which introspection shortens to FATAL.
-            if details & 1:
+        def fail(_, operation, error, _details):
+            # Continue without an optional extension, like Flatpak itself. PyGObject
+            # cannot read its flag for that, so tell by what Chromium needs to run.
+            if operation.get_ref() not in needed and not (cancellable and cancellable.is_cancelled()):
                 return True
             errors.append(error)
             return False
@@ -197,7 +201,7 @@ class Setup(GObject.Object):
         for signal, handler in (('ready', ready), ('new-operation', start), ('operation-done', done),
                                 ('operation-error', fail)):
             transaction.connect(signal, handler)
-        transaction.add_install('flathub', f'app/{browser.APP}/{Flatpak.get_default_arch()}/stable', None)
+        transaction.add_install('flathub', app, None)
         try:
             transaction.run(cancellable)
         except GLib.Error as error:
