@@ -9,6 +9,8 @@ export default class TestObserver extends Extension {
         this._probe = Gio.DBusExportedObject.wrapJSObject(`
             <node><interface name="org.a5os.TilingTest">
                 <method name="Geometry"><arg type="s" direction="out"/></method>
+                <method name="Workspace"><arg type="s" direction="in"/><arg type="i" direction="in"/></method>
+                <method name="LockMode"><arg type="b" direction="in"/></method>
                 <method name="Unminimize"><arg type="s" direction="in"/></method>
                 <method name="Capture"><arg type="s" direction="in"/></method>
             </interface></node>`, this);
@@ -19,14 +21,32 @@ export default class TestObserver extends Extension {
         global.get_window_actors().find(a => a.meta_window.title === title).meta_window.unminimize();
     }
 
+    Workspace(title, index) {
+        const ws = global.workspace_manager.get_workspace_by_index(index);
+        global.get_window_actors().find(a => a.meta_window.title === title).meta_window.change_workspace(ws);
+    }
+
+    // Exercise Shell's temporary extension teardown on the private display.
+    LockMode(enter) {
+        if (GLib.getenv('WAYLAND_DISPLAY') !== 'lumen-test' || GLib.getenv('GSETTINGS_BACKEND') !== 'keyfile')
+            throw new Error('Expected the private tiling fixture');
+        if (enter)
+            Main.sessionMode.pushMode('unlock-dialog');
+        else
+            Main.sessionMode.popMode('unlock-dialog');
+    }
+
     Geometry() {
         const windows = {};
+        const dividers = [];
         const borders = [];
         for (const actor of global.get_window_actors()) {
             const w = actor.meta_window;
             const {x, y, width, height} = w.get_frame_rect();
-            windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces()};
+            windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces(), minimized: w.minimized};
             for (const child of actor.get_children()) {
+                if (child.style_class === 'a5os-divider')
+                    dividers.push([w.title, ...child.get_transformed_position(), ...child.get_transformed_size(), child.hover]);
                 if (child.style_class === 'a5os-focus-border' && child.visible) {
                     borders.push({title: w.title, reactive: child.reactive,
                         rect: [...child.get_transformed_position(), ...child.get_transformed_size()].map(Math.round),
@@ -39,7 +59,7 @@ export default class TestObserver extends Extension {
             const {x, y, width, height} = Main.layoutManager.getWorkAreaForMonitor(m.index);
             return {x, y, width, height};
         });
-        return JSON.stringify({windows, borders, area, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
+        return JSON.stringify({windows, borders, area, dividers, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
             preview: overlay?.accessible_name ?? null,
             outline: overlay ? [overlay.x, overlay.y, overlay.width, overlay.height] : null,
             detail: overlay?.child.visible ? overlay.child.get_last_child().text : null,

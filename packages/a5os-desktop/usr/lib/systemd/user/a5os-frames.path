@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh window styling when Flatpak apps change
+PartOf=graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=A5OS:GNOME
+ConditionUser=!@system
+
+[Path]
+PathChanged=/var/lib/flatpak/.changed
+PathChanged=%h/.local/share/flatpak/.changed

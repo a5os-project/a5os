@@ -15,18 +15,55 @@ use crossterm::{
 use std::io::{self, BufWriter, Write};
 use std::time::Duration;
 
+mod finish;
+
 const MIN_COLS: u16 = 60;
 const MIN_ROWS: u16 = 18;
 const WHITE: Color = Color::White;
 const TEXT: Color = Color::Grey;
 const DIM: Color = Color::DarkGrey;
-// Stick to ASCII here. Some of the console fonts lack half-block glyphs.
-const MARK: [(&str, &str); 4] = [
-    (r"    /\", r"______"),
-    (r"   /  \", r"\___"),
-    (r"  / /\ \", r"   )"),
-    (r" /_/  \_\", r"__/"),
+// The wordmark in half blocks: the open A, the leaning 5 against it, then OS.
+// fonts.py adds the half blocks, which Debian's console fonts lack.
+const LOGO: [(&str, &str, &str); 6] = [
+    (
+        "     ▄████▄   ",
+        "█████████████   ",
+        "▄████████▄    ▄█████████",
+    ),
+    (
+        "    ▄██████▄   ",
+        "████▀▀▀▀▀▀▀   ",
+        "████▀▀▀▀████  ████▀▀▀▀▀▀▀",
+    ),
+    (
+        "   ▄███▀▀███▄   ",
+        "████▄▄▄▄▄    ",
+        "████    ████  ████▄▄▄▄▄▄",
+    ),
+    (
+        "  ▄███▀  ▀███▄   ",
+        "▀▀▀▀▀████▄  ",
+        "████    ████   ▀▀▀▀▀▀████▄",
+    ),
+    (
+        " ▄███▀    ▀███▄  ",
+        "▄▄▄▄▄████▀  ",
+        "████▄▄▄▄████  ▄▄▄▄▄▄▄████▀",
+    ),
+    (
+        "▄███▀      ▀███▄ ",
+        "████████▀    ",
+        "▀████████▀   █████████▀",
+    ),
 ];
+const LOGO_WIDTH: u16 = 55;
+// Smaller screens get the short mark.
+const MARK: [(&str, &str); 3] = [
+    ("  ▄██▄ ", "██▀▀▀▀▀"),
+    (" ▄█▀▀█▄ ", "▀▀▀▀▀█▄"),
+    ("▄█▀  ▀█▄ ", "▄▄▄▄█▀"),
+];
+const STEPS: [&str; 5] = [" Disk ", " Region ", " Encrypt ", " Account ", " Review "];
 
 // Compose the visible rows before writing. A keystroke or clock tick only
 // repaints affected lines, and the terminal never receives a plaintext secret.
@@ -44,8 +81,10 @@ struct Frame {
 
 impl Frame {
     fn new((cols, rows): (u16, u16), accent: Color) -> Self {
-        let width = cols.saturating_sub(2).clamp(1, 84);
-        let height = rows.saturating_sub(2).max(rows.min(23)).clamp(1, 29);
+        let width = cols.saturating_sub(2).clamp(1, 76);
+        // The full logo adds four rows. Every page keeps the same space below.
+        let most = if rows >= 35 { 33 } else { 29 };
+        let height = rows.saturating_sub(2).max(rows.min(23)).clamp(1, most);
         Self {
             size: (cols, rows),
             width,
@@ -53,6 +92,7 @@ impl Frame {
             left: cols.saturating_sub(width) / 2,
             top: rows.saturating_sub(height) / 2,
             title: match height {
+                33.. => 11,
                 28.. => 7,
                 23.. => 6,
                 20.. => 3,
@@ -108,25 +148,46 @@ impl Frame {
     }
 
     fn header(&mut self, mode: &str, step: Option<usize>) {
-        let large = self.title >= 6;
-        let row = if large { 3 } else { 0 };
-        if large {
-            for (i, (a, five)) in MARK.iter().enumerate() {
-                self.line(i as u16, a, WHITE);
-                self.put(i as u16, a.chars().count() as u16 + 1, five, self.accent);
+        let row = match self.title {
+            8.. => {
+                let left = self.width.saturating_sub(LOGO_WIDTH) / 2;
+                for (row, (a, five, os)) in (0..).zip(LOGO) {
+                    let mut col = left;
+                    for (part, color) in [(a, WHITE), (five, self.accent), (os, WHITE)] {
+                        self.put(row, col, part, color);
+                        col += part.chars().count() as u16;
+                    }
+                }
+                8
             }
-            self.right(1, mode, TEXT);
-        } else {
-            self.line(0, "A", WHITE);
-            self.put(0, 1, "5", self.accent);
-            self.put(0, 4, mode, TEXT);
+            6.. => {
+                for (row, (a, five)) in (0..).zip(MARK) {
+                    self.line(row, a, WHITE);
+                    self.put(row, a.chars().count() as u16, five, self.accent);
+                }
+                3
+            }
+            _ => {
+                self.line(0, "A", WHITE);
+                self.put(0, 1, "5", self.accent);
+                0
+            }
+        };
+        // Steps lead under the full logo and close the line next to a mark.
+        let wide = STEPS
+            .iter()
+            .map(|label| label.len() as u16 + 1)
+            .sum::<u16>()
+            - 1;
+        let mut x = if row == 8 { 0 } else { self.width - wide };
+        match row {
+            8 if step.is_none() => self.line(row, mode, TEXT),
+            8 => self.right(row, mode, TEXT),
+            3 => self.right(1, mode, TEXT),
+            _ => self.put(0, 4, mode, TEXT),
         }
         if let Some(step) = step {
-            let mut x = self.width - 44;
-            for (i, label) in [" Disk ", " Region ", " Encrypt ", " Account ", " Review "]
-                .iter()
-                .enumerate()
-            {
+            for (i, label) in STEPS.into_iter().enumerate() {
                 if i == step {
                     self.tab(row, x, label);
                 } else {
@@ -233,7 +294,7 @@ impl Frame {
         let count = ((area + spacing - 2) / spacing) as usize;
         let start = window(w.selected, w.disks.len(), count);
         let used = (w.disks.len().min(count) as u16 - 1) * spacing + 2;
-        let first = self.title + 3 + (area - used) / 2;
+        let first = self.title + 3 + ((area - used) / 2).min(1);
         for (i, disk) in w.disks.iter().enumerate().skip(start).take(count) {
             self.disk(first + spacing * (i - start) as u16, disk, i == w.selected);
         }
@@ -1020,8 +1081,8 @@ impl Frame {
             Page::Account => 3,
             Page::Review | Page::License => 4,
         };
-        // Compact headers share one row with the five steps.
-        let short = self.title < 6 && self.width < 66;
+        // Only next to the short mark does this have a row of its own.
+        let short = !(6..8).contains(&self.title) && self.width < 66;
         let mode = match check {
             Some((bytes, total)) if total > 0 && bytes < total => {
                 let label = if short { "" } else { "Checking media " };
@@ -1141,7 +1202,7 @@ impl Frame {
         {
             let row = self.title + 2 + self.padding() + i as u16;
             if (step as usize) < phase as usize {
-                self.line(row, "[+]", Color::Green);
+                self.put(row, 1, "✓", Color::Green);
                 self.put(row, 5, title, WHITE);
             } else {
                 let color = self.selected(row, step == phase);
@@ -1214,7 +1275,24 @@ impl Kind {
 // The live console has no shell to return to. Keep the final message in
 // the same layout after restoring normal terminal input and leaving the TUI.
 pub fn notice(title: &str, detail: &str, hint: &str) -> anyhow::Result<()> {
-    let mut frame = Frame::new(terminal::size()?, Color::Yellow);
+    persist(message(title, detail, hint)?)
+}
+
+/// The same page for a good ending, with lightning.
+pub fn finished(title: &str, detail: &str, hint: &str) -> anyhow::Result<()> {
+    celebrate(message(title, detail, hint)?)
+}
+
+fn accent() -> Color {
+    if std::env::var("TERM").as_deref() == Ok("linux") {
+        Color::Yellow
+    } else {
+        Color::AnsiValue(209)
+    }
+}
+
+fn message(title: &str, detail: &str, hint: &str) -> io::Result<Frame> {
+    let mut frame = Frame::new(terminal::size()?, accent());
     if frame.fits() {
         frame.header("", None);
         frame.line(frame.title, title, WHITE);
@@ -1247,7 +1325,7 @@ pub fn notice(title: &str, detail: &str, hint: &str) -> anyhow::Result<()> {
     } else {
         frame.line(0, title, WHITE);
     }
-    persist(frame)
+    Ok(frame)
 }
 
 /// Never leave this to a log that disappears with the installer.
@@ -1295,7 +1373,7 @@ pub fn shared(entry: Option<&str>, first: bool, current: Option<&str>) -> anyhow
                       EFI/debian/shimx64.efi."
             .to_owned(),
     };
-    notice(
+    finished(
         "Installation complete",
         &detail,
         "Press Enter to power off. Then remove the installer.",
@@ -1303,9 +1381,24 @@ pub fn shared(entry: Option<&str>, first: bool, current: Option<&str>) -> anyhow
 }
 
 pub fn complete(elapsed: Duration) -> anyhow::Result<()> {
-    let mut frame = Frame::new(terminal::size()?, Color::Yellow);
+    let mut frame = Frame::new(terminal::size()?, accent());
     frame.progress(Phase::Done, elapsed, None);
-    persist(frame)
+    celebrate(frame)
+}
+
+fn celebrate(mut frame: Frame) -> anyhow::Result<()> {
+    if !finish::fits(&frame) {
+        return persist(frame);
+    }
+    let bottom = MoveTo(0, frame.size.1.saturating_sub(2));
+    let mut page = Frame::new(frame.size, frame.accent);
+    std::mem::swap(&mut page.lines, &mut frame.lines);
+    page.lines[..LOGO.len()].fill(Vec::new());
+    persist(page)?;
+    let mut out = io::stdout().lock();
+    finish::play(&frame, &mut out)?;
+    execute!(out, bottom)?;
+    Ok(())
 }
 
 fn persist(frame: Frame) -> anyhow::Result<()> {
@@ -1337,11 +1430,7 @@ impl Terminal {
         let mut term = Self {
             out: BufWriter::new(io::stdout()),
             previous: None,
-            accent: if std::env::var("TERM").as_deref() == Ok("linux") {
-                Color::Yellow
-            } else {
-                Color::AnsiValue(209)
-            },
+            accent: accent(),
         };
         execute!(term.out, EnterAlternateScreen, Hide)?;
         Ok(term)
@@ -1452,7 +1541,7 @@ mod tests {
         wizard.disks[9].path = "/dev/nvme10n12".into();
         wizard.contents = vec![Contents::Empty; 12];
         for cols in [60, 80, 106, 240] {
-            for rows in 18..=32 {
+            for rows in 18..=40 {
                 for page in [Page::Disk, Page::Review] {
                     wizard.page = page;
                     let mut frame = Frame::new((cols, rows), Color::Yellow);
@@ -1489,7 +1578,7 @@ mod tests {
             let mut wizard = Wizard::new(true, vec![Disk::demo()]);
             wizard.contents = vec![Contents::Held(held.clone())];
             for cols in [60, 64, 80, 106] {
-                for lines in 18..=32 {
+                for lines in 18..=40 {
                     let place = format!("{cols}x{lines}");
                     for keep in [true, false] {
                         wizard.keep = keep;
@@ -1534,7 +1623,7 @@ mod tests {
     }
 
     // The rendered rows of one frame, without cursor or color sequences.
-    fn rows(frame: &Frame) -> Vec<String> {
+    pub(super) fn rows(frame: &Frame) -> Vec<String> {
         frame
             .lines
             .iter()
@@ -1573,7 +1662,7 @@ mod tests {
         let mut wizard = Wizard::new(true, vec![Disk::demo()]);
         wizard.contents = vec![Contents::Room(Box::new(Space::demo()))];
         for cols in [60, 64, 80, 106] {
-            for lines in 18..=32 {
+            for lines in 18..=40 {
                 for (beside, encrypt) in
                     [(true, false), (true, true), (false, false), (false, true)]
                 {
@@ -1639,7 +1728,7 @@ mod tests {
     fn encryption_choice_and_warning_fit_every_layout_without_overlap() {
         let mut wizard = Wizard::new(true, vec![Disk::demo()]);
         for cols in [60, 64, 68, 80, 106] {
-            for lines in 18..=32 {
+            for lines in 18..=40 {
                 for encrypt in [false, true] {
                     for (page, check) in [
                         (Page::Encrypt, None),

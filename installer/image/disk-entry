@@ -13,7 +13,8 @@ menuentry 'Install A5OS' {
     insmod iso9660
     search --no-floppy --fs-uuid --set=root $uuid
     loopback a5os $file
-    linux (a5os)/live/vmlinuz boot=live nopersistence noresume a5os.install=1 a5os.file=$uuid:$file systemd.unit=a5os-installer.target systemd.gpt_auto=0 systemd.swap=0 systemd.show_status=false quiet loglevel=3 logo.nologo plymouth.enable=0
+$(sed 's/^/    /' "$(dirname "$(realpath "$0")")/display.cfg")
+    linux (a5os)/live/vmlinuz boot=live nopersistence noresume a5os.install=1 a5os.file=$uuid:$file systemd.unit=a5os-installer.target systemd.gpt_auto=0 systemd.swap=0 systemd.show_status=false quiet loglevel=3 logo.nologo plymouth.enable=0 \$display
     initrd (a5os)/live/initrd
 }
 ENTRY

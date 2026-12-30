@@ -42,6 +42,31 @@ For a single component, run its locked Cargo tests and the matching test under
 to greetd or PAM.
 The installer preview does not enumerate hardware.
 
+### Embedded Chromium title bars
+
+The A5OS session looks for Flatpaks with the Chromium Embedded Framework
+(CEF) library and both scale packs beside it. At sign-in and after Flatpak
+changes, `a5os-frames.service` generates launchers under
+`$XDG_RUNTIME_DIR/a5os-frames/applications`. Personal launchers take precedence.
+
+On Wayland, primary launches with a compatible amd64 CEF interface and
+matching legacy images get the [A5OS title bar](../desktop/frames/README.md).
+The launcher checks each updated deployment for the platform API hash.
+The adapter verifies the active interface inside the application sandbox.
+Clients that supply their own frameless window keep it.
+
+Flatpak's `--app-path` mounts the session copy at `/app` and exposes the
+original deployment at `/run/parent/app`. When the platform hash is absent
+but the images still match, the fallback copies the executable and styles both
+resource packs in the session directory. This uses about 59 MiB for Spotify 1.2.95.
+Unknown artwork stays unchanged. Quit Spotify and run
+`flatpak run com.spotify.Client` to compare with the stock window.
+
+Run `python3 -I tests/frames.py` for resource matching, argument forwarding,
+fallback and launcher removal. In an isolated Wayland session with X11
+disabled, launch Spotify from its desktop entry. Check the caption, minimize,
+maximize, restore and close controls. No sign-in is necessary.
+
 ### Browser checks
 
 `tests/packages.sh` exercises the browser helper with a Flatpak fixture. It
@@ -96,6 +121,9 @@ and [switcher](../tests/switcher/README.md) tests use real GTK windows and
 virtual monitors. [System overlays](../tests/osd/README.md) use simulated
 device levels. [Power](../tests/power/README.md) records menu actions and
 tests GNOME’s prompt policy in Bubblewrap with the null power backend.
+The [screensaver check](../tests/screensaver/check.sh) exercises preview,
+playback, reduced motion and idle inhibitors on landscape, portrait and dual
+virtual monitors. Review the captures under `dist/screensaver/`.
 [Lock](../tests/lock/README.md) uses a simulated
 verifier. Check the wordmark, prompt, stock restoration and high contrast
 under `dist/lock/`. Changing high contrast during the simulated lock can

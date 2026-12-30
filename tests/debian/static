@@ -8,7 +8,7 @@ units=$PWD/$desktop/usr/lib/systemd
 bash -n $helpers/neofetch.conf
 for test in icons cursors sounds release-packages updates updater remote-builder hosted-archive; do /usr/bin/python3 -I "tests/$test.py"; done
 /usr/bin/python3 -I tests/identity.py $helpers/dock.py
-for name in boot-label nvidia terminal user-dirs; do
+for name in boot-label gaming nvidia terminal user-dirs; do
     /usr/bin/python3 -I "tests/$name.py" "$helpers/$name.py"
 done
 /usr/bin/python3 -I tests/crash.py $helpers/crash-dialog.py

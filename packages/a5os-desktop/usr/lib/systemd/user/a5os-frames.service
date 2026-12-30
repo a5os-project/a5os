@@ -1,0 +1,8 @@
+[Unit]
+Description=Prepare A5OS launchers for embedded Chromium windows
+ConditionEnvironment=XDG_CURRENT_DESKTOP=A5OS:GNOME
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/frames.py refresh

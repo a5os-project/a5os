@@ -9,6 +9,48 @@
       <default>true</default>
       <summary>Apply the configured gap size</summary>
     </key>
+    <key name="border-width" type="i">
+      <range min="0" max="4"/>
+      <default>2</default>
+      <summary>Focused window border width in logical pixels, or zero to hide</summary>
+    </key>
+    <key name="border-maximized" type="b">
+      <default>false</default>
+      <summary>Show the focus border on maximized windows</summary>
+    </key>
+    <key name="animations" type="b">
+      <default>true</default>
+      <summary>Ease in the focus border when desktop animations are enabled</summary>
+    </key>
+    <key name="show-dimensions" type="b">
+      <default>false</default>
+      <summary>Show window dimensions in tiling previews</summary>
+    </key>
+    <key name="smart-gaps" type="b">
+      <default>false</default>
+      <summary>Remove gaps when a single tile fills the work area</summary>
+    </key>
+    <key name="auto-workspaces" type="ai">
+      <default>[]</default>
+      <summary>Workspace numbers starting at one on which to tile new windows</summary>
+    </key>
+    <key name="floating-apps" type="as">
+      <default>[]</default>
+      <summary>Application IDs excluded from automatic tiling</summary>
+    </key>
+    <key name="layout" type="s">
+      <choices>
+        <choice value="split"/>
+        <choice value="columns"/>
+        <choice value="master"/>
+        <choice value="centered"/>
+        <choice value="three-column"/>
+        <choice value="monocle"/>
+        <choice value="scrolling"/>
+      </choices>
+      <default>'split'</default>
+      <summary>Default layout for tiled windows</summary>
+    </key>
     <key name="a5os-split" type="as">
       <default>['&lt;Super&gt;j']</default>
       <summary>Split or Rotate Windows</summary>
@@ -56,7 +98,7 @@
     </key>
     <key name="a5os-swap-left" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Left']</default>
-      <summary>Swap Window Left</summary>
+      <summary>Move or Swap Window Left</summary>
     </key>
     <key name="a5os-focus-right" type="as">
       <default>['&lt;Super&gt;Right']</default>
@@ -64,7 +106,7 @@
     </key>
     <key name="a5os-swap-right" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Right']</default>
-      <summary>Swap Window Right</summary>
+      <summary>Move or Swap Window Right</summary>
     </key>
     <key name="a5os-focus-up" type="as">
       <default>['&lt;Super&gt;Up']</default>
@@ -72,7 +114,7 @@
     </key>
     <key name="a5os-swap-up" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Up']</default>
-      <summary>Swap Window Up</summary>
+      <summary>Move or Swap Window Up</summary>
     </key>
     <key name="a5os-focus-down" type="as">
       <default>['&lt;Super&gt;Down']</default>
@@ -80,7 +122,47 @@
     </key>
     <key name="a5os-swap-down" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Down']</default>
-      <summary>Swap Window Down</summary>
+      <summary>Move or Swap Window Down</summary>
+    </key>
+    <key name="a5os-resize-mode" type="as">
+      <default>['&lt;Super&gt;r']</default>
+      <summary>Resize with Arrow Keys</summary>
+    </key>
+    <key name="a5os-undo" type="as">
+      <default>['&lt;Super&gt;u']</default>
+      <summary>Undo Window Layout</summary>
+    </key>
+    <key name="a5os-cycle-layout" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;l']</default>
+      <summary>Cycle Window Layouts</summary>
+    </key>
+    <key name="a5os-zoom" type="as">
+      <default>['&lt;Super&gt;z']</default>
+      <summary>Zoom Focused Tile</summary>
+    </key>
+    <key name="a5os-scratchpad" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;s']</default>
+      <summary>Toggle Scratchpad</summary>
+    </key>
+    <key name="a5os-clear-scratchpad" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;s']</default>
+      <summary>Release Scratchpad Window</summary>
+    </key>
+    <key name="a5os-monitor-left" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Left']</default>
+      <summary>Move to Monitor Left</summary>
+    </key>
+    <key name="a5os-monitor-right" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Right']</default>
+      <summary>Move to Monitor Right</summary>
+    </key>
+    <key name="a5os-monitor-up" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Up']</default>
+      <summary>Move to Monitor Up</summary>
+    </key>
+    <key name="a5os-monitor-down" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Down']</default>
+      <summary>Move to Monitor Down</summary>
     </key>
   </schema>
 </schemalist>

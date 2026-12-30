@@ -1,0 +1,36 @@
+.modal-dialog.a5os-screensavers {
+    padding: 20px;
+    spacing: 16px;
+    border-radius: 20px;
+}
+.a5os-screensavers .modal-dialog-content-box {
+    padding: 0;
+    spacing: 14px;
+    max-width: 520px;
+}
+.a5os-screensavers .saver-title {
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.32em;
+}
+.a5os-screensavers .button.saver-scene {
+    padding: 7px 4px;
+    border-radius: 9px;
+}
+.a5os-screensavers .button.saver-scene:checked {
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+}
+.a5os-screensavers .saver-note {
+    font-size: 0.9em;
+}
+.saver-dark .a5os-screensavers {
+    background-color: #17171f;
+    color: #f7f7fa;
+}
+.saver-dark .saver-note { color: #bdbdc8; }
+.saver-light .a5os-screensavers {
+    background-color: #f7f7fa;
+    color: #24242e;
+}
+.saver-light .saver-note { color: #595963; }

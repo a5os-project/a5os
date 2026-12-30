@@ -45,6 +45,13 @@ class Identity(unittest.TestCase):
                 ['/bin/sh', '-euc', f'. {hook}; . {hook}; printf %s "${{XDG_DATA_DIRS-}}"'], env=env, text=True)
             self.assertEqual(result, after)
 
+    def test_runtime_launchers(self):
+        hook = usr.parents[1] / 'a5os-session/zz-a5os-session.sh'
+        env = {'XDG_SESSION_DESKTOP': 'a5os', 'XDG_RUNTIME_DIR': str(self.root)}
+        result = subprocess.check_output(
+            ['/bin/sh', '-euc', f'. {hook}; . {hook}; printf %s "$XDG_DATA_DIRS"'], env=env, text=True)
+        self.assertEqual(result, f'/usr/share/a5os:{self.root}/a5os-frames:/usr/local/share:/usr/share')
+
     def test_release(self):
         lines = (usr / 'share/a5os/os-release.in').read_text().replace('@VERSION_ID@', '0.19').splitlines()
         release = dict(line.split('=', 1) for line in lines)

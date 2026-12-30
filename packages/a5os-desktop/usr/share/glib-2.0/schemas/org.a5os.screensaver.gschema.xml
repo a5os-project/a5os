@@ -1,0 +1,17 @@
+<schemalist>
+  <schema id="org.a5os.screensaver" path="/org/a5os/screensaver/">
+    <key name="scene" type="s">
+      <choices>
+        <choice value="raid"/>
+        <choice value="outpost"/>
+        <choice value="arena"/>
+      </choices>
+      <default>'raid'</default>
+      <summary>Selected A5OS screensaver</summary>
+    </key>
+    <key name="automatic" type="b">
+      <default>true</default>
+      <summary>Show the screensaver before automatic screen blanking</summary>
+    </key>
+  </schema>
+</schemalist>

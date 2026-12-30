@@ -126,6 +126,7 @@ fastfetch
 - The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition and installs Chromium while the image is prepared. A conflicting or disabled remote needs administrator review.
 - The [system identity](packages/a5os-desktop/usr/share/a5os/identity.py) and boot splash replace Debian's through dpkg diversions. Removing the desktop package restores them.
 - The [agent tools](#agent-tools) include system-wide limits.
+- [Compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) keeps idle memory in RAM at about a third of its size. There is no swap file. Replace the link `/etc/systemd/zram-generator.conf` with your own file to change it, or with an empty one to turn it off.
 
 </details>
 
@@ -180,6 +181,22 @@ flatpak list --system --app
 ```
 
 Use the [update guide](docs/updates.md#choose-the-right-updater) to keep Flatpaks, APT packages and device firmware current. A5OS provides [Files](#files) for apps that use the desktop portal to open or save documents.
+
+### Games
+
+Open **Gaming Setup** from Start. It lists what this computer needs for games, asks once and then installs
+
+- **Steam** from Flathub, for every account. The Flathub community packages it, not Valve. It includes the
+  32-bit graphics driver that matches yours. Allow about 2 GB, before any games.
+- **Controller access** with Debian's `steam-devices`.
+- **ntsync** with Debian's `ntsync-autoload`. Proton uses it to run Windows games.
+
+Steam fetches Proton by itself. Some games with anti-cheat refuse to run on Linux. Look a game up on
+[ProtonDB](https://www.protondb.com/) before you buy it.
+
+**If games stop starting after a graphics driver update**, open Gaming Setup again. It checks that Steam has
+the same driver version as the computer and fetches it if not. Steam from Debian or Valve stays in use if you
+installed it yourself. For a read-only check, run `python3 -I /usr/share/a5os/gaming.py check`.
 
 ### A5OS Shell
 
@@ -288,13 +305,19 @@ the updated session. Personal shortcuts can override the new defaults.
 </p>
 
 A thin border in your accent color follows the [focused window](artwork/previews/windows.png),
-whether floating or tiled. It disappears in fullscreen.
+whether floating or tiled. It hides in fullscreen and, by default, when maximized.
 
 Open two windows and press **Super+J** to split the screen. Press it
-again to rotate the split. **Super+arrow** moves focus and
-**Super+Shift+arrow** swaps windows. **Super+T** restores the floating
-window. You can also drag a title bar to an edge or corner and check
-the size before you release. Set the gap in **Settings → Workspaces**.
+again to rotate the split. **Super+arrow** moves focus. **Super+Shift+arrow**
+moves a floating window or swaps neighboring tiles. Add **Ctrl** to move
+to the next display. Press **Super+U** to undo a move or **Super+T** to
+switch between tiled and floating.
+
+Drag a title bar to an edge or corner to snap, or drop a tile on the center
+of another to swap. Drag the gap between tiles to resize them together.
+**Settings → Workspaces** lets you preview seven layouts, adjust the gaps
+and focus border, and turn on automatic tiling for selected workspaces.
+New windows open floating by default.
 
 **Super+Tab** cycles workspaces. **Super+Ctrl+Tab** returns to the previous
 one. To move a window to workspace 3, press **Super+Shift+3**. Add **Alt**
@@ -318,6 +341,21 @@ handles authorization. A5OS skips GNOME’s routine confirmation by default.
 This also applies to logout requests from other apps. Start and the power
 menu keep their own **Log Out** confirmation. You can [restore the GNOME
 prompt for your account](tests/power/README.md#session-preference).
+
+Open **Super+Escape → [Screensavers](artwork/previews/screensavers.png)** or
+press **S** in the power menu. Switch scenes with **←** and **→**.
+In **Raid** (MMO), a party dodges dragon attacks and wins treasure under
+the A5 guild banner. In **Outpost** (RTS), harvesters bring crystals to
+the A5 command center to fund a turret and an airstrike. In **Arena** (FPS),
+an A5 blaster takes on drone squadrons and an armored carrier at dusk.
+Press **Enter** to start, then move the pointer or press a key to return.
+
+Automatic playback starts after two minutes of inactivity or halfway to
+screen blanking, whichever comes first. Clear the checkbox to keep manual
+playback only. **Keep Awake**, fullscreen apps and **Blank Screen After →
+Never** prevent automatic starts. Reduced motion shows a still frame.
+A screensaver leaves the normal lock schedule in place. Press **Super+Ctrl+L**
+to lock immediately.
 
 The [volume, microphone and brightness indicators](artwork/previews/osd.png)
 show a percentage or mute status. **Super+Mute** cycles audio outputs.

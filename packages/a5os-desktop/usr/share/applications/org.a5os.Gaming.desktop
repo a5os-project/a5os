@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gaming Setup
+Comment=Install Steam and check controllers and graphics for games
+Exec=/usr/bin/ghostty --gtk-single-instance=false --title="Gaming Setup" -e /usr/bin/python3 -I /usr/share/a5os/gaming.py review
+Icon=applications-games
+Terminal=false
+StartupNotify=true
+Categories=Settings;HardwareSettings;
+Keywords=Steam;Games;Proton;Controller;Gamepad;Windows;
