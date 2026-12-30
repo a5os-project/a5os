@@ -179,7 +179,7 @@ check() {
     tesseract stdin stdout --psm 11 2>/dev/null)
   grep -Eiq "$2" <<<"$text" || { echo "Unexpected $1 screen at $size" >&2; exit 1; }
 }
-expect ready mira
+expect ready 'sign in as mira'
 expect caps 'caps lock'
 expect caps-retry 'caps lock'
 # The wordmark stays put throughout authentication. The progress indicator
@@ -241,5 +241,6 @@ expect recovery-display 'recovery console'
 expect repaired mira
 expect multiple 'sample accounts'
 expect second leo
+expect second 'other account'
 expect lock-click 'try again'
 for job in "${checks[@]}"; do wait "$job"; done

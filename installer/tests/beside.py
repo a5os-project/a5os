@@ -245,7 +245,7 @@ def install(args, base, output, secure):
         if args.standin:
             vm.wait('mira', 'not listed', timeout=120)
             vm.key('ret')
-        vm.wait('password' if args.standin else 'other account', timeout=120, name='sign-in')
+        vm.wait('password' if args.standin else 'sign in as', timeout=120, name='sign-in')
         time.sleep(1)
         vm.type('sign-in-word\n')
         vm.wait('welcome', timeout=90, name='welcome')

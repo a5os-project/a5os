@@ -199,9 +199,15 @@ pub fn show(
     identity.set_max_width_chars(16);
     identity.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let other = gtk::Button::with_label("F2  Other account");
+    if users.len() == 1 {
+        footer.set_spacing(4);
+        footer.append(&gtk::Label::new(Some("Sign in as")));
+    }
     footer.append(&identity);
-    footer.append(&gtk::Separator::new(Orientation::Vertical));
-    footer.append(&other);
+    if users.len() > 1 {
+        footer.append(&gtk::Separator::new(Orientation::Vertical));
+        footer.append(&other);
+    }
     overlay.add_overlay(&footer);
 
     if preview {

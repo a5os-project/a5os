@@ -491,7 +491,14 @@ export default class TestObserver extends Extension {
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), 510, 300);
         await until(() => panel.translation_y < 0, 'Idle agent kept the bar visible');
         agent.visible = true;
-        await until(() => panel.translation_y === 0, 'Agent status did not reveal the bar');
+        await delay(700);
+        check(panel.translation_y === 1 - panel.height, 'Running agent kept the bar visible');
+        agent.add_style_class_name('agents-attention');
+        await until(() => panel.translation_y === 0, 'Agent request did not reveal the bar');
+        agent.remove_style_class_name('agents-attention');
+        await until(() => panel.translation_y < 0, 'Answered request kept the bar visible');
+        agent.add_style_class_name('agents-attention');
+        await until(() => panel.translation_y === 0, 'Second request did not reveal the bar');
         agent.destroy();
         await until(() => panel.translation_y < 0, 'Removed agent kept bar visible');
         preferencesPanel.reset('auto-hide');

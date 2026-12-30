@@ -70,7 +70,8 @@ the next simulates success and Enter restarts the demo. Esc exits.
   A Caps Lock warning uses the space below the field when there is no
   authentication or recovery message to show. Temporary Options feedback
   clears when you type or switch panels. It cannot cover these warnings.
-  The account name and F2 shortcut appear together at the bottom.
+  The footer shows the account name. **Other account** only appears when
+  more than one eligible account exists.
 - **F1** opens options and clears partial input. **F3** toggles the US
   on-screen keyboard. **F4** requests spoken English instructions for the
   current step. Only fixed phrases go to Speech Dispatcher. **F6** cycles
@@ -204,7 +205,7 @@ page or swipe step. Escape clears input and cancels outstanding verification.
 The next password can be typed at once, but its check starts only when PAM has
 finished the cancelled one. Escape therefore does not speed up guessing. A helper
 that hangs is ended 15 seconds after Escape.
-The username identifies the locked session. Sign out to change users.
+The username identifies the locked session.
 
 - Sign-in uses the PAM service `a5os-greetd` and unlocking uses `a5os-unlock`.
   Both are configuration files in `/etc/pam.d`, the only place Debian supports.

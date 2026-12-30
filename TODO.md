@@ -111,7 +111,7 @@ Follow [Lumen’s interaction model](https://github.com/a5os-project/lumen/blob/
 - [ ] Offer a layout for sign-in, disk unlock and text consoles too. Test the passphrase on it before replacing the initramfs.
 - [ ] Edit mirrored layouts and validate mixed-scale monitor hotplug and rollback on physical displays.
 - [ ] Create VPN profiles, provision printers and calibrate displays.
-- [ ] Create and delete users safely, and install additional language packs.
+- [ ] Install additional language packs.
 
 ## Before enabling each replacement
 
