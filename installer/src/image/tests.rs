@@ -1,3 +1,4 @@
+use super::format::{CHECKED, SUPERBLOCK};
 use super::*;
 use std::io::Write;
 
@@ -32,11 +33,19 @@ fn archive(first: &[u8], last: &[u8]) -> File {
 
 fn first_block() -> Vec<u8> {
     let mut block = vec![0; CHUNK];
-    let sb = &mut block[1024..];
-    sb[4..8].copy_from_slice(&((2 * CHUNK / 4096) as u32).to_le_bytes());
-    sb[0x18] = 2;
-    sb[0x38..0x3c].copy_from_slice(&[0x53, 0xef, 1, 0]);
-    sb[0x61] = 0x20;
+    let sb = &mut block[SUPERBLOCK..CHECKED];
+    let size = (2 * CHUNK as u64).to_le_bytes();
+    let mut set = |at: usize, value: &[u8]| sb[at..at + value.len()].copy_from_slice(value);
+    set(0x30, &(SUPERBLOCK as u64).to_le_bytes());
+    set(0x38, &[1]);
+    set(0x40, b"_BHRfS_M");
+    set(0x70, &size);
+    set(0x88, &[1]);
+    set(0x90, &4096_u32.to_le_bytes());
+    set(0x94, &16384_u32.to_le_bytes());
+    set(0xb4, &[0x0b]);
+    set(0xbc, &[0x71, 0x03]);
+    set(0xd1, &size);
     block
 }
 
@@ -63,14 +72,40 @@ fn rejects_bad_index_and_mismatched_superblock_before_writing() {
         file.write_all_at(&value.to_le_bytes(), offset).unwrap();
         assert!(Image::open(file).is_err());
     }
-    for offset in [4, 0x18, 0x38, 0x3a, 0x60, 0x61, 0x150] {
+    let changes: [(usize, u8, &str); 15] = [
+        (0x30, 1, "another copy of the superblock"),
+        (0x38, 0, "not written completely"),
+        (0x3c, 0x01, "a seed device"),
+        (0x3c, 0x10, "an unfinished change of UUID"),
+        (0x40, b'!', "the signature of an interrupted mkfs"),
+        (0x60, 1, "a log to replay"),
+        (0x72, 1, "a size of its own"),
+        (0x88, 2, "a second device"),
+        (0x90, 1, "another sector size"),
+        (0x94, 1, "another node size"),
+        (0xb4, 0x01, "a free space tree that is not valid"),
+        (0xbc, 0x73, "another default subvolume"),
+        (0xbd, 0x07, "a UUID that was changed before"),
+        (0xc4, 1, "another checksum"),
+        (0xd3, 1, "a device of another size"),
+    ];
+    for (offset, value, reason) in changes {
         let mut bad = first.clone();
-        bad[1024 + offset] ^= 4;
-        if offset == 0x61 {
-            bad[1024 + offset] = 0;
-        }
-        assert!(Image::open(archive(&bad, &first)).is_err());
+        assert_ne!(bad[SUPERBLOCK + offset], value, "{reason}");
+        bad[SUPERBLOCK + offset] = value;
+        assert!(Image::open(archive(&bad, &first)).is_err(), "{reason}");
     }
+    // The filesystem ends somewhere in the last block, never before or after.
+    let sized = |size: u64| {
+        let mut block = first.clone();
+        for at in [0x70, 0xd1] {
+            block[SUPERBLOCK + at..SUPERBLOCK + at + 8].copy_from_slice(&size.to_le_bytes());
+        }
+        Image::open(archive(&block, &first)).is_ok()
+    };
+    let end = 2 * CHUNK as u64;
+    assert!(sized(end) && sized(end - (1 << 20)) && sized(end - CHUNK as u64 + 4096));
+    assert!(!sized(end - CHUNK as u64) && !sized(end + 4096) && !sized(0));
 }
 
 #[test]

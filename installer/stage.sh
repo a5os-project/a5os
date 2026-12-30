@@ -12,7 +12,7 @@ for dir in usr/lib/a5os-installer usr/lib/systemd/system etc/systemd/system etc/
     test "$(realpath -m "$root/$dir")" = "$root/$dir" || exit 1
 done
 for tool in bin/loadkeys bin/setfont bin/gzip bin/unsquashfs bin/mount bin/umount bin/efibootmgr sbin/chroot bin/udevadm bin/lsblk \
-            bin/du bin/cp sbin/blkid sbin/sfdisk sbin/mkfs.fat sbin/mkfs.ext4 sbin/blockdev sbin/tune2fs sbin/resize2fs \
+            bin/du bin/cp sbin/blkid sbin/sfdisk sbin/mkfs.fat sbin/mkfs.ext4 sbin/mkfs.btrfs bin/btrfs bin/btrfstune sbin/blockdev \
             sbin/cryptsetup sbin/dmsetup sbin/blkdiscard; do
     test -x "$root/usr/$tool" || { echo "Missing live installer tool /usr/$tool" >&2; exit 1; }
 done

@@ -74,6 +74,13 @@ podman run --rm --network=none --no-hosts --no-hostname --http-proxy=false \
     lsinitrd boot/initrd.img-*-amd64 >/tmp/initramfs
     grep -q "/systemd-cryptsetup-generator$" /tmp/initramfs
     grep -q "/dm-crypt\.ko" /tmp/initramfs
+    # The same generic image starts the Btrfs root.
+    grep -q "/btrfs\.ko" /tmp/initramfs
+    test -x /usr/bin/btrfs
+    # A missing one would become a subvolume that snapshots leave out.
+    systemd-tmpfiles --cat-config | awk "\$1 ~ /^[vqQ]/ { print \$2 }" >/tmp/directories
+    printf "%s\n" /var/lib/machines /var/lib/portables >>/tmp/directories
+    while read -r path; do test -d "$path"; done </tmp/directories
     before=$(sha256sum /var/lib/dpkg/status)
     grep -q forky-security /etc/apt/sources.list.d/debian.sources
     test ! -e /etc/apt/apt.conf.d/99mmdebstrap
@@ -90,45 +97,52 @@ podman run --rm --network=none --no-hosts --no-hostname --http-proxy=false \
 '
 cd "$out"
 mkdir -p desktop/etc desktop/usr/share/a5os
-# Use the pinned builder's filesystem tools when it provides them, so that
-# the result does not depend on the workstation.
+# Always use the pinned builder's filesystem tools, so that the result does
+# not depend on the workstation.
+image=${A5OS_PACK_TOOLS:-$("$here/image/build" --image-name)}
+if [[ -z ${SOURCE_DATE_EPOCH:-} ]]; then
+    SOURCE_DATE_EPOCH=$(sed -n 's/^SOURCE_DATE_EPOCH=//p' "$here/image/inputs.env")
+fi
+export SOURCE_DATE_EPOCH
+tools=(podman run --rm --network=none --memory=7g --security-opt=label=disable --env SOURCE_DATE_EPOCH)
 pack=$target/release/examples/pack
 if [[ -n ${A5OS_PACK_TOOLS:-} ]]; then
-    tools=(podman run --rm --network=none --memory=7g --security-opt=label=disable -v "$out:$out" -v "$root:$root:ro"
-           -v "$target:$target:ro" -w "$out" --env SOURCE_DATE_EPOCH "$A5OS_PACK_TOOLS")
-    make_fs=("${tools[@]}")
+    packer=("${tools[@]}" -v "$out:$out" -v "$target:$target:ro" -w "$out" "$image" "$pack")
 else
-    tools=()
-    make_fs=(podman unshare)
+    packer=("$pack")
     cargo build --target-dir "$target" --manifest-path "$here/Cargo.toml" --locked --release --example pack
 fi
 test -x "$pack"
-# Keep just enough spare space for the prepared tree and ext4 metadata.
-# resize2fs expands this to the actual partition before the first mount.
-# The packer works in whole blocks of 2 MiB.
-used=$(podman unshare du -s --block-size=1M "$root" | cut -f1)
-size=$(((used + used / 16 + 768 + 1) / 2 * 2))
+
+# Bind mounts split the prepared root into the subvolumes without a copy. An
+# empty directory with the same owner and mode covers each part that moves out
+# of @. Only root may look into snapshots, which keep old files and modes.
+layout=(-v "$root:/layout/@:ro" -v "$out/places/@snapshots:/layout/@snapshots:ro")
+mkdir -p places/@snapshots
+for part in @home:home @log:var/log @flatpak:var/lib/flatpak; do
+    name=${part%%:*} path=$root/${part#*:}
+    podman unshare test -d "$path"
+    mkdir "places/$name"
+    for copy in chown chmod touch; do podman unshare "$copy" --reference="$path" "places/$name"; done
+    layout+=(-v "$path:/layout/$name:ro" -v "$out/places/$name:/layout/@/${part#*:}:ro")
+done
+"${tools[@]}" --env A5OS_PACK_LEVEL "${layout[@]}" -v "$here/image:/image:ro" -v "$out:$out" -w "$out" "$image" \
+    /image/filesystem /layout root.btrfs
+podman unshare rm -r places
+size=$(($(stat -c %s root.btrfs) >> 20))
 # A 32 GiB disk with encryption leaves about 26 GiB for the desktop.
 (( size < 24576 )) || { echo "The desktop needs $size MiB. Raise the minimum disk size first." >&2; exit 1; }
-truncate -s "${size}M" root.ext4
-"${make_fs[@]}" mkfs.ext4 -q -F -b 4096 -O metadata_csum_seed -d "$root" root.ext4
-"${tools[@]}" e2fsck -fn root.ext4
-for file in etc/passwd etc/group usr/share/a5os/generic-initramfs.sha256; do
-    "${tools[@]}" debugfs -R "cat /$file" root.ext4 >"desktop/$file"
-    cmp "$root/$file" "desktop/$file"
-done
-"${tools[@]}" "$pack" root.ext4 a5os.ext4.zst
-zstd -dc a5os.ext4.zst | cmp root.ext4 -
-rm root.ext4
-python3 -I - <<'PY'
-import hashlib
-from pathlib import Path
-
-digest = hashlib.sha256()
-with open('a5os.ext4.zst', 'rb') as src, open('desktop/blocks.sha256', 'xb') as hashes:
-    while data := src.read(8 * 1024 * 1024):
-        digest.update(data)
-        hashes.write(hashlib.sha256(data).digest())
-for path in ('desktop/sha256', 'a5os.ext4.zst.sha256'):
-    Path(path).write_text(digest.hexdigest() + '\n')
-PY
+# GRUB has to find the kernel and the initramfs inside @. Read them back with
+# its own code, together with the files that the console gets a copy of.
+mapfile -t files < <(cut -d' ' -f3 "$root/usr/share/a5os/generic-initramfs.sha256")
+files+=(etc/passwd etc/group usr/share/a5os/generic-initramfs.sha256)
+# shellcheck disable=SC2016 # The container's shell expands these.
+"${tools[@]}" -v "$out:$out:ro" -v "$root:/desktop:ro" -w "$out" "$image" bash -euo pipefail -c '
+    for file in "$@"; do
+        grub-fstest "$PWD/root.btrfs" cat "(loop0)/@/$file" | cmp - "/desktop/$file"
+    done' _ "${files[@]}"
+for file in "${files[@]: -3}"; do cp "$root/$file" "desktop/$file"; done
+"${packer[@]}" root.btrfs a5os.btrfs.zst
+zstd -dc a5os.btrfs.zst | cmp root.btrfs -
+rm root.btrfs
+python3 -I "$here/image/digests.py" a5os.btrfs.zst desktop
