@@ -560,8 +560,8 @@ selected, A5OS automatically uses the wider view on supported ultrawide displays
 **Live** wallpapers show the A5 logo in white on one of twelve moving backgrounds.
 Type **live** to see only these. Choose a color set or your own three colors below
 the cards, along with the speed and the size of the logo. Set the speed to zero for
-a still background. The motion pauses behind maximized and fullscreen windows, in
-Power Saver, on battery power and when animations are off or reduced. The lock
+a still background. The motion pauses while windows cover the desktop, in Power
+Saver, on battery power and when animations are off or reduced. The lock
 screen keeps your chosen picture. Pick any picture to turn the live wallpaper off.
 
 The [split A5 mark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg) is white in the top bar. The 5 uses your accent color in Welcome, on the lock and unlock screens and in Settings. Before login, boot and sign-in use the default sunset orange. The system name stays **A5OS** in text and screen readers.

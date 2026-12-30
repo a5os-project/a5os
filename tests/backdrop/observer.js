@@ -35,6 +35,7 @@ async function run() {
     const monitors = Main.layoutManager.monitors.length;
     const backgrounds = () => Main.layoutManager._bgManagers.map(m => m.backgroundActor);
     check(live._views.size === 0 && !live._timer && !live.catalog, 'Off by default, without a timer or reading files');
+    check(live._power.size === 0, 'Off, but already asking for the power source');
 
     prefs.set_boolean('enabled', true);
     await until(() => live._views.size === monitors && live._timer, 'One view on every monitor');
@@ -81,6 +82,7 @@ async function run() {
             service.emit_property_changed(property, new GLib.Variant(type, next));
         };
     };
+    check(live._power.size === 2, 'Power sources are not followed');
     const battery = serve('org.freedesktop.UPower', '/org/freedesktop/UPower', 'OnBattery', 'b', false);
     await wait(300);
     check(live._timer, 'External power stopped the motion');
@@ -127,6 +129,14 @@ async function run() {
         await until(() => !live._timer, 'Still drawing behind a maximized window');
     else
         await until(() => live._visible.length === monitors - 1, 'Covered monitor still draws');
+    actor.meta_window.unmaximize();
+    await until(() => live._visible.length === monitors, 'Did not resume after restoring the window');
+    // A tile leaves the bar and a gap, but nothing worth drawing for.
+    const {x, y, width, height} = Main.layoutManager.getWorkAreaForMonitor(0);
+    actor.meta_window.move_resize_frame(false, x + 8, y + 8, width - 16, height - 16);
+    await until(() => live._visible.length === monitors - 1, 'Still drawing behind a tile');
+    actor.meta_window.move_resize_frame(false, x + 8, y + 8, Math.floor(width / 2), height - 16);
+    await until(() => live._visible.length === monitors, 'Half of the desktop is visible but still');
     actor.meta_window.minimize();
     await until(() => live._timer && live._visible.length === monitors, 'Did not resume after minimize');
     window.force_exit();

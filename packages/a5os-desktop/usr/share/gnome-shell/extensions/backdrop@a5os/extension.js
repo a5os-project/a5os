@@ -13,6 +13,8 @@ Gio._promisify(Gio.File.prototype, 'load_contents_async');
 const DESKTOP = 'org.gnome.desktop.background';
 const INTERVAL = 40;        // slow motion needs no more than 25 frames a second
 const START = 40;           // begin with the shapes already spread out
+const VISIBLE = 0.12;       // tiled windows leave gaps and the bar
+const UPOWER = 'org.freedesktop.UPower';
 
 // Clutter keeps one snippet per class, so every scene needs a class of its own.
 // Shell keeps this module loaded, and a type can be registered only once.
@@ -64,6 +66,28 @@ function parse(bytes) {
             rows: file.get_integer(name, 'Rows'),
         }])),
     };
+}
+
+// The share of an area that a few overlapping rectangles leave free.
+function visibleShare(area, rects) {
+    const {x, y, width, height} = area;
+    const boxes = rects.map(r => ({
+        left: Math.max(r.x, x), right: Math.min(r.x + r.width, x + width),
+        top: Math.max(r.y, y), bottom: Math.min(r.y + r.height, y + height),
+    })).filter(b => b.left < b.right && b.top < b.bottom);
+    const edges = [...new Set([x, x + width, ...boxes.flatMap(b => [b.left, b.right])])].sort((a, b) => a - b);
+    let free = 0;
+    for (let i = 1; i < edges.length; i++) {
+        // Between two edges every box spans the full column or none of it.
+        const column = boxes.filter(b => b.left < edges[i] && b.right > edges[i - 1]).sort((a, b) => a.top - b.top);
+        let open = height, reached = y;
+        for (const {top, bottom} of column) {
+            open -= Math.max(0, bottom - Math.max(top, reached));
+            reached = Math.max(reached, bottom);
+        }
+        free += open * (edges[i] - edges[i - 1]);
+    }
+    return free / (width * height);
 }
 
 // Everything is laid out at the size of the display and then scaled to the
@@ -173,41 +197,53 @@ export default class LiveWallpaper extends Extension {
                 return actor;
             };
         });
-        const request = this._request = new Gio.Cancellable();
-        Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null,
-            'org.freedesktop.UPower', '/org/freedesktop/UPower', 'org.freedesktop.UPower', request, (_, result) => {
-                try {
-                    const proxy = Gio.DBusProxy.new_for_bus_finish(result);
-                    if (request.is_cancelled())
-                        return;
-                    this._power = proxy;
-                    proxy.connectObject('g-properties-changed', () => this._sync(),
-                        'notify::g-name-owner', () => this._sync(), this);
-                    this._sync();
-                } catch (error) {
-                    if (!request.is_cancelled())
-                        logError(error, 'Cannot read the power source');
-                }
-            });
-        this._profiles = Gio.PowerProfileMonitor.dup_default();
-        this._profiles.connectObject('notify::power-saver-enabled', () => this._sync(), this);
+        this._request = new Gio.Cancellable();
+        this._power = new Map();
         St.Settings.get().connectObject('notify::enable-animations', () => this._sync(),
             'notify::reduced-motion', () => this._sync(), this);
         global.display.connectObject('restacked', () => this._sync(),
             'in-fullscreen-changed', () => this._sync(), this);
+        global.display.connectObject('grab-op-end', () => this._sync(), this);
         global.window_manager.connectObject('size-changed', () => this._sync(), 'minimize', () => this._sync(),
             'unminimize', () => this._sync(), 'switch-workspace', () => this._sync(), this);
         Main.overview.connectObject('showing', () => this._sync(), 'hidden', () => this._sync(), this);
         this.prefs.connectObject('changed', (_, key) => {
             if (key === 'enabled' || key === 'scene') {
-                this._load();
+                this._update();
                 return;
             }
             for (const view of this._views)
                 view.restyle();
             this._sync();
         }, this);
-        this._load();
+        this._update();
+    }
+
+    _update() {
+        this._load().catch(error => logError(error, 'Cannot show the live wallpaper'));
+    }
+
+    // Follow the power source from the first use on, without blocking Shell.
+    _follow(name, path, key) {
+        if (this._power.has(key))
+            return;
+        this._power.set(key, null);
+        const request = this._request;
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null,
+            name, path, name, request, (_, result) => {
+                try {
+                    const proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                    if (request.is_cancelled())
+                        return;
+                    this._power.set(key, proxy);
+                    proxy.connectObject('g-properties-changed', () => this._sync(),
+                        'notify::g-name-owner', () => this._sync(), this);
+                    this._sync();
+                } catch (error) {
+                    if (!request.is_cancelled())
+                        logError(error, `Cannot read ${key}`);
+                }
+            });
     }
 
     // Read the shader before changing anything on screen. The wallpaper
@@ -215,6 +251,10 @@ export default class LiveWallpaper extends Extension {
     async _load() {
         const request = this._request;
         const scene = this.prefs.get_string('scene');
+        if (this.prefs.get_boolean('enabled')) {
+            this._follow(UPOWER, '/org/freedesktop/UPower', 'OnBattery');
+            this._follow(`${UPOWER}.PowerProfiles`, '/org/freedesktop/UPower/PowerProfiles', 'ActiveProfile');
+        }
         if (this.prefs.get_boolean('enabled') && scene !== this.scene) {
             const live = this.dir.resolve_relative_path('../../../a5os/live');
             const names = ['scenes.conf', 'common.glsl', 'finish.glsl', `${scene}.glsl`];
@@ -274,16 +314,21 @@ export default class LiveWallpaper extends Extension {
             return false;
         if (global.display.get_monitor_in_fullscreen(index))
             return true;
-        return global.workspace_manager.get_active_workspace().list_windows().some(window =>
-            window.get_monitor() === index && !window.minimized && window.is_maximized());
+        const monitor = Main.layoutManager.monitors[index];
+        if (!monitor)
+            return true;
+        const frames = global.workspace_manager.get_active_workspace().list_windows()
+            .filter(window => !window.minimized).map(window => window.get_frame_rect());
+        return visibleShare(monitor, frames) < VISIBLE;
     }
 
     _moving() {
         const style = St.Settings.get();
+        const power = key => this._power.get(key)?.get_cached_property(key)?.unpack();
         return this._views.size > 0 && this.prefs.get_double('speed') > 0 &&
             style.enable_animations && style.reduced_motion !== St.ReducedMotion.REDUCE &&
-            !this._profiles.power_saver_enabled &&
-            !(this._power?.get_cached_property('OnBattery')?.unpack() && this.prefs.get_boolean('pause-on-battery'));
+            power('ActiveProfile') !== 'power-saver' &&
+            !(power('OnBattery') && this.prefs.get_boolean('pause-on-battery'));
     }
 
     // Without a visible view there is no timer at all.
@@ -317,8 +362,8 @@ export default class LiveWallpaper extends Extension {
         this._injections.clear();
         this.prefs.disconnectObject(this);
         this._request.cancel();
-        this._power?.disconnectObject(this);
-        this._profiles.disconnectObject(this);
+        for (const proxy of this._power.values())
+            proxy?.disconnectObject(this);
         St.Settings.get().disconnectObject(this);
         global.display.disconnectObject(this);
         global.window_manager.disconnectObject(this);
@@ -331,6 +376,6 @@ export default class LiveWallpaper extends Extension {
         for (const view of views)
             view.destroy();
         this.catalog = this.code = this.scene = null;
-        this._visible = this._injections = this._request = this._power = this._profiles = this.prefs = null;
+        this._visible = this._injections = this._request = this._power = this.prefs = null;
     }
 }

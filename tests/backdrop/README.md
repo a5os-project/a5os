@@ -12,7 +12,7 @@ bash tests/backdrop/check.sh --stills        # redraw the cards of the picker
 
 The check starts GNOME Shell with private buses, settings and virtual displays.
 It draws every background, checks that each fills its display and that the motion
-pauses for maximized windows, reduced motion and speed zero. Simulated
+pauses for maximized and tiled windows, reduced motion and speed zero. Simulated
 power services cover the battery and Power Saver. It also checks custom colors,
 the overview and turning the wallpaper off. Review the captures under
 `dist/backdrop/`.
