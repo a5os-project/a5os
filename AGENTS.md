@@ -298,6 +298,8 @@ Leave internal artwork filenames alone unless all references move together.
   `tests/snapshot/run loops` and `tests/snapshot/run power`.
 - Debian copies kernels over the existing file on a separate `/boot`. Never give a
   saved kernel a second name there.
+- `a5os-desktop` only suggests `btrfs-progs`, and the image lists it. Without it,
+  everything that runs by itself stays quiet, and an initramfs still builds.
 
 ### GNOME, applications and input
 

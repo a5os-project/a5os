@@ -1,7 +1,7 @@
 //! One snapshot for each run of APT, before its first change. Whatever goes wrong
 //! here, the update continues. A missing security fix is worse than a missing snapshot.
 use crate::store::Kind;
-use crate::{Result, disk, run, running_kernel};
+use crate::{Result, disk, run, running_kernel, tools};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
@@ -75,6 +75,9 @@ pub fn before() {
 }
 
 fn snapshot(plan: &Plan) -> Result<Option<u32>> {
+    if !tools() {
+        return Ok(None);
+    }
     let Some(disk) = disk::running()? else {
         return Ok(None);
     };

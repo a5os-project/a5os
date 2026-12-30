@@ -4,6 +4,9 @@
 # rd.luks.name= argument that unlocks an encrypted disk.
 apparmor
 bolt
+# Snapshots need it, and so does the root filesystem. a5os-desktop only suggests it,
+# for the same reason as compressed swap below.
+btrfs-progs
 ca-certificates
 console-setup
 cryptsetup-bin

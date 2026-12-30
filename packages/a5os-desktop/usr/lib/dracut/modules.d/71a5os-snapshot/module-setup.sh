@@ -2,11 +2,10 @@
 # Go back to a snapshot before the system starts. Only the boot menu asks for that,
 # with a5os.snapshot= on the kernel command line.
 check() {
-    require_binaries btrfs a5os-snapshot || return 1
     # An image for any computer always has it. Others only need it with this layout.
-    [[ $hostonly ]] || return 0
-    [[ $(findmnt -nro FSTYPE,FSROOT / 2>/dev/null) == 'btrfs /@' ]] && return 0
-    return 255
+    if [[ $hostonly && $(findmnt -nro FSTYPE,FSROOT / 2>/dev/null) != 'btrfs /@' ]]; then return 255; fi
+    # Without the tools, the image is built without this module.
+    require_binaries btrfs a5os-snapshot || return 1
 }
 
 depends() {

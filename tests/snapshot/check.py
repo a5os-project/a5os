@@ -260,7 +260,17 @@ for name in dev proc run sys; do mount --rbind --make-rslave /$name /mnt/new/$na
         g.sh('umount -R /mnt/new; rm /home/disk')
         # A program that is gone must not stop APT. Nor may a failing one.
         g.sh('mv /usr/bin/a5os-snapshot /root/; apt-get remove -y four; mv /root/a5os-snapshot /usr/bin/')
-        out = g.sh('mv /usr/bin/btrfs /root/; apt-get install -y four; mv /root/btrfs /usr/bin/')
+        g.sh('mv /usr/bin/btrfs /root/')
+        c.check('without btrfs-progs, APT and the services stay quiet', 'A5OS' not in g.sh('apt-get install -y four; apt-get remove -y four') and
+                g.sh('a5os-snapshot prune; a5os-snapshot settle') == '' and numbers(g.sh(LIST))[0] == first + 2)
+        c.check('and a person learns what to install', all('sudo apt install btrfs-progs' in g.sh(f'a5os-snapshot {what}', check=False)
+                                                           for what in ('list', 'create', f'delete {first + 2} --yes')))
+        for kind in ('hostonly', 'no-hostonly'):
+            built = g.sh(f'dracut --{kind} --force /root/initrd $(uname -r) >/root/dracut.log 2>&1; echo "exit $?"; lsinitrd /root/initrd | '
+                         'grep -oE "a5os-snapshot-restore.service$|/btrfs.ko" | sort -u', 200)
+            c.check(f'the {kind} initramfs builds without it and still starts Btrfs', built.split() == ['exit', '0', '/btrfs.ko'], built)
+        # Something else goes wrong instead.
+        out = g.sh("printf '#!/bin/sh\\necho ERROR: broken >&2\\nexit 1\\n' >/usr/bin/btrfs; chmod 755 /usr/bin/btrfs; apt-get install -y four; mv /root/btrfs /usr/bin/")
         c.check('a failure says so once and changes nothing else', out.count('could not take a snapshot') == 1 and
                 'four' in g.sh('dpkg-query -W four'), re.findall('A5OS could.*', out))
         c.check('nothing is left behind', numbers(g.sh("ls /.snapshots | grep -E '^[0-9]+$' | sort -rn; true")) == numbers(g.sh(LIST)) and
@@ -515,6 +525,8 @@ def ext4(c):
                 g.sh('systemctl --failed --no-legend --plain') == '')
         c.check('a person gets the reason', 'need an A5OS installation on Btrfs' in g.sh('a5os-snapshot list', check=False))
         kernel = g.sh('uname -r')
+        out = g.sh('mv /usr/bin/btrfs /root/; apt-get remove -y two; a5os-snapshot prune; a5os-snapshot settle; mv /root/btrfs /usr/bin/')
+        c.check('without btrfs-progs too', not re.search('A5OS|snapshot', out, re.I), out[-200:])
         g.sh(f'dracut --quiet --hostonly --force /root/initrd {kernel}', 200)
         c.check('the initramfs stays without it', g.sh('lsinitrd /root/initrd | grep -c a5os-snapshot', check=False) == '0')
         c.check('compressed swap works here too', 'zram0' in g.sh('cat /proc/swaps'), g.sh('cat /proc/swaps'))

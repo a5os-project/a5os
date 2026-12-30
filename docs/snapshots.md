@@ -135,6 +135,10 @@ Replace the link with your own file to change it, or with an empty one to turn i
 
 They keep ext4, which has no snapshots.
 
+`a5os-desktop` only suggests `btrfs-progs`, because the automatic updater keeps back an
+update that needs a new package. The image includes it. Without it, APT, the services
+and the initramfs quietly do without snapshots, and `a5os-snapshot` names the package.
+
 ## Tests
 
 ```sh

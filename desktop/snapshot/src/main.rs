@@ -76,12 +76,31 @@ fn main() -> ExitCode {
     }
 }
 
+/// a5os-desktop only suggests btrfs-progs. Whatever runs by itself then does nothing.
+fn tools() -> bool {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).any(|folder| folder.join("btrfs").is_file())
+}
+
+/// For a person, who has to know what is missing.
+fn open_with_tools() -> Result<Disk> {
+    let disk = open()?;
+    if tools() {
+        Ok(disk)
+    } else {
+        Err("Snapshots need the package btrfs-progs. Run: sudo apt install btrfs-progs".into())
+    }
+}
+
 fn open() -> Result<Disk> {
     disk::running()?.ok_or_else(|| NOWHERE.trim_end_matches('.').to_owned())
 }
 
 /// For services, which also run on computers without snapshots.
 fn quietly(action: fn(&Disk) -> Result<()>) -> Result<()> {
+    if !tools() {
+        return Ok(());
+    }
     disk::running()?.as_ref().map_or(Ok(()), action)
 }
 
@@ -106,7 +125,9 @@ fn ask(question: &str, yes: bool) -> bool {
 fn list() -> Result<()> {
     let disk = open()?;
     let snapshots = disk.list();
-    if snapshots.is_empty() {
+    if !tools() {
+        println!("New snapshots need the package btrfs-progs. Run: sudo apt install btrfs-progs");
+    } else if snapshots.is_empty() {
         println!("There are no snapshots yet. APT takes one before it changes packages.");
     }
     for Snapshot { id, info } in snapshots {
@@ -132,7 +153,7 @@ fn create(name: &str) -> Result<()> {
     if apt::busy() {
         return Err("Packages are being installed. Try again when that is finished".into());
     }
-    let id = open()?.create(Kind::Made, name, 0, &running_kernel()?)?;
+    let id = open_with_tools()?.create(Kind::Made, name, 0, &running_kernel()?)?;
     println!("Snapshot {id} is ready. It stays until you delete it.");
     Ok(())
 }
@@ -148,7 +169,7 @@ fn keep(id: &str) -> Result<()> {
 
 fn delete(id: &str, yes: bool) -> Result<()> {
     // Never hold the lock while waiting for an answer. APT needs it too.
-    let snapshot = find(&open()?, id)?;
+    let snapshot = find(&open_with_tools()?, id)?;
     if !ask(
         &format!(
             "Delete snapshot {id} from {}, {}?",
