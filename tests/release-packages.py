@@ -197,6 +197,24 @@ class ReleaseNames(unittest.TestCase):
                 return '\n\n'.join(lines).encode()
 
             check(root, value, index(*entries))
+            # A point update reuses the complete signed index except for the
+            # application paragraph. Never mix desktop or driver revisions.
+            new = value + '.1'
+            app = next(i for i, entry in enumerate(entries) if entry.startswith('Package: a5os-apps\n'))
+            fresh = entries.copy()
+            fresh[app] = entries[app].replace(value, new).replace('-5.1', '-5.1.1')
+            path = root / apt_pkg.TagSection(fresh[app] + '\n')['Filename']
+            path.parent.mkdir()
+            path.write_bytes(b'a5os-apps')
+            check(root, new, index(*fresh))
+            for invalid in [entries, fresh[:app] + fresh[app + 1:],
+                            [e.replace(value, new) if e.startswith('Package: a5os-lumen\n') else e for e in fresh],
+                            [e.replace('pool/0.19.0-5.1.1/', 'pool/0.19.0-5.1/') for e in fresh]]:
+                with self.assertRaises(ValueError):
+                    check(root, new, index(*invalid))
+            for invalid in [value, value + '.0', value + '.2.1', '0.19.0+debian14.6']:
+                with self.assertRaises(ValueError):
+                    release['apps_revision'](value, invalid)
             first, rest = entries[0], entries[1:]
             portal = next(e for e in entries if 'Package: xdg-desktop-portal-gnome' in e)
             for lines, message in [

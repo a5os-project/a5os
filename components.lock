@@ -1,7 +1,7 @@
 {
   "a5os-apps": {
-    "commit": "66738d4ff097f8ebe0e2522660fdf451501501b5",
-    "sha256": "ba87a474f19a39adebc6eb81f0e7e985930173f88af71d4844f3f0bdac41a040"
+    "commit": "e49d0443c10a48339704bcd9026fccc9a3396d0c",
+    "sha256": "adcc8bfd82a734139df151b95c78487fbf411a663cdfe10688c9c7af74893d2e"
   },
   "a5os-ui": {
     "commit": "2089d5eff3f1b4a21e6f7798afa551dc6d2a42f1",
@@ -16,7 +16,7 @@
     "sha256": "9ed4615eb894d53847c007f269d4f089a57a85f8ec82476159fc3f0d9ea95298"
   },
   "lumen": {
-    "commit": "0604cc07cd757664ff56a4b5b5c26a8f5eb64da5",
-    "sha256": "a311da658ed3f41f267adcea3bc8a566085b068151ac2bd9a818299ca45fe970"
+    "commit": "64d1afea79536aec450ac0b3b9845937984d8f46",
+    "sha256": "e593004fc03fd0e519ae480455511570e72d8f1dc891460e6078f63a9bb2791b"
   }
 }

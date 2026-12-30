@@ -1,0 +1,32 @@
+name: Release notes
+# The private worker reads the exact push boundary from the public run record.
+run-name: Draft from ${{ github.event.before || inputs.before }}
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: Full A5OS commit ID to compare against main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  queue:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record the request for the private worker
+        env:
+          BEFORE: ${{ github.event.before || inputs.before }}
+        run: |
+          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo 'The homelab drafts notes after Source passes. Allow five minutes for pickup.'
+            echo
+            echo "Read the private result with \`./builder/notes $GITHUB_RUN_ID\` from your checkout."
+          } >> "$GITHUB_STEP_SUMMARY"

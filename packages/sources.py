@@ -200,44 +200,50 @@ Acquire::Retries "5";
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('output', type=Path, help='New directory for the source release')
+    parser.add_argument('--apps-only', action='store_true', help='Source offer for an apps-only Testing update')
     parser.add_argument('--media', type=Path, help="The medium's a5os directory with its package records")
     parser.add_argument('--packages', type=Path, default=ROOT / 'dist/SHA256SUMS', help="The release's package manifest")
     parser.add_argument('--ghostty', type=Path, default=ROOT / 'dist/ghostty/sources', help='Verified Ghostty sources')
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run as an ordinary user')
+    if args.apps_only and args.media:
+        parser.error('An apps-only update cannot cover installation media')
     if output('git', '-C', ROOT, 'status', '--porcelain'):
         raise ValueError('Commit or remove local changes. The source has to match the build.')
     components['prepare'](json.loads(components['LOCK'].read_text()))
     value = release['VERSION'].read_text().strip()
     wanted = {release['package_filename'](name, revision, release['PACKAGES'][name])
               for name, revision in release['package_versions'](value).items()}
+    if args.apps_only:
+        wanted = {release['package_filename']('a5os-apps', value, release['ARCH'])}
     if {line.partition('  ./')[2] for line in args.packages.read_text().splitlines()} != wanted:
         raise ValueError(f'{args.packages} is not the manifest of {value}')
     args.output.mkdir(parents=True)
     out = args.output.resolve()
     shutil.copy(args.packages, out / 'PACKAGES.sha256')
     # Fail on a wrong image record before the long downloads.
-    count = debian(args.media and args.media.resolve(), out / 'debian')
+    count = 0 if args.apps_only else debian(args.media and args.media.resolve(), out / 'debian')
     name = output(ROOT / 'a5os', 'filename', 'source').strip().removesuffix('.tar.gz')
     found = {}
     (out / 'a5os').mkdir()
     archive(ROOT, 'HEAD', name, out / 'a5os', components['PROJECTS'].values())
-    for workspace in WORKSPACES:
+    for workspace in (('apps', 'desktop') if args.apps_only else WORKSPACES):
         crates(ROOT / workspace / 'Cargo.toml', workspace, out / 'a5os', found)
-    for project, url, commit, programs in (
-            ('flow', 'https://github.com/andershfranzen/flow-torrent',
-             pinned('packages/flow-torrent/build-deb', r'^commit=([0-9a-f]{40})$'), ()),
-            ('sculta', 'https://github.com/wrong-nebula/sculta',
-             pinned('packages/sculta/copyright', r'^Source: .*/([0-9a-f]{40})$'), ('sculta-cli', 'sculta-mcp'))):
-        target = out / project
-        target.mkdir()
-        with TemporaryDirectory(dir=out) as tmp:
-            run('git', 'init', '-q', '--bare', tmp)
-            run('git', '-C', tmp, 'fetch', '-q', '--depth=1', url, commit)
-            run('git', '-C', tmp, 'worktree', 'add', '-q', '--detach', f'{tmp}/tree', commit)
-            archive(tmp, commit, f'{project}-{commit}', target)
-            crates(Path(tmp) / 'tree/Cargo.toml', project, target, found, programs)
+    if not args.apps_only:
+        for project, url, commit, programs in (
+                ('flow', 'https://github.com/andershfranzen/flow-torrent',
+                 pinned('packages/flow-torrent/build-deb', r'^commit=([0-9a-f]{40})$'), ()),
+                ('sculta', 'https://github.com/wrong-nebula/sculta',
+                 pinned('packages/sculta/copyright', r'^Source: .*/([0-9a-f]{40})$'), ('sculta-cli', 'sculta-mcp'))):
+            target = out / project
+            target.mkdir()
+            with TemporaryDirectory(dir=out) as tmp:
+                run('git', 'init', '-q', '--bare', tmp)
+                run('git', '-C', tmp, 'fetch', '-q', '--depth=1', url, commit)
+                run('git', '-C', tmp, 'worktree', 'add', '-q', '--detach', f'{tmp}/tree', commit)
+                archive(tmp, commit, f'{project}-{commit}', target)
+                crates(Path(tmp) / 'tree/Cargo.toml', project, target, found, programs)
     starship(out / 'starship', found)
     tools = out / 'cli-tools'
     run(ROOT / 'packages/cli-tools/fetch', tools)
@@ -248,14 +254,15 @@ def main():
         hyperfine = next(Path(tmp).glob('hyperfine-*'))
         crates(hyperfine / 'Cargo.toml', 'hyperfine', tools, found)
         found['hyperfine'] = (hyperfine / 'LICENSE-MIT').read_text() + '\n' + found['hyperfine']
-    nvidia(out / 'nvidia')
-    (out / 'ghostty').mkdir()
-    for line in (ROOT / 'packages/ghostty/sources').read_text().splitlines():
-        sha, _, url = line.split()
-        source = args.ghostty / url.rsplit('/', 1)[1]
-        if hashlib.sha256(source.read_bytes()).hexdigest() != sha:
-            raise ValueError(f'{source} does not match its pin. Run packages/ghostty/fetch.')
-        shutil.copy(source, out / 'ghostty')
+    if not args.apps_only:
+        nvidia(out / 'nvidia')
+        (out / 'ghostty').mkdir()
+        for line in (ROOT / 'packages/ghostty/sources').read_text().splitlines():
+            sha, _, url = line.split()
+            source = args.ghostty / url.rsplit('/', 1)[1]
+            if hashlib.sha256(source.read_bytes()).hexdigest() != sha:
+                raise ValueError(f'{source} does not match its pin. Run packages/ghostty/fetch.')
+            shutil.copy(source, out / 'ghostty')
     (out / 'NOTICES.txt').write_text('\n\n'.join(f'##### {title}\n\n{text}' for title, text in found.items()))
     with (out / 'SHA256SUMS').open('w') as sums:
         for path in sorted(path for path in out.rglob('*') if path.is_file() and path.name != 'SHA256SUMS'):
@@ -263,7 +270,7 @@ def main():
                 sums.write(f'{hashlib.file_digest(handle, "sha256").hexdigest()}  ./{path.relative_to(out)}\n')
     print(f'{count} Debian source packages and {len(found)} sets of crates in {out}')
     if not args.media:
-        print('This covers the APT archive. An ISO also needs --media.')
+        print('This covers the listed APT packages. An ISO also needs --media.')
 
 
 if __name__ == '__main__':

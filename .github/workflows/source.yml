@@ -25,4 +25,6 @@ jobs:
           persist-credentials: false
       # The checks refuse root, as every build does.
       - run: useradd --create-home checker && chown -R checker "$GITHUB_WORKSPACE"
+      - name: Validate reviewed release notes
+        run: runuser -u checker -- python3 -I packages/notes.py >> "$GITHUB_STEP_SUMMARY"
       - run: runuser -u checker -- env HOME=/home/checker bash tests/source.sh

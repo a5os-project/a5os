@@ -263,6 +263,21 @@ class Updates(unittest.TestCase):
         self.assertFalse((self.user / 'a5os/update-check').exists())
 
     @patch('subprocess.run', return_value=Mock(stdout='true\n'))
+    def test_release_announcement_preserves_security_and_review_warnings(self, run):
+        self.configure(True, False)
+        self.available.return_value = ['a5os-desktop=0.19.0+debian14.3.5', 'a5os-apps=0.19.0+debian14.3.5']
+        self.debian.return_value = (['openssl=2'], [], False)
+        self.notify()
+        self.notify()
+        self.send.assert_called_once()
+        title, body = self.send.call_args.args
+        self.assertEqual(title, 'A5OS Horizon · Build 3.5 available')
+        self.assertIn('1 Debian security fix', body)
+        self.client['kept_back'] = lambda: self.available.return_value
+        self.notify()
+        self.assertEqual(self.send.call_args.args[0], 'Updates need your review')
+
+    @patch('subprocess.run', return_value=Mock(stdout='true\n'))
     def test_debian_updates_are_announced_with_ours(self, run):
         self.debian.return_value = (['openssl=2'], ['gnome-shell=2', 'linux-image-amd64=2'], True)
         self.notify()  # No A5OS subscription is needed.

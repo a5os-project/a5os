@@ -9,7 +9,7 @@ action=${1:-help}
 die() { echo "a5os: $*" >&2; exit 1; }
 usage() {
   cat <<'HELP'
-Usage: ./a5os build
+Usage: ./a5os build [--apps-only]
        ./a5os verify
        ./a5os version [--public | NEW_VERSION]
        ./a5os filename [source|iso|PACKAGE]
@@ -33,7 +33,8 @@ HELP
 case "$action" in
   help|-h|--help) usage; exit 0 ;;
   repo|channel|version|filename|updates) exec /usr/bin/python3 -I "$src/release.py" "$@" ;;
-  build|verify) (( $# == 1 )) || die "Usage: ./a5os $action" ;;
+  build) [[ $# == 1 || ( $# == 2 && $2 == --apps-only ) ]] || die 'Usage: ./a5os build [--apps-only]' ;;
+  verify) (( $# == 1 )) || die "Usage: ./a5os $action" ;;
   *) usage >&2; exit 2 ;;
 esac
 arch=$(dpkg --print-architecture)
@@ -143,6 +144,7 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$input/etc" "$tree/"
+  /usr/bin/python3 -I "$src/packages/notes.py" --stage "$tree"
   # Administrators can edit these files, and package updates keep their version.
   (cd "$tree" && find etc -type f | LC_ALL=C sort | sed 's|^|/|') > "$tree/DEBIAN/conffiles"
   local identity="$tree/usr/share/a5os/os-release"
@@ -179,6 +181,16 @@ build_desktop() {
   # Normalize package timestamps so identical inputs yield identical archives.
   SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$tree" "$work/" >/dev/null
 }
+
+if [[ ${2-} == --apps-only ]]; then
+  "$src/packages/a5os-apps/build-deb" "$work" "$version"
+  mv "$work/a5os-apps_${version}_${arch}.deb" "$work/$("$src/a5os" filename a5os-apps)"
+  (cd "$work" && sha256sum ./*.deb > SHA256SUMS)
+  mkdir -p "$src/dist/apps-only"
+  mv "$work/"*.deb "$work/SHA256SUMS" "$src/dist/apps-only/"
+  cat "$src/dist/apps-only/SHA256SUMS"
+  exit 0
+fi
 
 declare -A public_debs
 while read -r filename; do

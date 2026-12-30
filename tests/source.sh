@@ -24,6 +24,7 @@ done
 
 /usr/bin/python3 -I tests/release-packages.py
 /usr/bin/python3 -I tests/updates.py
+/usr/bin/python3 -I tests/notes.py
 /usr/bin/python3 -I tests/updater.py
 bash tests/suites.sh
 bash tests/archive-key.sh

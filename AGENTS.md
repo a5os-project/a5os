@@ -93,6 +93,12 @@ install it on the machine editing it.
   on absolute system paths. Use the rootless package test described below.
 - Test UI changes with a temporary home, private D-Bus session, isolated
   display and separate XDG state. Use memory or temporary keyfile GSettings.
+  Set a private `XDG_RUNTIME_DIR` **before** starting `dbus-run-session`.
+  Otherwise a second document portal can replace the login session’s
+  mount and prevent Flatpak apps from starting. For headless tests that
+  need D-Bus, use `bash tests/private-session.sh COMMAND [ARGS...]`. Run
+  `/usr/bin/python3 -I tests/icons.py` directly. It needs no display or bus.
+  Check both cases with `bash tests/portal-isolation.sh`.
   Keep the human session, clipboard, browser profile and personal accounts
   out of tests. Use a fresh sandboxed Chromium profile when a browser is
   needed. Do not copy a configured home directory into a package or image.
@@ -578,7 +584,7 @@ dpkg-deb --contents "$deb"
 | `bash tests/sculta-default.sh` | Offline CLI and MCP exports and PNG preview from the package in `dist/` |
 | `bash tests/harbor-default.sh` | Packaged Harbor in a private Wayland session, folder association, D-Bus activation, file selection, properties, search, accessibility and user overrides |
 | `bash tests/lumen-default.sh` | Packaged Lumen and A5OS Dock in a private GNOME session, drag-to-pin, edge reveal, minimize and restore, app launch, window switching, workspace shortcuts, hidden launcher and grid, disable and re-enable |
-| `(cd harbor && dbus-run-session -- cargo test --locked)` | Harbor unit tests. One reads a remote address and needs GVfs on the bus. Use [the Harbor guide](https://github.com/a5os-project/harbor/blob/main/README.md) for component-specific graphical and integration checks |
+| `bash tests/private-session.sh cargo test --locked --manifest-path harbor/Cargo.toml` | Harbor unit tests. One reads a remote address and needs GVfs on the bus. Use [the Harbor guide](https://github.com/a5os-project/harbor/blob/main/README.md) for component-specific graphical and integration checks |
 | `(cd lumen && cargo test --workspace --locked --release)` | Launcher and search tests. See [the Lumen guide](https://github.com/a5os-project/lumen/blob/main/README.md) for benchmarks and GNOME input tests |
 
 Build first for the packaged session tests. Run the tests relevant to the

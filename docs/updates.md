@@ -11,6 +11,19 @@ builds. Choose **Stable** for everyday use or **Testing** for a disposable VM.
 A fresh installation subscribes to Stable. To skip that, switch A5OS updates
 off on the installer's Review screen. Neither choice needs a connection.
 
+## What’s new in a release
+
+When the desktop has an update, the notification names the Horizon build.
+Open **Settings → Updates → Check for Updates** to read its highlights and fixes.
+**Package Details** lists A5OS and Debian packages together. The estimated
+download sums the listed packages that can be installed. Cached files and
+additional dependencies can change the total. If metadata is missing, the
+package list still works. Installation requires the same confirmation.
+
+After installation, **What’s New in This Version** keeps the notes available
+offline, including for automatic upgrades. People upgrading from an older
+Settings without this view can read the notes after reopening the updated app.
+
 ## Daily updates
 
 Open **Settings → Updates** to change the A5OS channel for everyone. Choose
@@ -80,7 +93,7 @@ Every part of the run is recorded. A failed part does not stop the others.
 
 An A5OS update that needs another package, even a recommended one, is not
 installed automatically. Packages pinned to the same version wait with it.
-The notification then reads **A5OS updates need your review** and names them.
+The notification then reads **Updates need your review** and names them.
 Select **Check for Updates** in Settings to see what would change and install it.
 
 ```sh
@@ -214,6 +227,84 @@ one rename. It refuses to overwrite an existing release.
 6. Sign `SHA256SUMS` and the ISO's `.sha256` file with the release key. Publish
    the ISO, checksums, signatures, notices and source together under one tag.
    If any part is missing, hold the release.
+
+## Prepare release notes
+
+Every push to A5OS `main` starts the [Release notes workflow](https://github.com/a5os-project/a5os/actions/workflows/release-notes.yml).
+Its run records the exact previous commit and shows a retrieval command.
+After **Source** succeeds for the pushed commit, the [private worker](../builder/README.md#private-release-notes)
+picks up each request separately. Allow five minutes for pickup. From a
+checkout with `a5os.builder` configured, read the latest nonempty draft with
+
+```sh
+./builder/notes
+./builder/notes --json
+```
+
+Pass a numeric Release notes run ID for a specific push. To summarize
+several pushes together, use **Run workflow** on `main` with the full commit
+ID of an earlier A5OS revision. This creates a separate request. A green
+Release notes run means GitHub recorded the request. The draft stays on the
+homelab and is available over SSH.
+
+The [collector](../packages/ai-notes.py) compares the old and new OS trees.
+When a pin changes in [components.lock](../components.lock), it compares
+those exact revisions in Apps, Horizon UI, Files, Lumen or a5snap. A push to
+an app repository enters the draft when the OS picks up its revision.
+It samples up to 500 non-merge commit messages per project, changed interface
+labels and file names. It skips common maintenance files. A push with only
+documentation, tests or release notes needs no model run.
+
+The worker sends a bounded selection of public Git evidence through a5proxy
+to the configured model provider. It requests structured output with storage
+disabled and validates the response with the package validator. This uses
+the provider's quota. For offline suggestions from OS commit subjects, run
+
+```sh
+python3 -I packages/notes.py --before "$(git rev-parse origin/main)"
+```
+
+Check each claim against the changes. A draft can miss features, mistake
+a suggestion for a requirement or describe a new installation as an upgrade.
+Edit the suggestions into short, user-facing sentences and combine them
+with earlier changes in `notes/<VERSION>.json`. Use the full Debian version,
+as in [Build 3.5](../notes/0.19.0+debian14.3.5.json). Include both
+`highlights` and `fixes` arrays. Either may be empty. Each has room for six
+distinct plain-text lines of up to 180 characters each. Check the result with
+`python3 -I packages/notes.py` and commit the file with the release.
+
+Source checks validate the files. A build without a matching file omits
+notes. The builder embeds reviewed text in the desktop package’s
+`X-A5OS-Notes` field for the signed APT index and installs the same text in
+`/usr/share/a5os/whats-new.json`. This works from a source archive without
+Git history. The workflow never commits a draft, signs packages or changes
+a channel. Follow the normal publication and promotion steps below.
+
+## Publish an apps-only Testing update
+
+For a compatible fix in Settings or another application in `a5os-apps`, keep
+the current Testing desktop and its other packages. Start from the verified,
+unexpired Testing archive. Append a positive revision to its **desktop**
+version, such as `0.19.0+debian14.3.6.1` for desktop build 3.6. Increment the
+last number for further app fixes on that desktop. Commit the new version and
+source pins. Use the same build and signing environments as for a full build.
+
+```sh
+./a5os build --apps-only
+cp dist/apps-only/SHA256SUMS first-apps
+./a5os build --apps-only
+cmp first-apps dist/apps-only/SHA256SUMS
+rm first-apps
+packages/sources.py --apps-only --packages dist/apps-only/SHA256SUMS "$root/source/$(./a5os version --public)"
+```
+
+Check the package and sign the source inventory as for a full build. Use
+`./a5os repo publish --apps-only --root "$root" --signer "$signer"`. Check
+that only the `a5os-apps` paragraph changed and simulate the upgrade against
+the preceding Testing index. The signed release version tracks the new apps
+revision. Every other package keeps its existing version, pool and source
+offer. Keep the updated archive verifier on the upload and hosting machines,
+including for renewals. A later full release must exceed the point revision.
 
 ## Publish a build
 

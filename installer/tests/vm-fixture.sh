@@ -117,23 +117,27 @@ busybox mkdir -p /new/run/live/medium
 busybox mount -t iso9660 -o ro "$GOOD" /new/run/live/medium
 busybox stty cols 90 rows 28
 busybox chroot /new /bin/sh -ec '
+# Udev can miss that a tool wrote to a disk, if it reads the disk at that moment.
+# Here it always does, so setup has to ask wherever it needs a new name. Like its
+# service, setup has no network, and there it cannot hear what udev announces.
+echo "SUBSYSTEM==\"block\", OPTIONS+=\"nowatch\"" >/etc/udev/rules.d/99-a5os-test.rules
 /usr/lib/systemd/systemd-udevd --daemon
 udevadm trigger --action=add --subsystem-match=block
 udevadm settle
 medium=/run/live/medium
-/usr/lib/a5os-installer/wizard --install
+unshare --net /usr/lib/a5os-installer/wizard --install
 test ! -e /run/a5os-installer
 for part in /dev/vd?1; do test ! -e "$part"; done
 echo A5OS_CANCEL_OK
 umount $medium
 mount -t iso9660 -o ro "$BAD" $medium
-if /usr/lib/a5os-installer/wizard --install; then exit 1; fi
+if unshare --net /usr/lib/a5os-installer/wizard --install; then exit 1; fi
 test ! -e /run/a5os-installer
 for part in /dev/vd?1; do test ! -e "$part"; done
 echo A5OS_CORRUPTION_OK
 umount $medium
 mount -t iso9660 -o ro "$GOOD" $medium
-/usr/lib/a5os-installer/wizard --install
+unshare --net /usr/lib/a5os-installer/wizard --install
 test ! -e /dev/mapper/a5os-root
 if test -e /encrypted; then
     set -- /dev/vd?3

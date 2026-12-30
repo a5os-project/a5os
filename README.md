@@ -712,7 +712,7 @@ sudo apt-get update
 ./a5os updates
 ```
 
-The preview shows installed and candidate versions and simulates the transaction. In **Settings → Updates**, choose **Check for Updates** to refresh configured APT sources. Expand a package to compare versions. **Install Updates** asks for confirmation and shows progress and restart requirements. You can also use APT directly.
+The preview shows installed and candidate versions and simulates the transaction. In **Settings → Updates**, choose **Check for Updates** to refresh configured APT sources. A Horizon release can show **What’s New**, fixes and an estimated download size. Expand **Package Details** to compare versions. Find [installed release notes](docs/updates.md#whats-new-in-a-release) under **What’s New in This Version**. **Install Updates** asks for confirmation and shows progress and restart requirements. You can also use APT directly.
 
 A5OS 0.18 for Ubuntu does not update to this version. Back up and install from the ISO.
 
