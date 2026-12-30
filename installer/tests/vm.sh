@@ -117,6 +117,7 @@ import time
 import tty
 with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', codec_errors='replace') as guest:
     tty.setraw(guest.child_fd)
+    durations = []
     try:
         guest.expect('Install A5OS')
         guest.send('\r\x03')
@@ -176,7 +177,6 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
         # row once. Time the visible transitions without instrumenting the
         # release binary or writing any profile data into the guest.
         previous = start
-        durations = []
         for phase in ('Verify', 'Partition', 'Copy', 'Configure', 'Bootloader', 'Account'):
             guest.expect_exact('✓')
             now = time.monotonic()
@@ -201,6 +201,8 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
         if 'A5OS_TEST_BUDGET' in os.environ and elapsed >= int(os.environ['A5OS_TEST_BUDGET']):
             sys.exit('Installation exceeded the 10-second budget.')
     except (pexpect.TIMEOUT, pexpect.EOF):
+        if durations:
+            print('Finished before the guest stopped answering: ' + ', '.join(durations), file=sys.stderr)
         sys.exit(guest.before[-2400:])
 PY
 [[ $(stat -c %b "$tmp/other") == 0 ]]
