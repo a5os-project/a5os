@@ -1,6 +1,23 @@
 import {fit} from './layout.js';
 import {active, fits, movable, move, windows} from './windows.js';
 
+function unchanged(a, b) {
+    if (!a || !b || a.mode !== b.mode || a.items.size !== b.items.size)
+        return false;
+    for (const [id, left] of a.items) {
+        const right = b.items.get(id);
+        if (!right || left.monitor !== right.monitor || left.maximized !== right.maximized ||
+            !['x', 'y', 'width', 'height'].every(k => left.frame[k] === right.frame[k]) ||
+            !!left.tile !== !!right.tile)
+            return false;
+        if (left.tile && (!['pop', 'pinned', 'pseudo', 'parked', 'cover', 'order', 'away']
+            .every(k => left.tile[k] === right.tile[k]) ||
+            ![0, 1, 2, 3].every(i => left.tile.cell?.[i] === right.tile.cell?.[i])))
+            return false;
+    }
+    return true;
+}
+
 // Keep snapshots per workspace. Store sequence numbers rather than references
 // to clients, so a closed window cannot be retained or resurrected by undo.
 export class History {
@@ -33,6 +50,8 @@ export class History {
     checkpoint(snapshot = this.capture()) {
         const {workspace} = snapshot;
         const stack = this._stacks.get(workspace) ?? [];
+        if (unchanged(stack.at(-1), snapshot))
+            return snapshot;
         stack.push(snapshot);
         if (stack.length > 12)
             stack.shift();

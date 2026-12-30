@@ -65,14 +65,18 @@ floating window.
 In **Settings → Workspaces → Window Tiling**, choose a default layout.
 The preview changes with the selection, and existing tiles rearrange.
 Super + Shift + L cycles through Nested Splits, Columns, Master and Stack,
-Centered Master, Three Columns, Monocle and Scrolling Columns. Monocle
-stacks windows in the same space. Scrolling Columns shows one to three
+Centered Master, Three Columns, Monocle and Scrolling Columns. The cycle
+skips layouts that cannot fit the apps on all displays. Monocle stacks
+windows in the same space. Scrolling Columns shows one to three
 columns depending on the available width and application minimum sizes.
 Super + Left and Right move through either layout. Scrolling temporarily
 minimizes offscreen columns and restores them as they come into view.
+Closing the last column keeps its neighbor in view.
 
 Select workspace numbers under **Automatic Tiling** to arrange eligible
-windows there and tile new ones. Use **Floating Apps** to exempt an app by
+windows there and tile new ones. Moving a window to an automatic workspace
+adds it to that layout. Moving a tile to a manual workspace restores its
+floating size. Use **Floating Apps** to exempt an app by
 desktop ID or window class. You can still tile it by hand. **Smart Gaps**
 removes the margin from a tile occupying the entire work area.
 
@@ -100,7 +104,9 @@ stores `gap-size` (integer, 0 to 48, default 12) and `gaps-enabled` (boolean,
 default true). For example, to set 16 logical pixels for your account, run
 `gsettings set org.a5os.tiling gap-size 16`. Settings, including the default
 layout and automatic workspace list, persist across logins. Individual
-splits, layout overrides, undo history and scratchpads last for this session.
+splits, layout overrides, undo history and scratchpads last for this session,
+including across screen locks. Moving a window between workspaces clears
+undo history on both affected workspaces.
 
 The [Rust library](../../desktop/tiling/src/lib.rs) computes layouts, split
 rotation, divider moves, focus, snapping and floating frame geometry.
@@ -139,7 +145,9 @@ repository's Lumen test helpers. Assertions compare actual frame rectangles,
 focus, pin state, preview text and outline geometry. Pixel checks verify
 the border width on all four sides and a live accent change. Tests also
 cover drag cancellation, keyboard movement, divider changes, automatic
-tiling, all seven layouts, monitor reconnection and 125% scaling. The harness
+tiling, all seven layouts, workspace transfers, monitor reconnection and
+125% scaling. A private observer switches Shell into and out of lock mode
+to test extension teardown and recovery without authenticating. The harness
 releases conflicting stock shortcuts only inside its temporary profile.
 The Rust tests exercise 4,096 generated layouts and 32,768 edits.
 See [input timing and frame pacing](performance.md) for the separate

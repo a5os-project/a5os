@@ -50,8 +50,10 @@ The [tiling guide](../tests/tiling/README.md)
 covers pointer placement, minimum sizes and multiple monitors.
 
 Hold **Super+Shift+arrow** to keep moving a floating window up to the edge
-of its display. With one tile, the same shortcut places it in the chosen
+of its display. **Super+U** undoes the entire held move.
+With one tile, the same movement shortcut places it in the chosen
 half of the work area. Use **Super+Ctrl+Shift+arrow** to cross displays.
+A tile joins the destination layout if it fits. Otherwise it floats.
 **Super+Ctrl+↑** opens the window picker.
 
 | Keys | Action |
@@ -78,14 +80,16 @@ half of the work area. Use **Super+Ctrl+Shift+arrow** to cross displays.
 Choose **Settings → Workspaces → Window Tiling** to set gaps, preview a
 layout, turn on automatic tiling by workspace or choose apps to keep
 floating. The **Focus Border** controls are below it. Use **Super+K** to
-change the shortcuts.
+change the shortcuts. **Super+Shift+L** skips layouts that would make a
+window smaller than its minimum size.
 
 In resize mode, Left and Right adjust width and Up and Down adjust height
 in 25-pixel steps. Hold Shift for 5-pixel steps. The separate 100-pixel
 shortcuts use the physical positions of minus and equals on a US keyboard.
 
-While zoomed, press **Super+arrow** to zoom the neighboring tile. Switching
-focus another way restores the previous tile. Zoom leaves the panel visible.
+While zoomed, press **Super+arrow** to zoom the neighboring tile. Opening
+a dialog keeps its parent zoomed. Focusing a different app restores the
+previous tile. Zoom leaves the panel visible.
 
 Each workspace has one scratchpad slot. **Super+Shift+S** brings its window
 to the front if another window has focus. Release the slot before choosing

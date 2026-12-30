@@ -70,7 +70,7 @@ export class Commands {
                 } else if (STEPS.has(key)) {
                     const [axis, sign] = STEPS.get(key);
                     // One undo record for the entire interaction, including key repeats.
-                    this._mode.before ??= this._tiling._checkpoint();
+                    this._mode.before ??= this._tiling._history.capture();
                     this._tiling._resize(w, axis, sign * (event.has_shift_modifier() ? 5 : 25));
                 } else {
                     return Clutter.EVENT_PROPAGATE;
@@ -104,7 +104,9 @@ export class Commands {
         this._mode = null;
         Main.popModal(grab);
         overlay.destroy();
-        if (!keep && before)
+        if (keep && before)
+            this._tiling._history.checkpoint(before);
+        else if (before)
             this._tiling._restore(before);
     }
 
@@ -140,8 +142,11 @@ export class Commands {
         w.connectObject('unmanaging', release, 'notify::maximized-horizontally', release,
             'notify::maximized-vertically', release, zoom);
         global.display.connectObject('notify::focus-window', () => {
-            if (global.display.focus_window !== w)
-                this._endZoom();
+            for (let focus = global.display.focus_window; focus; focus = focus.get_transient_for()) {
+                if (focus === w)
+                    return;
+            }
+            this._endZoom();
         }, zoom);
     }
 
@@ -185,17 +190,7 @@ export class Commands {
             if (!normal(focus) || focus.fullscreen || focus.is_on_all_workspaces() ||
                 !focus.can_minimize() || focus.get_workspace() !== ws)
                 return;
-            pad = {w: focus, hidden: false};
-            this._pads.set(ws, pad);
-            // Mutter clears the workspace before unmanaged. Never unminimize
-            // during that transition or transfer ownership across workspaces.
-            const forget = () => this._releasePad(ws, false);
-            focus.connectObject('unmanaging', forget, 'workspace-changed', forget,
-                'notify::on-all-workspaces', forget,
-                'notify::minimized', () => {
-                    if (!focus.minimized)
-                        pad.hidden = false;
-                }, pad);
+            pad = this.assignPad(focus, false);
         }
         const {w} = pad;
         if (w !== focus || w.minimized) {
@@ -207,6 +202,21 @@ export class Commands {
             pad.hidden = true;
             w.minimize();
         }
+    }
+
+    assignPad(w, hidden) {
+        const ws = w.get_workspace();
+        const pad = {w, hidden: hidden && w.minimized};
+        this._pads.set(ws, pad);
+        // Never unminimize a dying client or carry a pad to a new workspace.
+        const forget = () => this._releasePad(ws, false);
+        w.connectObject('unmanaging', forget, 'workspace-changed', forget,
+            'notify::on-all-workspaces', forget,
+            'notify::minimized', () => {
+                if (!w.minimized)
+                    pad.hidden = false;
+            }, pad);
+        return pad;
     }
 
     isHidden(w) {
@@ -224,10 +234,12 @@ export class Commands {
             pad.w.unminimize();
     }
 
-    destroy() {
+    destroy(suspended) {
         this._finishResize(false);
         this._endZoom();
-        for (const ws of this._pads.keys())
-            this._releasePad(ws);
+        for (const [ws, {w, hidden}] of this._pads) {
+            suspended?.pads.set(w.get_stable_sequence(), {ws, hidden});
+            this._releasePad(ws, !suspended);
+        }
     }
 }

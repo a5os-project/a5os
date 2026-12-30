@@ -6,6 +6,7 @@ import time
 import sys
 import commands
 import advanced
+import lifecycle
 import gi
 from PIL import Image
 gi.require_version('Gtk', '4.0')
@@ -506,6 +507,7 @@ try:
     keys.tap(keys.ESC)
     settle(.4)
     advanced.run(sys.modules[__name__])
+    lifecycle.run(sys.modules[__name__])
 finally:
     keys.tap(keys.ESC)
     settle(.2)

@@ -127,7 +127,7 @@ export class Dividers {
             if (event.get_button() === Clutter.BUTTON_PRIMARY) {
                 this._drag.delta = event.get_coords()[axis] - origin;
                 this._move();
-                this._finish();
+                this._finish(true);
             }
             break;
         case Clutter.EventType.KEY_PRESS:
@@ -148,7 +148,7 @@ export class Dividers {
         const changes = delta === 0 ? entries : resizeEdge(entries, axis, delta, span, false);
         if (!changes.length)
             return;
-        drag.snapshot ??= this.owner._checkpoint();
+        drag.snapshot ??= this.owner._history.capture();
         if (this.owner._apply(changes, gap, axis ? 'height' : 'width')) {
             drag.applied = delta;
             if (drag.fixed)
@@ -162,11 +162,13 @@ export class Dividers {
         this._finish();
     }
 
-    _finish() {
+    _finish(keep = false) {
         const drag = this._drag;
         if (!drag)
             return;
         this._drag = null;
+        if (keep && drag.applied)
+            this.owner._history.checkpoint(drag.snapshot);
         if (drag.later)
             global.compositor.get_laters().remove(drag.later);
         drag.handle.disconnectObject(this);

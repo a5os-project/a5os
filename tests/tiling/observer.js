@@ -9,6 +9,8 @@ export default class TestObserver extends Extension {
         this._probe = Gio.DBusExportedObject.wrapJSObject(`
             <node><interface name="org.a5os.TilingTest">
                 <method name="Geometry"><arg type="s" direction="out"/></method>
+                <method name="Workspace"><arg type="s" direction="in"/><arg type="i" direction="in"/></method>
+                <method name="LockMode"><arg type="b" direction="in"/></method>
                 <method name="Unminimize"><arg type="s" direction="in"/></method>
                 <method name="Capture"><arg type="s" direction="in"/></method>
             </interface></node>`, this);
@@ -17,6 +19,21 @@ export default class TestObserver extends Extension {
 
     Unminimize(title) {
         global.get_window_actors().find(a => a.meta_window.title === title).meta_window.unminimize();
+    }
+
+    Workspace(title, index) {
+        const ws = global.workspace_manager.get_workspace_by_index(index);
+        global.get_window_actors().find(a => a.meta_window.title === title).meta_window.change_workspace(ws);
+    }
+
+    // Exercise Shell's temporary extension teardown on the private display.
+    LockMode(enter) {
+        if (GLib.getenv('WAYLAND_DISPLAY') !== 'lumen-test' || GLib.getenv('GSETTINGS_BACKEND') !== 'keyfile')
+            throw new Error('Expected the private tiling fixture');
+        if (enter)
+            Main.sessionMode.pushMode('unlock-dialog');
+        else
+            Main.sessionMode.popMode('unlock-dialog');
     }
 
     Geometry() {
