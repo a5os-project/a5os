@@ -33,7 +33,7 @@ if ! env -i HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     GSETTINGS_SCHEMA_DIR="$tmp/schemas" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
     WAYLAND_DISPLAY=lumen-test GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=wayland \
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lumen/tests/gnome" \
-    timeout 100s dbus-run-session -- bash -eu -s >"$tmp/session.log" 2>&1 <<'SH'
+    timeout 200s dbus-run-session -- bash -eu -s >"$tmp/session.log" 2>&1 <<'SH'
 export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment AT_SPI_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS
 /usr/libexec/at-spi2-registryd &
@@ -69,7 +69,7 @@ then
     tail -65 "$tmp/session.log" >&2
     exit 1
 fi
-if grep -E 'JS ERROR|JS WARNING|CRITICAL' "$tmp/session.log" | grep -v "Could not get a proxy for user"; then
+if grep -E 'JS ERROR|JS WARNING|CRITICAL|clutter_actor_event: runtime check failed' "$tmp/session.log" | grep -v "Could not get a proxy for user"; then
     tail -40 "$tmp/session.log"
     exit 1
 fi

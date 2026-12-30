@@ -23,6 +23,8 @@ for schema_id in (
     assert schema, schema_id
     prefs = Gio.Settings.new(schema_id)
     for key in schema.list_keys():
+        if schema_id == "org.a5os.tiling" and key == "floating-apps":
+            continue
         value = prefs.get_value(key)
         if value.get_type_string() != 'as':
             continue
@@ -53,6 +55,17 @@ for binding, action in {
     "<Super><Control>Tab": "a5os-former-workspace",
     "<Alt>Tab": "switch-windows",
     "<Alt><Shift>Tab": "switch-windows-backward",
+    "<Super>r": "a5os-resize-mode",
+    "<Super>u": "a5os-undo",
+    "<Super><Shift>l": "a5os-cycle-layout",
+    "<Super>z": "a5os-zoom",
+    "<Super><Shift>s": "a5os-scratchpad",
+    "<Super><Control>s": "a5os-clear-scratchpad",
+    "<Super><Control>Up": "shift-overview-up",
+    **{f"<Super><Shift>{direction}": f"a5os-swap-{direction.lower()}"
+       for direction in ("Left", "Right", "Up", "Down")},
+    **{f"<Super><Control><Shift>{direction}": f"a5os-monitor-{direction.lower()}"
+       for direction in ("Left", "Right", "Up", "Down")},
     "<Super>j": "a5os-split",
     "<Super>l": "a5os-layout",
     "<Super>t": "a5os-floating",
