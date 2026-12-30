@@ -265,14 +265,33 @@ def stage_driver(root, work):
     return '\n\n'.join(chosen).encode() + b'\n', pins
 
 
-def stage_build(root):
+def desktop_version(index):
+    entries = [apt_pkg.TagSection(block + '\n') for block in index.decode().strip().split('\n\n')]
+    versions = [entry['Version'] for entry in entries if entry['Package'] == 'a5os-desktop']
+    require(versions, 'Missing package in index')
+    require(len(versions) == 1, 'Unexpected package index entry')
+    return versions[0]
+
+
+def apps_revision(base, value):
+    require(re.fullmatch(re.escape(base) + r'\.[1-9][0-9]*', value),
+            'An apps-only update needs the desktop version plus a positive point revision')
+
+
+def stage_build(root, previous=None):
     value = validate_version(VERSION.read_text().strip())
-    driver_files()  # Stop on an inconsistent list before copying anything.
-    versions = package_versions(value)
+    if previous is None:
+        driver_files()  # Stop on an inconsistent list before copying anything.
+        versions = package_versions(value)
+        dist = DIST
+    else:
+        apps_revision(desktop_version(previous), value)
+        versions = {'a5os-apps': value}
+        dist = DIST / 'apps-only'
     expected = {package_filename(name, revision, PACKAGES[name]): name
                 for name, revision in versions.items()}
     sums = {}
-    for line in (DIST / 'SHA256SUMS').read_text().splitlines():
+    for line in (dist / 'SHA256SUMS').read_text().splitlines():
         sha, _, name = line.partition('  ./')
         require(name in expected and name not in sums and re.fullmatch('[a-f0-9]{64}', sha),
                 'Unexpected package in SHA256SUMS. Run ./a5os build first.')
@@ -285,7 +304,7 @@ def stage_build(root):
         staged.mkdir()
         for filename, name in expected.items():
             deb = staged / filename
-            sha, _ = package_digest(DIST / filename, stage=deb,
+            sha, _ = package_digest(dist / filename, stage=deb,
                                     published=pool / filename if pool.exists() else None)
             require(sha == sums[filename], f'Checksum mismatch for {filename}')
             control = apt_pkg.TagSection(output('dpkg-deb', '-f', deb).decode())
@@ -295,11 +314,21 @@ def stage_build(root):
             for field in ('Pre-Depends', 'Depends', 'Recommends', 'Suggests', 'Provides'):
                 require(not re.search(r'(?<![\w.+-])gdm3(?![\w.+-])', control.get(field, '')),
                         f'{name} asks for GDM in {field}. A5OS sign-in is the only display manager.')
-        (Path(tmp) / 'driver').mkdir()
-        driver, pins = stage_driver(root, Path(tmp) / 'driver')
+        driver, pins = b'', None
+        if previous is None:
+            (Path(tmp) / 'driver').mkdir()
+            driver, pins = stage_driver(root, Path(tmp) / 'driver')
         if not pool.exists():
             staged.rename(pool)
     index = subprocess.check_output(['dpkg-scanpackages', '--hash', 'sha256', f'pool/{pool.name}'], cwd=root)
+    if previous is not None:
+        # Preserve every other signed paragraph, including old driver pins and pool paths.
+        blocks = previous.split(b'\n\n')
+        apps = [i for i, block in enumerate(blocks) if block.startswith(b'Package: a5os-apps\n')]
+        require(len(apps) == 1 and len(index.strip().split(b'\n\n')) == 1,
+                'Expected exactly one application package')
+        blocks[apps[0]] = index.rstrip(b'\n')
+        index = b'\n\n'.join(blocks)
     if driver:
         index = index.rstrip(b'\n') + b'\n\n' + driver
     check_index(root, value, index, pins)
@@ -313,7 +342,10 @@ def check_index(root, value, index, pins=None):
     # The driver follows its own versions, so its names come from the index. The
     # signature vouches for them after publishing compared them with the pins.
     expected = {name: arch for name, arch in PACKAGES.items() if name != MODULE}
-    public = public_version(value)
+    base = desktop_version(index)
+    if base != value:
+        require(value.startswith(base + '.'), 'Unexpected package index entry')
+        apps_revision(base, value)
     versions, driver = {}, {}
     for paragraph in index.decode().strip().split('\n\n'):
         fields = apt_pkg.TagSection(paragraph + "\n")
@@ -325,8 +357,10 @@ def check_index(root, value, index, pins=None):
             require(name not in PACKAGES and arch in (ARCH, 'all'), 'Unexpected driver package')
             driver[name] = fields['SHA256'], version, arch, path
         else:
+            revision = value if name == 'a5os-apps' else base
+            public = public_version(revision)
             require(arch == (ARCH if name == MODULE else expected.pop(name, None)) and
-                    (upstream_version(version) if name in UPSTREAM or name == MODULE else version == value),
+                    (upstream_version(version) if name in UPSTREAM or name == MODULE else version == revision),
                     'Unexpected package index entry')
             filename = original_filename if name == MODULE else package_filename
             require(path == f'pool/{public}/{filename(name, version, arch)}', 'Unexpected package path')
@@ -442,7 +476,14 @@ def repository(args):
             return
         if args.operation == 'publish':
             channel = 'testing'
-            value, index = stage_build(root)
+            previous = None
+            if args.apps_only:
+                entry = current[channel]
+                require(entry and entry[2] > datetime.now(timezone.utc), 'Need an unexpired Testing release')
+                require(apt_pkg.version_compare(VERSION.read_text().strip(), entry[0]) > 0,
+                        'Testing requires a newer apps version')
+                previous = entry[1]
+            value, index = stage_build(root, previous)
         elif args.operation == 'promote':
             channel = 'stable'
             candidate = current['testing']
@@ -537,6 +578,9 @@ def main():
         command.add_argument('--signer', type=fingerprint, required=True, help='Full primary signing key fingerprint')
         command.add_argument('--trust', type=fingerprint, action='append', default=[],
                              help='Another key that clients accept during a change of keys')
+        if name == 'publish':
+            command.add_argument('--apps-only', action='store_true',
+                                 help='Replace only a5os-apps in the verified Testing index')
         if name == 'promote':
             command.add_argument('version')
         if name == 'refresh':

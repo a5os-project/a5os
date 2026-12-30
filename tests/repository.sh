@@ -42,6 +42,32 @@ reject ./a5os channel stable file:///test/repo --key "$key" --fingerprint 000000
 reject ./a5os channel testing http://example.invalid --key "$key" --fingerprint "$fingerprint"
 reject ./a5os channel preview file:///test/repo --key "$key" --fingerprint "$fingerprint"
 
+# Publish a single point update on a disposable copy. The next full build
+# below must still see the original Testing and Stable suites.
+(
+  cp -a --reflink=auto repo apps-repo
+  point_archive=$PWD/apps-repo
+  point_repo() { ./a5os repo "$@" --root "$point_archive" --signer "$fingerprint"; }
+  mkdir -p point/dist/apps-only
+  cp -R a5os release.py VERSION packages point/
+  cd point
+  ./a5os version "$version.1"
+  out=dist/apps-only
+  mkdir -p payload/DEBIAN
+  printf 'Package: a5os-apps\nVersion: %s.1\nArchitecture: amd64\nMaintainer: Test <test@a5os.invalid>\nDescription: Application point update\n' "$version" >payload/DEBIAN/control
+  dpkg-deb --root-owner-group -b payload "$out/$(./a5os filename a5os-apps)"
+  (cd "$out" && sha256sum ./*.deb >SHA256SUMS)
+  reject point_repo publish
+  point_repo publish --apps-only
+  reject point_repo publish --apps-only
+  point_repo status
+  point_repo refresh testing
+  diff -r ../repo/dists/forky-stable "$point_archive/dists/forky-stable"
+  rest() { sed '/^Package: a5os-apps$/,/^$/d' "$1"/dists/forky-testing/main/binary-*/Packages; }
+  cmp <(rest ../repo) <(rest "$point_archive")
+  grep -Fx "Version: $version.1" "$point_archive"/dists/forky-testing/main/binary-*/Packages
+)
+
 # A changed build cannot be republished under an existing version.
 deb=$(echo dist/a5os-desktop_*_all.deb)
 cp "$deb" backup.deb
