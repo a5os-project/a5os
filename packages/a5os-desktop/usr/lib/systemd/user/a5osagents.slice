@@ -1,0 +1,10 @@
+[Unit]
+Description=A5OS agent jobs and workspaces
+
+[Slice]
+CPUWeight=10
+IOWeight=10
+# Share one budget across all jobs. A short period limits CPU bursts.
+CPUQuota=800%
+CPUQuotaPeriodSec=20ms
+MemoryHigh=40%

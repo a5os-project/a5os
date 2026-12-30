@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the A5OS screen lock after every update
+PartOf=greetd.service
+# greetd can restart several times in a row and takes this unit along.
+StartLimitIntervalSec=0
+
+[Path]
+# dpkg replaces this file at the end of each run. Watching the lock's own files
+# would show them half replaced.
+PathChanged=/var/lib/dpkg/status

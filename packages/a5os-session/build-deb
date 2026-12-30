@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Build the A5OS session for the A5OS greeter.
+set -euo pipefail
+umask 022
+out=$(realpath "$1")
+version=$2
+cd "$(dirname "$(realpath "$0")")"
+cargo build --locked --release --manifest-path ../../apps/session/Cargo.toml
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg=$tmp/a5os-session
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+install -Dsm755 "${CARGO_TARGET_DIR:-../../apps/target}/release/a5os-session" "$pkg/usr/lib/a5os/session"
+install -Dm644 a5os.desktop "$pkg/usr/share/wayland-sessions/a5os.desktop"
+install -Dm644 a5os.session "$pkg/usr/share/gnome-session/sessions/a5os.session"
+install -Dm644 50-a5os.conf "$pkg/usr/lib/systemd/user/gnome-session@a5os.target.d/50-a5os.conf"
+install -Dm644 a5os-portals.conf "$pkg/usr/share/xdg-desktop-portal/a5os-portals.conf"
+install -Dm644 zz-a5os-session.sh "$pkg/etc/profile.d/zz-a5os-session.sh"
+install -Dm644 -t "$pkg/usr/share/fonts/truetype/a5os-geist" fonts/*.ttf
+install -Dm644 -t "$pkg/usr/share/doc/a5os-session/geist" fonts/{OFL.txt,README.md}
+install -Dm644 09-a5os-geist.conf "$pkg/etc/fonts/conf.d/09-a5os-geist.conf"
+printf '%s\n' /etc/fonts/conf.d/09-a5os-geist.conf /etc/profile.d/zz-a5os-session.sh > "$pkg/DEBIAN/conffiles"
+install -Dm644 a5os.json "$pkg/usr/share/gnome-shell/modes/a5os.json"
+echo 'Source: a5os-session' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O "$pkg/usr/lib/a5os/session")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-session
+Version: $version
+Architecture: $(dpkg --print-architecture)
+Section: gnome
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: gnome-session-bin (>= 51), gnome-session-bin (<< 52~), gnome-session-common (>= 51),
+ gnome-settings-daemon, gnome-shell (>= 51), gnome-shell (<< 52~),
+ fontconfig, xdg-desktop-portal-gnome, xwayland, ${deps#shlibs:Depends=}
+Description: A5OS Wayland session for GNOME Shell 51
+ Supplies the session definition, sign-in entry, systemd user target,
+ GNOME Shell mode and portal preferences for the A5OS desktop.
+CONTROL
+../notices.py ../../apps/session/Cargo.toml "$pkg/usr/share/doc/a5os-session" a5os-session
+(cd "$pkg" && find usr etc -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

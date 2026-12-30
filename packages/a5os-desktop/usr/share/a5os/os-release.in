@@ -1,0 +1,11 @@
+PRETTY_NAME="A5OS"
+NAME="A5OS"
+VERSION_ID="@VERSION_ID@"
+VERSION="@VERSION_ID@ (Horizon)"
+VERSION_CODENAME=forky
+ID=a5os
+ID_LIKE=debian
+LOGO=org.a5os.Welcome
+HOME_URL="https://a5os.dev/"
+SUPPORT_URL="https://github.com/a5os-project/a5os"
+BUG_REPORT_URL="https://github.com/a5os-project/a5os/issues"

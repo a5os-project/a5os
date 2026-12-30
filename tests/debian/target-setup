@@ -1,0 +1,18 @@
+# Runs as root in the disposable root that tests/debian/target creates.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources
+# Keep the archives and indexes for later offline runs.
+echo 'Binary::apt-get::APT::Keep-Downloaded-Packages "true"; Acquire::Retries "3";' > /etc/apt/apt.conf.d/99test
+rm -f /etc/apt/apt.conf.d/docker-clean /etc/apt/apt.conf.d/docker-gzip-indexes
+apt-get update -qq
+apt-get install -y -qq linux-image-amd64 grub-efi-amd64-signed shim-signed systemd-sysv
+# Like the real packages, keep GDM out while honoring other recommendations.
+wanted=()
+IFS=, read -ra recommended <<<"$RECOMMENDS"
+for package in "${recommended[@]}"; do
+    if apt-cache show "${package%% *}" >/dev/null 2>&1; then wanted+=("$package"); fi
+done
+apt-get satisfy -y -qq "$DEPENDS" "${wanted[@]}" 'Conflicts: gdm3'
+apt-get check
+useradd --create-home --uid 1000 --shell /bin/bash mira

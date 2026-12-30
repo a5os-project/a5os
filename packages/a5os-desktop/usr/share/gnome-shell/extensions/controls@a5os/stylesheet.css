@@ -1,0 +1,251 @@
+/* Keep the Shell grid as the sole owner of device order and submenus. */
+.quick-settings.popup-menu-content.a5os-controls {
+    padding: 14px;
+    border-radius: 19px;
+    spacing: 2px;
+}
+.a5os-controls .quick-settings-grid,
+.quick-settings-grid.a5os-controls {
+    spacing-rows: 2px;
+    width: 24em;
+}
+.a5os-controls .cc-scroll {
+    max-width: 24em;
+}
+.a5os-controls.cc-compact .quick-settings-grid,
+.quick-settings-grid.a5os-controls.cc-compact {
+    width: 300px;
+}
+.a5os-controls.cc-compact .cc-scroll {
+    max-width: 300px;
+}
+.a5os-controls.cc-compact .cc-clip-header .cc-button {
+    padding: 8px 6px;
+}
+.a5os-controls.cc-compact .cc-clip-header {
+    spacing: 3px;
+}
+.a5os-controls .button, .a5os-controls .icon-button {
+    transition-duration: 110ms;
+}
+.a5os-controls .quick-settings-system-item > StBoxLayout {
+    spacing: 3px;
+    padding: 0 0 9px;
+}
+.a5os-controls .icon-button.cc-tool {
+    padding: 9px;
+    border-radius: 10px;
+}
+.a5os-controls .quick-slider {
+    padding: 6px 5px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+}
+.a5os-controls .quick-slider .slider {
+    -barlevel-height: 7px;
+    -slider-handle-radius: 7px;
+}
+.a5os-controls .cc-level {
+    font-size: 0.9em;
+    font-weight: 600;
+    width: 3.6em;
+    text-align: center;
+}
+.a5os-controls .quick-toggle,
+.a5os-controls .quick-toggle-has-menu {
+    min-width: 0;
+    max-width: 24em;
+    min-height: 2.75em;
+    border-radius: 10px;
+}
+.a5os-controls .quick-toggle.button {
+    padding: 0;
+}
+.a5os-controls .quick-toggle > StBoxLayout {
+    padding: 0 10px;
+    spacing: 13px;
+}
+.a5os-controls .quick-toggle .quick-toggle-icon { icon-size: 17px; }
+.a5os-controls .quick-toggle .quick-toggle-title { font-weight: 500; }
+.a5os-controls .quick-toggle .quick-toggle-subtitle {
+    max-width: 11em;
+    font-size: 0.92em;
+}
+.a5os-controls .cc-device { spacing: 6px; }
+.a5os-controls .quick-toggle-has-menu .quick-toggle,
+.a5os-controls .quick-settings-system-item .power-item {
+    min-width: 0;
+    max-width: auto;
+}
+.a5os-controls .quick-toggle-has-menu .quick-toggle-menu-button {
+    padding: 7px 10px;
+    border-radius: 10px;
+}
+.a5os-controls .quick-toggle-separator { width: 0; }
+.a5os-controls .cc-settings { spacing: 10px; }
+.a5os-controls .cc-settings .cc-caption { font-size: 1em; font-weight: 600; }
+.a5os-controls .cc-links { padding: 5px 0; }
+.a5os-controls .cc-scroll {
+    -st-vfade-offset: 12px;
+}
+.a5os-controls .cc-content,
+.a5os-controls .cc-players {
+    spacing: 4px;
+}
+.a5os-controls .cc-heading {
+    font-weight: 600;
+    padding: 2px 6px 4px;
+}
+.a5os-controls .cc-player {
+    border-radius: 15px;
+    padding: 10px;
+    spacing: 4px;
+}
+.a5os-controls .cc-cover {
+    width: 48px;
+    height: 48px;
+    margin-right: 4px;
+    background-image: url("horizon.svg");
+    background-size: contain;
+}
+.a5os-controls .cc-track {
+    font-weight: 700;
+    max-width: 12em;
+}
+.a5os-controls .cc-artist {
+    font-size: 0.9em;
+    max-width: 13em;
+}
+.a5os-controls .cc-player .icon-button {
+    padding: 7px;
+}
+.a5os-controls .cc-player .cc-play {
+    border-radius: 99px;
+    padding: 11px;
+}
+.a5os-controls .cc-stream {
+    border: 2px solid transparent;
+    spacing: 6px;
+    border-radius: 10px;
+}
+.a5os-controls .button.cc-mute {
+    border-radius: 10px;
+    padding: 7px 6px;
+    font-size: 0.94em;
+    font-weight: normal;
+}
+.a5os-controls .cc-app {
+    width: 8.6em;
+    spacing: 10px;
+}
+.a5os-controls .cc-stream:focus {
+    border-color: -st-accent-color;
+}
+.a5os-controls .cc-action {
+    spacing: 5px;
+}
+.a5os-controls .cc-caption {
+    font-size: 0.86em;
+    font-weight: 600;
+}
+.a5os-controls .button.cc-shortcut {
+    padding: 6px;
+    border-radius: 10px;
+}
+.a5os-controls .cc-clipboard,
+.a5os-controls .cc-clip-header,
+.a5os-controls .cc-entries {
+    spacing: 6px;
+}
+.a5os-controls .button.cc-button {
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.92em;
+}
+.a5os-controls .cc-hint {
+    font-size: 0.9em;
+    padding: 12px 6px;
+}
+.a5os-controls .cc-clip {
+    font-weight: normal;
+    text-align: left;
+    min-height: 1.4em;
+}
+
+/* Leave high contrast colors and keyboard focus rings to Shell. */
+.a5os-controls.popup-menu-content.cc-dark {
+    color: #f7f7fa;
+    background-color: #191920;
+    border-color: rgba(255,255,255,.13);
+}
+.a5os-controls.popup-menu-content.cc-light {
+    color: #24242e;
+    background-color: #fafafd;
+    border-color: rgba(23,23,31,.12);
+}
+.a5os-controls.cc-dark .button,
+.a5os-controls.cc-dark .icon-button {
+    color: #f7f7fa;
+    background-color: transparent;
+}
+.a5os-controls.cc-light .button,
+.a5os-controls.cc-light .icon-button {
+    color: #24242e;
+    background-color: transparent;
+}
+.a5os-controls.cc-dark .quick-slider,
+.a5os-controls.cc-dark .cc-button { background-color: #2b2c36; }
+.a5os-controls.cc-light .quick-slider,
+.a5os-controls.cc-light .cc-button { background-color: #ededf3; }
+.a5os-controls.cc-dark .cc-tool:checked {
+    color: st-mix(-st-accent-color, white, 48%);
+    background-color: st-mix(-st-accent-color, #24242e, 28%);
+}
+.a5os-controls.cc-light .cc-tool:checked {
+    color: st-mix(-st-accent-color, black, 68%);
+    background-color: st-mix(-st-accent-color, white, 18%);
+}
+.a5os-controls.cc-dark .quick-toggle:checked .quick-toggle-icon {
+    color: st-mix(-st-accent-color, white, 58%);
+}
+.a5os-controls.cc-light .quick-toggle:checked .quick-toggle-icon {
+    color: st-mix(-st-accent-color, black, 72%);
+}
+.a5os-controls.cc-dark .cc-player {
+    background-color: st-mix(-st-accent-color, #25252f, 13%);
+}
+.a5os-controls.cc-light .cc-player {
+    background-color: st-mix(-st-accent-color, white, 11%);
+}
+.a5os-controls.cc-dark .cc-artist,
+.a5os-controls.cc-dark .cc-level,
+.a5os-controls.cc-dark .quick-toggle-subtitle { color: #c6c6d1; }
+.a5os-controls.cc-light .cc-artist,
+.a5os-controls.cc-light .cc-level,
+.a5os-controls.cc-light .quick-toggle-subtitle { color: #51515e; }
+.a5os-controls.cc-dark .slider {
+    -barlevel-active-background-color: st-mix(-st-accent-color, white, 70%);
+    -barlevel-background-color: rgba(255,255,255,.16);
+}
+.a5os-controls.cc-dark .button:hover,
+.a5os-controls.cc-dark .icon-button:hover { background-color: #3a3a47; }
+.a5os-controls.cc-light .button:hover,
+.a5os-controls.cc-light .icon-button:hover { background-color: #dfdfe9; }
+.a5os-controls.cc-dark .cc-player .cc-play,
+.a5os-controls.cc-light .cc-player .cc-play {
+    color: -st-accent-fg-color;
+    background-color: -st-accent-color;
+}
+.a5os-controls.cc-dark .cc-player .cc-play:hover,
+.a5os-controls.cc-light .cc-player .cc-play:hover {
+    background-color: st-mix(-st-accent-color, white, 84%);
+}
+
+.quick-toggle-menu.cc-power-menu {
+    border-radius: 16px;
+    padding: 10px;
+}
+.cc-power-menu .popup-menu-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+}

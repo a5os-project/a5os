@@ -1,0 +1,12 @@
+<schemalist>
+  <schema id="org.a5os.terminal" path="/org/a5os/terminal/">
+    <key name="a5os-open-terminal" type="as">
+      <default>['&lt;Super&gt;Return']</default>
+      <summary>Open the default terminal</summary>
+    </key>
+    <key name="a5os-quick-terminal" type="as">
+      <default>['F12']</default>
+      <summary>Toggle the Ghostty drop-down window</summary>
+    </key>
+  </schema>
+</schemalist>

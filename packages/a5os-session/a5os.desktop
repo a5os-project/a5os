@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=A5OS
+Comment=Sign in to A5OS
+Exec=/usr/bin/gnome-session --session=a5os
+TryExec=/usr/bin/gnome-session
+Type=Application
+DesktopNames=A5OS;GNOME

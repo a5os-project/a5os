@@ -1,0 +1,22 @@
+#!/bin/sh
+# Check the screen lock once an update is complete. Started by a5os-shell-check.path.
+# Reads only. Never takes dpkg's lock, so it cannot hold up or fail an update.
+set -u
+dpkg=/var/lib/dpkg
+# APT keeps the first lock from its first call of dpkg to its last.
+busy() {
+    for lock in "$dpkg/lock-frontend" "$dpkg/lock"; do
+        inode=$(stat -c %i "$lock" 2>/dev/null) && grep -q ":$inode " /proc/locks && return 0
+    done
+    return 1
+}
+state() { stat -c '%i %.Y' "$dpkg/status"; }
+while :; do
+    while busy; do sleep 1; done
+    before=$(state)
+    result=0
+    /usr/lib/a5os-greeter/session --health || result=$?
+    # systemd does not notice a change while this runs. Look again if an update
+    # is running now, or has come and gone. Ask in this order.
+    if ! busy && [ "$(state)" = "$before" ]; then exit "$result"; fi
+done

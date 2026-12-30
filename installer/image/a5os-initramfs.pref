@@ -1,0 +1,5 @@
+Explanation: A5OS unlocks encrypted disks with dracut and systemd-cryptsetup.
+Explanation: initramfs-tools ignores rd.luks.name= and would leave the disk locked.
+Package: initramfs-tools initramfs-tools-core cryptsetup-initramfs live-boot live-boot-initramfs-tools
+Pin: version *
+Pin-Priority: -1

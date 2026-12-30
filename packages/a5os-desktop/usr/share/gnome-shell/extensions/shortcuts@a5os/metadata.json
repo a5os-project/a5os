@@ -1,0 +1,8 @@
+{
+  "uuid": "shortcuts@a5os",
+  "name": "A5OS Shortcuts",
+  "description": "Navigate workspaces, move windows silently and open desktop tools.",
+  "settings-schema": "org.a5os.shortcuts",
+  "shell-version": ["51"],
+  "version": 1
+}

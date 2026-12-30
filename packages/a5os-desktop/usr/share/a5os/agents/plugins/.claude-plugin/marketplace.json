@@ -1,0 +1,12 @@
+{
+  "name": "a5os",
+  "description": "A5OS desktop integration",
+  "owner": { "name": "A5OS" },
+  "plugins": [
+    {
+      "name": "a5os-state",
+      "source": "./a5os-state",
+      "description": "Shows in the top bar when a session is working, needs you or is done"
+    }
+  ]
+}

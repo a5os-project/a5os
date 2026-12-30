@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Put an uploaded copy of the Debian line's archive online, at
+# https://apt.a5os.dev/debian. a5os-archive.service runs it on the web host after
+# the complete archive was uploaded to incoming/. Any failed check leaves
+# the current copy in place.
+set -euo pipefail
+umask 022
+cd /srv/a5os/debian
+exec 9>lock
+flock 9
+stage=incoming
+test -d "$stage/dists"
+if find "$stage" ! -type f ! -type d | grep .; then
+    echo 'Only ordinary files can be served' >&2
+    exit 1
+fi
+# Signatures, expiry, suites, indexes and the hash of every package.
+/usr/bin/python3 -I /usr/local/lib/a5os-debian/release.py repo status --root "$stage" \
+    --signer 70008C67B20C96DF473143043A516ABD59B839C7
+# Signed source and notices for every pool, including older ones.
+/usr/bin/python3 -I /usr/local/lib/a5os-debian/check-archive.py "$stage"
+field() { sed -n "s/^$1: //p" "$2"; }
+# Every suite already online has to stay, and may only move forward.
+for release in current/dists/*/Release; do
+    if [[ ! -e $release ]]; then continue; fi
+    new=$stage/${release#current/}
+    test -s "$new" || { echo "$new is missing" >&2; exit 1; }
+    dpkg --compare-versions "$(field X-A5OS-Version "$new")" ge "$(field X-A5OS-Version "$release")"
+    (( $(date -d "$(field Date "$new")" +%s) >= $(date -d "$(field Date "$release")" +%s) ))
+done
+# Clients with cached metadata still ask for these. A file that rsync linked to
+# the current copy is the same file.
+if [[ -d current ]]; then
+    while IFS= read -r -d '' file; do
+        [[ current/$file -ef $stage/$file ]] || cmp "current/$file" "$stage/$file"
+    done < <(cd current && find pool source dists -type f \( -path 'pool/*' -o -path 'source/*' -o -path '*/by-hash/*' \) -print0)
+fi
+name=$(date -u +%Y%m%dT%H%M%S.%NZ)
+mkdir -p snapshots
+chmod 755 "$stage"
+mv -T "$stage" "snapshots/$name"
+ln -s "snapshots/$name" ".next-$name"
+mv -Tf ".next-$name" current
+echo "Serving $name"
+# Keep the current and the previous copy.
+find snapshots -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r | tail -n +3 |
+    while IFS= read -r old; do rm -rf -- "snapshots/$old"; done

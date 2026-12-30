@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="10" y="10" width="108" height="108" rx="30" fill="#e1ecff"/>
+  <path fill="#e83740" d="M27 27H90V44H47V58H75V73H47V100H27Z"/>
+  <circle cx="82" cy="78" r="19" fill="#2764bd"/>
+  <g transform="rotate(0 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(45 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(90 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(135 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(180 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(225 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(270 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <g transform="rotate(315 82 78)">
+  <rect x="77" y="53" width="10" height="14" rx="1" fill="#2764bd"/>
+  </g>
+  <circle cx="82" cy="78" r="10" fill="#e1ecff"/>
+</svg>

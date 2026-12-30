@@ -1,0 +1,12 @@
+[Unit]
+Description=Initialize A5OS terminal preferences once
+Before=a5os-welcome.service
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+ConditionKernelCommandLine=!boot=live
+ConditionEnvironment=XDG_CURRENT_DESKTOP=A5OS:GNOME
+ConditionPathExists=!%S/a5os/terminal/initialized
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/terminal.py profile

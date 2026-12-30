@@ -1,0 +1,11 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk.css");
+@define-color horizon_places #efeff3;
+@define-color horizon_view #fff;
+@define-color horizon_fg #24242e;
+@define-color horizon_accent #a23e0c;
+@import url("controls.css");
+@import url("windows.css");
+@define-color chromium_frame #e6e6ec;
+@define-color chromium_toolbar #f7f7fa;
+@define-color chromium_menu @horizon_view;
+@import url("chromium.css");

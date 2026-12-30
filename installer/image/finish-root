@@ -1,0 +1,19 @@
+#!/bin/bash
+# Repeat desktop-finish on a root whose packages are already installed, after
+# a failure in that step. Provides the mounts that mmdebstrap otherwise does.
+set -euo pipefail
+here=/work/image
+root=/work/roots/desktop
+[[ -d $root/tmp/a5os-build ]] || { echo 'This root is finished or incomplete. Build the desktop stage.' >&2; exit 1; }
+export DEBIAN_FRONTEND=noninteractive INITRD=No
+trap 'umount --recursive --lazy "$root"/{proc,sys,dev} 2>/dev/null || true' EXIT
+mount -t proc proc "$root/proc"
+mount --rbind /sys "$root/sys"
+mount --rbind /dev "$root/dev"
+mount --make-rslave "$root/sys"
+mount --make-rslave "$root/dev"
+cp /etc/resolv.conf "$root/etc/resolv.conf"
+printf '#!/bin/sh\nexit 101\n' >"$root/usr/sbin/policy-rc.d"
+chmod 755 "$root/usr/sbin/policy-rc.d"
+"$here/desktop-finish" "$root"
+rm -rf "$root"/tmp/mmdebstrap.* "$root"/run/*

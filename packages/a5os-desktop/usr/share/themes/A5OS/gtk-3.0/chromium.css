@@ -1,0 +1,31 @@
+/* Chromium samples GTK nodes to paint its own UI. The selected tab uses
+   the window color, while the rest of the tab strip uses the header. */
+window.background.chromium {
+    background: @chromium_toolbar;
+    color: @horizon_fg;
+}
+headerbar.chromium, menubar.chromium {
+    background: @chromium_frame;
+    color: @horizon_fg;
+}
+headerbar.titlebar.chromium button.titlebutton.chromium:not(:hover):not(:active) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+textview.view.chromium, textview.view.chromium text {
+    background: @horizon_view;
+    color: @horizon_fg;
+}
+menu.chromium {
+    background: @chromium_menu;
+    color: @horizon_fg;
+}
+menu.chromium menuitem:hover, textview.view.chromium text selection {
+    background: alpha(@horizon_accent, .20);
+    color: @horizon_fg;
+}
+treeview.view.chromium.cell:selected:focus {
+    background: @horizon_accent;
+    color: @horizon_view;
+}

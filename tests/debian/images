@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Build the disposable Debian roots and print their names. A tag follows the
+# Containerfile, so checkouts with different versions do not replace each other.
+# Usage: tests/debian/images [--refresh] [gnome|check]...
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+options=()
+if [[ ${1-} == --refresh ]]; then options=(--pull=newer --no-cache); shift; fi
+digest=$(sha256sum Containerfile | cut -c1-16)
+for image in "${@:-check}"; do
+    tag=localhost/a5os-forky-$image:$digest
+    if (( ${#options[@]} )) || ! podman image exists "$tag"; then
+        podman build "${options[@]}" --target "$image" --tag "$tag" . >&2
+    fi
+    echo "$tag"
+done

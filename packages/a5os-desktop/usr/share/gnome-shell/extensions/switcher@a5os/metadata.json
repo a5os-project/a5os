@@ -1,0 +1,7 @@
+{
+  "uuid": "switcher@a5os",
+  "name": "A5OS Window Switcher",
+  "description": "Choose a window on the current workspace with live previews.",
+  "shell-version": ["51"],
+  "version": 1
+}

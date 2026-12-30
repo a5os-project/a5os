@@ -1,0 +1,21 @@
+.osd-window.a5os-dictation {
+    margin-bottom: 5em;
+    padding: 11px 18px;
+    spacing: 10px;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+}
+.osd-window.a5os-dictation StIcon {
+    icon-size: 20px;
+}
+.osd-window.a5os-dictation StLabel {
+    margin: 0;
+}
+.osd-window.a5os-dictation .dictation-meter {
+    spacing: 3px;
+}
+.dictation-meter StWidget {
+    width: 3px;
+    border-radius: 2px;
+    background-color: -st-accent-color;
+}

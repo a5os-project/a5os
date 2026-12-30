@@ -1,0 +1,134 @@
+/* GTK 3 still draws the desktop portal's Open and Save dialogs. */
+decoration {
+    box-shadow: 0 10px 24px -6px rgba(0,0,0,.19), 0 2px 6px rgba(0,0,0,.10), 0 0 0 1px rgba(0,0,0,.08);
+}
+decoration:backdrop {
+    box-shadow: 0 4px 12px -4px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.07);
+}
+.solid-csd decoration, .tiled decoration, .tiled-left decoration, .tiled-right decoration,
+.tiled-top decoration, .tiled-bottom decoration, .maximized decoration,
+.fullscreen decoration, .popup decoration { box-shadow: none; }
+headerbar .title, headerbar button, messagedialog button { font-weight: 600; }
+headerbar .subtitle, menuitem accelerator { font-size: .9em; }
+menu { padding: 6px; border-radius: 12px; }
+menu menuitem { min-height: 30px; padding: 2px 12px; border-radius: 8px; }
+menu menuitem:hover {
+    background-color: alpha(@theme_selected_bg_color, .14);
+    color: @theme_fg_color;
+}
+menu menuitem accelerator:dir(ltr) { margin-left: 24px; }
+menu menuitem accelerator:dir(rtl) { margin-right: 24px; }
+menu separator { margin: 5px 8px; }
+messagedialog .dialog-action-area { padding: 12px 20px 20px; }
+messagedialog .dialog-action-area button { border-radius: 8px; min-height: 34px; }
+dialog headerbar { min-height: 44px; padding: 4px 8px; }
+dialog headerbar button, filechooser entry { border-radius: 8px; }
+/* Keep the portal's places, path buttons and file selection in step with Files. */
+filechooser placessidebar.sidebar,
+filechooser placessidebar list {
+    background: @horizon_places;
+    color: @horizon_fg;
+    border: none;
+}
+filechooser placessidebar list { padding: 8px; }
+filechooser placessidebar row {
+    min-height: 36px;
+    min-width: 13em;
+    border-radius: 8px;
+    margin: 1px 0;
+}
+filechooser placessidebar row:selected {
+    background: alpha(@theme_selected_bg_color, .12);
+    color: @horizon_fg;
+    font-weight: 600;
+}
+filechooser placessidebar row:selected image { color: @horizon_accent; }
+filechooser .view { background-color: @horizon_view; color: @horizon_fg; }
+filechooser .path-bar { padding: 4px; }
+filechooser .path-bar.linked button {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+    min-height: 30px;
+    padding: 1px 8px;
+    color: @horizon_fg;
+}
+filechooser .path-bar.linked button:checked { font-weight: 600; }
+filechooser .path-bar.linked button:hover { background: alpha(@horizon_fg, .06); }
+filechooser .path-bar.linked button:disabled { color: alpha(@horizon_fg, .35); }
+filechooser treeview.view {
+    -GtkTreeView-vertical-separator: 16;
+    -GtkTreeView-horizontal-separator: 12;
+    outline-color: @horizon_accent;
+    padding: 0 8px;
+}
+filechooser treeview.view header button {
+    min-height: 32px;
+    padding: 0 12px;
+    border-color: transparent;
+    background: @horizon_view;
+    box-shadow: none;
+    color: alpha(@horizon_fg, .72);
+    font-size: .9em;
+    font-weight: 600;
+}
+filechooser treeview.view header button:hover { background: alpha(@horizon_fg, .06); }
+filechooser treeview.view:selected, filechooser treeview.view:selected:focus {
+    background: alpha(@theme_selected_bg_color, .16);
+    color: @horizon_fg;
+}
+dialog headerbar button.suggested-action {
+    color: #241a16;
+    background: #ff9566;
+    border-color: transparent;
+    text-shadow: none;
+}
+dialog headerbar button.suggested-action:hover { background: #ffa77d; }
+dialog headerbar button.suggested-action:active { background: #ee8356; }
+dialog headerbar button.suggested-action:disabled { opacity: .5; }
+
+/* Carry the chooser palette through GTK 3 windows and their title bars. */
+window.background, headerbar {
+    background: @horizon_places;
+    color: @horizon_fg;
+}
+headerbar {
+    border-bottom: 1px solid alpha(@horizon_fg, .12);
+    box-shadow: none;
+    text-shadow: none;
+}
+headerbar button:not(.titlebutton):not(.suggested-action):not(.destructive-action):not(:checked):not(:active) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    text-shadow: none;
+    border-radius: 8px;
+}
+headerbar button:not(.titlebutton):not(.suggested-action):not(.destructive-action):hover:not(:active):not(:checked) {
+    background: alpha(@horizon_fg, .09);
+}
+
+/* GTK 3 title buttons use fixed-size images. Scale the glyph inside the button. */
+headerbar button.titlebutton:not(.appmenu) {
+    background: transparent;
+    background-clip: padding-box;
+    border: 4px solid transparent;
+    border-radius: 10px;
+    margin: 0;
+    padding: 3px;
+    min-width: 16px;
+    min-height: 16px;
+    box-shadow: none;
+}
+headerbar button.titlebutton:not(.appmenu):hover { background-color: alpha(@horizon_fg, .11); }
+headerbar button.titlebutton:not(.appmenu):active { background-color: alpha(@horizon_fg, .18); }
+headerbar button.titlebutton:not(.appmenu) > image {
+    -gtk-icon-transform: scale(.75);
+    -gtk-icon-shadow: none;
+    color: alpha(@horizon_fg, .79);
+}
+headerbar button.titlebutton.close:hover { background-color: #cf4841; }
+headerbar button.titlebutton.close:active { background-color: #b63832; }
+headerbar button.titlebutton.close:hover > image,
+headerbar button.titlebutton.close:active > image { color: white; }

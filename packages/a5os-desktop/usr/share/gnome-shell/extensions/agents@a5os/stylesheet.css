@@ -1,0 +1,101 @@
+#panel .a5os-agents .agents-indicator {
+    spacing: 4px;
+}
+#panel .a5os-agents .system-status-icon {
+    icon-size: 16px;
+    margin: 0;
+    padding: 0;
+}
+#panel .a5os-agents.agents-attention .system-status-icon {
+    color: st-mix(-st-accent-color, white, 70%);
+}
+#panel .a5os-agents .agents-count {
+    font-weight: 700;
+}
+.a5os-agents-menu {
+    width: 25em;
+}
+.agents-compact .a5os-agents-menu {
+    width: 300px;
+}
+/* Shell's own minimum grows with the text and would leave a narrow screen. */
+.popup-menu.agents-compact {
+    min-width: 0;
+}
+.a5os-agents-menu .agents-header {
+    spacing: 12px;
+}
+.a5os-agents-menu .agents-name {
+    font-weight: 600;
+}
+.a5os-agents-menu .agents-status {
+    font-size: 0.92em;
+}
+.a5os-agents-menu .agents-waiting {
+    font-weight: 700;
+}
+.a5os-agents-menu .agents-message {
+    font-size: 0.92em;
+}
+.a5os-agents-menu .agents-paused,
+.a5os-agents-menu .agents-paused:insensitive {
+    color: inherit;
+    font-weight: 700;
+}
+/* What an agent can reach is not a disabled item. */
+.a5os-agents-menu .agents-access,
+.a5os-agents-menu .agents-access:insensitive {
+    color: inherit;
+    font-size: 0.92em;
+}
+
+/* Colors, corners and focus rings come from the session's own dialogs. */
+.modal-dialog.a5os-prompt {
+    padding: 22px;
+    spacing: 18px;
+}
+.a5os-prompt .modal-dialog-content-box {
+    width: 28em;
+    max-width: 28em;
+    margin: 0;
+    padding: 0;
+}
+.a5os-prompt .prompt-text {
+    spacing: 14px;
+}
+.a5os-prompt .prompt-title {
+    font-size: 1.32em;
+    font-weight: 700;
+    text-align: center;
+}
+.a5os-prompt .prompt-asker,
+.a5os-prompt .prompt-note {
+    text-align: center;
+}
+.a5os-prompt .prompt-detail {
+    spacing: 12px;
+}
+.a5os-prompt .prompt-label {
+    width: 7em;
+}
+.a5os-prompt .prompt-value {
+    font-weight: 600;
+}
+/* Quieter than Cancel and Allow, because its effect lasts. Without any
+   background, Shell would not draw the focus ring. */
+.modal-dialog.a5os-prompt .modal-dialog-button-box.prompt-block .modal-dialog-button {
+    font-weight: 400;
+    background-color: rgba(128, 128, 128, 0.08);
+}
+.modal-dialog.a5os-prompt .modal-dialog-button-box.prompt-block .modal-dialog-button:hover {
+    background-color: rgba(128, 128, 128, 0.2);
+}
+.prompt-compact .modal-dialog.a5os-prompt {
+    padding: 16px;
+}
+.prompt-compact .prompt-detail {
+    spacing: 2px;
+}
+.prompt-compact .prompt-label {
+    width: auto;
+}

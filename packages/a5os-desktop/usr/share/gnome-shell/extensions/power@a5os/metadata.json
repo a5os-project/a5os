@@ -1,0 +1,8 @@
+{
+  "uuid": "power@a5os",
+  "name": "A5OS Power",
+  "description": "Lock, suspend, log out, restart or shut down from Super+Escape.",
+  "settings-schema": "org.a5os.power",
+  "shell-version": ["51"],
+  "version": 1
+}

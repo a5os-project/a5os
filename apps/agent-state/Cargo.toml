@@ -1,0 +1,8 @@
+[package]
+name = "a5os-agent-state"
+description = "Reports what an agent is doing to the top bar"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+libc = "0.2"

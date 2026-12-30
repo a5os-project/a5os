@@ -1,0 +1,17 @@
+[Unit]
+Description=Name the installed system's active UEFI boot entry
+ConditionVirtualization=!container
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/sys/firmware/efi/efivars
+ConditionPathExists=!/var/lib/a5os/boot-label-done
+After=local-fs.target
+RequiresMountsFor=/boot/efi
+
+[Service]
+Type=oneshot
+StateDirectory=a5os
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/boot-label.py apply
+ExecStartPost=/usr/bin/touch /var/lib/a5os/boot-label-done
+
+[Install]
+WantedBy=multi-user.target

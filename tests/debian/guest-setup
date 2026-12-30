@@ -1,0 +1,27 @@
+# Runs as root in the guest's container before its first boot.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+apt-get install -y /dist/*.deb >/tmp/log 2>&1 || { tail -30 /tmp/log; exit 1; }
+echo a5os-test > /etc/hostname 2>/dev/null || :
+echo '/dev/vda / ext4 rw 0 1' > /etc/fstab
+echo 'mira:sample-4711' | chpasswd
+echo desktop > /etc/a5os-guest
+install -m755 /tests/guest-check /usr/local/bin/a5os-guest-check
+cat > /etc/systemd/system/a5os-guest.service <<'UNIT'
+[Unit]
+After=graphical.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/a5os-guest-check
+StandardOutput=file:/dev/ttyS1
+StandardError=inherit
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+TimeoutStartSec=180
+[Install]
+WantedBy=graphical.target
+UNIT
+systemctl enable a5os-guest.service >/dev/null 2>&1
+systemctl set-default graphical.target >/dev/null 2>&1
+# The container has other hardware. An installation builds this on the machine.
+echo 'hostonly="no"' > /etc/dracut.conf.d/guest.conf
+update-initramfs -u >/dev/null 2>&1

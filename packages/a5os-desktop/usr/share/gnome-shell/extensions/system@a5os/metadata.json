@@ -1,0 +1,7 @@
+{
+  "uuid": "system@a5os",
+  "name": "A5OS Desktop and Dialogs",
+  "description": "Desktop actions, permission prompts, application errors and removable drives.",
+  "shell-version": ["51"],
+  "version": 1
+}

@@ -1,0 +1,40 @@
+# A5OS interactive Bash defaults. Keep scripts and dumb terminals untouched.
+[[ $- == *i* && $TERM != dumb && -z ${_a5os_terminal_loaded-} ]] || return
+_a5os_terminal_loaded=1
+shopt -s histappend
+_a5os_share_history() {
+    local status=$?
+    if [[ -n ${HISTFILE-} && -o history ]]; then
+        history -a
+        history -n
+    fi
+    return "$status"
+}
+
+if ! declare -F __zoxide_hook >/dev/null && ! type z &>/dev/null; then
+    eval "$(zoxide init bash)"
+fi
+if ! declare -F fzf-file-widget >/dev/null; then
+    export FZF_CTRL_T_COMMAND="${FZF_CTRL_T_COMMAND-fdfind --type f --hidden --exclude .git}"
+    eval "$(fzf --bash)"
+fi
+if [[ ${BASH_ALIASES[ll]-} == 'ls -alF' ]] || ! type ll &>/dev/null; then
+    alias ll='eza -la --git --group-directories-first'
+fi
+if [[ ${BASH_ALIASES[la]-} == 'ls -A' ]] || ! type la &>/dev/null; then
+    alias la='eza -a --group-directories-first'
+fi
+type bat &>/dev/null || alias bat=batcat
+type fd &>/dev/null || alias fd=fdfind
+
+# Prefer a personal installation. The app package supplies the offline default.
+_a5os_starship=$(type -P starship) || _a5os_starship=/usr/lib/a5os/starship
+if [[ -x $_a5os_starship && -z ${starship_precmd_user_func-} ]] && ! declare -F starship_precmd >/dev/null; then
+    if [[ ! -v STARSHIP_CONFIG && ! -f ${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml ]]; then
+        export STARSHIP_CONFIG="${BASH_SOURCE[0]%/*}/starship.toml"
+    fi
+    eval "$("$_a5os_starship" init bash)"
+fi
+unset _a5os_starship
+# Bash preserves the command's exit status for each element of this array.
+PROMPT_COMMAND+=(_a5os_share_history)

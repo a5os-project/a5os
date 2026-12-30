@@ -1,0 +1,26 @@
+# Disposable roots for tests/check.sh. Build with tests/debian/images.
+FROM docker.io/library/debian:forky AS gnome
+# A stock Debian GNOME desktop, as the converter finds it. The task only
+# recommends GNOME, so name the metapackages to be sure of getting it.
+RUN sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' \
+        /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y task-gnome-desktop gnome-core gnome && \
+    apt-get clean && useradd --create-home --uid 1000 --shell /bin/bash mira
+
+FROM gnome AS check
+# Build inputs and the tools that the source and session tests call.
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential cargo curl desktop-file-utils dpkg-dev git gjs gnupg gpgv \
+    gtk-update-icon-cache libadwaita-1-dev libegl-dev libgl-dev libglib2.0-dev-bin \
+    libgtk-4-dev libpam0g-dev librsvg2-common libx11-dev pkg-config plymouth-themes \
+    python3-apt python3-gi rust-clippy rustc rustfmt xz-utils \
+    blueprint-compiler gettext libbz2-dev libfontconfig-dev libfreetype-dev libgtk4-layer-shell-dev \
+    libharfbuzz-dev libonig-dev libpng-dev libssl-dev libwayland-dev libxml2-utils pandoc patch zlib1g-dev zstd \
+    kmod linux-headers-amd64 unattended-upgrades bat bubblewrap dbus-daemon dracut-core fd-find ffmpeg fonts-inter \
+    fonts-jetbrains-mono fuse3 fzf grub-common grub2-common imagemagick jq fonts-noto-core \
+    gstreamer1.0-tools libayatana-appindicator3-1 libmpv2 openbox poppler-utils python3-pil python3-pyatspi python3-gst-1.0 ripgrep rsync shellcheck \
+    sqlite3 tesseract-ocr tesseract-ocr-eng tigervnc-scraping-server tigervnc-viewer tmux wl-clipboard x11-utils xauth xdg-terminal-exec xdotool xterm xvfb zoxide && apt-get clean
+USER mira
+ENV CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target
+WORKDIR /src

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Offline system Flatpak and a GIO-readable export in the disposable root.
+set -eu
+exported=/var/lib/flatpak/exports/share/applications
+launcher=$exported/org.chromium.Chromium.desktop
+case "$*" in
+    'remote-add --system --if-not-exists --from flathub /usr/share/a5os/flathub.flatpakrepo')
+        grep -q '^GPGKey=.' /usr/share/a5os/flathub.flatpakrepo
+        touch /tmp/flathub ;;
+    'remotes --system --show-disabled --columns=name,url,options --json')
+        test -f /tmp/flathub
+        echo '[{"name":"flathub","url":"https://dl.flathub.org/repo/","options":""}]' ;;
+    'install --system --noninteractive -y flathub org.chromium.Chromium//stable')
+        test -f /tmp/flathub
+        test ! -f "$launcher"
+        mkdir -p "$exported"
+        cat >"$launcher" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Chromium
+Exec=/usr/bin/flatpak run --branch=stable org.chromium.Chromium %U
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
+DESKTOP
+        ;;
+    'info --system org.chromium.Chromium stable') test -s "$launcher" ;;
+    'info --system --show-origin org.chromium.Chromium stable')
+        test -s "$launcher"
+        echo flathub ;;
+    *) exit 1 ;;
+esac

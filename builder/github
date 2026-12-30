@@ -1,0 +1,61 @@
+#!/usr/bin/python3 -I
+"""Build a new public Debian line revision after GitHub's Source workflow passes."""
+import json
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+from urllib.request import urlopen
+
+BASE = Path('/srv/a5os-builder-forky')
+REPO = 'a5os-project/a5os'
+BRANCH = 'main'
+URL = f'https://api.github.com/repos/{REPO}/actions/workflows/source.yml/runs?branch={BRANCH}&event=push&per_page=1'
+
+
+def approved(run):
+    return (run['head_repository']['full_name'] == REPO and run['event'] == 'push'
+            and run['head_branch'] == BRANCH and run['status'] == 'completed'
+            and run['conclusion'] == 'success' and re.fullmatch('[a-f0-9]{40}', run['head_sha']) is not None)
+
+
+def main():
+    with urlopen(URL, timeout=30) as response:
+        runs = json.load(response)['workflow_runs']
+    if not runs or not approved(runs[0]):
+        return
+    commit = runs[0]['head_sha']
+    latest = BASE / 'github-latest'
+    if latest.exists() and latest.read_text().startswith(commit + '-'):
+        return
+    if shutil.disk_usage(BASE).free < 15 * 1024**3:
+        raise SystemExit('Less than 15 GiB free on the builder')
+    # Fetch only the public branch. A newer push between the check and fetch must pass its own checks.
+    with tempfile.TemporaryFile(dir=BASE) as tree:
+        subprocess.run(['docker', 'run', '--rm', '--cap-drop=ALL', '--security-opt=no-new-privileges',
+                        '--memory=2g', '--cpus=2', '--user=1000:1000', 'a5os-builder:forky',
+                        'bash', '-ec', """
+                            git clone -q --bare --depth=1 --single-branch --branch "$2" --no-tags \
+                                https://github.com/a5os-project/a5os.git repo
+                            cd repo
+                            test "$(git rev-parse HEAD)" = "$1"
+                            git archive HEAD
+                        """, 'fetch', commit, BRANCH], stdout=tree, check=True)
+        job = commit + '-' + secrets.token_hex(4)
+        directory = BASE / 'jobs' / job
+        directory.mkdir(mode=0o700)
+        tree.seek(0)
+        with (directory / 'source.tar').open('xb') as target:
+            shutil.copyfileobj(tree, target)
+    (directory / 'github-run').write_text(str(int(runs[0]['id'])) + '\n')
+    print(f'Building {job}', flush=True)
+    subprocess.run(['systemd-run', '--quiet', '--collect', '--unit=a5os-build-' + job,
+                    '--working-directory=' + str(directory), BASE / 'run'], check=True)
+    latest.with_suffix('.tmp').write_text(job + '\n')
+    latest.with_suffix('.tmp').replace(latest)
+
+
+if __name__ == '__main__':
+    main()

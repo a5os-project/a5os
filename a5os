@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# Build the A5OS packages and check an installed system.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+version=$(<"$src/VERSION")
+action=${1:-help}
+
+die() { echo "a5os: $*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+Usage: ./a5os build
+       ./a5os verify
+       ./a5os version [--public | NEW_VERSION]
+       ./a5os filename [source|iso|PACKAGE]
+       ./a5os repo    {publish|promote|refresh|status} --help
+       ./a5os channel {stable|testing} URI --key FILE --fingerprint FPR [--apply]
+       ./a5os updates
+
+build   Create the .deb files and SHA256SUMS in dist/.
+verify  Check package versions, installed files and the defaults of a new account.
+version Show the Debian version, print its public form or advance VERSION before building.
+filename Print a download filename, or list the complete set of .deb filenames.
+repo    Manage signed APT repositories on the release machine.
+channel Print an APT source. Add --apply as root to verify and enable it.
+updates Show installed A5OS packages and simulate their available upgrades.
+
+Install A5OS from its ISO. Updates arrive through APT. Of these commands,
+only channel --apply changes the system.
+HELP
+}
+
+case "$action" in
+  help|-h|--help) usage; exit 0 ;;
+  repo|channel|version|filename|updates) exec /usr/bin/python3 -I "$src/release.py" "$@" ;;
+  build|verify) (( $# == 1 )) || die "Usage: ./a5os $action" ;;
+  *) usage >&2; exit 2 ;;
+esac
+arch=$(dpkg --print-architecture)
+[[ $arch == amd64 ]] || die 'A5OS currently requires amd64 for Flow and Sculta'
+declare -A upstream=(
+  [xdg-desktop-portal-gnome]=$(<"$src/packages/xdg-desktop-portal-gnome/VERSION")
+  [flow-torrent]=$(<"$src/packages/flow-torrent/VERSION")
+  [a5os-sculta]=$(<"$src/packages/sculta/VERSION")
+  [ghostty]=$(<"$src/packages/ghostty/VERSION")
+)
+# The prebuilt module ships with the pinned driver, never without it.
+if grep -q '^[^#]' "$src/packages/nvidia/files"; then upstream[a5os-nvidia]=$(<"$src/packages/nvidia/VERSION"); fi
+native_packages=(a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base a5os-session)
+packages=("${native_packages[@]}" a5os-desktop)
+[[ $version =~ ^[0-9][0-9a-zA-Z.+~]*$ ]] || die 'Invalid VERSION'
+
+if [[ $action != build ]]; then
+  . /etc/os-release
+  [[ $ID =~ ^(debian|a5os)$ && ${VERSION_CODENAME:-} == forky ]] ||
+    die 'Requires Debian 14 (forky)'
+fi
+
+desktop="$src/packages/a5os-desktop"
+override=usr/share/glib-2.0/schemas/90_a5os.gschema.override
+# The upstream package already provides both executables.
+full_sculta() {
+  [[ $(dpkg-query -W -f='${db:Status-Status}' sculta 2>/dev/null || true) == installed ]]
+}
+
+verify() {
+  local name installed path
+  for name in "${packages[@]}"; do
+    installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$name" 2>/dev/null) ||
+      die "$name is missing"
+    [[ $installed == "installed $version" ]] || die "$name expected $version, found $installed"
+    echo "$name $installed"
+  done
+  # The build renders these from the templates of the same name.
+  (cd "$desktop"
+   while IFS= read -r -d '' path; do
+     if [[ -L $path ]]; then
+       [[ $(readlink "$path") == "$(readlink "/$path")" ]] || { echo "/$path differs" >&2; exit 1; }
+     else
+       cmp "$path" "/$path" || exit 1
+     fi
+   done < <(find usr ! -type d ! -name '*.in' -print0))
+  [[ -x /usr/bin/lumen ]] || die 'Lumen executable missing'
+  local changed
+  for name in a5os-desktop a5os-greeter a5os-session-base a5os-session xdg-desktop-portal-gnome; do
+    changed=$(dpkg --verify "$name") || die "Cannot verify $name"
+    [[ -z $changed ]] || die "$name package files changed: $changed"
+  done
+  /usr/lib/a5os-greeter/session --health
+  [[ -x /usr/bin/a5os-screen-capture ]] || die "Screen Capture executable missing"
+  changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
+  [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
+  /usr/bin/a5os-screen-capture --version
+  changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
+  [[ -z $changed ]] || die "Application files changed: $changed"
+  for name in calculator disks editor monitor player preview settings; do
+    [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
+  done
+  /usr/bin/a5top --version
+  /usr/bin/gh --version
+  /usr/bin/hyperfine --version
+  /usr/bin/python3 -I /usr/share/a5os/check-apps.py
+  changed=$(dpkg --verify a5os-lumen) || die 'Cannot verify Lumen package'
+  [[ -z $changed ]] || die "Lumen package files changed: $changed"
+  /usr/bin/python3 -I "$src/check-defaults.py" /usr/share/glib-2.0/schemas/92_a5os_lock.gschema.override A5OS
+  /usr/bin/python3 -I "$src/check-defaults.py" "/$override" A5OS
+  /usr/bin/python3 -I /usr/share/a5os/nvidia.py verify
+  /usr/bin/python3 -I /usr/share/a5os/terminal.py verify
+  /usr/bin/python3 -I /usr/share/a5os/browser.py verify
+  [[ -x /usr/bin/flow && -x /usr/bin/a5os-agent ]] || die 'Flow or the agent tools are missing'
+  /usr/bin/python3 -I /usr/share/a5os/flow.py verify
+  changed=$(dpkg --verify flow-torrent) || die 'Cannot verify Flow package'
+  [[ -z $changed ]] || die "Flow package files changed: $changed"
+  [[ -x /usr/bin/sculta ]] || die 'Sculta executable missing'
+  [[ -x /usr/bin/sculta-mcp ]] || die 'Sculta MCP server missing'
+  local sculta=a5os-sculta
+  if full_sculta; then sculta=sculta; fi
+  changed=$(dpkg --verify "$sculta") || die 'Cannot verify Sculta package'
+  [[ -z $changed ]] || die "Sculta package files changed: $changed"
+  /usr/bin/sculta --version
+  /usr/bin/python3 -I /usr/share/a5os/dock.py verify
+  /usr/bin/python3 -I /usr/share/a5os/identity.py verify
+  /usr/bin/python3 -I /usr/share/a5os/settings.py verify
+  changed=$(dpkg --verify a5os-harbor) || die 'Cannot verify the Files package'
+  [[ -z $changed ]] || die "Files package contents changed: $changed"
+  /usr/bin/harbor --version
+  /usr/bin/python3 -I /usr/share/a5os/check-harbor.py
+  /usr/bin/python3 -I /usr/share/a5os/splash.py verify
+  apt-get -s check
+}
+
+if [[ $action == verify ]]; then
+  verify
+  /usr/lib/a5os-greeter/select --verify
+  exit 0
+fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+build_desktop() {
+  local tree="$work/a5os-desktop" input="$src/packages/a5os-desktop"
+  mkdir -p "$tree/DEBIAN"
+  sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
+    -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
+  cp -R "$input/usr" "$input/etc" "$tree/"
+  # Administrators can edit these files, and package updates keep their version.
+  (cd "$tree" && find etc -type f | LC_ALL=C sort | sed 's|^|/|') > "$tree/DEBIAN/conffiles"
+  local identity="$tree/usr/share/a5os/os-release"
+  sed "s/@VERSION_ID@/${version%.*+*}/" "$identity.in" > "$identity"
+  rm "$identity.in"
+  /usr/bin/python3 -I "$input/icons/build.py" "$tree/usr/share/icons/A5OS"
+  /usr/bin/python3 -I "$input/icons/cursors.py" "$tree/usr/share/icons/A5OS/cursors"
+  /usr/bin/python3 -I "$input/wallpapers.py" "$tree/usr/share/backgrounds/a5os"
+  # Flatpak mounts local GTK 3 extensions read-only. The branch link must
+  # be absolute so Flatpak resolves it on the host before entering the sandbox.
+  local gtk_extension="$tree/var/lib/flatpak/extension/org.gtk.Gtk3theme.A5OS/x86_64"
+  mkdir -p "$gtk_extension"
+  ln -s /usr/share/themes/A5OS/gtk-3.0 "$gtk_extension/3.22"
+  # A running Shell may still have the schema cache from before an upgrade.
+  # Build its private copy from the same XML used by Settings.
+  local schemas="$work/control-schemas"
+  mkdir "$schemas"
+  cp "$tree/usr/share/glib-2.0/schemas/org.a5os.controls.gschema.xml" "$schemas/"
+  glib-compile-schemas --strict "$schemas"
+  install -Dm644 "$schemas/gschemas.compiled" \
+    "$tree/usr/share/gnome-shell/extensions/controls@a5os/schemas/gschemas.compiled"
+  glib-compile-schemas --strict "$tree/usr/share/gnome-shell/extensions/panel@a5os/schemas"
+  cp "$tree/usr/share/gnome-shell/extensions/panel@a5os/schemas/org.a5os.panel.gschema.xml" \
+    "$tree/usr/share/glib-2.0/schemas/"
+  find "$tree" -type d -exec chmod 755 {} +
+  find "$tree" -type f -exec chmod 644 {} +
+  chmod 755 "$tree/usr/share/a5os/updates.py"
+  chmod 755 "$tree/usr/share/kernel/postinst.d/a5os-initrd"
+  chmod 755 "$tree/usr/lib/a5os/"{console-keys,grub-colors,nvidia-module,shell-stopped,shell-stopping}
+  chmod 755 "$tree/usr/bin/a5os-agent" "$tree/usr/bin/a5os-ghostty"
+  chmod 755 "$tree/usr/lib/a5os/agent-chromium" "$tree/usr/lib/a5os/settings" "$tree/usr/lib/systemd/system-generators/a5os-issue"
+  install -m755 "$input/postinst" "$input/prerm" "$input/postrm" "$tree/DEBIAN/"
+  install -m644 "$input/triggers" "$tree/DEBIAN/"
+  # Normalize package timestamps so identical inputs yield identical archives.
+  SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$tree" "$work/" >/dev/null
+}
+
+declare -A public_debs
+while read -r filename; do
+  public_debs[${filename%%_*}]=$filename
+done < <("$src/a5os" filename)
+for package in "${native_packages[@]}" "${!upstream[@]}"; do
+  if [[ $package == a5os-greeter ]]; then
+    "$src/display-manager/scripts/build-deb" "$work" "$version"
+  elif [[ $package == a5os-session ]]; then
+    "$src/packages/a5os-session/build-deb" "$work" "$version"
+  elif [[ $package == a5os-session-base ]]; then
+    "$src/display-manager/scripts/build-base" "$work" "$version"
+  elif [[ -v upstream[$package] ]]; then
+    "$src/packages/${package#a5os-}/build-deb" "$work"
+  else
+    "$src/${package#a5os-}/scripts/build-deb" "$work" "$version"
+  fi
+done
+build_desktop
+# Component builders use dpkg's internal names. Export only the release names.
+for package in "${!public_debs[@]}"; do
+  native="${package}_${upstream[$package]:-$version}_${arch}.deb"
+  if [[ $package == a5os-desktop ]]; then native="${package}_${version}_all.deb"; fi
+  if [[ $native != "${public_debs[$package]}" ]]; then
+    mv "$work/$native" "$work/${public_debs[$package]}"
+  fi
+done
+(cd "$work" && LC_ALL=C && sha256sum ./*.deb > SHA256SUMS)
+mkdir -p "$src/dist"
+mv "$work/"*.deb "$work/SHA256SUMS" "$src/dist/"
+echo "Built in $src/dist"
+cat "$src/dist/SHA256SUMS"

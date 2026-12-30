@@ -1,0 +1,33 @@
+#!/bin/bash
+# Runs inside the pinned builder container. Creates one root from nothing.
+# Usage: build-root console | desktop
+# shellcheck disable=SC2016 # mmdebstrap expands $1 in its hooks.
+set -euo pipefail
+kind=${1:?}
+here=/work/image
+root=/work/roots/$kind
+cache=/cache/apt
+# The hooks below build the only initramfs, after the last change to its inputs.
+export DEBIAN_FRONTEND=noninteractive INITRD=No
+[[ $kind == console || $kind == desktop ]]
+[[ ! -e $root ]] || { echo "Remove the previous $kind root first" >&2; exit 1; }
+list() { sed '/^#/d;/^$/d' "$here/$1.packages" | paste -sd,; }
+mkdir -p "$cache" /work/roots /work/lists
+"$here/sources" snapshot >/tmp/snapshot.sources
+packages=$(list "$kind")
+variant=important
+if [[ $kind == console ]]; then variant=essential; else packages+=,$(list firmware); fi
+# mmdebstrap checks Debian's signatures. verify-pins then checks that those
+# are the reviewed indexes, before any package is configured.
+mmdebstrap --mode=root --variant="$variant" --format=directory \
+    --components=main,contrib,non-free,non-free-firmware \
+    --include="$packages" \
+    --aptopt='APT::Install-Recommends "false"' --aptopt='Acquire::Retries "4"' \
+    --aptopt='APT::Get::Assume-Yes "true"' --dpkgopt=force-confdef --dpkgopt=force-unsafe-io \
+    --setup-hook='mkdir -p "$1/var/cache/apt/archives"; cp -a --reflink=auto /cache/apt/*.deb "$1/var/cache/apt/archives/" 2>/dev/null || true' \
+    --extract-hook="$here/verify-pins \"\$1/var/lib/apt/lists\"" \
+    --essential-hook="$here/preseed \"\$1\" $kind" \
+    --skip=download/empty,essential/unlink,cleanup/apt/lists,cleanup/apt/cache \
+    --customize-hook='cp -u --reflink=auto "$1"/var/cache/apt/archives/*.deb /cache/apt/' \
+    --customize-hook="$here/$kind-hook \"\$1\"" \
+    forky "$root" /tmp/snapshot.sources

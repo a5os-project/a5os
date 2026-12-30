@@ -1,0 +1,116 @@
+<?xml version="1.0"?>
+<repository version="1.2"
+            xmlns="http://www.gtk.org/introspection/core/1.0"
+            xmlns:c="http://www.gtk.org/introspection/c/1.0">
+  <namespace name="A5Tiling" version="1.0" shared-library="liba5os_tiling.so"
+             c:identifier-prefixes="A5Tiling" c:symbol-prefixes="a5_tiling">
+    <function name="frame" c:identifier="a5_tiling_frame">
+      <return-value transfer-ownership="full" nullable="1">
+        <array fixed-size="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cell_and_area" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="gap" transfer-ownership="none"><type name="gdouble"/></parameter>
+      </parameters>
+    </function>
+    <function name="fit" c:identifier="a5_tiling_fit">
+      <return-value transfer-ownership="full" nullable="1">
+        <array fixed-size="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="rect_and_area" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="center" transfer-ownership="none"><type name="gboolean"/></parameter>
+      </parameters>
+    </function>
+    <function name="detach" c:identifier="a5_tiling_detach">
+      <return-value transfer-ownership="full" nullable="1">
+        <array fixed-size="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="rect_saved_and_area" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="x" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="y" transfer-ownership="none"><type name="gdouble"/></parameter>
+      </parameters>
+    </function>
+    <function name="layout" c:identifier="a5_tiling_layout">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="3" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="count" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="columns" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="toggle" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="split" c:identifier="a5_tiling_split">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="tiled" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="columns" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="snap_zone" c:identifier="a5_tiling_snap_zone">
+      <return-value transfer-ownership="none"><type name="guint32"/></return-value>
+      <parameters>
+        <parameter name="x" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="y" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="width" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="height" transfer-ownership="none"><type name="gdouble"/></parameter>
+      </parameters>
+    </function>
+    <function name="snap" c:identifier="a5_tiling_snap">
+      <return-value transfer-ownership="full" nullable="1">
+        <array fixed-size="4" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="zone" transfer-ownership="none"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="resize" c:identifier="a5_tiling_resize">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="5" zero-terminated="0"><type name="gdouble"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="cells" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="axis" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="delta" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="span" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="nearest" c:identifier="a5_tiling_nearest">
+      <return-value transfer-ownership="none"><type name="gint32"/></return-value>
+      <parameters>
+        <parameter name="rects" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="gdouble"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="direction" transfer-ownership="none"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+  </namespace>
+</repository>

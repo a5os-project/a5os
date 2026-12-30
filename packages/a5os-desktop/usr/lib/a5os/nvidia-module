@@ -1,0 +1,138 @@
+#!/bin/bash
+# Supply the open NVIDIA kernel modules that DKMS signs and installs.
+#   make DRIVER KERNEL COMMAND...  DKMS calls this instead of COMMAND
+#   trial                          APT calls this with the new packages on stdin
+#   build PACKAGE KERNEL OUTPUT    packages/nvidia/build-deb prepares a module
+set -euo pipefail
+umask 022
+names=(nvidia nvidia-modeset nvidia-drm nvidia-peermem nvidia-uvm)
+cache=/var/lib/a5os/nvidia
+shipped=/usr/lib/a5os/nvidia/modules
+log=/var/log/a5os-nvidia-build.log
+
+# Debian's kernels have no symbol versions. A module for another revision of
+# the same kernel would load and could corrupt memory, so compare the package.
+kernel_id() {
+    local version
+    version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "linux-headers-$1" 2>/dev/null) || return 1
+    # A kernel can be set up before its headers, which only have to be unpacked.
+    [[ $version != @(not-installed|config-files|half-installed)\ * ]] && echo "$1 ${version#* }"
+}
+
+usable() {
+    local dir=$1 driver=$2 kernel=$3 name id
+    id=$(kernel_id "$kernel") || return 1
+    [[ -s $dir/kernel && $(<"$dir/kernel") == "$id" ]] || return 1
+    for name in "${names[@]}"; do
+        [[ -s $dir/$name.ko && $(modinfo -F version "$dir/$name.ko") == "$driver" ]] || return 1
+    done
+}
+
+compile() {
+    local tree=$1 kernel=$2 out=$3 name
+    # NVIDIA records who built a module, where and when. Fixed values keep
+    # repeated package builds identical.
+    (cd "$tree" && nice make -j"$(nproc)" KERNEL_UNAME="$kernel" IGNORE_PREEMPT_RT_PRESENCE=1 IGNORE_XEN_PRESENCE=1 \
+        NV_BUILD_USER=a5os NV_BUILD_HOST=a5os DATE=true modules) || return 1
+    mkdir -p "$out"
+    for name in "${names[@]}"; do
+        install -m644 "$tree/kernel-open/$name.ko" "$out/" && strip --strip-debug "$out/$name.ko" || return 1
+    done
+    kernel_id "$kernel" >"$out/kernel"
+}
+
+unpack() {
+    dpkg-deb --extract "$1" "$2"
+}
+
+make_modules() {
+    local driver=$1 kernel=$2 dir name
+    shift 2
+    for dir in "$cache/$driver/$kernel" "$shipped/$driver/$kernel"; do
+        if usable "$dir" "$driver" "$kernel"; then
+            echo "Using the A5OS module of NVIDIA $driver for Linux $kernel."
+            for name in "${names[@]}"; do install -m644 "$dir/$name.ko" kernel-open/; done
+            return
+        fi
+    done
+    exec "$@"
+}
+
+trial() {
+    local package source='' ours='' driver kernel work build
+    while IFS= read -r package; do
+        case ${package##*/} in
+            nvidia-kernel-open-dkms_*.deb) source=$package ;;
+            a5os-nvidia_*.deb) ours=$package ;;
+        esac
+    done
+    [[ -n $source ]] || return 0
+    mkdir -p "$cache"
+    work=$(mktemp -d "$cache/.trial.XXXXXX")
+    # Expand the path now. The variable is local to this function.
+    # shellcheck disable=SC2064
+    trap "rm -rf -- '$work'" EXIT
+    unpack "$source" "$work/source"
+    driver=$(dpkg-deb --field "$source" Version)
+    driver=${driver#*:}
+    driver=${driver%-*}
+    # Results of an older driver are no longer needed.
+    find "$cache" -mindepth 1 -maxdepth 1 ! -name '.trial.*' ! -name "$driver" -exec rm -rf -- {} +
+    if [[ -n $ours ]]; then unpack "$ours" "$work/ours"; fi
+    for build in /lib/modules/*/build; do
+        kernel=$(basename "$(dirname "$build")")
+        [[ -e $build && -e /boot/vmlinuz-$kernel ]] || continue
+        if usable "$cache/$driver/$kernel" "$driver" "$kernel"; then continue; fi
+        rm -rf -- "${cache:?}/$driver/$kernel"
+        mkdir -p "$cache/$driver"
+        if usable "$work/ours$shipped/$driver/$kernel" "$driver" "$kernel"; then
+            cp -R "$work/ours$shipped/$driver/$kernel" "$cache/$driver/"
+            continue
+        fi
+        # A first installation has no working driver to protect. DKMS builds it.
+        compgen -G '/var/lib/dkms/nvidia/*/source' >/dev/null || continue
+        echo "Checking NVIDIA driver $driver with Linux $kernel. This can take a few minutes."
+        if ! compile "$work/source/usr/src/nvidia-$driver" "$kernel" "$work/new" >"$log" 2>&1; then
+            # A kernel without a driver has nothing to lose. It keeps waiting.
+            if ! modinfo -k "$kernel" nvidia >/dev/null 2>&1; then
+                echo "NVIDIA driver $driver does not build for Linux $kernel yet."
+                rm -rf -- "$work/source" "$work/new"
+                unpack "$source" "$work/source"
+                continue
+            fi
+            cat >&2 <<MESSAGE
+The NVIDIA driver $driver does not build for Linux $kernel.
+Nothing was changed, and your current driver keeps working.
+To install the other updates now, run: sudo apt-mark hold a5os-nvidia
+The details are in $log.
+MESSAGE
+            return 1
+        fi
+        mv "$work/new" "$cache/$driver/$kernel"
+        # Keep the tree clean for the next kernel.
+        rm -rf -- "$work/source"
+        unpack "$source" "$work/source"
+    done
+}
+
+build() {
+    local package=$1 kernel=$2 out=$3 driver work=/var/tmp/a5os-nvidia-build
+    # The compiler records this path in each module. Keep it the same, so that
+    # repeated builds are identical. Fails if another build is running.
+    mkdir -m700 "$work"
+    # shellcheck disable=SC2064
+    trap "rm -rf -- '$work'" EXIT
+    driver=$(dpkg-deb --field "$package" Version)
+    driver=${driver#*:}
+    driver=${driver%-*}
+    unpack "$package" "$work"
+    compile "$work/usr/src/nvidia-$driver" "$kernel" "$out/$driver/$kernel"
+    usable "$out/$driver/$kernel" "$driver" "$kernel"
+}
+
+case ${1-} in
+    make) shift; make_modules "$@" ;;
+    trial) trial ;;
+    build) shift; build "$@" ;;
+    *) echo 'Usage: nvidia-module make | trial | build' >&2; exit 2 ;;
+esac

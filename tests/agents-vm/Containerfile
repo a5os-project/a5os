@@ -1,0 +1,14 @@
+# The stock Debian GNOME root of tests/debian, with what the agent tests need
+# and a kernel. It builds the programs and becomes the disk of the machine.
+ARG BASE
+FROM $BASE
+USER root
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -q && apt-get install -yq --no-install-recommends \
+    bat bubblewrap e2fsprogs fd-find flatpak fuse2fs fuse3 initramfs-tools iproute2 iputils-ping libsecret-tools \
+    linux-image-amd64 mutter-common-bin npm openssh-client passt poppler-utils procps python3-dbus python3-pip \
+    systemd-coredump systemd-resolved tesseract-ocr tesseract-ocr-eng tigervnc-common tigervnc-scraping-server tigervnc-viewer zstd \
+ && printf '%s\n' 9p 9pnet_virtio virtio_blk virtio_pci ext4 >> /etc/initramfs-tools/modules \
+ && printf '[Match]\nName=en*\n[Network]\nDHCP=yes\n' > /etc/systemd/network/20-wired.network \
+ && systemctl enable systemd-networkd systemd-resolved && systemctl set-default multi-user.target \
+ && update-initramfs -u && apt-get clean

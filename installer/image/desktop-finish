@@ -1,0 +1,144 @@
+#!/bin/bash
+# Finish the desktop after its packages are installed. ROOT is $1. A separate
+# step, so that a failure here does not cost another package installation.
+set -euo pipefail
+root=$1
+here=$(dirname "$(realpath "$0")")
+run() { chroot "$root" "$@"; }
+a5os() { run /usr/bin/python3 -I "/usr/share/a5os/$1.py" "${@:2}"; }
+stage=$root/tmp/a5os-build
+standin=false
+if compgen -G '/debs/a5os-standin_*.deb' >/dev/null; then standin=true; fi
+shopt -s nullglob
+driver=(/debs/a5os-nvidia_*.deb)
+
+# Flatpak picks graphics runtimes for the computer it runs on. Show it none,
+# so the image does not depend on the build machine. An installed system adds
+# its own with the first update. It only looks for names, so hide the parents.
+# The sandbox around its hooks also needs a root that is a mount of its own.
+view=$(mktemp -d)
+mount --rbind "$root" "$view"
+mount --make-rslave "$view"
+mount -t tmpfs -o ro tmpfs "$view/sys/module"
+mount -t tmpfs -o ro tmpfs "$view/sys/bus/pci/devices"
+mount -t tmpfs -o ro tmpfs "$view/sys/class/drm"
+mount --bind /dev/null "$view/proc/modules"
+if [[ -d $view/proc/driver/nvidia ]]; then mount -t tmpfs -o ro tmpfs "$view/proc/driver/nvidia"; fi
+# Leave out translations for every language. Without the setting, the first
+# update on an installed system adds the ones its users need.
+chroot "$view" flatpak config --system --set languages en
+status=0
+chroot "$view" env FLATPAK_GL_DRIVERS=default /usr/bin/python3 -I /usr/share/a5os/browser.py apply || status=$?
+chroot "$view" flatpak config --system --unset languages
+umount --recursive --lazy "$view"
+rmdir "$view"
+(( ! status )) || exit "$status"
+if ! $standin; then
+    run flatpak list --system --columns=ref >"$stage/flatpaks"
+    if grep -iE 'nvidia|VAAPI|intel' "$stage/flatpaks" >&2; then
+        echo 'Flatpak chose runtimes for the build machine' >&2
+        exit 1
+    fi
+    grep -q . "$root/var/lib/flatpak/exports/share/applications/mimeinfo.cache" ||
+        { echo 'The browser is not registered. A Flatpak hook failed.' >&2; exit 1; }
+fi
+a5os browser verify
+install -m755 "$here/flatpaks.py" "$stage/flatpaks.py"
+run /usr/bin/python3 -I /tmp/a5os-build/flatpaks.py /tmp/a5os-build/records
+cp "$stage"/records/*.tsv /work/lists/
+for tool in identity dock; do a5os "$tool" verify; done
+for tool in check-harbor check-apps; do a5os "$tool"; done
+run apt-get check
+# A Chinese installation adds these offline.
+run apt-get --download-only --no-remove -y install ibus-libpinyin \
+    ibus-table-cangjie-big ibus-table-cangjie3 ibus-table-cangjie5
+input=$(run apt-get --print-uris -y install ibus-libpinyin ibus-table-cangjie-big \
+    ibus-table-cangjie3 ibus-table-cangjie5 | grep -c '^.http' || true)
+[[ $input == 0 ]] || { echo 'Chinese input packages are not cached completely' >&2; exit 1; }
+run apt-get --simulate --no-download --no-remove -y install ibus-libpinyin ibus-table-cangjie-big \
+    ibus-table-cangjie3 ibus-table-cangjie5 | awk '$1 == "Inst" { print $2 }' | sort -u >"$stage/input"
+
+echo 'en_US.UTF-8 UTF-8' >"$root/etc/locale.gen"
+run locale-gen
+run update-locale LANG=en_US.UTF-8
+run /usr/lib/a5os-greeter/select --verify
+
+# The GRUB and shim packages update EFI/<this name>. Any other answer would
+# leave old loaders on the disk, and Secure Boot can later refuse those.
+name=$(run sh -c '. /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do [ ! -e "$f" ] || . "$f"; done
+    printf %s "$GRUB_DISTRIBUTOR" | tr A-Z a-z | cut -d" " -f1')
+[[ $name == debian ]] || { echo "Loader updates would go to EFI/$name instead of EFI/debian" >&2; exit 1; }
+
+# One generic pair for all machines. The engine reuses it for the default
+# region and rebuilds it for any other keyboard or language.
+version=$(basename "$root"/usr/lib/modules/*)
+[[ -d $root/usr/lib/modules/$version ]]
+run dracut --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-$version" "$version"
+run lsinitrd "/boot/initrd.img-$version" >"$stage/initramfs"
+for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko nvme.ko ahci.ko vmd.ko \
+            virtio_blk.ko usbhid.ko i2c-hid-acpi.ko plymouthd usr/share/X11/xkb/rules/evdev; do
+    grep -q -- "$need" "$stage/initramfs" || { echo "Early boot is missing $need" >&2; exit 1; }
+done
+(cd "$root" && sha256sum "boot/vmlinuz-$version" "boot/initrd.img-$version" >usr/share/a5os/generic-initramfs.sha256)
+
+# A separate offline repository for computers with a supported NVIDIA card:
+# NVIDIA's unmodified packages, our module and what Debian adds to this exact
+# desktop. The installer decides on the computer itself and verifies each file.
+rm -rf /work/drivers /work/drivers.*
+if (( ${#driver[@]} )); then
+    mkdir "$stage/drivers" /work/drivers
+    cp "${driver[0]}" "$stage/drivers/"
+    while read -r sum _ _ _ url; do
+        echo "$sum  /cache/nvidia/${url##*/}" | sha256sum --strict --quiet --check
+        cp "/cache/nvidia/${url##*/}" "$stage/drivers/"
+    done < <(grep '^[0-9a-f]' /source/packages/nvidia/files)
+    (cd "$stage/drivers" && apt-ftparchive packages . >Packages)
+    source=$root/etc/apt/sources.list.d/0000-a5os-drivers.list
+    echo 'deb [trusted=yes] file:/tmp/a5os-build/drivers ./' >"$source"
+    run apt-get -o Dir::Etc::sourcelist=sources.list.d/0000-a5os-drivers.list -o Dir::Etc::sourceparts=- \
+        -o APT::Get::List-Cleanup=0 update
+    cached() { find "$root/var/cache/apt/archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort; }
+    cached >"$stage/before"
+    run apt-get --download-only --no-remove --no-install-recommends -y install a5os-nvidia
+    while read -r deb; do
+        mv "$root/var/cache/apt/archives/$deb" /work/drivers/
+    done < <(cached | LC_ALL=C comm -13 "$stage/before" -)
+    cp "$stage"/drivers/*.deb /work/drivers/
+    rm "$source" "$root"/var/lib/apt/lists/*a5os-build_drivers*
+    (cd /work/drivers && apt-ftparchive packages . >Packages && sha256sum -- * >../drivers.sha256)
+    dpkg-deb --fsys-tarfile /work/drivers/nvidia-driver_*.deb |
+        tar -xO ./usr/share/doc/nvidia-driver/copyright >/work/drivers.license
+    [[ -s /work/drivers.license ]]
+fi
+
+# Debian's mirrors replace the build snapshot. The renamed indexes are the
+# same signed files, so offline package work keeps functioning.
+"$here/save-lists" "$root" desktop
+rm -f "$root"/etc/apt/sources.list "$root"/etc/apt/sources.list.d/{0000,snapshot}* "$root"/etc/apt/apt.conf.d/99mmdebstrap \
+    "$root"/etc/dpkg/dpkg.cfg.d/99mmdebstrap
+"$here/sources" mirror >"$root/etc/apt/sources.list.d/debian.sources"
+for file in "$root"/var/lib/apt/lists/snapshot.debian.org_archive_*; do
+    name=${file##*/}
+    name=${name/#snapshot.debian.org_archive_debian-security_${A5OS_SECURITY_SNAPSHOT}_/security.debian.org_debian-security_}
+    name=${name/#snapshot.debian.org_archive_debian_${A5OS_SNAPSHOT}_/deb.debian.org_debian_}
+    [[ $name != snapshot* ]] || { echo "Unexpected index $name" >&2; exit 1; }
+    mv "$file" "$root/var/lib/apt/lists/$name"
+done
+run apt-get check
+# Keep only the archives the offline Chinese setup needs.
+for deb in "$root"/var/cache/apt/archives/*.deb; do
+    name=${deb##*/}
+    grep -Fxq "${name%%_*}" "$stage/input" || rm "$deb"
+done
+cached=("$root"/var/cache/apt/archives/*.deb)
+(( ${#cached[@]} == $(wc -l <"$stage/input") )) || { echo 'Some Chinese input packages are missing from the cache' >&2; exit 1; }
+run apt-get --simulate --no-download --no-remove -y install ibus-libpinyin >/dev/null
+
+# Nothing that identifies this build or its machine.
+grep -q '^root:[*!]' "$root/etc/shadow" || run passwd -l root
+: >"$root/etc/machine-id"
+rm -f "$root"/etc/{hostname,resolv.conf,brlapi.key} "$root"/var/lib/dbus/machine-id "$root"/etc/ssh/ssh_host_* \
+    "$root"/var/lib/systemd/{random-seed,credential.secret} "$root"/etc/ssl/private/* "$root"/etc/ssl/certs/ssl-cert-snakeoil.pem \
+    "$root"/etc/NetworkManager/system-connections/* "$root"/usr/sbin/policy-rc.d
+rm -rf "$stage" "${root:?}"/var/log/journal "$root"/var/cache/debconf/*-old
+find "$root/var/log" -type f -exec truncate -s 0 {} +

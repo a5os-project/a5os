@@ -1,0 +1,32 @@
+# What an installed system needs besides the A5OS packages and their
+# dependencies: kernel, signed boot chain, early boot and Debian's archive key.
+# dracut is explicit. Debian prefers initramfs-tools, which ignores the
+# rd.luks.name= argument that unlocks an encrypted disk.
+apparmor
+bolt
+ca-certificates
+console-setup
+cryptsetup-bin
+debian-archive-keyring
+dmsetup
+dosfstools
+dracut
+e2fsprogs
+efibootmgr
+fwupd
+grub-efi-amd64
+grub-efi-amd64-signed
+keyboard-configuration
+linux-image-amd64
+locales
+mokutil
+network-manager
+plymouth
+python3
+python3-apt
+shim-signed
+sudo
+systemd-cryptsetup
+systemd-timesyncd
+tzdata
+zstd

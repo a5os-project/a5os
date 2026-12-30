@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build Flow from its pinned source commit. Upstream's own package is linked with
+# Ubuntu's compiler runtime. Keep its package name, launcher and licenses.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "$0")")
+out=$(realpath "$1")
+version=$(<"$src/VERSION")
+commit=886d8ecf28688d9b3cd9fbce102636ceb949c921
+sha=07922d88d221ac86f14fed51d3fd7df64526ee26ee106aeb42c83bea3b87fa69
+archive=flow-torrent-$commit.tar.gz
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+if [[ -n ${A5OS_FLOW_SOURCE:-} ]]; then
+  cp -- "$A5OS_FLOW_SOURCE" "$tmp/$archive"
+else
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+    "https://github.com/andershfranzen/flow-torrent/archive/$commit.tar.gz" -o "$tmp/$archive"
+fi
+(cd "$tmp" && echo "$sha  $archive" | sha256sum --check)
+# Cargo mixes the source path into symbol names. Unpack to the same place each time.
+target=${CARGO_TARGET_DIR:-$src/target}
+mkdir -p "$target"
+target=$(realpath "$target")
+tree=$target/source/flow-torrent-$commit
+rm -rf -- "$tree"
+mkdir -p "$target/source"
+tar --no-same-owner -xzf "$tmp/$archive" -C "$target/source"
+cargo build --locked --release --manifest-path "$tree/Cargo.toml" --target-dir "$target"
+root=$tmp/root
+doc=$root/usr/share/doc/flow-torrent
+mkdir -p "$root/DEBIAN" "$tmp/debian"
+install -Dsm755 "$target/release/flow" "$root/usr/bin/flow"
+install -Dm644 "$tree/share/flow.desktop" "$root/usr/share/applications/io.flowtorrent.Flow.desktop"
+install -Dm644 "$tree/share/flow.svg" "$root/usr/share/icons/hicolor/scalable/apps/flow.svg"
+"$src/../notices.py" "$tree/Cargo.toml" "$doc" --license "$tree/LICENSE"
+install -Dm644 "$tree/vendor/librqbit/LICENSE" "$doc/librqbit-LICENSE"
+desktop-file-validate "$root/usr/share/applications/io.flowtorrent.Flow.desktop"
+[[ $("$root/usr/bin/flow" --version) == *"${version%%-*}"* ]]
+echo 'Source: flow-torrent' >"$tmp/debian/control"
+depends=$(cd "$tmp" && dpkg-shlibdeps -O "$root/usr/bin/flow")
+cat >"$root/DEBIAN/control" <<CONTROL
+Package: flow-torrent
+Version: $version
+Architecture: amd64
+Section: net
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Homepage: https://github.com/andershfranzen/flow-torrent
+Depends: librsvg2-common, adwaita-icon-theme, ${depends#shlibs:Depends=}
+Description: Native GTK4 BitTorrent client
+CONTROL
+(cd "$root" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$root" "$out/"

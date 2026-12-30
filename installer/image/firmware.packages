@@ -1,0 +1,29 @@
+# Firmware for ordinary desktops and laptops, from non-free-firmware unless
+# noted. Each package's license is copied to live/licenses on the medium.
+# Leave out packages that download at install time (firmware-b43*-installer),
+# need a license prompt (firmware-ipw2x00, firmware-ivtv) or serve switches,
+# servers and phones (marvell-prestera, netronome, qlogic, qcom-*, myricom).
+amd64-microcode
+bluez-firmware
+firmware-amd-graphics
+firmware-ath9k-htc
+firmware-atheros
+firmware-bnx2
+firmware-brcm80211
+firmware-carl9170
+firmware-cirrus
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-iwlwifi
+firmware-libertas
+firmware-linux-free
+firmware-mediatek
+firmware-misc-nonfree
+firmware-nvidia-graphics
+firmware-realtek
+firmware-sof-signed
+firmware-ti-connectivity
+firmware-zd1211
+intel-microcode
+wireless-regdb

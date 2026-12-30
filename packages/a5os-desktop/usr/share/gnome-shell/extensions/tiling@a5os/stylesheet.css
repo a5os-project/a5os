@@ -1,0 +1,43 @@
+.a5os-snap {
+    border: 3px solid st-mix(-st-accent-color, white, 58%);
+    border-radius: 12px;
+    background-color: st-transparentize(-st-accent-color, 0.84);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.a5os-snap-label {
+    color: #faf9fc;
+    background-color: rgba(23, 23, 31, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+    padding: 11px 18px;
+    spacing: 3px;
+    text-align: center;
+}
+
+.a5os-snap-title {
+    font-weight: bold;
+    font-size: 11pt;
+}
+
+.a5os-snap-detail {
+    color: #e0dfe8;
+    font-size: 10pt;
+}
+
+.a5os-snap:high-contrast {
+    border: 4px solid white;
+    background-color: rgba(0, 0, 0, 0.2);
+    box-shadow: inset 0 0 0 3px black;
+}
+
+.a5os-snap:high-contrast .a5os-snap-label {
+    color: white;
+    background-color: black;
+    border: 2px solid white;
+}
+
+.a5os-snap:high-contrast .a5os-snap-detail {
+    color: white;
+}

@@ -1,0 +1,86 @@
+.osd-window.a5os-osd {
+    padding: 12px 16px 12px 12px;
+    spacing: 14px;
+    border-radius: 16px;
+    font-weight: 600;
+    text-align: left;
+}
+.osd-window.a5os-osd > StBoxLayout {
+    min-width: 226px;
+    max-width: 300px;
+    spacing: 8px;
+}
+.osd-window.a5os-osd StIcon {
+    icon-size: 24px;
+    padding: 10px;
+    border-radius: 12px;
+}
+.osd-window.a5os-osd StLabel {
+    margin: 0;
+}
+.osd-window.a5os-osd .level {
+    height: 8px;
+    margin: 0;
+    -barlevel-height: 8px;
+}
+.osd-window.a5os-osd .a5os-reading {
+    min-width: 3.3em;
+    font-size: 1.25em;
+    font-weight: bold;
+    text-align: right;
+}
+.a5os-osd.osd-dark {
+    color: #f7f7fa;
+    background-color: #17171f;
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.a5os-osd.osd-dark StIcon {
+    color: st-mix(-st-accent-color, white, 58%);
+    background-color: st-mix(-st-accent-color, #24242e, 22%);
+}
+.a5os-osd.osd-dark .level {
+    -barlevel-background-color: #4f4e60;
+    -barlevel-active-background-color: st-mix(-st-accent-color, white, 58%);
+    -barlevel-overdrive-color: #ff637d;
+}
+.a5os-osd.osd-light {
+    color: #24242e;
+    background-color: #f7f7fa;
+    border: 1px solid rgba(37,34,53,0.15);
+    box-shadow: 0 6px 18px rgba(34,24,49,0.20);
+}
+.a5os-osd.osd-light StIcon {
+    color: st-mix(-st-accent-color, black, 68%);
+    background-color: st-mix(-st-accent-color, white, 16%);
+}
+.a5os-osd.osd-light .level {
+    -barlevel-background-color: #cecbd9;
+    -barlevel-active-background-color: st-mix(-st-accent-color, black, 68%);
+    -barlevel-overdrive-color: #821336;
+}
+.a5os-osd.osd-muted.osd-dark .a5os-reading {
+    color: st-mix(-st-accent-color, white, 58%);
+}
+.a5os-osd.osd-muted.osd-light .a5os-reading {
+    color: st-mix(-st-accent-color, black, 68%);
+}
+.a5os-osd.osd-muted.osd-dark StIcon {
+    color: #241a16;
+    background-color: st-mix(-st-accent-color, white, 58%);
+}
+.a5os-osd.osd-muted.osd-light StIcon {
+    color: white;
+    background-color: st-mix(-st-accent-color, black, 68%);
+}
+.osd-window.a5os-osd.osd-compact {
+    padding: 10px;
+    spacing: 10px;
+}
+.osd-window.a5os-osd.osd-compact > StBoxLayout {
+    min-width: 168px;
+    max-width: 168px;
+}
+.osd-window.a5os-osd.osd-compact .level {
+    min-width: 0;
+}

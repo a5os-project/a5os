@@ -1,0 +1,59 @@
+[Plymouth Theme]
+Name=A5OS
+Description=Graphical boot and unlock prompts
+ModuleName=two-step
+
+[two-step]
+Font=Geist 12
+TitleFont=Geist Light 26
+ImageDir=/usr/share/plymouth/themes/a5os
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.64
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.28
+HorizontalAlignment=.5
+VerticalAlignment=.65
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.5
+Transition=none
+BackgroundStartColor=0x000000
+BackgroundEndColor=0x000000
+ProgressBarBackgroundColor=0x303030
+ProgressBarForegroundColor=0xff8758
+MessageBelowAnimation=true
+
+[boot-up]
+UseAnimation=false
+UseEndAnimation=false
+
+[shutdown]
+UseAnimation=false
+UseEndAnimation=false
+
+[reboot]
+UseAnimation=false
+UseEndAnimation=false
+
+[updates]
+UseProgressBar=true
+ProgressBarShowPercentComplete=true
+Title=Installing updates
+SubTitle=Keep your computer on
+
+[system-upgrade]
+UseProgressBar=true
+ProgressBarShowPercentComplete=true
+Title=Upgrading the system
+SubTitle=Keep your computer on
+
+[firmware-upgrade]
+UseProgressBar=true
+ProgressBarShowPercentComplete=true
+Title=Upgrading firmware
+SubTitle=Keep your computer on
+
+[system-reset]
+UseProgressBar=true
+ProgressBarShowPercentComplete=true
+Title=Resetting the system
+SubTitle=Keep your computer on

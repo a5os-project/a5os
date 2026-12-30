@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for apps that close unexpectedly
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+ConditionKernelCommandLine=!boot=live
+
+[Path]
+PathChanged=/var/lib/systemd/coredump

@@ -1,0 +1,12 @@
+<schemalist>
+  <schema id="org.a5os.controls" path="/org/a5os/controls/">
+    <key name="clipboard-history" type="b">
+      <default>false</default>
+      <summary>Remember copied text until the screen locks</summary>
+    </key>
+    <key name="a5os-open-clipboard" type="as">
+      <default>['&lt;Control&gt;F9']</default>
+      <summary>Clipboard History</summary>
+    </key>
+  </schema>
+</schemalist>

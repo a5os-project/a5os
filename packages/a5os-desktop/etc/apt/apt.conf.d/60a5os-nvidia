@@ -1,0 +1,3 @@
+// Try a new NVIDIA driver before the working one is removed. Every APT client
+// runs this, and stops without changes when the driver does not build.
+DPkg::Pre-Install-Pkgs { "/usr/lib/a5os/nvidia-module trial"; };

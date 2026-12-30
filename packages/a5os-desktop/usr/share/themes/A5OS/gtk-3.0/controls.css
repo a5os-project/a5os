@@ -1,0 +1,63 @@
+/* GTK 3 has no desktop accent API. Use the light and dark Horizon inks. */
+button:not(.flat):not(.circular), entry, spinbutton { border-radius: 8px; }
+button:not(.flat):not(.titlebutton):not(.suggested-action):not(.destructive-action):not(:checked):not(:disabled) {
+    color: @horizon_fg;
+    background: alpha(@horizon_fg, .08);
+    border-color: transparent;
+    box-shadow: none;
+    text-shadow: none;
+}
+button:not(.flat):not(.titlebutton):not(.suggested-action):not(.destructive-action):not(:checked):hover {
+    background: alpha(@horizon_fg, .14);
+}
+button:not(.flat):not(.titlebutton):not(.suggested-action):not(.destructive-action):not(:checked):active {
+    background: alpha(@horizon_fg, .2);
+}
+button.suggested-action:not(:disabled), switch:checked:not(:disabled),
+check:checked:not(:disabled), radio:checked:not(:disabled),
+check:indeterminate:not(:disabled), progressbar trough progress, scale trough highlight {
+    background: @horizon_accent;
+    color: @horizon_view;
+    box-shadow: none;
+    text-shadow: none;
+    border-color: transparent;
+}
+button.suggested-action:hover:not(:disabled) { background: shade(@horizon_accent, 1.08); }
+button.suggested-action:active:not(:disabled) { background: shade(@horizon_accent, .92); }
+entry:not(.error):not(.warning):not(:disabled), spinbutton:not(:disabled) {
+    background: @horizon_view;
+    color: @horizon_fg;
+    border: 1px solid alpha(@horizon_fg, .17);
+    box-shadow: none;
+}
+entry:not(.error):not(.warning):focus, spinbutton:focus {
+    border-color: @horizon_accent;
+    box-shadow: inset 0 0 0 1px @horizon_accent;
+}
+entry selection, textview text selection, label selection {
+    background: alpha(@horizon_accent, .24);
+    color: @horizon_fg;
+}
+check { border-radius: 5px; }
+switch, switch slider, radio, scale trough slider, scale trough, scale trough highlight,
+progressbar trough, progressbar trough progress, scrollbar slider { border-radius: 99px; }
+switch:not(:checked):not(:disabled) {
+    background: alpha(@horizon_fg, .25);
+    border-color: transparent;
+}
+switch slider, scale trough slider {
+    background: white;
+    box-shadow: 0 1px 3px rgba(0,0,0,.24), 0 0 0 1px rgba(0,0,0,.08);
+    border-color: transparent;
+}
+switch:checked slider { border-color: transparent; background: @horizon_view; }
+progressbar trough, scale trough {
+    background: alpha(@horizon_fg, .14);
+    box-shadow: none;
+    border-color: transparent;
+}
+scrollbar slider { background: alpha(@horizon_fg, .31); }
+scrollbar slider:hover { background: alpha(@horizon_fg, .5); }
+scrollbar slider:active { background: @horizon_accent; }
+notebook > header tab:checked { box-shadow: inset 0 -3px @horizon_accent; }
+tooltip { border-radius: 9px; background: #24242e; color: #f7f7fa; }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Use the new units from this update on. Up to 0.19.0-2 the watcher could fail
+# during an update and then stayed failed. The check waits until dpkg is done.
+set -e
+if [ "$1" = configure ] && [ -n "${2:-}" ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl reset-failed a5os-shell-check.path a5os-shell-check.service 2>/dev/null || true
+    systemctl restart --no-block a5os-shell-check.path || true
+    systemctl start --no-block a5os-shell-check.service || true
+fi

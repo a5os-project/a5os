@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs after GNOME Shell has ended for any reason. A requested end has a stop job.
+# Shell could still be starting then, or the computer too slow for ExecStop.
+[ "${SERVICE_RESULT-success}" != success ] || exit 0
+record=$XDG_RUNTIME_DIR/a5os-shell-stopping
+# Anything can fail while the computer shuts down, also before Shell's own turn.
+if [ "$(systemctl is-system-running 2>/dev/null)" = stopping ]; then
+    touch "$record"
+    exit
+fi
+property() { systemctl --user show "$1" -P "$2"; }
+[ "$(systemctl --user --no-legend list-jobs "$1" | awk '{print $3}')" = stop ] || exit 0
+# The session also ends after a crash, which can add a stop job right away. A
+# crash never ends in a timeout, and a Shell that had started gets ExecStop.
+if [ "$SERVICE_RESULT" = timeout ] ||
+    [ "$(property "$1" ActiveEnterTimestampMonotonic)" -lt "$(property "$1" InactiveExitTimestampMonotonic)" ]; then
+    touch "$record"
+fi

@@ -1,0 +1,6 @@
+[Unit]
+Description=A5OS installation console
+Requires=multi-user.target a5os-installer.service
+After=multi-user.target a5os-installer.service
+Conflicts=graphical.target display-manager.service getty@tty1.service
+AllowIsolate=yes

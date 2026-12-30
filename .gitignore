@@ -1,0 +1,16 @@
+/dist/
+**/target/
+**/__pycache__/
+*.py[cod]
+*.deb
+*.iso
+*.qcow2
+*.img
+*.key
+*.gpg
+*.asc
+!packages/nvidia/archive-key.asc
+*.pem
+.env
+.env.*
+!.env.example

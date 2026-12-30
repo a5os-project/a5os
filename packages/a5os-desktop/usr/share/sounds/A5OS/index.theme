@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=A5OS
+Comment=Horizon desktop sounds
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

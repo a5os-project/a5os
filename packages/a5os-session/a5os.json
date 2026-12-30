@@ -1,0 +1,24 @@
+{
+    "parentMode": "user",
+    "colorScheme": "prefer-light",
+    "showWelcomeDialog": false,
+    "enabledExtensions": [
+        "dock@a5os",
+        "screen-capture@a5os",
+        "terminal@a5os",
+        "panel@a5os",
+        "tray@a5os",
+        "dictation@a5os",
+        "controls@a5os",
+        "calendar@a5os",
+        "shortcuts@a5os",
+        "overview@a5os",
+        "tiling@a5os",
+        "switcher@a5os",
+        "osd@a5os",
+        "power@a5os",
+        "system@a5os",
+        "agents@a5os",
+        "lumen@local"
+    ]
+}

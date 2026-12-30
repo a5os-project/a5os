@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run from a fresh job directory on the builder. Keep source and artifacts opaque on the host.
+set -euo pipefail
+exec >>build.log 2>&1
+finish() {
+    local rc=$?
+    rm -f source.tar
+    echo "$rc" > status
+}
+trap finish EXIT
+base=$(dirname "$(realpath "$0")")
+exec 9>"$base/build.lock"
+echo "Waiting for builder"
+flock 9
+date -u
+docker image inspect a5os-builder:forky --format '{{.Id}}'
+docker run --rm -i --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+    --cpus=12 --cpu-shares=256 --memory=20g --pids-limit=2048 \
+    -e CARGO_BUILD_JOBS=12 -v "$base/cache:/home/builder/cache" \
+    a5os-builder:forky bash -euo pipefail -c '
+        mkdir src
+        cd src
+        # A previous build can be a newer commit. Never let Git archive
+        # timestamps make Cargo reuse a local crate from a different tree.
+        tar -mxf -
+        rustc --version >&2
+        make build >&2
+        cd dist
+        tar -cf - SHA256SUMS ./*.deb
+    ' <source.tar >artifacts.tar
+date -u

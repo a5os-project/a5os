@@ -1,0 +1,16 @@
+# Kernel modules removed from the console. With no network, Bluetooth or
+# radio drivers, setup cannot reach a network on any machine. Without native
+# display drivers it stays on the framebuffer the firmware provides, so no
+# graphics firmware is needed on the medium.
+kernel/drivers/bluetooth
+kernel/drivers/gpu
+kernel/drivers/infiniband
+kernel/drivers/media
+kernel/drivers/net
+kernel/drivers/staging
+kernel/net/bluetooth
+kernel/net/mac80211
+kernel/net/mac802154
+kernel/net/nfc
+kernel/net/wireless
+kernel/sound

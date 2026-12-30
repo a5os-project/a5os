@@ -1,0 +1,195 @@
+{
+ "version": 1,
+ "servers": {
+  "a5os-screen": [
+   "/usr/bin/agent-mcp"
+  ],
+  "a5os-actions": [
+   "/usr/bin/agent-actions",
+   "--client",
+   "{id}"
+  ]
+ },
+ "clients": [
+  {
+   "id": "mock",
+   "name": "Mock",
+   "program": "mock",
+   "launch_env": {
+    "MOCK_QUIET": "1"
+   },
+   "state": {
+    "env": "MOCK_HOME",
+    "paths": [
+     "~/.mock"
+    ]
+   },
+   "mcp": {
+    "add": [
+     "mcp",
+     "add",
+     "{server}",
+     "--",
+     "{command}"
+    ],
+    "get": [
+     "mcp",
+     "get",
+     "{server}"
+    ],
+    "format": "claude-text",
+    "remove": [
+     "mcp",
+     "remove",
+     "{server}"
+    ]
+   },
+   "hooks": {
+    "add": [
+     [
+      "plugin",
+      "add",
+      "{plugins}"
+     ]
+    ],
+    "list": [
+     "plugin",
+     "list"
+    ],
+    "remove": [
+     [
+      "plugin",
+      "remove",
+      "x"
+     ]
+    ]
+   },
+   "ask": {
+    "tools": "none",
+    "input": "stdin",
+    "format": "claude-stream",
+    "args": [
+     "--print",
+     "--schema",
+     "{schema}",
+     "--system",
+     "{instructions}"
+    ]
+   },
+   "sandbox": {
+    "hosts": [
+     "model.invalid"
+    ],
+    "login_hosts": [
+     "login.invalid"
+    ],
+    "args": [
+     "--interactive"
+    ],
+    "credential": {
+     "kind": "token",
+     "login": [
+      "setup-token"
+     ],
+     "env": "MOCK_TOKEN"
+    }
+   },
+   "provider": "Test",
+   "minimum": "1.0.0",
+   "source": {
+    "npm": "x",
+    "channel": "latest",
+    "scripts": false
+   },
+   "auth": {
+    "login": [
+     "login"
+    ],
+    "logout": [
+     "logout"
+    ],
+    "status": [
+     "status"
+    ]
+   }
+  },
+  {
+   "id": "mockfile",
+   "name": "Mock File",
+   "program": "mockfile",
+   "state": {
+    "env": "MOCKFILE_HOME",
+    "paths": [
+     "~/.mockfile"
+    ]
+   },
+   "mcp": {
+    "add": [
+     "mcp",
+     "add",
+     "{server}",
+     "--",
+     "{command}"
+    ],
+    "get": [
+     "mcp",
+     "get",
+     "{server}"
+    ],
+    "format": "claude-text",
+    "remove": [
+     "mcp",
+     "remove",
+     "{server}"
+    ]
+   },
+   "ask": {
+    "tools": "sandbox",
+    "input": "stdin-with-instructions",
+    "format": "codex-file",
+    "args": [
+     "exec",
+     "--schema-file",
+     "{schema_file}",
+     "--out",
+     "{output_file}"
+    ]
+   },
+   "sandbox": {
+    "hosts": [
+     "model.invalid"
+    ],
+    "login_hosts": [
+     "login.invalid"
+    ],
+    "args": [],
+    "credential": {
+     "kind": "file",
+     "path": "auth.json",
+     "login": [
+      "login",
+      "--device"
+     ]
+    }
+   },
+   "provider": "Test",
+   "minimum": "1.0.0",
+   "source": {
+    "npm": "x",
+    "channel": "latest",
+    "scripts": false
+   },
+   "auth": {
+    "login": [
+     "login"
+    ],
+    "logout": [
+     "logout"
+    ],
+    "status": [
+     "status"
+    ]
+   }
+  }
+ ]
+}

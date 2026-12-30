@@ -1,0 +1,170 @@
+/* The menu keeps Shell's grab and keyboard navigation. Only the cards
+   have a surface, so wallpaper and windows show through between them. */
+.popup-menu.panel-menu .a5os-date-layout.datemenu-popover.popup-menu-content {
+    padding: 0;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+}
+.a5os-date-layout #calendarArea { padding: 0; }
+.a5os-date-layout .message-list:ltr, .a5os-date-layout .message-list:rtl {
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+.a5os-date-layout .message-view:ltr, .a5os-date-layout .message-view:rtl {
+    margin: 0;
+    padding: 6px 10px 0;
+    -st-vfade-offset: 14px;
+}
+.a5os-date-layout .message-list-controls {
+    spacing: 6px;
+    padding: 0 10px 8px;
+}
+.a5os-group-count {
+    font-size: .84em;
+    font-weight: 600;
+    border-radius: 12px;
+    padding: 2px 7px;
+}
+.a5os-calendar .a5os-group-count,
+.a5os-calendar .icon-button.a5os-quiet:checked {
+    color: st-mix(-st-accent-color, white, 48%);
+    background-color: st-mix(-st-accent-color, #24242e, 28%);
+}
+.a5os-calendar .message-list-controls .message-list-clear-button,
+.a5os-calendar .message-list-controls .icon-button.a5os-quiet {
+    background-color: rgba(32,34,44,.84);
+    color: #f7f7fa;
+    padding: 7px 12px;
+    border-radius: 18px;
+}
+.a5os-calendar .message-list-controls .icon-button.a5os-quiet { padding: 7px; }
+.a5os-calendar .message-list .message-list-placeholder {
+    spacing: 5px;
+    margin: 6px 10px 12px;
+    padding: 16px;
+    font-size: .94em;
+    border-radius: 18px;
+    background-color: rgba(32,34,44,.82);
+    color: #f7f7fa;
+}
+.a5os-calendar .message-list .message-list-placeholder > StIcon { icon-size: 24px; }
+.a5os-calendar .message-notification-group .message-group-header {
+    color: #f7f7fa;
+    padding: 4px 8px;
+    margin-bottom: 6px;
+    background-color: rgba(32,34,44,.82);
+    border-radius: 18px;
+}
+
+.a5os-calendar .message-view .message,
+.a5os-banners .message.notification-banner.a5os-notice {
+    color: #f7f7fa;
+    padding: 10px 12px;
+    border-radius: 18px;
+    border: 1px solid rgba(255,255,255,.16);
+    transition-duration: 100ms;
+    background-color: rgba(32,34,44,.72);
+    box-shadow: 0 3px 8px 0 rgba(0,0,0,.20);
+}
+.a5os-calendar .message-view .message { margin: 0 0 10px !important; }
+.a5os-banners .message.notification-banner.a5os-notice {
+    width: 22em;
+    margin: 12px;
+    box-shadow: 0 6px 16px 0 rgba(0,0,0,.24);
+}
+.a5os-calendar .message-view .message:hover,
+.a5os-calendar .message-list-controls StButton:hover,
+.a5os-banners .message.notification-banner.a5os-notice:hover {
+    background-color: rgba(58,62,78,.88);
+}
+.a5os-calendar .message-view .message.a5os-notice:second-in-stack,
+.a5os-calendar .message-view .message.a5os-notice:lower-in-stack {
+    background-color: rgba(60,64,80,.72);
+    border-color: rgba(190,195,210,.16);
+    box-shadow: none;
+}
+.a5os-calendar .message-view .message:focus,
+.a5os-notice .notification-button:focus {
+    box-shadow: inset 0 0 0 2px st-mix(-st-accent-color, white, 65%);
+}
+.a5os-notice .message-header StButton {
+    background-color: transparent;
+    color: #dedee6;
+}
+.a5os-notice .message-header StButton:hover { background-color: rgba(155,162,183,.38); }
+.a5os-calendar-light .message-view .message,
+.a5os-calendar-light .message.notification-banner.a5os-notice,
+.a5os-calendar-light .message-list-controls .message-list-clear-button,
+.a5os-calendar-light .message-list-controls .icon-button.a5os-quiet,
+.a5os-calendar-light .message-list .message-list-placeholder,
+.a5os-calendar-light .message-notification-group .message-group-header {
+    background-color: rgba(255,255,255,.82);
+    color: #202231;
+    border-color: rgba(25,27,42,.13);
+}
+.a5os-calendar-light .message-view .message.a5os-notice:second-in-stack,
+.a5os-calendar-light .message-view .message.a5os-notice:lower-in-stack {
+    background-color: rgba(244,246,252,.69);
+}
+.a5os-calendar-light .message-view .message:hover,
+.a5os-calendar-light .message-list-controls StButton:hover,
+.a5os-calendar-light .message.notification-banner.a5os-notice:hover {
+    background-color: rgba(237,241,249,.93);
+}
+.a5os-calendar-light .a5os-group-count,
+.a5os-calendar-light .message-list-controls .icon-button.a5os-quiet:checked {
+    color: st-mix(-st-accent-color, black, 68%);
+    background-color: st-mix(-st-accent-color, white, 18%);
+}
+.a5os-calendar-light .message-view .message:focus,
+.a5os-calendar-light .notification-button:focus { box-shadow: inset 0 0 0 2px -st-accent-color; }
+.a5os-calendar-light .a5os-notice .message-header StButton { color: #51556a; }
+.a5os-notice .a5os-notification-row { spacing: 11px; }
+.a5os-notice .a5os-notification-row .message-source-icon {
+    icon-size: 32px;
+    -st-icon-style: regular;
+    padding: 0;
+    margin: 0;
+}
+.a5os-notice .a5os-notification-row .message-header {
+    font-size: 1em;
+    padding: 0;
+    margin: 0;
+    spacing: 2px;
+}
+.a5os-notice .a5os-notification-row .message-header .message-header-content { padding: 0; spacing: 5px; }
+.a5os-notice .a5os-notification-row .message-header .message-title {
+    font-size: .96em;
+    font-weight: 650;
+    color: #fff;
+}
+.a5os-notice .a5os-notification-row .message-header .event-time {
+    font-size: .79em;
+    font-weight: 500;
+    color: #c9cddc;
+}
+.a5os-notice .a5os-notification-row .message-header StButton {
+    padding: 3px;
+    border-radius: 12px;
+    margin: 0;
+}
+.a5os-notice .a5os-notification-row .message-header StButton StIcon { icon-size: 12px; }
+.a5os-notice .a5os-notification-row .message-box { padding: 2px 0 0; spacing: 5px; }
+.a5os-notice .a5os-notification-row .message-box .message-body {
+    font-size: .92em;
+    color: #eff0f6;
+}
+.a5os-calendar-light .a5os-notice .a5os-notification-row .message-header .event-time { color: #585e71; }
+.a5os-calendar-light .a5os-notice .a5os-notification-row .message-header .message-title,
+.a5os-calendar-light .a5os-notice .a5os-notification-row .message-box .message-body { color: #202231; }
+.a5os-notice .notification-buttons-bin { spacing: 6px; padding: 8px 0 0; }
+.a5os-notice .notification-buttons-bin .notification-button {
+    padding: 6px 10px;
+    border-radius: 10px;
+    background-color: rgba(155,162,183,.22);
+    font-size: .91em;
+    font-weight: 600;
+}
+.a5os-notice .notification-buttons-bin .notification-button:hover { background-color: rgba(155,162,183,.38); }

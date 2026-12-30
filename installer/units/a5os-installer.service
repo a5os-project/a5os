@@ -1,0 +1,25 @@
+[Unit]
+Description=A5OS installation wizard
+ConditionKernelCommandLine=a5os.install=1
+ConditionKernelCommandLine=boot=live
+ConditionKernelCommandLine=!autoinstall
+Wants=plymouth-quit.service
+After=plymouth-quit.service console-setup.service setvtrgb.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=exec
+PrivateMounts=yes
+PrivateNetwork=yes
+Environment=TERM=linux LANG=C.UTF-8
+ExecStartPre=/usr/bin/loadkeys /usr/lib/a5os-installer/keymaps/us.kmap
+ExecStart=/usr/lib/a5os-installer/wizard --install
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+UMask=0022
+LimitCORE=0
+Restart=no

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Load the keys of the text consoles through a console that nobody holds.
+#
+# Early boot can load them while the start screen holds the keyboard. loadkeys
+# then gives up, but Debian's setupcon still records success, so its service on
+# the running system loads nothing. The consoles are left with US keys and
+# refuse a right password. Another try on the visible console fails the same way.
+set -eu
+script=${1:-/etc/console-setup/cached_setup_keyboard.sh}
+[ -r "$script" ] || exit 0
+# Debian writes this script together with the key map that it names.
+map=$(sed -n "s|^loadkeys '\(/etc/console-setup/cached_[^'/]*\.kmap\.gz\)'.*|\1|p" "$script" | tail -n 1)
+[ -n "$map" ] && [ -r "$map" ] || exit 0
+exec loadkeys -q -C /dev/tty2 "$map" >/dev/null

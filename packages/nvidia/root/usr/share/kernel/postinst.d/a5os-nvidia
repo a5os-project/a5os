@@ -1,0 +1,4 @@
+#!/bin/sh
+# Supply the driver before dracut and GRUB run. DKMS leaves it to this step,
+# because a driver that does not build would stop the kernel installation.
+[ -z "$1" ] || /usr/lib/a5os/nvidia-kernels hook "$1" || true

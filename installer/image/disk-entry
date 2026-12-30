@@ -1,0 +1,19 @@
+#!/bin/sh
+# Print a GRUB menu entry that starts the installer from an ISO file on an
+# ext4 filesystem of the same computer. The ISO is copied to memory first.
+# Usage: disk-entry FILESYSTEM_UUID /path/on/that/filesystem/a5os.iso
+set -eu
+uuid=${1:?} file=${2:?}
+case "$uuid" in *[!0-9a-f-]*) echo 'Invalid filesystem UUID' >&2; exit 2 ;; esac
+case "$file" in /*) ;; *) echo 'Give the path from the top of that filesystem' >&2; exit 2 ;; esac
+case "$file" in *[!A-Za-z0-9/._-]*) echo 'Use a path without spaces or special characters' >&2; exit 2 ;; esac
+cat <<ENTRY
+menuentry 'Install A5OS' {
+    insmod loopback
+    insmod iso9660
+    search --no-floppy --fs-uuid --set=root $uuid
+    loopback a5os $file
+    linux (a5os)/live/vmlinuz boot=live nopersistence noresume a5os.install=1 a5os.file=$uuid:$file systemd.unit=a5os-installer.target systemd.gpt_auto=0 systemd.swap=0 systemd.show_status=false quiet loglevel=3 logo.nologo plymouth.enable=0
+    initrd (a5os)/live/initrd
+}
+ENTRY

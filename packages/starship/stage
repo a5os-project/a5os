@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Build the private Bash prompt with upstream's Cargo.lock, outside any Git
+# checkout. Starship includes Git metadata and a build date in its version.
+set -euo pipefail
+umask 022
+here=$(dirname "$(realpath "$0")")
+pkg=$(realpath "$1")
+target=$(realpath -m "${CARGO_TARGET_DIR:-target}/starship")
+cargo_home=$(realpath -m "${CARGO_HOME:-$HOME/.cargo}")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+source_file=$("$here/fetch" "$work")
+tar -xzf "$source_file" -C "$work" --strip-components=1
+cd "$work"
+export SOURCE_DATE_EPOCH=1792022400 CARGO_TARGET_DIR=$target
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$target=/build/starship --remap-path-prefix=$cargo_home=/build/cargo"
+cargo build --locked --release --bin starship
+install -Dm755 "$target/release/starship" "$pkg/usr/lib/a5os/starship"
+"$here/../notices.py" Cargo.toml "$pkg/usr/share/doc/a5os-apps/starship" --license LICENSE

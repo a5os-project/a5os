@@ -1,0 +1,23 @@
+FROM docker.io/library/debian:forky
+
+# Keep APT indexes for the dependency simulations in make build.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    blueprint-compiler build-essential ca-certificates cargo curl desktop-file-utils dpkg-dev gettext git \
+    gtk-update-icon-cache libadwaita-1-dev libbz2-dev libegl-dev libfontconfig-dev libfreetype-dev \
+    libgl-dev libglib2.0-bin libgtk4-layer-shell-dev libharfbuzz-dev libonig-dev libpng-dev libssl-dev libxml2-utils \
+    libglib2.0-dev-bin libgtk-4-dev libmutter-51-0 libpam0g-dev librsvg2-common \
+    kmod linux-headers-amd64 pandoc patch pkg-config plymouth-themes python3-apt python3-gi rustc xz-utils zlib1g-dev zstd \
+    gir1.2-gtk-4.0 gjs gnupg gpgv libarchive13t64 libx11-dev && apt-get clean
+
+# The greeter validates resources from Debian's Shell. Extract the two
+# build inputs without installing a desktop session in the container.
+RUN cd /tmp && apt-get download gnome-shell && dpkg-deb -x gnome-shell_*.deb shell && \
+    install -Dm644 shell/usr/lib/gnome-shell/libshell-51.so /usr/lib/gnome-shell/libshell-51.so && \
+    install -Dm644 shell/usr/share/doc/gnome-shell/copyright /usr/share/doc/gnome-shell/copyright && \
+    rm -rf shell gnome-shell_*.deb
+
+RUN useradd --create-home --uid 1000 builder
+USER builder
+WORKDIR /home/builder
+ENV CARGO_HOME=/home/builder/cache/cargo CARGO_TARGET_DIR=/home/builder/cache/target \
+    A5OS_GHOSTTY_CACHE=/home/builder/cache/ghostty A5OS_NVIDIA_CACHE=/home/builder/cache/nvidia

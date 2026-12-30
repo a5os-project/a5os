@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    held=$(cat /var/lib/a5os/nvidia-kernels/menu 2>/dev/null || true)
+    rm -rf /var/lib/a5os/nvidia-kernels /etc/apt/apt.conf.d/61a5os-nvidia
+    # Without the driver, the newest kernel is the right one again.
+    case $held in
+        ''|newest|owner) ;;
+        *) [ ! -x /etc/kernel/postinst.d/zz-update-grub ] || env -u DEB_MAINT_PARAMS /etc/kernel/postinst.d/zz-update-grub || true ;;
+    esac
+fi

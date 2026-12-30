@@ -1,0 +1,7 @@
+{
+  "uuid": "agents@a5os",
+  "name": "A5OS Agents",
+  "description": "Show running agents, stop them and confirm what they ask the desktop to do.",
+  "shell-version": ["51"],
+  "version": 1
+}

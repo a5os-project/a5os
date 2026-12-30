@@ -1,0 +1,28 @@
+name: Source
+
+# Checks only. Nothing here signs, uploads or publishes, and no secret is used.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Source checks
+    runs-on: ubuntu-24.04
+    container: debian:forky
+    timeout-minutes: 15
+    steps:
+      - run: >-
+          apt-get update && apt-get install -y --no-install-recommends
+          ca-certificates cargo dpkg-dev git gnupg gpgv python3-apt python3-gi shellcheck
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # The checks refuse root, as every build does.
+      - run: useradd --create-home checker && chown -R checker "$GITHUB_WORKSPACE"
+      - run: runuser -u checker -- env HOME=/home/checker bash tests/source.sh

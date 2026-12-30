@@ -1,0 +1,70 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report working \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report waiting \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report working \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report working \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report done \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report clear \"$PPID\" \"Claude Code\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}

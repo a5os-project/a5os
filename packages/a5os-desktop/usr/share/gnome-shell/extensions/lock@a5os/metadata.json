@@ -1,0 +1,8 @@
+{
+  "uuid": "lock@a5os",
+  "name": "A5OS Lock Screen",
+  "description": "Show the A5OS wordmark above the GNOME lock screen clock.",
+  "shell-version": ["51"],
+  "session-modes": ["unlock-dialog"],
+  "version": 1
+}

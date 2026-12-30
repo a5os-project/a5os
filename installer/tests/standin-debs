@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Build placeholder packages that let the image pipeline and the installer be
+# tested on a plain Debian GNOME desktop with GDM. They contain no A5OS
+# software. The image builder accepts them only with --test, and the release
+# command always refuses the result.
+set -euo pipefail
+umask 022
+dest=$(realpath -m "${1:?Usage: standin-debs NEW_DIRECTORY}")
+repo=$(realpath "$(dirname "$(realpath "$0")")/../..")
+mkdir "$dest"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+version=0~standin
+tree=$tmp/a5os-standin
+mkdir -p "$tree"/{DEBIAN,usr/bin,usr/lib/a5os-greeter,usr/share/a5os/welcome,usr/lib/systemd/system} \
+    "$tree"/usr/lib/systemd/user/gnome-session.target.wants "$tree"/var/lib/flatpak/exports/share/applications
+
+control() {
+    printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: A5OS <maintainers@a5os.invalid>\nDepends: %s\nDescription: %s\n' \
+        "$1" "$version" "$2" 'Installer test placeholder. Never distribute.'
+}
+control a5os-standin 'gnome-core, gdm3, flatpak, gnome-software, gnome-firmware, plymouth-themes, zenity, python3' >"$tree/DEBIAN/control"
+cat >"$tree/DEBIAN/preinst" <<'E1'
+#!/bin/sh
+set -e
+dpkg-divert --package a5os-standin --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release >/dev/null
+E1
+cat >"$tree/DEBIAN/postinst" <<'E1'
+#!/bin/sh
+set -e
+install -Dm644 /usr/share/a5os/stable.sources /etc/apt/sources.list.d/a5os.sources
+plymouth-set-default-theme spinner || true
+ln -sfn /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service
+E1
+# The identity decided in docs/debian.md, because the boot loader reads it.
+cat >"$tree/usr/lib/os-release" <<'E1'
+PRETTY_NAME="A5OS installer test (stand-in desktop)"
+NAME="A5OS"
+ID=a5os
+ID_LIKE=debian
+VERSION_CODENAME=forky
+E1
+cat >"$tree/usr/lib/a5os-greeter/select" <<'E1'
+#!/bin/sh
+# Stand-in for the A5OS greeter selection, using Debian's GDM.
+set -eu
+unit=/usr/lib/systemd/system/gdm.service
+case "${1:-}" in
+    --verify) ;;
+    *) exit 2 ;;
+esac
+[ "$(readlink -f /etc/systemd/system/display-manager.service)" = "$unit" ]
+E1
+# The A5OS boot menu enables the splash, which draws the unlock prompt.
+mkdir -p "$tree/etc/default/grub.d"
+cat >"$tree/etc/default/grub.d/00-a5os-standin.cfg" <<'E1'
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+# Package scripts find the signed loaders by this name. Only menus say A5OS.
+case "${0##*/}" in grub-mkconfig) GRUB_DISTRIBUTOR=A5OS ;; *) GRUB_DISTRIBUTOR=Debian ;; esac
+E1
+printf '#!/bin/sh\nexec nautilus "$@"\n' >"$tree/usr/bin/harbor"
+for tool in browser check-apps check-harbor dock identity; do
+    printf '"""Stand-in. The A5OS package supplies the real tool."""\n' >"$tree/usr/share/a5os/$tool.py"
+done
+cat >"$tree/usr/share/a5os/updates.py" <<'E1'
+#!/usr/bin/python3 -I
+"""Stand-in for the A5OS update settings."""
+from pathlib import Path
+import sys
+OFF = Path('/var/lib/a5os-standin-updates-off')
+if sys.argv[1:] == ['status']:
+    print('stable-off' if OFF.exists() else 'stable')
+elif sys.argv[1:] == ['set', 'stable', 'off']:
+    OFF.touch()
+E1
+cat >"$tree/usr/share/a5os/welcome/welcome.py" <<'E1'
+"""Stand-in for A5OS Welcome."""
+import os
+os.execlp('zenity', 'zenity', '--info', '--title=Welcome', '--text=Welcome stand-in is running')
+E1
+cat >"$tree/usr/lib/systemd/user/a5os-welcome.service" <<'E1'
+[Unit]
+Description=A5OS Welcome stand-in
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/welcome/welcome.py
+E1
+ln -s ../a5os-welcome.service "$tree/usr/lib/systemd/user/gnome-session.target.wants/"
+cat >"$tree/usr/lib/systemd/system/a5os-boot-label.service" <<'E1'
+[Unit]
+Description=Name the boot entry (stand-in)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true
+[Install]
+WantedBy=multi-user.target
+E1
+cp "$repo/packages/a5os-desktop/usr/share/a5os/stable.sources" "$tree/usr/share/a5os/"
+printf '[Desktop Entry]\nType=Application\nName=Chromium (stand-in)\nExec=/usr/bin/true\nNoDisplay=true\n' \
+    >"$tree/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+chmod 755 "$tree"/DEBIAN/{preinst,postinst} "$tree"/usr/bin/harbor "$tree"/usr/lib/a5os-greeter/select "$tree"/usr/share/a5os/updates.py
+desktop=$tmp/a5os-desktop session=$tmp/a5os-session
+mkdir -p "$desktop/DEBIAN" "$session/DEBIAN"
+control a5os-desktop "a5os-standin (= $version)" >"$desktop/DEBIAN/control"
+control a5os-session "a5os-standin (= $version)" >"$session/DEBIAN/control"
+for package in "$tree" "$desktop" "$session"; do
+    dpkg-deb --root-owner-group -Zzstd --build "$package" "$dest" >/dev/null
+done
+(cd "$dest" && sha256sum ./*.deb | sed 's|\./||' >SHA256SUMS)
+echo "Stand-in packages for installer tests in $dest"

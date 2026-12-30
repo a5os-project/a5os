@@ -1,0 +1,28 @@
+# The console that runs the wizard. No desktop, package manager, network
+# tools, SSH, LVM or RAID assembly. Recommended packages stay out.
+busybox
+console-setup-linux
+coreutils
+cryptsetup-bin
+dmsetup
+dosfstools
+e2fsprogs
+efibootmgr
+fdisk
+gzip
+initramfs-tools
+iso-codes
+kbd
+kmod
+linux-image-amd64
+live-boot
+live-boot-initramfs-tools
+locales
+mount
+squashfs-tools
+systemd
+systemd-sysv
+tzdata
+udev
+util-linux
+xkb-data

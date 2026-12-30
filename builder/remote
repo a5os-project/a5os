@@ -1,0 +1,127 @@
+#!/usr/bin/python3 -I
+"""Queue a committed A5OS tree over SSH and retrieve verified development packages."""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = '/srv/a5os-builder-forky'
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+
+
+def ssh(command, **kwargs):
+    return subprocess.run(['ssh', '-a', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
+                           '--', host, command], check=True, **kwargs)
+
+
+def submit(wait):
+    commit = git('rev-parse', 'HEAD')
+    job = commit + '-' + secrets.token_hex(4)
+    if not re.fullmatch('[a-f0-9]{40}', commit):
+        sys.exit('Expected a full Git commit ID')
+    if git('status', '--porcelain'):
+        print('Local edits are excluded. Using committed HEAD.', file=sys.stderr)
+    print(f'Building {commit} on {host}\nJob {job}', flush=True)
+    with tempfile.TemporaryFile() as source:
+        subprocess.run(['git', 'archive', commit], cwd=ROOT, stdout=source, check=True)
+        source.seek(0)
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        source.seek(0)
+        ssh(f"""set -eu
+            cd {BASE}/jobs
+            mkdir -m700 {job}
+            cd {job}
+            cat >source.tar
+            echo '{digest}  source.tar' | sha256sum --strict -c -
+            systemd-run --quiet --collect {'--wait' if wait else ''} --unit=a5os-build-{job} \
+                --working-directory="$PWD" {BASE}/run || {{ tail -20 build.log; exit 1; }}
+        """, stdin=source)
+    return job
+
+
+def unpack(stream, directory):
+    # Only ordinary package files are permitted. Never extract links or follow manifest paths.
+    names = set()
+    with tarfile.open(fileobj=stream, mode='r|') as archive:
+        for entry in archive:
+            name = entry.name.removeprefix('./')
+            if (not entry.isfile() or name in names or
+                    not re.fullmatch(r'SHA256SUMS|[a-z0-9.+_~-]+\.deb', name)):
+                raise ValueError(f'Unexpected artifact {entry.name!r}')
+            names.add(name)
+            with (directory / name).open('xb') as out:
+                shutil.copyfileobj(archive.extractfile(entry), out)
+    debs = sorted(directory.glob('*.deb'))
+    if len(debs) != 13 or len(names) != 14:
+        raise ValueError('Expected thirteen packages and their manifest')
+    expected = ''
+    for path in debs:
+        with path.open('rb') as f:
+            expected += hashlib.file_digest(f, 'sha256').hexdigest() + '  ./' + path.name + '\n'
+    if (directory / 'SHA256SUMS').read_text() != expected:
+        raise ValueError('Invalid manifest or corrupted download')
+
+
+def fetch(job):
+    destination = ROOT / 'dist' / 'remote' / job
+    if destination.exists():
+        sys.exit(f'Already fetched: {destination}')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        staged = Path(tmp) / 'packages'
+        staged.mkdir()
+        with tempfile.TemporaryFile() as archive:
+            ssh(f'cd {BASE}/jobs/{job} && grep -qx 0 status && cat artifacts.tar', stdout=archive)
+            archive.seek(0)
+            unpack(archive, staged)
+        with (staged / 'build.log').open('wb') as log:
+            ssh(f'cat {BASE}/jobs/{job}/build.log', stdout=log)
+        staged.rename(destination)
+    print('Verified packages in', destination)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', nargs='?', choices=['build', 'start', 'log', 'fetch'], default='build')
+    parser.add_argument('job', nargs='?')
+    args = parser.parse_args()
+    global host
+    try:
+        host = git('config', '--local', '--get', 'a5os.builder')
+    except subprocess.CalledProcessError:
+        parser.error('Set the SSH destination with git config --local a5os.builder USER@HOST')
+    if args.action in ('build', 'start'):
+        if args.job:
+            parser.error('A new job takes no ID')
+        job = submit(args.action == 'build')
+        if args.action == 'start':
+            return
+    else:
+        job = args.job
+        if not job:
+            job = ssh(f'cat {BASE}/github-latest', capture_output=True, text=True).stdout.strip()
+        if not job or not re.fullmatch(r'[0-9a-f]{40}-[0-9a-f]{8}', job):
+            parser.error('Specify the job ID printed at submission')
+        if args.action == 'log':
+            print('Job', job, flush=True)
+            ssh(f'cd {BASE}/jobs/{job} && tail -40 build.log && '
+                'if test -f status; then echo Exit code $(cat status); else echo Pending; fi')
+            return
+    fetch(job)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as error:
+        sys.exit(f'Remote build failed: {error}')

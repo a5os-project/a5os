@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Prepare a root with every Debian package that the A5OS packages pull in, but
+# none of ours. Installing those then needs no network. Prints the image name.
+# Usage: tests/debian/target PACKAGES_DIRECTORY
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+debs=$(realpath "$1")
+cache=${A5OS_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/a5os-tests}/apt
+mkdir -p "$cache/partial"
+own=$(for deb in "$debs"/*.deb; do dpkg-deb -f "$deb" Package; done | sort -u)
+fields() {
+    local deb
+    for deb in "$debs"/*.deb; do dpkg-deb -f "$deb" "$1"; echo ,; done | tr '\n' ' ' | tr ',' '\n' |
+        sed 's/^ *//; s/ *$//' | awk -v own="$own" '
+            BEGIN {count = split(own, names, "\n"); for (i = 1; i <= count; i++) ours[names[i]]}
+            NF && !($1 in ours) && !seen[$0]++' | LC_ALL=C sort | paste -sd,
+}
+depends=$(fields Depends)
+recommends=$(fields Recommends)
+tag=localhost/a5os-forky-target:$(printf '%s\n' "$depends" "$recommends" "$(<"$here/target-setup")" | sha256sum | cut -c1-16)
+if ! podman image exists "$tag"; then
+    name=a5os-target-$$
+    trap 'podman rm --force "$name" >/dev/null 2>&1 || true' EXIT
+    podman run --name "$name" --memory=8g --cpus="${A5OS_TEST_CPUS:-8}" --volume "$cache:/var/cache/apt/archives" \
+        --volume "$here/target-setup:/run/target-setup:ro" --env DEPENDS="$depends" --env RECOMMENDS="$recommends" \
+        docker.io/library/debian:forky bash /run/target-setup >&2
+    podman commit --quiet --change 'CMD ["bash"]' "$name" "$tag" >/dev/null
+fi
+echo "$tag"

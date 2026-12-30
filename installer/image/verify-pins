@@ -1,0 +1,16 @@
+#!/bin/sh
+# Compare the InRelease files APT accepted with the reviewed digests.
+# Usage: verify-pins LISTS_DIRECTORY
+set -eu
+lists=${1:?}
+check() {
+    # Match the suite exactly. forky must not match forky-updates.
+    set -- "$1" "$2" "$lists"/*_dists_"$1"_InRelease
+    [ "$#" = 3 ] && [ -f "$3" ] || { echo "Expected one InRelease for $1" >&2; exit 1; }
+    actual=$(sha256sum "$3" | cut -d' ' -f1)
+    [ "$actual" = "$2" ] || {
+        echo "Pinned InRelease for $1 is $2, but APT used $actual" >&2; exit 1; }
+}
+check forky "${A5OS_INRELEASE_FORKY:?}"
+check forky-updates "${A5OS_INRELEASE_UPDATES:?}"
+check forky-security "${A5OS_INRELEASE_SECURITY:?}"

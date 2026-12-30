@@ -1,0 +1,399 @@
+#panel.a5os-panel {
+    /* 24 logical pixels at Geist 11. Grow with the user's text scale. */
+    font-size: 0.9em;
+    height: 1.82em;
+    min-height: 24px;
+    background-color: rgba(12, 14, 25, 0.66) !important;
+    transition-duration: 220ms;
+}
+
+/* Let the blurred wallpaper tint the bar while keeping white text readable. */
+.a5os-session-light #panel.a5os-panel {
+    background-color: rgba(19, 25, 38, 0.66) !important;
+}
+.a5os-session-dark #panel.a5os-panel.a5os-dim-wallpaper,
+.a5os-session-light #panel.a5os-panel.a5os-dim-wallpaper {
+    background-color: rgba(12, 16, 29, .49) !important;
+}
+
+#panel.a5os-panel .panel-button,
+#panel.a5os-panel .clock-display .clock {
+    color: #f7f7fa;
+    font-weight: 500;
+    border-width: 1px;
+    border-radius: 6px;
+    transition-duration: 100ms;
+}
+
+#panel.a5os-panel .panel-button,
+#panel.a5os-panel .a5os-tray .panel-button {
+    -minimum-hpadding: 4px;
+    -natural-hpadding: 7px;
+}
+
+#panel.a5os-panel.a5os-solid, .a5os-session-light #panel.a5os-panel.a5os-solid,
+.a5os-session-dark #panel.a5os-panel.a5os-solid {
+    background-color: #17171f !important;
+}
+
+#panel.a5os-panel:overview, .a5os-session-light #panel.a5os-panel:overview,
+.a5os-session-dark #panel.a5os-panel:overview {
+    background-color: transparent !important;
+}
+
+#panel.a5os-panel .a5os-overview {
+    icon-size: 16px;
+}
+
+#panel.a5os-panel .panel-button.a5os-start {
+    padding: 0 12px;
+    margin: 0;
+    color: white;
+    transition-duration: 100ms;
+}
+
+#panel.a5os-panel .panel-button.a5os-start:hover,
+#panel.a5os-panel .panel-button.a5os-app-button:hover,
+#panel.a5os-panel .panel-button.a5os-app-button:active {
+    background-color: rgba(255,255,255,.15);
+}
+
+#panel.a5os-panel .panel-button.a5os-app-button {
+    -natural-hpadding: 6px;
+}
+#panel.a5os-panel .a5os-app-name {
+    max-width: 13em;
+    font-weight: 600;
+    color: white;
+}
+
+#panel.a5os-panel .a5os-start-icon {
+    icon-size: 22px;
+    color: white;
+    -st-icon-style: symbolic;
+}
+
+#panel.a5os-panel .a5os-start:focus {
+    box-shadow: inset 0 0 0 2px white;
+}
+
+/* Leave the full tile clickable up to the screen edge. */
+#panel.a5os-panel .a5os-workspace,
+#panel.a5os-panel .a5os-marker {
+    width: 2.27em;
+    min-width: 30px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+}
+
+#panel.a5os-panel .a5os-workspace {
+    font-weight: 500;
+    color: #c1c4cf;
+    transition-duration: 100ms;
+    font-feature-settings: "tnum";
+}
+
+#panel.a5os-panel .a5os-marker {
+    background-color: rgba(255,255,255,.105);
+}
+
+#panel.a5os-panel .a5os-occupied {
+    width: 3px;
+    height: 3px;
+    border-radius: 2px;
+    background-color: #c8c8d1;
+}
+
+#panel.a5os-panel .a5os-workspace:hover {
+    box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.15);
+    color: white;
+}
+
+#panel.a5os-panel .a5os-workspace:active {
+    box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.25);
+}
+
+#panel.a5os-panel .a5os-workspace:checked:hover {
+    box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.1);
+}
+
+#panel.a5os-panel .a5os-workspace:focus,
+#panel.a5os-panel .a5os-workspace:checked:focus {
+    box-shadow: inset 0 0 0 2px white;
+}
+
+#panel.a5os-panel .a5os-workspace:checked {
+    color: white;
+}
+
+#panel.a5os-panel .a5os-workspace:checked .a5os-occupied {
+    background-color: transparent;
+}
+
+#panel.a5os-panel .a5os-underline {
+    width: 1em;
+    height: 2px;
+    border-radius: 2px;
+    background-color: st-mix(-st-accent-color, white, 75%);
+}
+
+#panel.a5os-panel .panel-button.clock-display {
+    -natural-hpadding: 3px;
+    -minimum-hpadding: 2px;
+}
+
+#panel.a5os-panel .clock-display .clock {
+    padding: 0 7px 0 3px;
+    font-feature-settings: "tnum";
+}
+#panel.a5os-panel .clock-display .clock:rtl { padding: 0 3px 0 7px; }
+
+/* One 30px slot per 16px symbol, including the tray and grouped controls. */
+#panel.a5os-panel .a5os-tray,
+#panel.a5os-panel .panel-button .system-status-icon {
+    margin: 0;
+    padding: 0;
+}
+
+#panel.a5os-panel .panel-button .system-status-icon {
+    icon-size: 16px;
+}
+
+#panel.a5os-panel .a5os-status .panel-status-indicators-box {
+    spacing: 14px;
+}
+
+#panel.a5os-panel .a5os-status .system-status-icon {
+    -st-icon-style: symbolic;
+}
+
+/* Context menus and native permission prompts live in the session UI group.
+   Leave the controls, actions and focus rings to Shell. */
+.a5os-session-dark .popup-menu-content, .a5os-session-dark .modal-dialog {
+    background-color: #24242e;
+    color: #f7f7fa;
+}
+.a5os-session-light .popup-menu-content, .a5os-session-light .modal-dialog {
+    background-color: white;
+    color: #24242e;
+}
+.a5os-session-dark .popup-menu-content, .a5os-session-light .popup-menu-content {
+    border-radius: 12px;
+    box-shadow: 0 5px 14px 0 rgba(0,0,0,.15);
+}
+.a5os-session-dark .popup-menu.panel-menu,
+.a5os-session-light .popup-menu.panel-menu {
+    -arrow-rise: 6px;
+}
+.a5os-session-dark .popup-menu.panel-menu .popup-menu-content,
+.a5os-session-light .popup-menu.panel-menu .popup-menu-content {
+    border-radius: 16px;
+    box-shadow: 0 6px 18px 0 rgba(0,0,0,.24);
+}
+.a5os-session-dark .popup-menu-content .popup-menu-item,
+.a5os-session-light .popup-menu-content .popup-menu-item {
+    border-radius: 8px;
+    padding: 8px 12px;
+    spacing: 8px;
+}
+.a5os-session-dark .popup-menu-content .popup-menu-item:hover,
+.a5os-session-dark .popup-menu-content .popup-menu-item:selected {
+    background-color: st-mix(-st-accent-color, #24242e, 16%);
+    color: #f7f7fa;
+}
+.a5os-session-light .popup-menu-content .popup-menu-item:hover,
+.a5os-session-light .popup-menu-content .popup-menu-item:selected {
+    background-color: st-mix(-st-accent-color, white, 14%);
+    color: #24242e;
+}
+.a5os-session-dark .modal-dialog, .a5os-session-light .modal-dialog {
+    border-radius: 16px;
+    box-shadow: 0 10px 24px 0 rgba(0,0,0,.19);
+}
+.a5os-session-dark .message-dialog-content, .a5os-session-light .message-dialog-content {
+    spacing: 8px;
+}
+.a5os-session-dark .message-dialog-content .message-dialog-title,
+.a5os-session-light .message-dialog-content .message-dialog-title {
+    font-size: 1.32em;
+    font-weight: 700;
+}
+.a5os-session-dark .modal-dialog .modal-dialog-button-box .modal-dialog-button,
+.a5os-session-light .modal-dialog .modal-dialog-button-box .modal-dialog-button {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+/* The panel marks only the unlocked session and clears both classes in
+   high contrast. Keep Shell's allocations, grabs and accessibility states. */
+.a5os-session-dark .notification-banner.message,
+.a5os-session-light .notification-banner.message {
+    width: 25em;
+    min-height: 48px;
+    padding: 8px;
+    margin: 8px;
+    border-radius: 16px;
+    box-shadow: 0 6px 18px 0 rgba(0,0,0,.24);
+}
+.a5os-session-dark .notification-banner.message {
+    background-color: rgba(36,36,46,.94);
+    color: #f7f7fa;
+}
+.a5os-session-light .notification-banner.message {
+    background-color: rgba(255,255,255,.94);
+    color: #24242e;
+}
+.a5os-session-dark .notification-banner.message:hover { background-color: #34343f; }
+.a5os-session-light .notification-banner.message:hover { background-color: #f3f3f8; }
+.a5os-session-dark .notification-banner .message-title,
+.a5os-session-light .notification-banner .message-title { font-weight: 700; }
+.a5os-session-light .notification-button,
+.a5os-session-dark .notification-button { border-radius: 9px; font-weight: 600; }
+.a5os-session-dark .popup-sub-menu,
+.a5os-session-dark .run-dialog-entry {
+    border-radius: 10px;
+    background-color: #17171f;
+    color: #f7f7fa;
+}
+.a5os-session-light .popup-sub-menu,
+.a5os-session-light .run-dialog-entry {
+    border-radius: 10px;
+    background-color: #efeff3;
+    color: #24242e;
+}
+.a5os-session-light .run-dialog-description { color: #595963; }
+.a5os-session-dark .run-dialog-description { color: #bdbdc8; }
+
+/* These overlays float directly over wallpaper and app content. */
+.a5os-session-light .window-caption, .a5os-session-dark .window-caption,
+.a5os-session-light .dash-label, .a5os-session-dark .dash-label,
+.a5os-session-light .resize-popup, .a5os-session-dark .resize-popup,
+.a5os-session-light .screenshot-ui-tooltip, .a5os-session-dark .screenshot-ui-tooltip {
+    background-color: rgba(23,23,31,.96);
+    color: #f7f7fa;
+    border-radius: 9px;
+    font-weight: 600;
+    box-shadow: 0 3px 10px 0 rgba(0,0,0,.2);
+}
+.a5os-session-light .workspace-switcher, .a5os-session-dark .workspace-switcher,
+.a5os-session-light .screenshot-ui-panel, .a5os-session-dark .screenshot-ui-panel {
+    border-radius: 20px;
+    color: #f7f7fa;
+    background-color: rgba(23,23,31,.97);
+    border: 1px solid rgba(255,255,255,.13);
+    box-shadow: 0 8px 26px 0 rgba(0,0,0,.22);
+}
+.a5os-session-light .workspace-switcher, .a5os-session-dark .workspace-switcher {
+    padding: 8px 12px;
+    spacing: 2px;
+}
+.a5os-session-dark #keyboard { background-color: #17171f; }
+.a5os-session-light #keyboard { background-color: #e6e6ec; }
+.a5os-session-dark .keyboard-key, .a5os-session-light .keyboard-key {
+    font-weight: 500;
+    border-radius: 10px;
+    box-shadow: 0 2px 0 0 rgba(0,0,0,.16);
+}
+.a5os-session-dark .keyboard-key { background-color: #373741; color: #f7f7fa; }
+.a5os-session-light .keyboard-key { background-color: #fff; color: #24242e; }
+.a5os-session-dark .keyboard-key:hover { background-color: #4a4a55; }
+.a5os-session-light .keyboard-key:hover { background-color: #f7f7fa; }
+.a5os-session-dark .keyboard-key:active, .a5os-session-light .keyboard-key:active,
+.a5os-session-dark .keyboard-key:checked, .a5os-session-light .keyboard-key:checked {
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+}
+/* Match the GTK palette. The panel and floating workspace display always have a dark surface. */
+
+.a5os-accent-blue #panel.a5os-panel .a5os-underline,
+.a5os-accent-blue .ws-switcher-indicator:active {
+    background-color: #96baff;
+}
+.a5os-accent-blue .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #96baff; }
+.a5os-accent-blue .a5os-controls.cc-light .slider { -barlevel-active-background-color: #345eb9; }
+
+.a5os-accent-teal #panel.a5os-panel .a5os-underline,
+.a5os-accent-teal .ws-switcher-indicator:active {
+    background-color: #6ddad5;
+}
+.a5os-accent-teal .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #6ddad5; }
+.a5os-accent-teal .a5os-controls.cc-light .slider { -barlevel-active-background-color: #006e76; }
+
+.a5os-accent-green #panel.a5os-panel .a5os-underline,
+.a5os-accent-green .ws-switcher-indicator:active {
+    background-color: #91dca2;
+}
+.a5os-accent-green .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #91dca2; }
+.a5os-accent-green .a5os-controls.cc-light .slider { -barlevel-active-background-color: #327342; }
+
+.a5os-accent-yellow #panel.a5os-panel .a5os-underline,
+.a5os-accent-yellow .ws-switcher-indicator:active {
+    background-color: #f7cf71;
+}
+.a5os-accent-yellow .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #f7cf71; }
+.a5os-accent-yellow .a5os-controls.cc-light .slider { -barlevel-active-background-color: #886100; }
+
+.a5os-accent-orange #panel.a5os-panel .a5os-underline,
+.a5os-accent-orange .ws-switcher-indicator:active {
+    background-color: #ff9566;
+}
+.a5os-accent-orange .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #ff9566; }
+.a5os-accent-orange .a5os-controls.cc-light .slider { -barlevel-active-background-color: #a23e0c; }
+
+.a5os-accent-red #panel.a5os-panel .a5os-underline,
+.a5os-accent-red .ws-switcher-indicator:active {
+    background-color: #ff979f;
+}
+.a5os-accent-red .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #ff979f; }
+.a5os-accent-red .a5os-controls.cc-light .slider { -barlevel-active-background-color: #b43144; }
+
+.a5os-accent-pink #panel.a5os-panel .a5os-underline,
+.a5os-accent-pink .ws-switcher-indicator:active {
+    background-color: #f9a0cb;
+}
+.a5os-accent-pink .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #f9a0cb; }
+.a5os-accent-pink .a5os-controls.cc-light .slider { -barlevel-active-background-color: #a33470; }
+
+.a5os-accent-purple #panel.a5os-panel .a5os-underline,
+.a5os-accent-purple .ws-switcher-indicator:active {
+    background-color: #c5a5ff;
+}
+.a5os-accent-purple .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #c5a5ff; }
+.a5os-accent-purple .a5os-controls.cc-light .slider { -barlevel-active-background-color: #7243b8; }
+
+.a5os-accent-slate #panel.a5os-panel .a5os-underline,
+.a5os-accent-slate .ws-switcher-indicator:active {
+    background-color: #afc3df;
+}
+.a5os-accent-slate .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #afc3df; }
+.a5os-accent-slate .a5os-controls.cc-light .slider { -barlevel-active-background-color: #4b607b; }
+
+.a5os-accent-brown #panel.a5os-panel .a5os-underline,
+.a5os-accent-brown .ws-switcher-indicator:active {
+    background-color: #deb394;
+}
+.a5os-accent-brown .a5os-controls.cc-dark .slider { -barlevel-active-background-color: #deb394; }
+.a5os-accent-brown .a5os-controls.cc-light .slider { -barlevel-active-background-color: #845235; }
+
+#panel.a5os-panel .a5os-edit-hint {
+    font-size: .92em;
+    font-weight: 500;
+    color: #f7f7fa;
+}
+#panel.a5os-panel .a5os-status .a5os-muted { color: rgba(255,255,255,.42); }
+#panel.a5os-panel .a5os-tray .panel-button.a5os-collapsed {
+    box-shadow: inset 0 -2px #c9cad4;
+}
+#panel.a5os-panel .a5os-status .a5os-moving,
+#panel.a5os-panel .a5os-tray .panel-button.a5os-moving {
+    border-radius: 5px;
+    background-color: rgba(255,255,255,.26);
+    box-shadow: inset 0 -2px -st-accent-color;
+}
+.panel-menu .a5os-device-heading { font-weight: 700; }
+.panel-menu .a5os-device-clients { max-width: 22em; }
+.a5os-session-dark .panel-menu .a5os-device-heading,
+.a5os-session-dark .panel-menu .a5os-device-clients { color: #f7f7fa; }
+.a5os-session-light .panel-menu .a5os-device-heading,
+.a5os-session-light .panel-menu .a5os-device-clients { color: #24242e; }

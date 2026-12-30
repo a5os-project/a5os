@@ -1,0 +1,13 @@
+
+ A5OS sign-in could not start. Sign in to this text console and repair it.
+
+ sudo dpkg --configure -a
+ sudo apt update
+ sudo apt full-upgrade
+ sudo apt install --reinstall a5os-session-base a5os-session
+ sudo apt install --reinstall -o DPkg::Options::=--force-confmiss a5os-greeter
+ sudo systemctl reset-failed greetd
+ sudo systemctl restart greetd
+
+ The reason is in   sudo journalctl -b -t greetd -t a5os-greeter
+

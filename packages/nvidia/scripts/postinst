@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+# Kernels, headers and the driver can arrive in any order. This runs after them.
+if [ "$1" = configure ] || [ "$1" = triggered ]; then /usr/lib/a5os/nvidia-kernels settle || true; fi

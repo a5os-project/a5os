@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Keep the amd64 binaries and the source offer on the same releases.
+set -euo pipefail
+out=$1
+mkdir -p "$out"
+fetch() {
+    local file=$1 sha=$2 url=$3
+    if [[ -n ${A5OS_CLI_INPUTS:-} ]]; then
+        cp -- "$A5OS_CLI_INPUTS/$file" "$out/$file"
+    else
+        curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$out/$file"
+    fi
+    echo "$sha  $out/$file" | sha256sum --strict --check >&2
+}
+gh=2.108.0
+hyperfine=2.0.0
+fetch "cli-$gh.tar.gz" 930990fcedc2df8f434a0552c84619465bae4934713c04a5dc8286e5027d7b99 \
+    "https://codeload.github.com/cli/cli/tar.gz/refs/tags/v$gh"
+fetch "hyperfine-$hyperfine.tar.gz" f4b71df3c78e4cf752ca6fb6ebc4b025f7ea6a5ca5c48fea75f8a1fdb4c7d721 \
+    "https://codeload.github.com/sharkdp/hyperfine/tar.gz/refs/tags/v$hyperfine"
+if [[ ${2-} == --binaries ]]; then
+    fetch gh.deb 76a64c047e63e296c7dc193ec56918dd852b6da8f1dbeeab5e60eb1faed01b7f \
+        "https://github.com/cli/cli/releases/download/v$gh/gh_${gh}_linux_amd64.deb"
+    fetch hyperfine.deb 880ba127c51c7b9debde2d830fe27dedbfc92cf2885edd44f7dfbe2152f72afe \
+        "https://github.com/sharkdp/hyperfine/releases/download/v$hyperfine/hyperfine_${hyperfine}_amd64.deb"
+fi

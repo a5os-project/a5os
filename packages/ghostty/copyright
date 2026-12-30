@@ -1,0 +1,82 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Ghostty
+Upstream-Contact: https://github.com/ghostty-org/ghostty/discussions
+Source: https://release.files.ghostty.org/1.4.0/ghostty-1.4.0.tar.gz
+Comment:
+ A5OS builds this package from the source release above and the dependencies it
+ pins. The only change is to the build scripts, which here skip a library that the
+ package does not contain and tune two others for size. The A5OS source tree lists
+ every archive with its SHA-256 in packages/ghostty/sources, next to the patch.
+ A5OS publishes the archives with each release as the corresponding source.
+ .
+ The full license texts of everything compiled in are in
+ /usr/share/doc/ghostty/third-party-licenses.gz.
+
+Files: *
+Copyright: 2024 Mitchell Hashimoto, Ghostty contributors
+License: Expat
+
+Files: usr/share/ghostty/shell-integration/bash/ghostty.bash
+ usr/share/ghostty/shell-integration/zsh/.zshenv
+ usr/share/ghostty/shell-integration/zsh/ghostty-integration
+Copyright: Kovid Goyal and Kitty contributors
+ Ghostty contributors
+License: GPL-3
+Comment: Installed as readable scripts, which are their own source.
+
+Files: usr/share/ghostty/themes/*
+Copyright: Mark Badolato and iTerm2-Color-Schemes contributors
+License: Expat
+
+Files: usr/bin/ghostty
+Copyright: 2020 The JetBrains Mono Project Authors
+License: OFL-1.1
+Comment: The program embeds the JetBrains Mono fonts.
+
+Files: usr/bin/ghostty
+Copyright: Ryan L McIntyre and Nerd Fonts contributors
+License: Expat
+Comment: The program embeds the Nerd Fonts symbols font.
+
+Files: usr/bin/ghostty
+Copyright: 2024-2026 Chris Marchesi
+License: MPL-2.0
+Comment: z2d, statically linked and unmodified. Its source is available from
+ https://github.com/vancluever/z2d and with each A5OS release.
+
+Files: usr/bin/ghostty
+Copyright: The respective authors of the statically linked components
+License: various
+ libxev, vaxis, zf, zigimg, translate-c, uucode, zig-wayland, zig-gobject, Dear
+ ImGui, Dear Bindings and the Zig standard library use the Expat license or a
+ similarly permissive one. simdutf and Wuffs offer Expat as one of two licenses.
+ Highway is offered under Apache-2.0 or BSD-3-Clause. SPIRV-Cross and glslang
+ use Apache-2.0, Expat and BSD-3-Clause.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: GPL-3
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+
+License: MPL-2.0
+ On Debian systems the full text is in /usr/share/common-licenses/MPL-2.0.
+
+License: OFL-1.1
+ See /usr/share/doc/ghostty/third-party-licenses.gz.

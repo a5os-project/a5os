@@ -1,0 +1,12 @@
+[Unit]
+Description=Show which app closed unexpectedly
+PartOf=graphical-session.target
+After=graphical-session.target
+# A program that crashes in a loop must not disable the path unit. The helper
+# waits before it reads the journal, which bounds the rate.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/crash-dialog.py
+Slice=app.slice

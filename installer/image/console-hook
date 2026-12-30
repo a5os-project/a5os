@@ -1,0 +1,47 @@
+#!/bin/bash
+# Turn the minimal root into the offline installer console. ROOT is $1.
+set -euo pipefail
+root=$1
+here=$(dirname "$(realpath "$0")")
+version=$(basename "$root"/usr/lib/modules/*)
+while read -r path; do
+    [[ -e $root/usr/lib/modules/$version/$path ]] || { echo "Stale prune entry $path" >&2; exit 1; }
+    rm -r "$root/usr/lib/modules/$version/$path"
+done < <(sed '/^#/d' "$here/console.prune")
+chroot "$root" depmod "$version"
+install -Dm644 "$here/live/9995-a5os.sh" "$root/usr/lib/live/boot/9995-a5os.sh"
+install -Dm755 "$here/live/hook" "$root/etc/initramfs-tools/hooks/a5os"
+install -Dm644 /dev/stdin "$root/etc/initramfs-tools/conf.d/a5os" <<'CONF'
+# Never look for a hibernation image or swap on the computer's own disks.
+RESUME=none
+COMPRESS=zstd
+CONF
+install -Dm644 /dev/stdin "$root/usr/lib/systemd/system-preset/10-a5os-console.preset" <<'CONF'
+disable *
+CONF
+# Nothing here should run on a schedule, mount or activate a disk, or ask
+# questions on the console before the wizard does.
+for unit in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer e2scrub_all.timer e2scrub_reap.service \
+            fstrim.timer systemd-firstboot.service systemd-networkd.service systemd-networkd.socket \
+            systemd-networkd-wait-online.service systemd-resolved.service systemd-homed.service ctrl-alt-del.target \
+            systemd-pcrlock.socket getty@.service serial-getty@.service; do
+    ln -sfn /dev/null "$root/etc/systemd/system/$unit"
+done
+install -d "$root/etc/systemd/system-generators"
+ln -sfn /dev/null "$root/etc/systemd/system-generators/systemd-gpt-auto-generator"
+# An empty file keeps the ID in memory and skips the first-boot questions.
+: >"$root/etc/machine-id"
+rm -f "$root/etc/hostname" "$root/etc/resolv.conf" "$root/var/lib/dbus/machine-id"
+echo a5os-setup >"$root/etc/hostname"
+# Without the passwd package the lock can sit in either database.
+password=$(awk -F: '$1 == "root" { print $2 }' "$root/etc/passwd")
+if [[ $password == x ]]; then password=$(awk -F: '$1 == "root" { print $2 }' "$root/etc/shadow"); fi
+[[ $password == [*!]* ]] || { echo 'The console root account must stay locked' >&2; exit 1; }
+chroot "$root" update-initramfs -c -k "$version"
+mkdir -p /work/lists/console /work/boot
+cp -L "$root/boot/vmlinuz-$version" /work/boot/vmlinuz
+mv "$root/boot/initrd.img-$version" /work/boot/initrd.base
+"$here/save-lists" "$root" console
+rm -rf "${root:?}"/{var/lib/apt/lists,var/cache/apt,var/log,boot}/* "$root"/vmlinuz* "$root"/initrd.img* \
+    "$root"/etc/{apt/{sources.list.d/*,apt.conf.d/99mmdebstrap},dpkg/dpkg.cfg.d/99mmdebstrap} "$root"/etc/apt/sources.list "$root"/usr/share/{man,locale} "$root"/var/cache/debconf/*-old
+touch "$root/.a5os-installer-root"

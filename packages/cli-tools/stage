@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# No network or upstream maintainer scripts at install time.
+set -euo pipefail
+umask 022
+here=$(dirname "$(realpath "$0")")
+pkg=$(realpath "$1")
+doc=$pkg/usr/share/doc/a5os-apps
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+"$here/fetch" "$tmp" --binaries
+for name in gh hyperfine; do
+    dpkg-deb -x "$tmp/$name.deb" "$tmp/$name"
+    install -Dm755 "$tmp/$name/usr/bin/$name" "$pkg/usr/lib/a5os/$name"
+done
+tar -xzf "$tmp"/cli-*.tar.gz -C "$tmp" --wildcards 'cli-*/LICENSE'
+install -Dm644 "$tmp"/cli-*/LICENSE "$doc/gh/copyright"
+tar -xzf "$tmp"/hyperfine-*.tar.gz -C "$tmp"
+"$here/../notices.py" "$tmp"/hyperfine-*/Cargo.toml "$doc/hyperfine" \
+    --license "$tmp/hyperfine/usr/share/doc/hyperfine/copyright"

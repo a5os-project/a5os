@@ -1,0 +1,53 @@
+#!/usr/bin/python3 -I
+"""Stands in for an AI client. It reports what it was given and what it can reach."""
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import time
+
+args, home = sys.argv[1:], Path.home()
+state = home / ('.' + Path(sys.argv[0]).name)
+
+
+def ask(host):
+    try:
+        with socket.create_connection(('127.0.0.1', 3128), 5) as sock:
+            sock.sendall(f'CONNECT {host}:443 HTTP/1.1\r\n\r\n'.encode())
+            return sock.recv(100).split(b' ')[1].decode()
+    except OSError as error:
+        return repr(error)
+
+
+def report(request, **extra):
+    if 'refuse' in request:
+        sys.exit('Your sign-in was refused. ' * 50)
+    if 'hang' in request:
+        time.sleep(100)
+    data = dict(request=request, token=os.environ.get('MOCK_TOKEN'), cwd=os.getcwd(),
+                files=sorted(p.name for p in home.iterdir()), shared=sorted(os.listdir('/run/a5os')),
+                model=ask('model.invalid'), login=ask('login.invalid'), **extra)
+    if (state / 'auth.json').exists():
+        data['auth'] = (state / 'auth.json').read_text()
+    return json.dumps(data) + ('x' * 100_000 if 'big' in request else '')
+
+
+state.mkdir(exist_ok=True)
+with (state / 'calls').open('a') as log:
+    log.write(json.dumps(args) + '\n')
+if args[:1] == ['setup-token']:
+    print('Open https://login.invalid/ and copy the token. Host', ask('login.invalid'), flush=True)
+    input('Press Enter: ')
+elif args == ['login', '--device']:
+    (state / 'auth.json').write_text('{"token": "file-secret"}')
+elif args[:2] == ['mcp', 'add']:
+    known = state / f'server-{args[2]}'
+    sys.exit(1) if known.exists() else known.touch()
+elif args[:1] == ['--print']:
+    print(report(sys.stdin.read(), schema=args[2], system=args[4]))
+elif args[:1] == ['exec']:
+    print('progress ' * 20_000)
+    Path(args[4]).write_text(report(sys.stdin.read(), schema=Path(args[2]).read_text()))
+elif args[:1] == ['fail']:
+    sys.exit(3)

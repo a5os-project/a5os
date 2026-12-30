@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Build a5os-nvidia, which ties NVIDIA's unmodified packages to the kernel
+# module A5OS compiled from the open source in nvidia-kernel-open-dkms.
+# Needs linux-headers-amd64, g++ and kmod. Downloads NVIDIA's pinned files.
+# Usage: packages/nvidia/build-deb OUTPUT
+set -euo pipefail
+umask 022
+[[ $# == 1 ]] || { echo 'Usage: packages/nvidia/build-deb OUTPUT' >&2; exit 2; }
+out=$(realpath "$1")
+cd "$(dirname "$(realpath "$0")")"
+packages=$(./fetch)
+version=$(<VERSION)
+driver=${version%+a5os*}
+upstream=${driver%-*}
+desktop=../a5os-desktop/usr
+python3 -I gpus.py "$packages/nvidia-driver_${driver}_amd64.deb" | cmp - "$desktop/share/a5os/nvidia-gpus" ||
+    { echo 'Update nvidia-gpus for this driver with packages/nvidia/gpus.py.' >&2; exit 1; }
+# The newest installed headers belong to the kernel that the image ships.
+kernel=$(dpkg-query -W -f='${Depends}' linux-headers-amd64 | grep -o 'linux-headers-[0-9][^ ,]*' | sed 's/^linux-headers-//')
+revision=$(dpkg-query -W -f='${Version}' "linux-headers-$kernel")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg=$tmp/a5os-nvidia
+modules=$pkg/usr/lib/a5os/nvidia/modules
+mkdir -p "$pkg/DEBIAN" "$modules"
+cp -R root/. "$pkg/"
+install -m755 scripts/{postinst,postrm} "$pkg/DEBIAN/"
+install -m644 scripts/triggers "$pkg/DEBIAN/"
+echo /etc/default/grub.d/zz-a5os-nvidia.cfg >"$pkg/DEBIAN/conffiles"
+find "$pkg/etc" "$pkg/usr" -type d -exec chmod 755 {} +
+find "$pkg/etc" "$pkg/usr" -type f -perm /111 -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+"$desktop/lib/a5os/nvidia-module" build "$packages/nvidia-kernel-open-dkms_${driver}_amd64.deb" "$kernel" "$modules" \
+    >"$tmp/build.log" 2>&1 || { tail -40 "$tmp/build.log" >&2; exit 1; }
+doc=$pkg/usr/share/doc/a5os-nvidia
+mkdir -p "$doc"
+{
+    cat <<NOTICE
+A5OS compiled these kernel modules on Debian 14 for one exact kernel.
+Driver: NVIDIA open kernel modules $upstream
+Kernel: linux-image-$kernel $revision
+Source: /usr/src/nvidia-$upstream in nvidia-kernel-open-dkms $driver, unmodified.
+The same archive and image that carry this package carry that source package.
+Build:  /usr/lib/a5os/nvidia-module build
+
+The other NVIDIA packages are NVIDIA's own files, unmodified. Their license is in
+/usr/share/doc/nvidia-driver/copyright. The license of the kernel modules follows.
+
+NOTICE
+    dpkg-deb --fsys-tarfile "$packages/nvidia-kernel-open-dkms_${driver}_amd64.deb" |
+        tar -xO ./usr/share/doc/nvidia-kernel-open-dkms/copyright
+} >"$doc/copyright"
+depends="a5os-desktop, linux-headers-amd64, dkms, openssl, mokutil, firmware-nvidia-graphics"
+while read -r _ name exact _; do depends+=", $name (= $exact)"; done < <(grep '^[0-9a-f]' files)
+# du counts disk blocks, which vary between runs. Add up the file sizes in KiB.
+size=$(find "$pkg/usr" "$pkg/etc" -type f -printf '%s\n' | awk '{kib += int(($1 + 1023) / 1024)} END {print kib}')
+cat >"$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-nvidia
+Version: $version
+Architecture: amd64
+Section: non-free/kernel
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Installed-Size: $size
+Depends: $depends
+Description: NVIDIA graphics driver $upstream for A5OS
+ Installs the NVIDIA packages that A5OS tested together and the open kernel
+ modules built for Linux $kernel ($revision). DKMS signs
+ the modules on this computer and compiles them for other kernels. While the
+ driver does not support a new kernel, the boot menu starts the previous one.
+CONTROL
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

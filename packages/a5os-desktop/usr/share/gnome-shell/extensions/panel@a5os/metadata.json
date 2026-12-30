@@ -1,0 +1,7 @@
+{
+  "uuid": "panel@a5os",
+  "name": "A5OS Top Bar",
+  "description": "Switch workspaces and see the focused app. Hold Alt to drag, hide or restore status icons.",
+  "shell-version": ["51"],
+  "version": 1
+}

@@ -1,0 +1,7 @@
+{
+  "name": "a5os-state",
+  "version": "1.0.0",
+  "description": "Shows in the top bar when a session is working, needs you or is done",
+  "author": { "name": "A5OS" },
+  "hooks": "./hooks/claude.json"
+}

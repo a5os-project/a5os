@@ -1,0 +1,43 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] || [ "$1" = triggered ] || [ "$1" = abort-remove ]; then
+    /usr/bin/python3 -I /usr/share/a5os/settings.py configure
+    /usr/bin/python3 -I /usr/share/a5os/dock.py verify
+fi
+if [ "$1" = configure ] || [ "$1" = abort-remove ]; then
+    # Install the GRUB override before os-release changes the name it reads.
+    /usr/bin/python3 -I /usr/share/a5os/grub-menu.py configure
+fi
+if [ "$1" = configure ] || [ "$1" = triggered ] || [ "$1" = abort-remove ]; then
+    /usr/bin/python3 -I /usr/share/a5os/identity.py configure
+    /usr/bin/python3 -I /usr/share/a5os/splash.py configure
+fi
+if [ "$1" = abort-remove ]; then
+    /usr/bin/python3 -I /usr/share/a5os/updates.py upgrade
+fi
+if [ "$1" = configure ]; then
+    if [ -n "${2:-}" ]; then
+        /usr/bin/python3 -I /usr/share/a5os/updates.py upgrade
+    else
+        /usr/bin/python3 -I /usr/share/a5os/updates.py configure
+    fi
+    # Enable offline too. Keep an administrator's disabled timer disabled.
+    if deb-systemd-helper --quiet was-enabled a5os-updates.timer; then
+        deb-systemd-helper enable a5os-updates.timer >/dev/null
+    else
+        deb-systemd-helper update-state a5os-updates.timer >/dev/null
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        deb-systemd-invoke start a5os-updates.timer >/dev/null || true
+    fi
+    update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/a5os-ghostty 100 \
+        --slave /usr/share/man/man1/x-terminal-emulator.1.gz x-terminal-emulator.1.gz /usr/share/man/man1/ghostty.1.gz
+    dpkg-trigger --no-await update-initramfs
+
+    config=/etc/xdg/fastfetch/config.jsonc
+    if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        mkdir -p /etc/xdg/fastfetch
+        ln -s /usr/share/fastfetch/presets/a5os.jsonc "$config"
+    fi
+fi

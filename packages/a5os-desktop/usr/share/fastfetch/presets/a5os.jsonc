@@ -1,0 +1,113 @@
+{
+  "logo": {
+    "type": "data",
+    "position": "left",
+    "padding": {
+      "left": 1,
+      "right": 4,
+      "top": 0
+    },
+    "color": {
+      "1": "38;2;255;220;145",
+      "2": "38;2;255;176;98",
+      "3": "38;2;255;134;94",
+      "4": "38;2;255;101;124",
+      "5": "38;2;210;126;204",
+      "6": "38;2;155;147;255",
+      "7": "38;2;129;191;250",
+      "8": "38;2;255;245;236",
+      "9": "38;2;255;149;102"
+    },
+    "source": "$7     ˚         $1▄▄████▄▄        $7✦\n$6        ·    $1▄██████████▄\n$5  ✦         $2██████████████    $6·\n$4       ─── $3▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ $4───\n$4  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n$8            ▄█▄ $9████████\n$8           ▄█ █▄ $9█▄▄▄▄▄\n$8          ▄█   █▄ $9▀▀▀▀██\n$8         ▄█     █▄ $9▀▀▀▀▀\n\n$5  ━━━━━━━━  ▀▀▀▀▀▀▀▀▀▀▀▀  ━━━━━━━\n$6      ───   ━━━━━━━━━━   ───\n$7          ──  ━━━━━━  ──\n$7                ━━"
+  },
+  "display": {
+    "separator": "  ",
+    "size": {
+      "ndigits": 1
+    },
+    "percent": {
+      "type": [
+        "num",
+        "bar"
+      ]
+    },
+    "bar": {
+      "width": 10,
+      "char": {
+        "elapsed": "▰",
+        "total": "▱"
+      },
+      "border": {
+        "left": "",
+        "right": ""
+      },
+      "color": {
+        "elapsed": "38;2;155;147;255",
+        "total": "38;2;70;71;90"
+      }
+    }
+  },
+  "modules": [
+    "break",
+    {
+      "type": "os",
+      "key": "System   ",
+      "keyColor": "38;2;255;220;145",
+      "format": "A5OS {#38;2;255;220;145}Horizon{#}  {#38;2;145;149;171}·  {arch}{#}"
+    },
+    {
+      "type": "kernel",
+      "key": "Kernel   ",
+      "keyColor": "38;2;255;220;145"
+    },
+    {
+      "type": "uptime",
+      "key": "Uptime   ",
+      "keyColor": "38;2;255;220;145"
+    },
+    "break",
+    {
+      "type": "de",
+      "key": "Desktop  ",
+      "keyColor": "38;2;255;134;94"
+    },
+    {
+      "type": "terminal",
+      "key": "Terminal ",
+      "keyColor": "38;2;255;134;94",
+      "format": "{pretty-name}"
+    },
+    {
+      "type": "shell",
+      "key": "Shell    ",
+      "keyColor": "38;2;255;134;94"
+    },
+    "break",
+    {
+      "type": "cpu",
+      "key": "CPU      ",
+      "keyColor": "38;2;129;191;250",
+      "format": "{name}"
+    },
+    {
+      "type": "gpu",
+      "key": "GPU      ",
+      "keyColor": "38;2;129;191;250",
+      "format": "{vendor} {name}"
+    },
+    "break",
+    {
+      "type": "memory",
+      "key": "Memory   ",
+      "keyColor": "38;2;155;147;255",
+      "format": "{percentage-bar}  {percentage}  {used}"
+    },
+    {
+      "type": "disk",
+      "key": "Storage  ",
+      "keyColor": "38;2;155;147;255",
+      "format": "{size-percentage-bar}  {size-percentage}  {size-used}",
+      "folders": "/"
+    }
+  ]
+}

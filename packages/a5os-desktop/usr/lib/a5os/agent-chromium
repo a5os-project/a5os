@@ -1,0 +1,15 @@
+#!/bin/sh
+# Playwright uses fd 3 and 4 for its private pipe. Carry it across the
+# sandbox on stdin/stdout, without exposing a debugging port.
+set -eu
+# Flatpak mounts this app's data directory from HOME even without home access.
+# A private one keeps the person's own Chromium profile out of the sandbox.
+export HOME="${A5OS_BROWSER_HOME:?}"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
+for arg in "$@"; do
+    if [ "$arg" = --remote-debugging-pipe ]; then
+        exec /usr/bin/flatpak run --system --nofilesystem=home --command=sh org.chromium.Chromium//stable \
+            -c 'exec /app/bin/chromium "$@" 3<&0 4>&1 </dev/null >&2' chromium "$@" <&3 >&4
+    fi
+done
+exec /usr/bin/flatpak run --system --nofilesystem=home org.chromium.Chromium//stable "$@"

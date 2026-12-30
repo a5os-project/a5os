@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Build the A5OS installer image from Debian packages and a directory of A5OS
+# packages. Run as an ordinary user. Everything is written below OUTPUT.
+set -euo pipefail
+umask 022
+usage() {
+    cat >&2 <<'HELP'
+Usage: build --debs DIRECTORY --output DIRECTORY [--test [--record-problems]] [STAGE...]
+Stages, all by default and in this order:
+  tools    pinned builder container
+  wizard   installer executable, compiled against Debian's libraries
+  console  offline live system          (can run alongside desktop)
+  desktop  complete installed system    (can run alongside console)
+  finish   only by name: repeat the last steps of a desktop that failed there
+  pack     compressed desktop with its checksums
+  media    boot files, console image, manifests and licenses
+  iso      test ISO in OUTPUT, only with --test
+--test marks the image as a test build. The release command refuses it.
+--record-problems lists provenance problems on a test medium and continues.
+HELP
+    exit 2
+}
+here=$(dirname "$(realpath "$0")")
+set -a
+# shellcheck source=inputs.env
+. "$here/inputs.env"
+set +a
+# Any change to the container's inputs gives it a new name.
+image=localhost/a5os-image-builder:$A5OS_SNAPSHOT-$(cd "$here" && cat Containerfile inputs.env sources verify-pins | sha256sum | cut -c1-12)
+if [[ $# == 1 && $1 == --image-name ]]; then
+    echo "$image"
+    exit
+fi
+debs='' out='' test=false record=false stages=()
+while (( $# )); do
+    case $1 in
+        --debs) debs=$(realpath -e "${2:?}"); shift 2 ;;
+        --output) out=$(realpath -m "${2:?}"); shift 2 ;;
+        --test) test=true; shift ;;
+        --record-problems) record=true; shift ;;
+        tools|wizard|console|desktop|finish|pack|media|iso) stages+=("$1"); shift ;;
+        *) usage ;;
+    esac
+done
+[[ -n $debs && -n $out ]] || usage
+if $record && ! $test; then usage; fi
+(( EUID != 0 )) || { echo 'Build as an ordinary user with rootless Podman.' >&2; exit 1; }
+if (( ! ${#stages[@]} )); then
+    stages=(tools wizard console desktop pack media)
+    if $test; then stages+=(iso); fi
+fi
+repo=$(realpath "$here/../..")
+[[ $out != "$repo"/* || $out == "$repo"/dist/* ]] || { echo 'Keep build output outside the source tree.' >&2; exit 1; }
+cache=${A5OS_IMAGE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/a5os-image}
+cargo=${A5OS_IMAGE_CARGO:-$cache/cargo}
+mkdir -p "$out" "$cache/apt" "$cargo"
+environment=(--env "A5OS_IMAGE_TEST=$test" --env "A5OS_IMAGE_RECORD=$record")
+while IFS='=' read -r name _; do
+    environment+=(--env "$name")
+done < <(grep -E '^[A-Z0-9_]+=' "$here/inputs.env")
+
+# Root in this container is the calling user's subordinate root. The extra
+# capabilities only cover its own namespaces: mounts for the chroots, and a
+# loopback device for the sandbox around Flatpak's installation hooks.
+# The host's devices are not passed through.
+builder() {
+    podman run --rm --init --memory="${A5OS_IMAGE_MEMORY:-7g}" --cpus="${A5OS_IMAGE_CPUS:-8}" --pids-limit=4096 \
+        --cap-add=SYS_ADMIN,NET_ADMIN --security-opt=seccomp=unconfined --security-opt=unmask=ALL --security-opt=label=disable \
+        --security-opt=apparmor=unconfined "${environment[@]}" \
+        -v "$out:/work" -v "$cache:/cache" -v "$cargo:/cargo" -v "$repo:/source:ro" -v "$here:/work/image:ro" -v "$debs:/debs:ro" \
+        "$@"
+}
+
+for stage in "${stages[@]}"; do
+    echo "== $stage"
+    # NVIDIA's own packages, each checked against its pin. They go on the
+    # medium for computers with such a card, never into the desktop itself.
+    if [[ $stage == desktop || $stage == finish ]] && compgen -G "$debs/a5os-nvidia_*.deb" >/dev/null; then
+        mkdir -p "$cache/nvidia"
+        A5OS_NVIDIA_CACHE=$cache/nvidia "$repo/packages/nvidia/fetch" >/dev/null
+    fi
+    case $stage in
+        tools)
+            podman image exists "$image" || podman build --memory=6g -t "$image" \
+                --build-arg A5OS_BASE_IMAGE --build-arg A5OS_SNAPSHOT --build-arg A5OS_SECURITY_SNAPSHOT \
+                --build-arg A5OS_INRELEASE_FORKY --build-arg A5OS_INRELEASE_UPDATES \
+                --build-arg A5OS_INRELEASE_SECURITY "$here"
+            ;;
+        wizard)
+            builder --env CARGO_HOME=/cargo "$image" cargo build --release --locked --bins --examples \
+                --manifest-path /source/installer/Cargo.toml --target-dir /work/target
+            ;;
+        console|desktop) builder "$image" /work/image/build-root "$stage" ;;
+        finish) builder "$image" /work/image/finish-root ;;
+        pack) A5OS_PACK_TOOLS=$image "$here/../pack-desktop.sh" "$out/roots/desktop" "$out/packed" "$out/target" ;;
+        media) builder "$image" /work/image/build-media ;;
+        iso)
+            $test || { echo 'Use installer/release.py for release media.' >&2; exit 1; }
+            builder "$image" python3 -I /source/installer/release.py --test-iso /work/a5os-test.iso /work/media
+            ;;
+    esac
+done

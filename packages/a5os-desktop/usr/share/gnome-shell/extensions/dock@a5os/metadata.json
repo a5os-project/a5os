@@ -1,0 +1,7 @@
+{
+  "uuid": "dock@a5os",
+  "name": "A5OS Dock",
+  "description": "Place the A5OS dock on the primary display and connect it to GNOME's windows and workspaces.",
+  "shell-version": ["51"],
+  "version": 1
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <mask id="tile"><rect fill="#fff" x="10" y="10" width="108" height="108" rx="30"/></mask>
+  <g mask="url(#tile)">
+    <rect width="128" height="128" fill="#cd5536"/>
+    <rect x="21" y="31" width="86" height="50" rx="9" fill="#ffebce"/>
+    <path fill="#ffa36c" d="M10 60Q10 46 24 46H55Q61 46 66 41L74 33Q80 27 87 27H103Q118 27 118 43V120H10Z"/>
+  </g>
+  <path fill="#fff3d9" d="M44 78a20 20 0 0 1 40 0Z"/>
+  <rect x="34" y="83" width="60" height="6" rx="3" fill="#983d23"/>
+</svg>

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Every A5OS subscription includes Lumen. It can upgrade independently
+# even when the new desktop needs a package the old source filters out.
+if [ "$1" = configure ] && [ -f /etc/apt/sources.list.d/a5os.sources ]; then
+    /usr/bin/python3 -I /usr/share/a5os/apt-source.py
+fi

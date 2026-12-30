@@ -1,0 +1,16 @@
+<node><interface name="org.a5os.Actions">
+  <method name="Call"><arg name="request" type="s"/><arg name="client" type="s"/><arg name="action" type="s"/>
+    <arg name="arguments" type="s"/><arg name="result" type="s" direction="out"/></method>
+  <method name="Describe"><arg name="plan" type="s"/><arg name="steps" type="s" direction="out"/></method>
+  <method name="RunReviewed"><arg name="request" type="s"/><arg name="plan" type="s"/>
+    <arg name="results" type="s" direction="out"/></method>
+  <method name="Cancel"><arg name="request" type="s"/></method>
+  <method name="ListGrants"><arg name="grants" type="a(sssx)" direction="out"/></method>
+  <method name="Revoke"><arg name="grant" type="s"/></method>
+  <method name="RevokeAll"><arg name="client" type="s"/></method>
+  <method name="ListChanges"><arg name="changes" type="a(sssxs)" direction="out"/></method>
+  <method name="Undo"><arg name="change" type="s"/></method>
+  <signal name="GrantsChanged"/>
+  <signal name="ChangesChanged"/>
+  <signal name="Progress"><arg name="request" type="s"/><arg name="step" type="u"/><arg name="state" type="s"/></signal>
+</interface></node>

@@ -1,0 +1,7 @@
+{
+  "uuid": "calendar@a5os",
+  "name": "A5OS Notifications",
+  "description": "Show floating notifications from the clock. Right-click to open Calendar.",
+  "shell-version": ["51"],
+  "version": 3
+}

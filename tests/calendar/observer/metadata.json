@@ -1,0 +1,7 @@
+{
+  "uuid": "calendar-test@local",
+  "name": "Calendar test",
+  "description": "Isolated shell fixture for the calendar and message tray",
+  "session-modes": ["user", "unlock-dialog"],
+  "shell-version": ["51"]
+}

@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+"""Write packages/nvidia/files from NVIDIA's signed repository index.
+
+NVIDIA signs the index with the key in archive-key.asc. A pin is only written
+after that signature and the index checksum match. --check confirms that the
+current pins are still what NVIDIA signed. Downloads no packages.
+"""
+import argparse
+import gzip
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+HERE = Path(__file__).resolve().parent
+FILES = HERE / 'files'
+SITE = 'https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/'
+KEY = '02182E60104FCDC26EAE1B8597A5D4CB8793F200'
+# The vendor's nvidia-smi package is empty. The executable ships in
+# nvidia-driver-cuda. Keep Settings and the monitoring tool on the same
+# driver revision, even on offline installs without recommended packages.
+ROOTS = ('nvidia-driver', 'nvidia-driver-cuda', 'nvidia-settings', 'libcuda1', 'libnvcuvid1', 'libnvidia-encode1')
+DEBIAN = {'dkms'}
+
+
+def fetch(name):
+    with urllib.request.urlopen(SITE + name, timeout=60) as reply:
+        if not reply.url.startswith('https://'):
+            sys.exit('Refusing an unencrypted redirect')
+        return reply.read()
+
+
+def signed_index():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        gpg = ['gpg', '--homedir', tmp, '--batch', '--quiet']
+        subprocess.run([*gpg, '--output', tmp / 'key.gpg', '--dearmor', HERE / 'archive-key.asc'], check=True)
+        shown = subprocess.check_output([*gpg, '--with-colons', '--show-keys', tmp / 'key.gpg'], text=True)
+        if shown.count('\npub:') + shown.startswith('pub:') != 1 or f':{KEY}:' not in shown:
+            sys.exit('archive-key.asc does not hold exactly the expected key')
+        for name in ('Release', 'Release.gpg'):
+            (tmp / name).write_bytes(fetch(name))
+        subprocess.run(['gpgv', '--quiet', '--keyring', tmp / 'key.gpg', tmp / 'Release.gpg', tmp / 'Release'],
+                       check=True, stderr=subprocess.PIPE)
+        release = (tmp / 'Release').read_text()
+    index = fetch('Packages.gz')
+    sums = re.search(r'^SHA256:\n((?: .*\n?)+)', release, re.M)[1]
+    if not re.search(rf'^ {hashlib.sha256(index).hexdigest()} +\d+ Packages\.gz$', sums, re.M):
+        sys.exit('The package index does not match its signature')
+    return [dict(re.findall(r'^([A-Za-z0-9-]+): (.*)$', record, re.M))
+            for record in gzip.decompress(index).decode().split('\n\n') if record.strip()]
+
+
+def newer(first, second):
+    return subprocess.run(['dpkg', '--compare-versions', first, 'gt', second], check=False).returncode == 0
+
+
+def select(records, version):
+    available = {}
+    for record in records:
+        if record['Architecture'] in ('amd64', 'all') and record['Package'] not in DEBIAN:
+            available.setdefault(record['Package'], []).append(record)
+    chosen, wanted = {}, list(ROOTS)
+    while wanted:
+        name = wanted.pop()
+        if name in chosen or name not in available:
+            continue  # Debian supplies everything that is not in this index.
+        exact = [record for record in available[name] if record['Version'] == version]
+        # A few libraries have their own versions. Take the newest of those.
+        best = exact[0] if exact else available[name][0]
+        for record in [] if exact else available[name]:
+            if newer(record['Version'], best['Version']):
+                best = record
+        chosen[name] = best
+        relations = ','.join(best.get(field, '') for field in ('Depends', 'Pre-Depends'))
+        wanted += re.findall(r'(?:^|,)\s*([a-z0-9][a-z0-9.+-]+)', relations)
+    if any(chosen[name]['Version'] != version for name in ROOTS):
+        sys.exit(f'NVIDIA does not offer every package of {version}')
+    return [' '.join((record['SHA256'], name, record['Version'], record['Architecture'],
+                      SITE + record['Filename'].removeprefix('./'))) for name, record in sorted(chosen.items())]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--check', action='store_true')
+    options = parser.parse_args()
+    version = (HERE / 'VERSION').read_text().strip().partition('+a5os')[0]
+    lines = FILES.read_text().splitlines()
+    pins = [line for line in lines if line and not line.startswith('#')]
+    current = select(signed_index(), version)
+    if options.check:
+        if pins != current:
+            sys.exit('packages/nvidia/files does not match NVIDIA’s signed index')
+        print(f'All {len(pins)} pins match NVIDIA’s signed index.')
+        return
+    FILES.write_text('\n'.join([line for line in lines if line.startswith('#')] + current) + '\n')
+    print(f'Pinned {len(current)} packages of NVIDIA {version}.')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,411 @@
+#!/usr/bin/python3 -I
+"""Build and review the private GNOME Shell 51 session overlays."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+SHELL = "/usr/lib/gnome-shell/libshell-51.so"
+ROOT = "/org/gnome/shell"
+NOTICE_TEMPLATE = "// GNOME Shell, GPL-2.0-or-later. Modified by A5OS on {} for greetd.\n"
+NOTICE = NOTICE_TEMPLATE.format("2026-12-27")
+# Reviewed Debian 51.0-4+b1 interfaces. A module can list several digests, so a
+# Debian update can be accepted before it ships. Builds refuse unknown
+# revisions. On an installed system the session launcher answers one by loading
+# the complete reviewed lock stack from FROZEN as well.
+#
+# Compared with Ubuntu 51.0-2ubuntu3, which this overlay was written for:
+# misc/signals.js, misc/loginManager.js, ui/dateMenu.js  Identical.
+# gdm/userVerifier.js  Drops Ubuntu's authd broker and its message routing. Only
+#   MessageType is used here. PamPrompt replaces the one place that would create
+#   a ShellUserVerifier, so none of the changed code runs in this session.
+# gdm/authPrompt.js  Drops authd's step handling. Every member PamPrompt and
+#   PamVerifier rely on is the same. An answer typed before a question no longer
+#   sets VERIFICATION_IN_PROGRESS, but PamVerifier asks in the same call that
+#   resets the prompt, so no answer can arrive in between.
+# ui/unlockDialog.js  Tracks the chosen mechanism itself. PamVerifier offers
+#   none, so that menu stays empty and hidden.
+# ui/screenShield.js  Drops the login background and Ubuntu's separate setting
+#   for locking on suspend. See the suspend edit in overlays().
+# misc/systemActions.js  Drops the LightDM fallback. Locking now also asks
+#   LoginManager.canLock(), which the overlay answers without GDM.
+# ui/main.js, ui/background.js  Drop theme, icon, sound and color hooks. The
+#   shield is created under the same condition and the wallpaper edits match.
+# ui/layout.js  Optional, like the background and the date menu. Debian ships it
+#   as GNOME released it in 51.0. Ubuntu had a setting that did the same.
+# New since then are the suspend lock, the rule that a lock request always wins,
+# the limit on disable-lock-screen and the removal of the last calls to GDM. GNOME
+# 51.0 and Ubuntu's version lose lock requests too. The other edits make the same changes on both versions, and whatever
+# else differs between the two overlays is the upstream difference.
+REVIEWED = json.loads(Path(__file__).with_name("reviewed.json").read_text())
+# Reviewed modules the lock screen relies on without replacing them.
+FROZEN = sorted(REVIEWED["resources"].keys() - REVIEWED["overlays"].keys())
+
+
+def source(path, shell=SHELL, digest=None):
+    data = subprocess.check_output(
+        ["/usr/bin/gresource", "--section", "shell_js_resources", "extract", shell, f"{ROOT}/{path}"])
+    if hashlib.sha256(data).hexdigest() not in ([digest] if digest else REVIEWED["resources"][path]):
+        raise SystemExit(f"Unsupported GNOME Shell resource {path}")
+    return data.decode()
+
+
+def replace_block(text, start, end, value):
+    if text.count(start) != 1:
+        raise SystemExit("Unexpected GNOME Shell interface")
+    pos = text.index(start)
+    return text[:pos] + value + text[text.index(end, pos):]
+
+
+def overlays(shell=SHELL):
+    modules = {path: source(path, shell) for path in REVIEWED["resources"]}
+    login = replace_block(modules["misc/loginManager.js"], "function versionCompare(",
+                          "let _loginManager =", """
+export function canLock() { return haveSystemd(); }
+export async function registerSessionWithGDM() {}
+export async function registerDisplayWithGDM() {}
+
+""")
+    # Single-page dialog. Remove the GDM client and the clock's swipe,
+    # scroll and key controllers. The native entry receives the first key.
+    dialog = replace_block(modules["ui/unlockDialog.js"], "        this._gdmClient = new",
+                           "        const clickGesture =", "")
+    dialog = replace_block(dialog, "        this._promptBox.hide();", "        this.allowCancel =",
+                           "        this._stack.add_child(this._promptBox);\n")
+    dialog = replace_block(dialog, "    _onKeyPress() {", "    _selectAuthMechanism(", "")
+    dialog = replace_block(dialog, "        this._clock.selectAuthHint(", "\n", "")
+    dialog = replace_block(dialog, "new AuthPrompt.AuthPrompt(this._gdmClient,",
+                           "AuthPrompt.AuthPromptMode.UNLOCK_ONLY", "new PamPrompt(null, ")
+    dialog = replace_block(dialog, "    _maybeDestroyAuthPrompt() {", "    _onReset(",
+                           """    _showPrompt() {
+        this._ensureAuthPrompt();
+    }
+
+    _fail() {
+        this.emit('failed');
+    }
+
+""")
+    dialog = replace_block(dialog, "    _swipeBegin(", "    _otherUserClicked()", "")
+    dialog = replace_block(dialog, "        this._otherUserButton.visible =",
+                           "\n    }", "        this._otherUserButton.visible = false;")
+    # The button is hidden above. Leave no way to reach GDM behind it either.
+    dialog = replace_block(dialog, "        this._authPrompt.connect('destroy', () => Gdm.", "\n", "")
+    dialog = replace_block(dialog, "import Gdm from", "\n", "")
+    dialog = replace_block(dialog, "        this._isModal = true;", "\n",
+                           """        this._isModal = true;
+        this.connect('key-focus-in', () => this._showPrompt());
+        this._showPrompt();""")
+    # The opaque shield remains in place. Only the wallpaper actor underneath
+    # the prompt is visible through this tint, never windows or a screen capture.
+    dialog = replace_block(dialog, "            effect: new Shell.BlurEffect(", "\n", "")
+    dialog = replace_block(dialog, "        this._backgroundGroup.add_child(widget);",
+                           "\n    }", """        this._backgroundGroup.add_child(widget);
+        this._backgroundGroup.add_child(new St.Widget({
+            x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
+            style: 'background-color: rgba(4, 6, 12, 0.39);',
+        }));""")
+    dialog = "import {PamPrompt} from 'file:///usr/lib/a5os-greeter/unlock.js';\n" + dialog
+    # GNOME 51.0 starts two transitions on the same actor. The second
+    # cancels the first one's completion, leaving the next lock in HIDING.
+    # Keep the greeter's transition. Desktop unlock already animates in
+    # _continueDeactivate, so finish the hide there after the dialog is gone.
+    shield = replace_block(modules["ui/screenShield.js"],
+                           "        this._lockDialogGroup.remove_all_transitions();\n\n", "\n\n",
+                           """        this._lockDialogGroup.remove_all_transitions();
+        if (!this._isGreeter) {
+            this._showPointer();
+            // Ask logind for time before sleep from here on, not only after the
+            // animation, so that sleep waits until the next lock is drawn.
+            this._setActive(false);
+            return;
+        }""")
+    shield = replace_block(shield, "\n            duration: Overview.ANIMATION_TIME,", "\n            mode:",
+                           "\n            duration: animate ? Overview.ANIMATION_TIME : 0,")
+    # Either the slide or the reduced-motion fade can run on the next lock.
+    # Clear both properties while the parent is hidden.
+    shield = replace_block(shield, "        this.actor.hide();", "\n", """        this.actor.hide();
+        this._hideLockScreenComplete();
+        this._lockDialogGroup.translation_y = 0;
+        this._lockDialogGroup.opacity = 255;""")
+    # A request to lock always wins. In GNOME 51.0 it is lost while an unlock is
+    # running: the shield still counts as shown, so nothing is drawn again, and
+    # the end of the animation then marks the session as unlocked. The animation
+    # lasts 250 ms, or as long as the display draws nothing. Finish the exit
+    # before anything uses the shield again. These two methods are the only ways
+    # in, for a lock, the idle timer and the ScreenSaver interface.
+    for method in ("_becomeModal() {", "activate(animate) {"):
+        shield = replace_block(shield, f"    {method}", "\n", f"    {method}\n        this._finishExit();")
+    shield = replace_block(shield, "    lock(animate) {", "\n", """    _finishExit() {
+        if (this._lockScreenState !== MessageTray.State.HIDING || this._isGreeter)
+            return;
+        // Transitions that are removed do not run their completion.
+        this._lockDialogGroup.remove_all_transitions();
+        this._completeDeactivate();
+    }
+
+    // Any program of this account can set the key. It counts only when an
+    // administrator has locked it in dconf.
+    _lockForbidden() {
+        return this._lockSettings.get_boolean(DISABLE_LOCK_KEY) &&
+            !this._lockSettings.is_writable(DISABLE_LOCK_KEY);
+    }
+
+    _isCovered() {
+        return this._isLocked && this._dialog && this._grab && this.actor.visible &&
+            Main.sessionMode.currentMode === 'unlock-dialog' &&
+            [MessageTray.State.SHOWING, MessageTray.State.SHOWN].includes(this._lockScreenState);
+    }
+
+    lock(animate) {
+        let required = true;
+        try {
+            // This also ends a password check that has not answered yet. Its
+            // success would otherwise unlock after the request.
+            this._finishExit();
+            this._dialog?.cancel();
+            required = this._lock(animate);
+        } catch (e) {
+            logError(e, 'Failed to lock the screen');
+        }
+        if (required && !this._isCovered())
+            this._endSession('GNOME Shell could not lock the screen.');
+    }
+
+    // Return to sign-in rather than leave a desktop open that should be locked.
+    // The session launcher shows the reason.
+    _endSession(reason) {
+        try {
+            GLib.file_set_contents(`${GLib.get_user_runtime_dir()}/a5os-greeter/refused`, reason);
+            Gio.DBus.session.call_sync(
+                'org.freedesktop.systemd1', '/org/freedesktop/systemd1',
+                'org.freedesktop.systemd1.Manager', 'StartUnit',
+                GLib.Variant.new('(ss)', ['gnome-session-shutdown.target', 'replace-irreversibly']),
+                null, Gio.DBusCallFlags.NONE, 2000, null);
+        } catch (e) {
+            logError(e, 'Failed to end the session');
+        }
+        global.context.terminate_with_error(
+            new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED, reason));
+    }
+
+    // Returns whether the session has to be locked now.
+    _lock(animate) {""")
+    shield = replace_block(shield, "        if (this._lockSettings.get_boolean(DISABLE_LOCK_KEY)) {", "\n        }", """        if (this._lockForbidden()) {
+            log('Screen lock is locked down, not locking');
+            return false;""")
+    shield = replace_block(shield, "            : user.password_mode !== AccountsService.UserPasswordMode.NONE;\n"
+                           "        this._setLocked(lock);", "\n    }", """            : user.password_mode !== AccountsService.UserPasswordMode.NONE;
+        this._setLocked(lock);
+        return lock;""")
+    shield = replace_block(shield, "        const lockLocked = this._lockSettings", "\n",
+                           "        const lockLocked = this._lockForbidden();")
+    # Both functions emit signals half way. A handler that locks must not have its
+    # lock taken down again, or reported as unlocked, by the remaining lines.
+    shield = replace_block(shield, "        this._hideLockScreen(animate);", "\n", """        this._hideLockScreen(animate);
+        if (this._isCovered())
+            return;""")
+    shield = replace_block(shield, "        if (this._dialog && !this._isGreeter)", "\n", """        if (this._isCovered())
+            return;
+
+        if (this._dialog && !this._isGreeter)""")
+    shield = replace_block(shield, "            this._loginSession.SetLockedHintAsync(locked)", ".catch",
+                           "            this._loginSession.SetLockedHintAsync(this._isLocked)")
+    # A lock before logind answers could not report itself. Without the session
+    # proxy, logind's requests would never arrive.
+    shield = replace_block(shield, "        this._loginSession = await this._loginManager.getCurrentSessionProxy();", "\n",
+                           """        this._loginSession = await this._loginManager.getCurrentSessionProxy();
+        if (!this._loginSession) {
+            this._endSession('GNOME Shell could not reach its login session.');
+            return;
+        }
+        if (this._isLocked)
+            this._setLocked(true);""")
+    # The session launcher repeats lock requests until Shell hears them itself.
+    shield = replace_block(shield, "        this._loginSession.connect('g-properties-changed',", "\n", """        try {
+            GLib.file_set_contents(`${GLib.get_user_runtime_dir()}/a5os-greeter/listening`, '');
+        } catch {
+            // Without the launcher, as in tests, nobody reads it.
+        }
+        this._loginSession.connect('g-properties-changed',""")
+    # A manual lock fades to black after a pause. Someone can have unlocked by
+    # then, and a black desktop would pass for a locked one.
+    shield = replace_block(shield, "                this._activateFade(this._shortLightbox, MANUAL_FADE_TIME);", "\n",
+                           """                if (this._lockScreenState === MessageTray.State.SHOWN)
+                    this._activateFade(this._shortLightbox, MANUAL_FADE_TIME);""")
+    # Debian locks on suspend only while lock-enabled is on. Ubuntu had its own
+    # setting for suspend, on by default. Settings offers lock-enabled as "Lock
+    # After Screen Blanks", so turning that off must not leave a suspended
+    # computer open.
+    shield = replace_block(shield, "        const lockEnabled = this._settings", "\n",
+                           "        const lockEnabled = true;")
+    shield = replace_block(shield, "            if (this._settings.get_boolean(LOCK_ENABLED_KEY))\n"
+                           "                this.lock(true);", "\n        } else {",
+                           "            this.lock(true);")
+    # Waking is a lock request of its own. A password can have been typed or sent
+    # after logind announced sleep, when Shell no longer delays it.
+    shield = replace_block(shield, "            this._wakeUpScreen();\n        }\n    }\n\n    _onStatusChanged", "\n        }\n    }\n\n    _onStatusChanged",
+                           "            this.lock(false);\n            this._wakeUpScreen();")
+    actions = replace_block(modules["misc/systemActions.js"], "        const allowSwitch =",
+                            "\n", "        const allowSwitch = false;")
+    actions = replace_block(actions, "        const allowLockScreen =", "\n",
+                            "        const allowLockScreen = !this._lockdownSettings.get_boolean(DISABLE_LOCK_SCREEN_KEY) ||\n"
+                            "            this._lockdownSettings.is_writable(DISABLE_LOCK_SCREEN_KEY);")
+    actions = replace_block(actions, "        Clutter.threads_add_repaint_func(Clutter.RepaintFlags.POST_PAINT, () => {\n"
+                            "            Gdm.goto_login_session_sync(null);", "    }\n\n    activateLogout()", "")
+    result = {
+        "misc/loginManager.js": NOTICE + login,
+        "ui/unlockDialog.js": NOTICE_TEMPLATE.format("2026-12-29") + dialog,
+        "ui/screenShield.js": NOTICE_TEMPLATE.format("2026-12-30") + shield,
+        "misc/systemActions.js": NOTICE_TEMPLATE.format("2026-12-30") + actions,
+    }
+    if {k: hashlib.sha256(v.encode()).hexdigest() for k, v in result.items()} != REVIEWED["overlays"]:
+        raise SystemExit("Generated A5OS Shell overlays differ from reviewed files")
+    return result
+
+
+def wallpaper(shell=SHELL):
+    reviewed = REVIEWED["wallpaper"]
+    module = source("ui/background.js", shell, reviewed["resource"])
+    helper = Path(__file__).with_name("wallpaper.js").read_text()
+    module = replace_block(module, "    updateResolution() {", "        if (this._animation)", """    updateResolution() {
+        if (this._horizon && !this._horizon.equal(
+            horizonTexture(this._file, this._style, this._layoutManager.monitors)))
+            this._emitChangedSignal();
+""")
+    # Glycin's synchronous calls block Mutter even though the file was
+    # opened asynchronously. A cancelled decode must never refill the cache.
+    module = replace_block(module, "        const image = loader.load();", "        const width =", """        const image = await loader.load_async(cancellable);
+        const frame = await image.next_frame_async(cancellable);
+        cancellable.set_error_if_cancelled();
+
+""")
+    module = replace_block(module, "        this._backgrounds = [];", "\n", """        this._backgrounds = [];
+        if (settingsSchema === BACKGROUND_SCHEMA && !this._overrideImage)
+            this._horizonPair = new HorizonPair();""")
+    module = replace_block(module, "            const background = new Background({", "\n", """            this._horizonPair?.select(this._settings, style, this._layoutManager.monitors);
+            const background = new Background({
+                horizonPair: this._horizonPair,""")
+    module = replace_block(module, "            style: null,", "\n", """            style: null,
+            horizonPair: null,""")
+    module = replace_block(module, "        this._style = params.style;", "\n", """        this._style = params.style;
+        this._horizonPair = params.horizonPair;
+        this._horizon = this._horizonPair && this._file &&
+            horizonTexture(this._file, this._style, params.layoutManager.monitors);""")
+    module = replace_block(module, "        this._backgrounds = null;", "\n", """        this._horizonPair?.destroy();
+        this._backgrounds = null;""")
+    module = replace_block(module, "        this._interfaceSettings.connectObject(`changed::${COLOR_SCHEME_KEY}`",
+                           "        this._load();", """        this._interfaceSettings.connectObject(`changed::${COLOR_SCHEME_KEY}`, () => {
+            const dark = this._interfaceSettings.get_enum(COLOR_SCHEME_KEY) ===
+                GDesktopEnums.ColorScheme.PREFER_DARK;
+            const uri = this._settings.get_string(dark ? PICTURE_URI_DARK_KEY : PICTURE_URI_KEY);
+            if (this._file && !this._file.equal(Gio.File.new_for_commandline_arg(uri))) {
+                this._schemeChange = true;
+                this._emitChangedSignal();
+            }
+        }, this);
+
+""")
+    module = replace_block(module, "            duration: FADE_ANIMATION_TIME,", "\n",
+                           "            duration: oldBackgroundActor.content.background._schemeChange ? 180 : FADE_ANIMATION_TIME,")
+    module = replace_block(module, "            const {texture, colorState} = await cache.load(file,",
+                           "            this.set_texture(", """            if (this._horizon && !this._horizon.equal(file))
+                this._watchFile(this._horizon);
+            const entry = await this._horizonPair?.load(file);
+            if (this._cancellable.is_cancelled())
+                return;
+            const {texture, colorState} = entry ?? await cache.load(file, this._cancellable);
+""")
+    result = NOTICE_TEMPLATE.format("2026-12-29") + module + "\n" + helper + """
+Gio._promisify(Glycin.Loader.prototype, 'load_async');
+Gio._promisify(Glycin.Image.prototype, 'next_frame_async');
+"""
+    if hashlib.sha256(result.encode()).hexdigest() != reviewed["overlay"]:
+        raise SystemExit("Generated wallpaper overlay differs from reviewed file")
+    return result
+
+
+def date_menu(shell=SHELL):
+    reviewed = REVIEWED["date_menu"]
+    module = source("ui/dateMenu.js", shell, reviewed["resource"])
+    # The calendar server activates Evolution even for a hidden, empty agenda.
+    # Let the normal session update replace it on lock and respect privacy.
+    module = replace_block(module, "        if (showEvents)", "\n",
+                           "        if (showEvents && this.menu.isOpen && this._calendar.get_parent().visible)")
+    module = replace_block(module, "            // Whenever the menu is opened, select today",
+                           "                const now = new Date();", """            if (isOpen && this._calendar.get_parent().visible) {
+                if (Main.sessionMode.showCalendarEvents &&
+                    this._eventSource instanceof Calendar.EmptyEventSource)
+                    this._setEventSource(this._getEventSource());
+""")
+    result = NOTICE_TEMPLATE.format("2026-12-30") + module
+    if hashlib.sha256(result.encode()).hexdigest() != reviewed["overlay"]:
+        raise SystemExit("Generated date menu overlay differs from reviewed file")
+    return result
+
+
+def layout(shell=SHELL):
+    reviewed = REVIEWED["layout"]
+    module = source("ui/layout.js", shell, reviewed["resource"])
+    # GNOME opens its overview at every sign-in, before any extension can load.
+    # Both places have to agree. The first hides the desktop, the second shows it.
+    module = replace_block(module, "            if (!Main.sessionMode.hasOverview) {", "\n",
+                           "            if (!startsInOverview()) {")
+    module = replace_block(module, "        if (Main.sessionMode.hasOverview) {", "\n",
+                           "        if (startsInOverview()) {")
+    result = NOTICE_TEMPLATE.format("2026-12-29") + module + """
+function startsInOverview() {
+    return Main.sessionMode.hasOverview && Main.sessionMode.currentMode !== 'a5os';
+}
+"""
+    if hashlib.sha256(result.encode()).hexdigest() != reviewed["overlay"]:
+        raise SystemExit("Generated layout overlay differs from reviewed file")
+    return result
+
+
+def prepare(directory):
+    # Build time only. Never write executable JavaScript into a user profile.
+    write(directory, overlays())
+
+
+def freeze(directory):
+    # Unmodified Debian modules, byte for byte as reviewed.
+    write(directory, {path: source(path) for path in FROZEN})
+
+
+def write(directory, modules):
+    for path, data in modules.items():
+        target = directory / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(data)
+
+
+def main():
+    if sys.argv[1:2] == ["--check"] and len(sys.argv) <= 3:
+        overlays(*sys.argv[2:])
+        wallpaper(*sys.argv[2:])
+        date_menu(*sys.argv[2:])
+        layout(*sys.argv[2:])
+        print("Reviewed Shell resources and A5OS overlays verified.")
+        return 0
+    if sys.argv[1:2] == ["--stage"] and len(sys.argv) == 3:
+        prepare(Path(sys.argv[2]))
+        return 0
+    if sys.argv[1:2] == ["--freeze"] and len(sys.argv) == 3:
+        freeze(Path(sys.argv[2]))
+        return 0
+    if sys.argv[1:2] == ["--wallpaper"] and len(sys.argv) == 3:
+        Path(sys.argv[2]).write_text(wallpaper())
+        return 0
+    if sys.argv[1:2] == ["--date-menu"] and len(sys.argv) == 3:
+        Path(sys.argv[2]).write_text(date_menu())
+        return 0
+    if sys.argv[1:2] == ["--layout"] and len(sys.argv) == 3:
+        Path(sys.argv[2]).write_text(layout())
+        return 0
+    raise SystemExit("Usage: session [--check [libshell] | --stage DIRECTORY | --freeze DIRECTORY | --wallpaper FILE | --date-menu FILE | --layout FILE]")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

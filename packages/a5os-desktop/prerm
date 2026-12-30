@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    # Restore the distribution's name before the GRUB override goes away.
+    /usr/bin/python3 -I /usr/share/a5os/identity.py restore
+    /usr/bin/python3 -I /usr/share/a5os/grub-menu.py restore
+    if [ -d /run/systemd/system ]; then
+        deb-systemd-invoke stop a5os-updates.timer >/dev/null || true
+    fi
+    /usr/bin/python3 -I /usr/share/a5os/updates.py remove
+    /usr/bin/python3 -I /usr/share/a5os/settings.py restore
+    update-alternatives --remove x-terminal-emulator /usr/bin/a5os-ghostty
+    /usr/bin/python3 -I /usr/share/a5os/splash.py restore
+    dpkg-trigger --no-await update-initramfs
+
+    config=/etc/xdg/fastfetch/config.jsonc
+    if [ "$(readlink "$config" || true)" = /usr/share/fastfetch/presets/a5os.jsonc ]; then
+        rm "$config"
+        rmdir --ignore-fail-on-non-empty /etc/xdg/fastfetch
+    fi
+fi

@@ -1,0 +1,17 @@
+# Managed by A5OS
+Types: deb
+URIs: https://apt.a5os.dev/debian
+Suites: forky-stable
+Components: main
+Architectures: amd64
+Include: a5os-desktop a5os-harbor a5os-lumen a5os-screen-capture a5os-apps a5os-greeter a5os-session-base a5os-session flow-torrent a5os-sculta xdg-desktop-portal-gnome ghostty a5os-nvidia firmware-nvidia-gsp libcuda1 libcudadebugger1 libegl-nvidia0 libgles-nvidia1 libgles-nvidia2 libglx-nvidia0 libnvcuvid1 libnvidia-allocator1 libnvidia-api1 libnvidia-cfg1 libnvidia-egl-gbm1 libnvidia-egl-wayland21 libnvidia-egl-xcb1 libnvidia-egl-xlib1 libnvidia-eglcore libnvidia-encode1 libnvidia-glcore libnvidia-glvkspirv libnvidia-gpucomp libnvidia-ml1 libnvidia-ngx1 libnvidia-nvvm4 libnvidia-nvvm704 libnvidia-opticalflow1 libnvidia-pkcs11-openssl3 libnvidia-present libnvidia-ptxjitcompiler1 libnvidia-rtcore libnvidia-sandboxutils libnvidia-tileiras libnvidia-vksc-core libnvoptix1 libxnvctrl0 nvidia-driver nvidia-driver-cuda nvidia-driver-libs nvidia-egl-icd nvidia-kernel-open-dkms nvidia-kernel-support nvidia-modprobe nvidia-opencl-icd nvidia-persistenced nvidia-powerd nvidia-settings nvidia-vdpau-driver nvidia-vulkan-icd xserver-xorg-video-nvidia
+Signed-By:
+ -----BEGIN PGP PUBLIC KEY BLOCK-----
+ .
+ mDMEazIGgBYJKwYBBAHaRw8BAQdAYrQIuHXmZBWkfvnirI1SHfJUKEVQsv595mzG
+ xek0wmW0HkE1T1MgVGVzdGluZyBBcmNoaXZlIChIb3Jpem9uKYiWBBMWCgA+FiEE
+ cACMZ7IMlt9HMUMEOlFqvVm4OccFAmsyBoACGwMFCQPCZwAFCwkIBwIGFQoJCAsC
+ BBYCAwECHgECF4AACgkQOlFqvVm4Ocd5GgEAjvNWTCagvDC1Mv9ZPs+EiTWnxrXt
+ n+ZshtzEQqFssPcBAOMdmUo/o5vQ6wUkOTJNtyZuX8YUPOFoWsmeMZFTpIsD
+ =/3je
+ -----END PGP PUBLIC KEY BLOCK-----

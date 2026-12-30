@@ -1,0 +1,38 @@
+#!/bin/bash
+# Turn the Debian base into the complete A5OS desktop. ROOT is $1.
+# /debs holds the A5OS packages with their SHA256SUMS.
+set -euo pipefail
+root=$1
+here=$(dirname "$(realpath "$0")")
+run() { chroot "$root" "$@"; }
+stage=$root/tmp/a5os-build
+mkdir "$stage"
+
+# Install the exact candidate: every listed file, and no package besides.
+(cd /debs && sha256sum --strict --quiet --check SHA256SUMS)
+mapfile -t debs < <(awk '$2 ~ /\.deb$/ { print $2 }' /debs/SHA256SUMS)
+shopt -s nullglob
+present=(/debs/*.deb)
+(( ${#debs[@]} && ${#debs[@]} == ${#present[@]} )) || { echo 'SHA256SUMS must list exactly the packages in the directory' >&2; exit 1; }
+for index in "${!debs[@]}"; do
+    # The driver goes on the medium. See desktop-finish.
+    if [[ ${debs[index]##*/} == a5os-nvidia_* ]]; then
+        unset 'debs[index]'
+    else
+        cp "/debs/${debs[index]}" "$stage/"
+    fi
+done
+standin=false
+if compgen -G '/debs/a5os-standin_*.deb' >/dev/null; then
+    [[ $A5OS_IMAGE_TEST == true ]] || { echo 'Stand-in packages need --test' >&2; exit 1; }
+    standin=true
+fi
+
+exclude=()
+if ! $standin; then
+    # APT rejects names it does not know, and Debian retires some of these.
+    run apt-cache pkgnames | sort >"$stage/names"
+    mapfile -t exclude < <(sed '/^#/d;/^$/d' "$here/desktop.exclude" | sort | comm -12 - "$stage/names" | sed 's/$/-/')
+fi
+run apt-get -o APT::Install-Recommends=true install -y --no-remove "${debs[@]/#//tmp/a5os-build/}" "${exclude[@]}"
+exec "$here/desktop-finish" "$root"

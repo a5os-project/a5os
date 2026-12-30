@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="10" y="10" width="108" height="108" rx="29" fill="#5597f6"/>
+  <g transform="rotate(0 64 64)">
+    <path fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M42 20V32M64 20V32M86 20V32"/>
+  </g><g transform="rotate(90 64 64)">
+    <path fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M42 20V32M64 20V32M86 20V32"/>
+  </g><g transform="rotate(180 64 64)">
+    <path fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M42 20V32M64 20V32M86 20V32"/>
+  </g><g transform="rotate(270 64 64)">
+    <path fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M42 20V32M64 20V32M86 20V32"/>
+  </g><rect x="29" y="29" width="70" height="70" rx="15" fill="#424962"/>
+  <path fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M64 82V46M48 62 64 46 80 62"/>
+</svg>

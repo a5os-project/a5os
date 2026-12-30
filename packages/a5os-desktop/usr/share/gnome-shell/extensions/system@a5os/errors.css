@@ -1,0 +1,26 @@
+.modal-dialog.a5os-app-error {
+    border-radius: 16px;
+    padding: 22px;
+    spacing: 14px;
+}
+.a5os-app-error .modal-dialog-content-box {
+    padding-top: 0;
+    max-width: 24em;
+    spacing: 12px;
+}
+.a5os-app-error .a5os-error-icon { icon-size: 34px; }
+.a5os-app-error .message-dialog-content { spacing: 8px; }
+.a5os-app-error .message-dialog-title { font-size: 1.24em; font-weight: 700; }
+.a5os-app-error .modal-dialog-button-box .modal-dialog-button { border-radius: 10px; }
+.a5os-app-error.error-compact { padding: 14px; spacing: 8px; }
+.a5os-app-error.error-compact .modal-dialog-content-box { max-width: 18em; }
+
+/* Preserve Shell's focus rings, hover feedback and high-contrast palette. */
+.a5os-app-error.error-dark { background-color: #17171f; color: #f7f7fa; }
+.a5os-app-error.error-light { background-color: #f7f7fa; color: #24242e; }
+.a5os-app-error.error-dark .message-dialog-description { color: #bdbdc8; }
+.a5os-app-error.error-light .message-dialog-description { color: #595963; }
+.a5os-app-error.error-dark .a5os-error-icon { color: #ff9566; }
+.a5os-app-error.error-light .a5os-error-icon { color: #aa4922; }
+.a5os-app-error.error-dark .modal-dialog-button-box .modal-dialog-button:default { color: #ff999b; }
+.a5os-app-error.error-light .modal-dialog-button-box .modal-dialog-button:default { color: #aa3235; }

@@ -1,0 +1,20 @@
+[Unit]
+Description=Verify and serve an uploaded A5OS archive for Debian 14
+ConditionPathIsDirectory=/srv/a5os/debian/incoming
+
+[Service]
+Type=oneshot
+User=a5os-debian
+Group=a5os-debian
+Nice=10
+CPUQuota=100%
+MemoryMax=1500M
+TimeoutStartSec=20min
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/a5os/debian
+ExecStart=/usr/local/lib/a5os-debian/serve

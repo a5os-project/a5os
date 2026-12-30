@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Build twice in a private copy, compare, and sign the packages with a
+# throwaway key. Run through tests/debian/run with /staging mounted.
+set -euo pipefail
+umask 022
+cd /staging
+export HOME=/tmp/home A5OS_GHOSTTY_CACHE=/cache/ghostty A5OS_NVIDIA_CACHE=/cache/nvidia
+mkdir -p "$HOME"
+cp -R /src/{a5os,release.py,VERSION,check-defaults.py,packages,tests,LICENSE} .
+components=(harbor lumen apps display-manager screen-capture)
+for name in "${components[@]}"; do ln -s "/src/$name" "$name"; done
+./a5os build
+[[ $(wc -l <dist/SHA256SUMS) == $(./a5os filename | wc -l) ]]
+deb=$(echo dist/a5os-desktop_*_all.deb)
+depends=$(dpkg-deb -f "$deb" Depends)
+[[ $(dpkg-deb -f "$deb" Provides) == x-terminal-emulator ]]
+for name in btop gdm3 gnome-core gnome task-gnome-desktop snapd uv; do [[ ", $depends, " != *", $name, "* ]]; done
+for name in dracut console-setup systemd-cryptsetup flatpak gnome-software-plugin-flatpak gnome-firmware ghostty fonts-jetbrains-mono \
+    xdg-terminal-exec power-profiles-daemon upower iio-sensor-proxy build-essential clangd nodejs cargo git-lfs \
+    postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
+    [[ ", $depends, " == *", $name, "* ]] || { echo "Missing dependency $name" >&2; exit 1; }
+done
+bash tests/sculta-default.sh
+cp dist/SHA256SUMS first
+./a5os build
+cmp first dist/SHA256SUMS
+if [[ -s /staging/expected ]]; then cmp /staging/expected dist/SHA256SUMS; fi
+(cd dist && sha256sum --quiet --check SHA256SUMS)
+A5OS_TEST_ROOT=$PWD bash tests/repository.sh
+rm "${components[@]}"
+echo 'Reproducible build and signed repository checks passed.'

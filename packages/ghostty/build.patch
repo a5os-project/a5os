@@ -1,0 +1,47 @@
+Compile less, and in less memory.
+
+Build the terminal library only when asked. The package ships the program.
+
+Optimize glslang and SPIRV-Cross for size. They only translate custom shaders
+when those load, and one glslang file needs over 8 GB of memory otherwise.
+
+--- a/build.zig
++++ b/build.zig
+@@ -143,7 +143,7 @@
+         );
+     };
+     if (libghostty_vt_shared) |shared| {
+-        shared.install(b.getInstallStep());
++        if (config.emit_lib_vt) shared.install(b.getInstallStep());
+ 
+         const type_schema_test = b.addSystemCommand(&.{"python3"});
+         type_schema_test.addFileArg(b.path("src/terminal/c/types-schema-verify.py"));
+@@ -163,7 +163,7 @@
+         // If we're a dependency, we need to install everything as-is
+         // so that dep.artifact("ghostty-vt-static") works.
+         libghostty_vt_static.install(b.getInstallStep());
+-    } else {
++    } else if (config.emit_lib_vt) {
+         // If we're not a dependency, we rename the static lib to
+         // be idiomatic. On Windows, we use a distinct name to avoid
+         // colliding with the DLL import library (ghostty-vt.lib).
+--- a/src/build/SharedDeps.zig
++++ b/src/build/SharedDeps.zig
+@@ -356,7 +356,7 @@
+     // Glslang
+     if (b.lazyDependency("glslang", .{
+         .target = target,
+-        .optimize = optimize,
++        .optimize = .small,
+     })) |glslang_dep| {
+         step.root_module.addImport("glslang", glslang_dep.module("glslang"));
+         if (b.systemIntegrationOption("glslang", .{})) {
+@@ -377,7 +377,7 @@
+     // Spirv-cross
+     if (b.lazyDependency("spirv_cross", .{
+         .target = target,
+-        .optimize = optimize,
++        .optimize = .small,
+     })) |spirv_cross_dep| {
+         step.root_module.addImport(
+             "spirv_cross",

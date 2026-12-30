@@ -1,0 +1,27 @@
+#!/bin/sh
+# Check that the next boot opens A5OS sign-in and that it can hand over to a
+# desktop. Debian's greetd package selects itself. This changes nothing.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+default=/etc/X11/default-display-manager
+alias=/etc/systemd/system/display-manager.service
+unit=/usr/lib/systemd/system/greetd.service
+die() { echo "A5OS sign-in: $*" >&2; exit 1; }
+[ "$#" = 1 ] && [ "$1" = --verify ] || die 'Usage: select --verify'
+[ "$(readlink -f "$alias")" = "$unit" ] || die 'greetd is not selected for the next boot'
+[ ! -e "$default" ] || [ "$(cat "$default")" = /usr/sbin/greetd ] || die "Review $default"
+/usr/lib/a5os-greeter/session --health
+for exe in /usr/sbin/greetd /usr/sbin/agetty /usr/bin/chvt /usr/bin/cage /usr/bin/a5os-greeter /usr/lib/a5os-greeter/launch /usr/lib/a5os-greeter/cage /usr/bin/gnome-session; do
+    [ -x "$exe" ] || die "Missing $exe"
+done
+for file in "$unit" /usr/share/a5os-greeter/greetd.toml \
+    /usr/lib/systemd/system/greetd.service.d/50-a5os.conf \
+    /usr/lib/systemd/system/getty@tty7.service.d/50-a5os-recovery.conf \
+    /usr/share/a5os-greeter/recovery.issue \
+    /usr/lib/systemd/user/org.gnome.Shell@a5os.service.d/50-a5os-greeter.conf; do
+    [ -s "$file" ] || die "Missing $file"
+done
+getent passwd _greetd >/dev/null || die 'Missing greeter service account'
+for file in /etc/systemd/system/greetd.service /run/systemd/system/greetd.service; do
+    [ ! -e "$file" ] && [ ! -L "$file" ] || die "Review the local override $file"
+done

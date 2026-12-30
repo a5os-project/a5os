@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<repository version="1.2"
+            xmlns="http://www.gtk.org/introspection/core/1.0"
+            xmlns:c="http://www.gtk.org/introspection/c/1.0">
+  <namespace name="A5Switcher" version="1.0" shared-library="liba5os_switcher.so"
+             c:identifier-prefixes="A5Switcher" c:symbol-prefixes="a5_switcher">
+    <function name="order" c:identifier="a5_switcher_order">
+      <return-value transfer-ownership="full" nullable="1">
+        <array length="4" zero-terminated="0"><type name="guint32"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="ids" transfer-ownership="none">
+          <array length="1" zero-terminated="0"><type name="guint32"/></array>
+        </parameter>
+        <parameter name="len" transfer-ownership="none"><type name="guint32"/></parameter>
+        <parameter name="focus" transfer-ownership="none"><type name="gint64"/></parameter>
+        <parameter name="backward" transfer-ownership="none"><type name="gboolean"/></parameter>
+        <parameter name="length" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+        <parameter name="initial" direction="out" transfer-ownership="full"><type name="guint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="layout" c:identifier="a5_switcher_layout">
+      <return-value transfer-ownership="full">
+        <array fixed-size="5" zero-terminated="0"><type name="gint32"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="width" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="height" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="scale" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="count" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="counter" transfer-ownership="none"><type name="gint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="preview" c:identifier="a5_switcher_preview">
+      <return-value transfer-ownership="full">
+        <array fixed-size="2" zero-terminated="0"><type name="gint32"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="w" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="h" transfer-ownership="none"><type name="gdouble"/></parameter>
+        <parameter name="width" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="height" transfer-ownership="none"><type name="gint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="viewport" c:identifier="a5_switcher_viewport">
+      <return-value transfer-ownership="full">
+        <array fixed-size="4" zero-terminated="0"><type name="gint32"/></array>
+      </return-value>
+      <parameters>
+        <parameter name="count" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="index" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="columns" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="rows" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="first" transfer-ownership="none"><type name="gint32"/></parameter>
+      </parameters>
+    </function>
+    <function name="cycle" c:identifier="a5_switcher_cycle">
+      <return-value transfer-ownership="none"><type name="gint32"/></return-value>
+      <parameters>
+        <parameter name="count" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="index" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="backward" transfer-ownership="none"><type name="gboolean"/></parameter>
+      </parameters>
+    </function>
+    <function name="navigate" c:identifier="a5_switcher_navigate">
+      <return-value transfer-ownership="none"><type name="gint32"/></return-value>
+      <parameters>
+        <parameter name="count" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="index" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="columns" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="rows" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="key" transfer-ownership="none"><type name="gint32"/></parameter>
+        <parameter name="rtl" transfer-ownership="none"><type name="gboolean"/></parameter>
+      </parameters>
+    </function>
+  </namespace>
+</repository>

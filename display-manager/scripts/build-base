@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Package the session configuration separately from the standalone greeter.
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+out=${1:?destination}
+version=${2:?version}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base=$tmp/base
+mkdir -p "$base/DEBIAN" "$out"
+install -Dm644 -t "$base/usr/lib/systemd/system" packaging/base/a5os-shell-check.{service,path}
+install -Dm644 packaging/base/50-a5os.conf "$base/usr/lib/systemd/system/greetd.service.d/50-a5os.conf"
+install -Dm644 packaging/base/50-a5os-recovery.conf "$base/usr/lib/systemd/system/getty@tty7.service.d/50-a5os-recovery.conf"
+install -Dm644 -t "$base/usr/share/a5os-greeter" packaging/greetd.toml packaging/base/recovery.issue
+install -Dm755 -t "$base/usr/lib/a5os-greeter" packaging/base/{select,after-update}
+/usr/bin/python3 -I packaging/base/base.py "$base" "$version"
+install -m755 packaging/base/postinst "$base/DEBIAN/"
+(cd "$base" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$base" "$out/"

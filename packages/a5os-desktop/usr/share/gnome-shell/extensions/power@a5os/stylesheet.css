@@ -1,0 +1,96 @@
+.modal-dialog.a5os-power {
+    border-radius: 16px;
+    padding: 22px;
+    spacing: 12px;
+}
+.a5os-power .modal-dialog-content-box {
+    padding-top: 0;
+    max-width: 42em;
+    spacing: 18px;
+}
+.a5os-power .power-header {
+    spacing: 6px;
+}
+.a5os-power .power-title {
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.32em;
+}
+.a5os-power .power-description {
+    text-align: center;
+    padding: 0 8px;
+}
+.a5os-power .button.power-tile {
+    border-radius: 12px;
+    padding: 18px 10px;
+    min-width: 5.9em;
+    font-weight: 600;
+}
+.a5os-power .power-tile-content {
+    spacing: 10px;
+}
+.a5os-power .power-icon {
+    icon-size: 30px;
+}
+.a5os-power .power-header .power-icon {
+    icon-size: 36px;
+    padding: 4px 0 6px;
+}
+
+.power-compact .modal-dialog.a5os-power {
+    padding: 14px;
+    spacing: 6px;
+}
+.power-compact .a5os-power .modal-dialog-content-box {
+    max-width: 19em;
+    spacing: 12px;
+}
+.power-compact .a5os-power .button.power-tile {
+    border-radius: 10px;
+    padding: 6px 16px;
+}
+.power-compact .a5os-power .power-tile-content .power-icon {
+    icon-size: 20px;
+}
+
+/* Leave the Shell palette and focus indicators intact in high contrast. */
+.power-dark .a5os-power {
+    background-color: #17171f;
+    color: #f7f7fa;
+}
+.power-light .a5os-power {
+    background-color: #f7f7fa;
+    color: #24242e;
+}
+.power-dark .power-description {
+    color: #bdbdc8;
+}
+.power-light .power-description {
+    color: #595963;
+}
+.power-dark .a5os-power .button.power-tile {
+    background-color: #24242e;
+    color: #f7f7fa;
+}
+.power-light .a5os-power .button.power-tile {
+    background-color: #ebebf0;
+    color: #24242e;
+}
+.power-dark .a5os-power .button.power-tile:hover,
+.power-dark .a5os-power .button.power-tile:focus {
+    background-color: #383843;
+}
+.power-light .a5os-power .button.power-tile:hover,
+.power-light .a5os-power .button.power-tile:focus {
+    background-color: #dcdce4;
+}
+.power-dark .power-power-off { color: #ff9566; }
+.power-light .power-power-off { color: #aa3235; }
+.power-dark .a5os-power .button.power-tile:insensitive,
+.power-dark .power-tile:insensitive .power-icon {
+    color: #9898a5;
+}
+.power-light .a5os-power .button.power-tile:insensitive,
+.power-light .power-tile:insensitive .power-icon {
+    color: #737182;
+}

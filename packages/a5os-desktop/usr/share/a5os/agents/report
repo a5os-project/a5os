@@ -1,0 +1,10 @@
+#!/bin/sh
+# Hooks of both clients run this as: report STATE PID LABEL.
+# It lives outside the plugin, because Codex asks for approval again whenever
+# a hook's own text changes. Hook output can reach the model and a failure can
+# stop a turn, so say nothing and always succeed. The hook's input holds the
+# prompt. It is never read or passed on.
+state=$1
+if [ -z "${AGENT_WORKSPACE:-}" ]; then set -- --client "$2" --name "$3"; else set --; fi
+timeout 2 "${0%/share/a5os/agents/report}/bin/agent-state" "$state" "$@" </dev/null >/dev/null 2>&1
+exit 0

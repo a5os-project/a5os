@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+remove_link() {
+    if [ "$(readlink "$1" || :)" = "$2" ]; then
+        rm -f "$1"
+    fi
+}
+case "$1" in
+    remove|purge|abort-install|disappear)
+        remove_link /usr/bin/btop a5top
+        remove_link /usr/bin/gh ../lib/a5os/gh
+        remove_link /usr/bin/hyperfine ../lib/a5os/hyperfine
+        ;;
+esac

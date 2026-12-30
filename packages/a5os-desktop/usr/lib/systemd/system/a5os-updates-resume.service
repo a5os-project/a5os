@@ -1,0 +1,15 @@
+[Unit]
+Description=Finish an update that a power cut interrupted
+ConditionKernelCommandLine=!boot=live
+ConditionDirectoryNotEmpty=/var/lib/dpkg/updates
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/updates.py resume
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h
+TimeoutStopSec=15min
+KillMode=process

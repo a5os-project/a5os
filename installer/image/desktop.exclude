@@ -1,0 +1,42 @@
+# Packages that Debian recommends for GNOME and A5OS replaces or leaves out.
+# They never enter the image, so nothing needs to be removed afterwards.
+# The build fails if a dependency really needs one, and the provenance check
+# fails if one is installed.
+#
+# A5OS sign-in, Welcome and Files
+gdm3
+gnome-initial-setup
+gnome-tour
+nautilus
+nautilus-extension-gnome-terminal
+# A5OS Preview, Editor, Player and Ghostty
+eog
+evince
+file-roller
+gnome-calculator
+gnome-console
+gnome-system-monitor
+gnome-terminal
+gnome-text-editor
+loupe
+papers
+ptyxis
+showtime
+totem
+# Chromium from Flathub is the browser. Other apps are for the user to choose.
+chromium
+firefox-esr
+gnome-snapshot
+libreoffice-core
+rhythmbox
+shotwell
+simple-scan
+thunderbird
+# Services that listen on the network or join a company domain
+apache2-bin
+gnome-user-share
+realmd
+rygel
+# Debian's own guides. Its artwork package desktop-base has to stay, because
+# gnome-control-center depends on it. The A5OS identity hides what it shows.
+gnome-user-docs

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Both the package and the source offer use this exact crates.io release.
+set -euo pipefail
+version=1.28.1
+sha=edfeca6d7e85d784ca93c8bddfc833c678fb10f0b215c78ec85ad202ab5b6d27
+file=starship-$version.crate
+out=$1/$file
+if [[ -n ${A5OS_STARSHIP_CRATE:-} ]]; then
+    cp -- "$A5OS_STARSHIP_CRATE" "$out"
+else
+    curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+        "https://static.crates.io/crates/starship/$file" -o "$out"
+fi
+echo "$sha  $out" | sha256sum --strict --check >&2
+printf '%s\n' "$out"

@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Build Ghostty from its signed source release with the official Zig toolchain.
+# Debian has neither. Run ./fetch first to build without a network.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "$0")")
+out=$(realpath "$1")
+version=$(<"$src/VERSION")
+release=${version%%-*}
+cache=${A5OS_GHOSTTY_CACHE:-$src/../../dist/ghostty}
+export A5OS_GHOSTTY_CACHE=$cache
+"$src/fetch"
+sources=$(realpath "$cache/sources")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+root=$tmp/root
+mkdir -p "$root/DEBIAN" "$tmp/debian"
+# Zig's default target copies the build machine's kernel version into the code.
+# Name the oldest kernel to run on instead, with Debian's glibc and baseline CPU.
+options=(-Dtarget=x86_64-linux.6.12...7.3-gnu.2.44 -Dcpu=baseline -Doptimize=ReleaseFast
+  -Dversion-string="$release" -Dinstalled-exe-path=/usr/bin/ghostty -Dpie=true -Dsentry=false)
+# Keep the unpacked sources and Zig's cache, like a Cargo target directory. Start
+# over when an input or option changes. One build at a time may use them.
+exec 9>"$cache/lock"
+flock 9
+work=$(realpath "$cache")/work
+libraries=(libc6-dev libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev libwayland-dev libx11-dev
+  libbz2-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev libonig-dev libpng-dev zlib1g-dev)
+inputs=$( (cat "$src"/{sources,build.patch} && echo "${options[@]}"
+  dpkg-query -W -f='${db:Status-Status} ${Package} ${Version}\n' "${libraries[@]}") | sha256sum)
+unpack() { # ARCHIVE DESTINATION. Drop the archive's single top directory, as Zig does.
+  local into entries
+  into=$(mktemp -d -p "$work")
+  tar --warning=no-unknown-keyword --no-same-owner -xf "$sources/$1" -C "$into"
+  mapfile -t entries < <(ls -A "$into")
+  if (( ${#entries[@]} == 1 )) && [[ -d $into/${entries[0]} ]]; then
+    mv "$into/${entries[0]}" "$2"
+    rmdir "$into"
+  else
+    mv "$into" "$2"
+  fi
+}
+if [[ $(cat "$work/inputs" 2>/dev/null) != "$inputs" ]]; then
+  rm -rf -- "$work"
+  mkdir -p "$work/packages"
+  while read -r _ package url; do
+    file=${url##*/}
+    case $file in
+      zig-*) unpack "$file" "$work/zig" ;;
+      ghostty-"$release".tar.gz) unpack "$file" "$work/ghostty" ;;
+      *) unpack "$file" "$work/packages/$package" ;;
+    esac
+  done <"$src/sources"
+  patch --quiet --directory="$work/ghostty" --strip=1 <"$src/build.patch"
+  echo "$inputs" >"$work/inputs"
+fi
+export ZIG_GLOBAL_CACHE_DIR=$work/cache ZIG_LOCAL_CACHE_DIR=$work/cache
+# Link against Debian's own C library and headers.
+cat >"$work/libc" <<LIBC
+include_dir=/usr/include
+sys_include_dir=/usr/include/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+cc_dir=$(dirname "$(cc -print-file-name=crtbegin.o)")
+crt_dir=$(dirname "$(realpath "$(cc -print-file-name=crt1.o)")")
+msvc_lib_dir=
+kernel32_lib_dir=
+darwin_sdk_dir=
+LIBC
+# For a named target Zig searches no system directories, so let pkg-config list them.
+# --system uses only the unpacked packages and never fetches.
+export DESTDIR=$root PKG_CONFIG_ALLOW_SYSTEM_LIBS=1 PKG_CONFIG_ALLOW_SYSTEM_CFLAGS=1
+(cd "$work/ghostty" && "$work/zig/zig" build \
+  --prefix /usr --system "$work/packages" --libc "$work/libc" --summary failures "${options[@]}")
+# Debian's ncurses-term owns the plain ghostty entry. Ghostty uses xterm-ghostty.
+rm -rf "$root/usr/share/terminfo/g" "$root/usr/share/pkgconfig"
+# A palette with Ubuntu's name. The image check refuses every Ubuntu path, without exceptions.
+rm "$root/usr/share/ghostty/themes/Ubuntu"
+test ! -e "$root/usr/include"
+test -s "$root/usr/share/terminfo/x/xterm-ghostty"
+desktop-file-validate "$root/usr/share/applications/com.mitchellh.ghostty.desktop"
+doc=$root/usr/share/doc/ghostty
+install -Dm644 "$src/copyright" "$doc/copyright"
+# The texts come from the archives that went into this build.
+while read -r _ package url; do
+  file=${url##*/}
+  case $file in
+    zig-*) tree=$work/zig ;;
+    ghostty-"$release".tar.gz) tree=$work/ghostty ;;
+    *) tree=$work/packages/$package ;;
+  esac
+  while IFS= read -r text; do
+    printf '\n==== %s: %s\n\n' "$file" "$text"
+    cat "$tree/$text"
+  done < <(cd "$tree" && find . -maxdepth 3 -type f -regextype posix-extended ! -path './test/*' ! -path './lib/*' \
+    -iregex '.*/(licen[cs]es?|copying|notice|ofl|authors|mit|bsd)([-._][^/]*)?' ! -name '*.cfg' | LC_ALL=C sort)
+done <"$src/sources" | gzip -9n >"$doc/third-party-licenses.gz"
+find "$root/usr/share/man" -type f ! -name '*.gz' -exec gzip -9n {} +
+find "$root" -type d -exec chmod 755 {} +
+find "$root" -type f -exec chmod 644 {} +
+chmod 755 "$root/usr/bin/ghostty"
+# Neither the build directory nor a private library path belongs in the program.
+if grep -qF -e "$tmp" -e "$work" "$root/usr/bin/ghostty"; then echo 'The program names its build directory' >&2; exit 1; fi
+if readelf -d "$root/usr/bin/ghostty" | grep -E 'RPATH|RUNPATH'; then exit 1; fi
+echo 'Source: ghostty' >"$tmp/debian/control"
+depends=$(cd "$tmp" && dpkg-shlibdeps -O "$root/usr/bin/ghostty")
+# du counts disk blocks, which vary between runs. Add up the file sizes in KiB.
+size=$(find "$root/usr" -type f -printf '%s\n' | awk '{kib += int(($1 + 1023) / 1024)} END {print kib}')
+cat >"$root/DEBIAN/control" <<CONTROL
+Package: ghostty
+Version: $version
+Architecture: amd64
+Section: x11
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Homepage: https://ghostty.org/
+Installed-Size: $size
+Depends: ${depends#shlibs:Depends=}
+Description: Fast, native terminal emulator
+ Ghostty is a GPU-accelerated terminal emulator with tabs, splits and a GTK 4
+ interface. A5OS builds it from the official source release for Debian 14.
+CONTROL
+(cd "$root" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$root" "$out/"

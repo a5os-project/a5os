@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="10" y="10" width="108" height="108" rx="30" fill="#eae9ff"/>
+  <g transform="rotate(0.0 64 64)">
+  <path fill="#5454eb" d="M32 50 47 25H84L94 42H58L48 59Z"/>
+  <path fill="#8172ff" d="M47 25 58 42 48 59H28Z"/>
+  </g>
+  <g transform="rotate(120.0 64 64)">
+  <path fill="#5454eb" d="M32 50 47 25H84L94 42H58L48 59Z"/>
+  <path fill="#8172ff" d="M47 25 58 42 48 59H28Z"/>
+  </g>
+  <g transform="rotate(240.0 64 64)">
+  <path fill="#5454eb" d="M32 50 47 25H84L94 42H58L48 59Z"/>
+  <path fill="#8172ff" d="M47 25 58 42 48 59H28Z"/>
+  </g>
+</svg>

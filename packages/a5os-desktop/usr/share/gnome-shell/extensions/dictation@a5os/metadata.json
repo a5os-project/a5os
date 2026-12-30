@@ -1,0 +1,7 @@
+{
+  "uuid": "dictation@a5os",
+  "name": "A5OS Dictation Indicator",
+  "description": "Show dictation activity without interrupting typing.",
+  "shell-version": ["51"],
+  "version": 1
+}

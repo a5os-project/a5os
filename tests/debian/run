@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run a command from this checkout in a disposable Debian 14 root.
+# Needs only rootless Podman, so it works on Debian and other Linux hosts.
+# --sandbox lets a test start Bubblewrap and --fuse lets it mount FUSE. Both
+# stay within the caller's own user namespace.
+# Usage: tests/debian/run [--image gnome|check] [--root] [--online] [--sandbox] [--fuse] [--volume SPEC]... COMMAND...
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+image=check user=mira network=none options=()
+while [[ ${1-} == --* ]]; do
+    case $1 in
+        --image) image=$2; shift ;;
+        --root) user=root ;;
+        --online) network=pasta ;;
+        --sandbox) options+=(--security-opt seccomp=unconfined --security-opt unmask=ALL) ;;
+        --fuse) options+=(--device /dev/fuse --cap-add SYS_ADMIN --security-opt seccomp=unconfined) ;;
+        --volume) options+=(--volume "$2"); shift ;;
+        *) echo "Unknown option $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+(( $# )) || { sed -n 's/^# Usage: /Usage: /p' "$0" >&2; exit 2; }
+root=$("$here/images" "$image")
+cache=${A5OS_TEST_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/a5os-tests}
+mkdir -p "$cache"/{cargo,target}
+# The checkout stays read-only. Ordinary users map to the same files.
+if [[ $user != root ]]; then
+    options+=("--userns=keep-id:uid=1000,gid=1000" --tmpfs "/run/user/1000:mode=0700,U" --env XDG_RUNTIME_DIR=/run/user/1000)
+fi
+exec podman run --rm --init --user "$user" --network "$network" --pids-limit=4096 \
+    --memory="${A5OS_TEST_MEMORY:-8g}" --cpus="${A5OS_TEST_CPUS:-8}" \
+    --volume "$(dirname "$(dirname "$here")"):/src:ro" --volume "$cache:/cache" --workdir /src \
+    --env A5OS_TEST_CONTAINER=1 "${options[@]}" "$root" "$@"

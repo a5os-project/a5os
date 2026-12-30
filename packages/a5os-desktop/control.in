@@ -1,0 +1,38 @@
+Package: a5os-desktop
+Version: @VERSION@
+X-A5OS-Release: Horizon
+Architecture: all
+Section: metapackages
+Priority: optional
+Provides: x-terminal-emulator
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capture (>= @VERSION@),
+ a5os-apps (>= @VERSION@), flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
+ python3-apt, gpg, unattended-upgrades, systemd-coredump,
+ git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
+ x11-utils, x11-xserver-utils, xdg-dbus-proxy, bubblewrap, passt, fuse2fs, fuse3, at-spi2-core, tigervnc-scraping-server, tigervnc-viewer, python3-pyatspi,
+ python3-pil, libsecret-1-dev, mesa-utils, vulkan-tools, fonts-noto-core, fonts-noto-mono,
+ wget, bc, file, bsdextrautils, bind9-dnsutils, time, iw, just, tokei, tig, cloc, yt-dlp, node-corepack,
+ a5os-session-base (= @VERSION@),
+ dracut, console-setup, plymouth, plymouth-themes, plymouth-label,
+ ghostty, fonts-jetbrains-mono, xdg-terminal-exec, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1,
+ gnome-control-center, gnome-online-accounts-gtk, gnome-keyring, libpam-gnome-keyring, evolution-data-server,
+ gvfs-backends, gvfs-fuse, udisks2, xdg-user-dirs, ibus, ibus-gtk4, orca, geoclue-2.0, packagekit,
+ pipewire-audio, pipewire-bin, libspa-0.2-bluetooth, libcanberra-pulse, network-manager, wpasupplicant, wireless-regdb, modemmanager, bluez,
+ cups, cups-pk-helper, system-config-printer-udev, avahi-daemon, libnss-mdns,
+ upower, power-profiles-daemon, iio-sensor-proxy, switcheroo-control, bolt, fwupd, fprintd, libpam-fprintd,
+ libglib2.0-bin, polkitd, pkexec, fastfetch,
+ openssl, mokutil, cryptsetup-bin, systemd-cryptsetup, flatpak, gnome-software, gnome-software-plugin-flatpak, gnome-firmware,
+ build-essential, git-lfs, cmake, ninja-build, pkg-config, gdb, clang, clangd,
+ python3-venv, python3-pip, pipx, nodejs, npm, golang-go, rustc, cargo,
+ jq, shellcheck, fzf, zoxide, bat, eza, tree,
+ lazygit, git-delta, sqlite3, postgresql-client, redis-tools, httpie,
+ yq, iotop, nvtop, ffmpeg, poppler-utils,
+ tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
+ podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
+Description: A5OS desktop and development tools for Debian 14
+ Includes Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top,
+ Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
+ workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
+ media utilities and rootless container tooling.
+ Local preferences remain editable.

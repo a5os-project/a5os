@@ -1,0 +1,12 @@
+[Unit]
+Description=Explain the graphics driver when A5OS falls back to nouveau
+PartOf=gnome-session.target
+After=gnome-session.target org.gnome.Shell@a5os.service
+ConditionPathExists=/sys/module/nouveau
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/graphics-notice.py

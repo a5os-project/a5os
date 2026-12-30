@@ -1,0 +1,17 @@
+[Unit]
+Description=Check A5OS and Debian updates and install security fixes
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Try again later the same day, for example after starting without a network.
+Restart=on-failure
+RestartSec=3h
+ExecStartPre=-/usr/lib/apt/apt-helper wait-online
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/updates.py daily
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=12h
+TimeoutStopSec=15min
+KillMode=process

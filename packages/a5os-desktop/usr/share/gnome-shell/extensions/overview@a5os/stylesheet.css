@@ -1,0 +1,90 @@
+.a5os-overview-shade {
+    background-color: rgba(8, 10, 21, 0.89);
+}
+
+.a5os-overview-title {
+    color: white;
+    font-weight: 700;
+    font-size: 1.65em;
+}
+
+.a5os-overview-hint {
+    color: #d7d9e7;
+    font-weight: 500;
+}
+
+.a5os-overview-frame {
+    border: 2px solid transparent;
+    border-radius: 15px;
+    transition-duration: 100ms;
+}
+
+.a5os-overview-frame:empty {
+    background-color: rgba(8,10,21,0.30);
+}
+
+.a5os-overview-frame:focus {
+    border-color: white;
+}
+
+.a5os-overview-frame:drop {
+    border: 3px solid -st-accent-color;
+    background-color: rgba(255,255,255,0.15);
+}
+
+.a5os-overview-caption {
+    spacing: 9px;
+}
+
+.a5os-overview-name {
+    color: white;
+    font-weight: 600;
+}
+
+.a5os-overview-active {
+    background-color: -st-accent-color;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+}
+
+.a5os-overview-window:focus {
+    border: 2px solid -st-accent-color;
+    border-radius: 8px;
+    background-color: rgba(0,0,0,0.32);
+}
+
+.a5os-overview-detail {
+    color: white;
+    font-weight: 600;
+    font-size: 1.12em;
+}
+
+.high-contrast .a5os-overview-shade {
+    background-color: black;
+}
+
+.high-contrast .a5os-overview-hint {
+    color: white;
+}
+
+.high-contrast .a5os-overview-frame {
+    border-color: #aaa;
+}
+
+.high-contrast .a5os-overview-frame:focus,
+.high-contrast .a5os-overview-window:focus {
+    border: 4px solid white;
+    background-color: rgba(0,0,0,0.5);
+}
+
+.high-contrast .a5os-overview-frame:drop {
+    border: 5px solid #ffeb50;
+}
+
+.high-contrast .a5os-overview-active {
+    background-color: white;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+}

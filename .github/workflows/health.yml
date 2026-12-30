@@ -1,0 +1,33 @@
+name: Release health
+
+# GitHub emails the maintainer when a scheduled run fails. These checks keep
+# working while the release workstation is off.
+on:
+  schedule:
+    - cron: '23 5,17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    # Debian's own image carries its archive keys and package tools.
+    container: debian:forky
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: shell
+            name: Upcoming GNOME Shell updates
+          - check: archive
+            name: Update channel signatures
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates gpg gpgv libglib2.0-bin python3
+      - run: tests/health.py ${{ matrix.check }}

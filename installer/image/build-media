@@ -1,0 +1,91 @@
+#!/bin/bash
+# Runs inside the builder container after both roots and the packed desktop
+# exist. Finishes the console and writes the release inputs to /work/media.
+set -euo pipefail
+here=/work/image
+source=/source/installer
+media=/work/media
+console=/work/console-final
+desktop=/work/roots/desktop
+rm -rf "$media" "$console" /work/records
+mkdir -p "$media"/{live,a5os,EFI/boot} /work/records
+cp -a /work/roots/console "$console"
+"$source/stage.sh" "$console" /work/target/release/a5os-installer
+cp -a /work/packed/desktop "$console/usr/lib/a5os-installer/"
+drivers=()
+if [[ -d /work/drivers ]]; then
+    # The console pins every driver file and knows which cards they are for.
+    cp /work/drivers.sha256 /work/drivers.license "$console/usr/lib/a5os-installer/"
+    cp "$desktop/usr/share/a5os/nvidia-gpus" "$console/usr/lib/a5os-installer/drivers.gpus"
+    drivers=(--drivers /work/drivers --pins /source/packages/nvidia/files)
+fi
+chown -R 0:0 "$console/usr/lib/a5os-installer"
+
+test=()
+if [[ $A5OS_IMAGE_TEST == true ]]; then test=(--test); fi
+if [[ $A5OS_IMAGE_RECORD == true ]]; then test+=(--record /work/records/PROBLEMS); fi
+pruned=(--pruned usr/share/man/ --pruned usr/share/locale/ --pruned boot/)
+while read -r path; do pruned+=(--pruned "$path/"); done < <(sed '/^#/d' "$here/console.prune")
+# Independent checks of two roots. Run them side by side.
+"$here/provenance.py" "$console" --kind console --lists /work/lists/console --output /work/records \
+    --foreign "$source/foreign-paths" "${pruned[@]}" "${test[@]}" &
+first=$!
+"$here/provenance.py" "$desktop" --kind desktop --lists /work/lists/desktop --debs /debs --output /work/records \
+    --foreign "$source/foreign-paths" --firmware "$here/firmware.packages" --exclude "$here/desktop.exclude" "${drivers[@]}" "${test[@]}" &
+second=$!
+# Report both, then stop if either failed.
+failed=0
+wait "$first" || failed=1
+wait "$second" || failed=1
+(( ! failed )) || exit 1
+
+mksquashfs "$console" "$media/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -b 1M \
+    -Xcompression-level 15
+digest=$(sha256sum "$media/live/filesystem.squashfs" | cut -d' ' -f1)
+# The initramfs accepts only a medium with this ID and exactly this console.
+# Derive a valid ISO date from the content, so equal input gives equal output.
+id=$(python3 -I - "$digest" <<'PY'
+import os, sys, time
+seconds = int(os.environ['SOURCE_DATE_EPOCH']) + int(sys.argv[1][:8], 16) % (3650 * 86400)
+print(time.strftime('%Y-%m-%d-%H-%M-%S-', time.gmtime(seconds)) + f'{int(sys.argv[1][8:12], 16) % 100:02}')
+PY
+)
+extra=$(mktemp -d)
+mkdir "$extra/conf"
+echo "$id" >"$extra/conf/a5os-medium"
+echo "$digest" >"$extra/conf/a5os-console.sha256"
+find "$extra" -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
+cp /work/boot/initrd.base "$media/live/initrd"
+# The kernel reads concatenated archives that start on a four byte boundary.
+truncate -s %4 "$media/live/initrd"
+(cd "$extra" && find conf | sort | cpio --quiet -o -H newc --reproducible -R 0:0 | zstd -q -19) >>"$media/live/initrd"
+cp /work/boot/vmlinuz "$media/live/vmlinuz"
+echo "$id" >"$media/a5os/medium-id"
+
+cp /work/packed/a5os.ext4.zst /work/packed/a5os.ext4.zst.sha256 "$media/a5os/"
+awk -F'\t' 'NR > 1 { print $1, $2 }' /work/records/desktop.packages.tsv >"$media/a5os/a5os.manifest"
+cp /debs/SHA256SUMS "$media/a5os/packages.sha256"
+cp /work/records/{console,desktop}.packages.tsv "$here/inputs.env" "$media/a5os/"
+cp /work/lists/flatpaks.tsv "$media/a5os/desktop.flatpaks.tsv"
+cp /work/lists/flatpak-sources.tsv "$media/a5os/desktop.flatpak-sources.tsv"
+cp -r /work/records/licenses "$media/a5os/licenses"
+if [[ -d /work/drivers ]]; then
+    cp -r /work/drivers "$media/a5os/drivers"
+    cp /work/drivers.license "$media/a5os/licenses/nvidia-driver.txt"
+fi
+if [[ $A5OS_IMAGE_TEST == true ]]; then
+    echo 'Test build. Not for release.' >"$media/a5os/TEST"
+    if [[ -s /work/records/PROBLEMS ]]; then cat /work/records/PROBLEMS >>"$media/a5os/TEST"; fi
+fi
+
+cp "$desktop/usr/lib/shim/shimx64.efi.signed" "$media/EFI/boot/bootx64.efi"
+cp "$desktop/usr/lib/shim/mmx64.efi.signed" "$media/EFI/boot/mmx64.efi"
+cp "$desktop/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed" "$media/EFI/boot/grubx64.efi"
+signer() { sbverify --list "$1" 2>/dev/null | grep -Eq "$2" || { echo "$1 is not signed by $2" >&2; exit 1; }; }
+signer "$media/EFI/boot/bootx64.efi" 'Microsoft Corporation UEFI CA 2011'
+signer "$media/EFI/boot/bootx64.efi" 'Microsoft UEFI CA 2023'
+for file in "$media"/EFI/boot/{mmx64,grubx64}.efi "$media/live/vmlinuz"; do
+    signer "$file" 'issuer: .*/CN=Debian Secure Boot CA'
+done
+rm -rf "$console" "$extra"
+find "$media" -type f -printf '%s %P\n' | sort -k2

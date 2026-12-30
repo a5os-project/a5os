@@ -1,0 +1,19 @@
+[Unit]
+Description=A5OS desktop actions for agents
+
+[Service]
+Type=dbus
+BusName=org.a5os.Actions
+ExecStart=/usr/lib/a5os/actions
+# Never run a helper from a folder in the home directory.
+Environment=PATH=/usr/bin:/bin
+NoNewPrivileges=yes
+# Each decoder for text recognition has its own limits. Several run at once, so
+# this limits all of them together. The broker itself needs a few megabytes.
+MemoryMax=3G
+MemorySwapMax=0
+TasksMax=256
+OOMPolicy=continue
+# It reads what agents send. A crash would hand its memory to the system's crash
+# handler for every limit except 1. Zero does not stop a handler behind a pipe.
+LimitCORE=1

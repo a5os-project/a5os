@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.a5os.Actions
+Exec=/bin/false
+SystemdService=a5os-actions.service

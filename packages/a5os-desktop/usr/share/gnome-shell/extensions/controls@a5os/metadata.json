@@ -1,0 +1,7 @@
+{
+  "uuid": "controls@a5os",
+  "name": "A5OS Control Center",
+  "description": "Manage power modes, Keep Awake, devices, clipboard history, audio and notifications.",
+  "shell-version": ["51"],
+  "version": 3
+}

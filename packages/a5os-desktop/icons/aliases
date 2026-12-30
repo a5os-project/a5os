@@ -1,0 +1,152 @@
+# Horizon glyph followed by alternative names requested by the desktop.
+# Shell, accessibility, login and on-screen keyboard
+input-keyboard accessibility-keyboard-keys osk-layout org.gnome.Tecla ibus-engine ibus-keyboard ibus-table
+input-mouse accessibility-mouse-keys
+preferences-desktop-accessibility accessibility-menu
+zoom-in accessibility-zoom
+go-next carousel-arrow-next
+go-previous carousel-arrow-previous
+object-select check hc-check ornament-check gtk-apply gtk-ok gtk-yes
+preferences-system cog-wheel org.gnome.Settings gtk-preferences
+color-select color-pick gtk-color-picker gtk-select-color
+auth-fingerprint fingerprint-auth
+go-up group-collapse
+keyboard-brightness keyboard-brightness-high
+notifications-disabled no-notifications
+go-down notification-expand osk-hide
+edit-clear osk-delete
+face-smile osk-emoji-picker
+window-close preview-close gtk-no gtk-cancel
+media-record record-screen screencast-recorded
+media-playback-stop screencast-stop
+applets-screenshooter screenshooter screenshot-recorded adw-screenshot
+view-fullscreen screenshot-ui-area
+video-display screenshot-ui-display shell-display-external-only shell-focus-desktop
+window-maximize screenshot-ui-window
+video-joined-displays shell-display-extend-all
+view-mirror shell-display-mirror
+view-app-grid shell-focus-app-grid
+system-search shell-focus-search
+focus-top-bar shell-focus-top-bar
+focus-windows shell-focus-windows
+x-office-address-book vcard
+emote-love wellbeing
+# GTK and libadwaita
+list-remove dash hc-dash
+object-rotate-left gesture-rotate-anticlockwise adw-rotate-acw
+object-rotate-right gesture-rotate-clockwise adw-rotate-cw
+dialog-information info-outline
+phone adw-adaptive-preview
+application-exit adw-application-exit
+avatar-default adw-avatar-default
+object-select adw-entry-apply
+document-edit adw-entry-edit gtk-edit
+pan-end adw-expander-arrow
+go-jump adw-external-link
+mail-send adw-mail-send
+sidebar-show adw-sidebar panel-left
+sidebar-show-right panel-right
+tab-new adw-tab-new
+image-missing adw-tab-icon-missing
+view-more-horizontal adw-tab-overflow
+document-page-setup gtk-page-setup
+font-select gtk-select-font
+edit-undo gtk-undelete
+orientation-landscape gtk-orientation-landscape
+orientation-landscape-inverse gtk-orientation-reverse-landscape
+orientation-portrait gtk-orientation-portrait
+orientation-portrait-inverse gtk-orientation-reverse-portrait
+view-list gtk-index
+network-wired gtk-connect nm-device-wired
+network-wired-disconnected gtk-disconnect
+network-offline nm-no-connection
+network-vpn nm-vpn-active-lock nm-vpn-standalone-lock
+network-cellular nm-device-wwan
+# File badges, utilities and control panels
+user-bookmarks folder-bookmarks
+changes-prevent emblem-readonly
+preferences-system-sharing emblem-shared
+action-unavailable emblem-unreadable
+accessories-calculator org.gnome.Calculator org.a5os.Calculator
+accessories-character-map org.gnome.Characters
+drive-harddisk org.gnome.DiskUtility org.a5os.Disks
+system-suspend gnome-disks-state-standby
+view-list org.gnome.Logs
+folder org.gnome.Nautilus
+help-browser org.gnome.Yelp
+preferences-system-time org.gnome.clocks
+font-x-generic org.gnome.font-viewer
+dialog-password org.gnome.seahorse.Application
+accessibility-hearing org.gnome.Settings-accessibility-hearing
+input-mouse org.gnome.Settings-accessibility-pointing
+view-reveal org.gnome.Settings-accessibility-seeing
+input-keyboard org.gnome.Settings-accessibility-typing
+zoom-in org.gnome.Settings-accessibility-zoom
+camera-web org.gnome.Settings-camera-access
+screen-shared org.gnome.Settings-desktop-sharing
+dialog-information org.gnome.Settings-device-diagnostics
+security-high org.gnome.Settings-device-security
+location-services-active org.gnome.Settings-location-access
+audio-input-microphone org.gnome.Settings-microphone-access
+preferences-system-network-proxy org.gnome.Settings-network-proxy
+network-workgroup org.gnome.Settings-network-workgroup
+preferences-desktop-remote-desktop org.gnome.Settings-remote-desktop
+system-lock-screen org.gnome.Settings-screen-lock
+preferences-system-time org.gnome.Settings-screen-time
+utilities-terminal org.gnome.Settings-secure-shell
+thunderbolt org.gnome.Settings-thunderbolt-access
+user-trash org.gnome.Settings-trash-file-history
+avatar-default goa-account
+mail-unread goa-account-exchange goa-account-ms365
+weather-overcast goa-account-owncloud
+web-browser goa-account-google goa-account-fedora
+application-x-firmware org.freedesktop.fwupd
+# Package status
+list-add aptdaemon-add
+edit-clear-all aptdaemon-cleanup
+edit-delete aptdaemon-delete
+folder-download aptdaemon-download
+system-search aptdaemon-resolve
+preferences-system aptdaemon-setup
+view-refresh aptdaemon-update-cache
+software-update-available aptdaemon-upgrade
+sand-watch aptdaemon-wait
+# Utility windows, file chooser, help
+alarm alarm-centered
+notifications-disabled bell-outline-none
+web-browser globe globe-centered
+go-next arrow-next
+process-stop cancel-operation file-operation-cancelled remove-custom-icon
+edit-cut cut-large cut
+action-unavailable emblem-not-accessible
+insert-link emblem-symbolic-link
+go-jump external-link
+object-select file-operation-finished
+document-print image-print
+preferences-system nautilus-file-chooser-options
+folder-saved-search nautilus-folder-search
+computer network-computer
+text-x-generic paper yelp-page
+format-text-rich rich-text
+dialog-warning yelp-page-problem
+system-search yelp-page-search
+checkbox-checked yelp-page-task
+emoji-objects yelp-page-tip
+window-new yelp-page-ui
+video-x-generic yelp-page-video
+# Alternate application IDs, including manual installs on an upgraded desktop.
+# These names only select artwork. They do not install launchers.
+drive-harddisk org.gnome.DiskUtility.Devel
+preferences-system org.gnome.Settings.Devel
+org.gnome.baobab org.gnome.baobab.Devel
+preferences-system-sharing rygel rygel-full
+document-edit org.gnome.TextEditor org.gnome.gedit
+document-properties org.gnome.Papers org.gnome.Evince
+image-x-generic org.gnome.Loupe org.gnome.eog
+utilities-terminal org.gnome.Ptyxis org.gnome.Console org.gnome.Terminal gnome-terminal
+video-x-generic org.gnome.Showtime org.gnome.Totem
+audio-x-generic org.gnome.Rhythmbox3
+x-office-calendar org.gnome.Calendar
+camera-photo org.gnome.Snapshot
+package-x-generic org.gnome.FileRoller org.gnome.Software
+scanner org.gnome.SimpleScan

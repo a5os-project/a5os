@@ -1,0 +1,153 @@
+# Debian and GNOME supply every default that is not set here. A5OS packages
+# rely on the values below, so none of them is left to the distribution.
+[org.gnome.desktop.interface:A5OS]
+enable-hot-corners=false
+clock-show-weekday=true
+clock-show-date=true
+clock-show-seconds=false
+font-rendering='manual'
+font-antialiasing='grayscale'
+font-hinting='none'
+color-scheme='prefer-dark'
+enable-animations=true
+accent-color='orange'
+icon-theme='A5OS'
+cursor-theme='A5OS'
+gtk-theme='A5OS'
+font-name='Geist 11'
+document-font-name='Geist 11'
+monospace-font-name='JetBrains Mono 10'
+
+[org.gnome.desktop.sound:A5OS]
+theme-name='A5OS'
+input-feedback-sounds=true
+
+# GNOME still checks application inhibitors before ending the session.
+[org.gnome.SessionManager:A5OS]
+logout-prompt=false
+
+[org.gnome.desktop.wm.preferences:A5OS]
+titlebar-font='Geist SemiBold 11'
+titlebar-uses-system-font=false
+num-workspaces=5
+mouse-button-modifier='<Super>'
+resize-with-right-button=true
+button-layout=':minimize,maximize,close'
+action-middle-click-titlebar='lower'
+
+[org.gnome.desktop.peripherals.touchpad:A5OS]
+tap-to-click=true
+click-method='default'
+
+[org.gnome.settings-daemon.plugins.power:A5OS]
+power-button-action='interactive'
+sleep-inactive-ac-timeout=0
+
+[org.gnome.settings-daemon.plugins.housekeeping:A5OS]
+donation-reminder-enabled=false
+
+[org.gnome.software:A5OS]
+first-run=false
+
+[org.gtk.Settings.FileChooser:A5OS]
+sort-directories-first=true
+startup-mode='cwd'
+
+[org.gnome.mutter:A5OS]
+dynamic-workspaces=false
+edge-tiling=false
+
+[org.gnome.mutter.keybindings:A5OS]
+toggle-tiled-left=[]
+toggle-tiled-right=[]
+switch-monitor=['XF86Display']
+
+[org.gnome.mutter.wayland.keybindings:A5OS]
+restore-shortcuts=['<Super><Control>Escape']
+
+[org.gnome.settings-daemon.plugins.media-keys:A5OS]
+screensaver=['<Super><Control>l']
+calculator-static=[]
+rotate-video-lock-static=['XF86RotationLockToggle']
+volume-step=5
+volume-up-quiet-static=['<Alt><Ctrl>XF86AudioRaiseVolume']
+volume-down-quiet-static=['<Alt><Ctrl>XF86AudioLowerVolume']
+volume-up-precise-static=['<Shift>XF86AudioRaiseVolume', '<Ctrl><Shift>XF86AudioRaiseVolume', '<Alt>XF86AudioRaiseVolume']
+volume-down-precise-static=['<Shift>XF86AudioLowerVolume', '<Ctrl><Shift>XF86AudioLowerVolume', '<Alt>XF86AudioLowerVolume']
+
+[org.gnome.shell.window-switcher:A5OS]
+current-workspace-only=true
+
+[org.gnome.desktop.wm.keybindings:A5OS]
+close=['<Super>w', '<Alt>F4']
+show-desktop=['<Primary><Super>d', '<Primary><Alt>d', '<Super>d']
+toggle-fullscreen=['<Super>f']
+toggle-maximized=['<Super><Alt>f', '<Alt>F10']
+maximize=[]
+unmaximize=[]
+switch-windows=['<Alt>Tab']
+switch-windows-backward=['<Shift><Alt>Tab']
+switch-applications=[]
+switch-applications-backward=[]
+switch-input-source=['<Super><Shift>space', 'XF86Keyboard']
+switch-input-source-backward=['<Shift>XF86Keyboard']
+move-to-monitor-left=[]
+move-to-monitor-right=[]
+move-to-monitor-up=[]
+move-to-monitor-down=[]
+switch-to-workspace-1=['<Super>1', '<Super>Home']
+switch-to-workspace-2=['<Super>2']
+switch-to-workspace-3=['<Super>3']
+switch-to-workspace-4=['<Super>4']
+switch-to-workspace-5=['<Super>5']
+switch-to-workspace-6=['<Super>6']
+switch-to-workspace-7=['<Super>7']
+switch-to-workspace-8=['<Super>8']
+switch-to-workspace-9=['<Super>9']
+switch-to-workspace-10=['<Super>0']
+move-to-workspace-1=['<Super><Shift>1', '<Super><Shift>Home']
+move-to-workspace-2=['<Super><Shift>2']
+move-to-workspace-3=['<Super><Shift>3']
+move-to-workspace-4=['<Super><Shift>4']
+move-to-workspace-5=['<Super><Shift>5']
+move-to-workspace-6=['<Super><Shift>6']
+move-to-workspace-7=['<Super><Shift>7']
+move-to-workspace-8=['<Super><Shift>8']
+move-to-workspace-9=['<Super><Shift>9']
+move-to-workspace-10=['<Super><Shift>0']
+
+[org.gnome.shell.keybindings:A5OS]
+shift-overview-up=['<Super><Control>Up']
+toggle-quick-settings=['<Super><Control>h', '<Super>s']
+toggle-application-view=[]
+switch-to-application-1=[]
+switch-to-application-2=[]
+switch-to-application-3=[]
+switch-to-application-4=[]
+switch-to-application-5=[]
+switch-to-application-6=[]
+switch-to-application-7=[]
+switch-to-application-8=[]
+switch-to-application-9=[]
+
+[org.gnome.desktop.background:A5OS]
+picture-uri='file:///usr/share/backgrounds/a5os/horizon-day.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/a5os/horizon-dusk.jpg'
+
+[org.gnome.shell:A5OS]
+always-show-log-out=true
+favorite-apps=['org.chromium.Chromium.desktop', 'io.github.andershfranzen.Harbor.desktop', 'org.a5os.Editor.desktop', 'com.mitchellh.ghostty.desktop']
+
+[org.a5os.dock:A5OS]
+dock-position='LEFT'
+dash-max-icon-size=44
+background-opacity=0.85
+dock-fixed=false
+autohide=true
+intellihide=true
+
+[org.gnome.desktop.screensaver:A5OS]
+picture-uri='file:///usr/share/backgrounds/a5os/horizon-dusk.jpg'
+
+[org.gnome.desktop.search-providers:A5OS]
+disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop']

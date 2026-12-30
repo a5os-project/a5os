@@ -1,0 +1,30 @@
+.dock-previews {
+    color: #fafafe;
+    background-color: rgba(31, 31, 41, 0.98);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 14px;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.32);
+    padding: 5px;
+}
+.dock-preview-list { spacing: 4px; }
+.dock-preview-card {
+    border: 2px solid transparent;
+    border-radius: 9px;
+    background-color: rgba(255,255,255,0.05);
+    transition-duration: 100ms;
+}
+.dock-preview-card:current { border-color: st-mix(-st-accent-color, white, 58%); }
+.dock-preview-card:hover, .dock-preview-card:focus { background-color: rgba(255,255,255,0.17); }
+.dock-preview-title {
+    padding: 5px 52px 5px 6px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 13px;
+}
+.dock-preview-title:rtl { padding: 5px 6px 5px 52px; text-align: right; }
+.dock-preview-tools { margin: 0 3px 3px; }
+.dock-preview-tool { padding: 4px; border-radius: 16px; color: #e4e4ee; }
+.dock-preview-tool:hover, .dock-preview-tool:focus { background-color: rgba(255,255,255,0.16); }
+.dock-preview-tool.close:hover, .dock-preview-tool.close:focus { background-color: #c83d42; }
+.dock-preview-tool:insensitive { color: rgba(228,228,238,0.3); }
+.dock-preview-pager { spacing: 8px; padding-top: 3px; font-size: 12px; }

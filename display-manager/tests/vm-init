@@ -1,0 +1,119 @@
+#!/bin/sh
+# Runs only as PID 1 of the ephemeral test guest.
+[ "$$" = 1 ] && [ -f /etc/greetd.toml ] || exit 1
+export PATH=/usr/bin:/usr/sbin
+/usr/bin/busybox --install -s /usr/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir /var/lib/xkb /dev/shm /run/greeter
+chmod 1777 /tmp /dev/shm
+chown 200:200 /var/lib/greetd /run/greeter
+chmod 700 /run/greeter
+chown 1000:1000 /home/mira
+cat >/etc/passwd <<'PASSWD'
+root:x:0:0::/root:/bin/sh
+_greetd:x:200:200::/var/lib/greetd:/usr/sbin/nologin
+mira:x:1000:1000::/home/mira:/bin/sh
+PASSWD
+printf 'root:x:0:\n_greetd:x:200:\nmira:x:1000:\n' > /etc/group
+touch /etc/login.defs
+printf "passwd: files\ngroup: files\nshadow: files\n" >/etc/nsswitch.conf
+# One random, guest-only test account, discarded with RAM on poweroff.
+fixture=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' ')
+umask 077
+hash=$(echo "$fixture" | mkpasswd -m sha512 -P 0)
+printf 'root:!:19000:0:99999:7:::\n_greetd:!:19000:0:99999:7:::\nmira:%s:19000:0:99999:7:::\n' "$hash" >/etc/shadow
+umask 022
+printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' 'session required pam_unix.so' > /etc/pam.d/a5os-greetd
+cp /etc/pam.d/a5os-greetd /etc/pam.d/greetd-greeter
+# Model logind's per-user runtime directory in this systemd-free guest.
+mkdir -p /run/systemd/seats /run/user/1000 /etc/security
+chown 1000:1000 /run/user/1000
+chmod 700 /run/user/1000
+echo 'XDG_RUNTIME_DIR DEFAULT=/run/user/1000' >/etc/security/pam_env.conf
+echo 'session required pam_env.so readenv=0' >>/etc/pam.d/a5os-greetd
+cat >/nested <<'NESTED'
+#!/bin/sh
+export DISPLAY=:1 XDG_RUNTIME_DIR=/run/greeter FONTCONFIG_FILE=/etc/fonts.conf
+export WLR_BACKENDS=x11 WLR_RENDERER=pixman GTK_A11Y=none
+exec /usr/bin/dbus-run-session -- /usr/lib/a5os-greeter/launch
+NESTED
+cat >/usr/bin/systemctl <<'SERVICE'
+#!/bin/sh
+echo 'EnvironmentFiles=/run/user/1000/a5os-greeter/shell.env (ignore_errors=yes)'
+echo 'ExecStartPre={ argv[]=/usr/lib/a5os-greeter/session --before-shell ; ignore_errors=no ; }'
+echo 'ExecStartPost={ argv[]=/usr/lib/a5os-greeter/session --after-shell ; ignore_errors=no ; }'
+SERVICE
+cat >/usr/bin/gnome-session <<'SESSION'
+#!/bin/sh
+echo 'Desktop startup stdout'
+echo 'Desktop startup stderr' >&2
+[ "$(id -u)" = 1000 ] && [ "$#" = 1 ] && [ "$1" = --session=a5os ] &&
+    [ "$XDG_SESSION_CLASS" = user ] && [ -s /run/user/1000/a5os-greeter/shell.env ] &&
+    [ "$XDG_VTNR" = 7 ] && [ -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] &&
+    [ "$XDG_SESSION_TYPE" = wayland ] && [ "$XDG_CURRENT_DESKTOP" = A5OS:GNOME ] &&
+    [ -z "$GTK_THEME" ] && [ -z "$GDK_DEBUG" ] && [ -z "$GREETD_SOCK" ] && touch /home/mira/started
+sleep 2
+SESSION
+chmod 755 /nested /usr/bin/systemctl /usr/bin/gnome-session
+export DISPLAY=:1
+Xvfb :1 -nolisten tcp -screen 0 1024x768x24 &
+sleep 1
+greetd -c /etc/greetd.toml &
+sleep 3
+first=$(pidof a5os-greeter)
+# Read only the guest's text console, never the graphical input or screen.
+quiet_vt() {
+    [ -s /sys/class/tty/tty0/active ] && [ "$(cat /sys/class/tty/tty0/active)" = tty7 ] &&
+        [ -c /dev/vcs7 ] && [ "$(wc -c </dev/vcs7)" -gt 0 ] &&
+        [ -z "$(tr -d ' ' </dev/vcs7)" ]
+}
+quiet_vt && touch /run/quiet-greeter
+xdotool search --onlyvisible --name . windowfocus
+# Apply Danish in the real greeter. The guest's sample account and hex
+# challenge use keys shared with US. A new Cage must replace the old one.
+parent_pid() {
+    awk '/^PPid:/ { print $2 }' "/proc/$1/status"
+}
+old_cage=$(parent_pid "$first")
+wrapper=$(parent_pid "$old_cage")
+xdotool mousemove 1 1
+xdotool key --delay 150 67 space Home Down Return Tab Return
+sleep 3
+second=$(pidof a5os-greeter)
+new_cage=$(parent_pid "$second")
+if [ -n "$first" ] && [ -n "$second" ] && [ "$first" != "$second" ] &&
+    [ -n "$new_cage" ] && [ "$old_cage" != "$new_cage" ] &&
+    [ -n "$wrapper" ] && [ "$wrapper" = "$(parent_pid "$new_cage")" ] &&
+    [ -z "$(find /run/greeter -name 'a5os-layout-*')" ]; then
+    echo A5OS_LAYOUT_OK
+fi
+first=$second
+xdotool search --onlyvisible --name . windowfocus
+xdotool type incorrect
+xdotool key Return
+sleep 5
+if [ -n "$first" ] && [ ! -e /home/mira/started ]; then
+    # Cancel the new PAM prompt, reselect the test account and sign in.
+    xdotool key F2
+    sleep 1
+    xdotool type mira
+    xdotool key Return
+    sleep 1
+    printf '%s' "$fixture" | xdotool type --file -
+    xdotool key Return
+    for _ in $(seq 1 50); do
+        [ ! -e /home/mira/started ] || break
+        sleep .1
+    done
+    if [ -e /run/quiet-greeter ] && [ -e /home/mira/started ] && quiet_vt; then
+        echo A5OS_VT_QUIET
+    fi
+    sleep 4
+    next=$(pidof a5os-greeter)
+    if [ -e /home/mira/started ] && [ ! -e /run/user/1000/a5os-greeter ] && [ -n "$next" ] && [ "$first" != "$next" ]; then
+        echo A5OS_VM_OK
+    fi
+fi
+poweroff -f

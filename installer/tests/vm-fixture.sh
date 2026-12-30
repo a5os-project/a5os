@@ -1,0 +1,244 @@
+#!/bin/bash
+# Runs inside the image builder container for vm.sh. Assembles a small guest
+# from the finished Debian roots: the real console, kernel, GRUB, shim and
+# account tools, with a miniature desktop payload in place of the full one.
+set -euo pipefail
+console=/work/roots/console
+desktop_root=/work/roots/desktop
+source=/source/installer
+version=$(basename "$console"/usr/lib/modules/*)
+tmp=/out
+ram=$tmp/initramfs
+live=$tmp/live
+desktop=$tmp/desktop
+iso=$tmp/iso
+mkdir -p "$ram"/{dev,proc,sys,rw,medium,lower,new,bin} "$iso"/{live,a5os,.disk}
+
+# The console exactly as the image builder stages it.
+cp -a "$console" "$live"
+ln -s ../lib/snapd/snapd "$live/usr/bin/snap"
+if "$source/stage.sh" "$live" /work/target/release/a5os-installer 2>"$tmp/rejection"; then exit 1; fi
+grep -q 'Found /usr/bin/snap' "$tmp/rejection"
+rm "$live/usr/bin/snap"
+"$source/stage.sh" "$live" /work/target/release/a5os-installer
+for layout in us dk; do test -s "$live/usr/lib/a5os-installer/keymaps/$layout.kmap"; done
+[[ $(cat "$live/usr/lib/a5os-installer/keymaps/us.dead") == '' ]]
+[[ $(cat "$live/usr/lib/a5os-installer/keymaps/dk.dead") == '^`~' ]]
+# Power off is the wizard's last step. The guest still has checks to run.
+printf '#!/bin/sh\nexit 0\n' >"$live/usr/bin/systemctl.fixture"
+chmod 755 "$live/usr/bin/systemctl.fixture"
+mv "$live/usr/bin/systemctl.fixture" "$live/usr/bin/systemctl"
+if [[ $ENCRYPTED == true ]]; then touch "$live/encrypted"; fi
+if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
+mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
+
+# A tiny initramfs mounts that console the way live-boot does. The full ISO
+# test covers live-boot itself. Number the modules in their loading order.
+cp "$console/usr/bin/busybox" "$ram/bin/"
+ln -s busybox "$ram/bin/sh"
+# Debian links BusyBox dynamically. Check here that its shell can start.
+chroot "$console" ldd /usr/bin/busybox | awk '/=> \// {print $3} /ld-linux/ {print $1}' |
+    while read -r lib; do install -Dm755 "$console$lib" "$ram$lib"; done
+chroot "$ram" /bin/sh -c 'exec busybox true'
+n=10
+declare -A added
+for module in virtio_pci virtio_blk isofs loop squashfs overlay; do
+    while read -r kind path _; do
+        [[ $kind == insmod && -z ${added[$path]:-} ]] || continue
+        added[$path]=1
+        file=$ram/$((n++))-$(basename "$path")
+        case $path in
+            *.xz) xz -dc "$path" >"${file%.xz}" ;;
+            *.zst) zstd -qdc "$path" >"${file%.zst}" ;;
+            *) cp "$path" "$file" ;;
+        esac
+    done < <(modprobe -d "$console" -S "$version" --show-depends "$module")
+done
+cat >"$ram/modprobe" <<'MODPROBE'
+#!/bin/sh
+exec /bin/busybox chroot /new /usr/sbin/modprobe "$@"
+MODPROBE
+cat >"$ram/init" <<'INIT'
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin TERM=linux LANG=C.UTF-8
+busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sys /sys
+for file in /*.ko; do busybox insmod "$file"; done
+echo /modprobe >/proc/sys/kernel/modprobe
+busybox sleep 1
+find_medium() {
+    # The label sits at a fixed place in the ISO volume descriptor.
+    for dev in /dev/vd?; do
+        label=$(busybox dd if="$dev" bs=1 skip=32808 count=32 2>/dev/null | busybox tr -d ' ')
+        if [ "$label" = "$1" ]; then echo "$dev"; return; fi
+    done
+}
+busybox mount -t iso9660 -o ro "$(find_medium A5OS_TEST)" /medium
+busybox mount -t squashfs -o loop,ro /medium/live/filesystem.squashfs /lower
+busybox mount -t tmpfs tmpfs /rw
+busybox mkdir /rw/upper /rw/work
+busybox mount -t overlay overlay -o lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work /new
+for fs in dev proc sys; do busybox mount --bind "/$fs" "/new/$fs"; done
+busybox mount -t tmpfs tmpfs /new/run
+export SYSTEMD_IN_CHROOT=0 GOOD="$(find_medium A5OS_TEST)" BAD="$(find_medium A5OS_BAD)"
+busybox mkdir -p /new/run/live/medium
+busybox mount -t iso9660 -o ro "$GOOD" /new/run/live/medium
+busybox stty cols 90 rows 28
+busybox chroot /new /bin/sh -ec '
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --action=add --subsystem-match=block
+udevadm settle
+medium=/run/live/medium
+/usr/lib/a5os-installer/wizard --install
+test ! -e /run/a5os-installer
+for part in /dev/vd?1; do test ! -e "$part"; done
+echo A5OS_CANCEL_OK
+umount $medium
+mount -t iso9660 -o ro "$BAD" $medium
+if /usr/lib/a5os-installer/wizard --install; then exit 1; fi
+test ! -e /run/a5os-installer
+for part in /dev/vd?1; do test ! -e "$part"; done
+echo A5OS_CORRUPTION_OK
+umount $medium
+mount -t iso9660 -o ro "$GOOD" $medium
+/usr/lib/a5os-installer/wizard --install
+test ! -e /dev/mapper/a5os-root
+if test -e /encrypted; then
+    set -- /dev/vd?3
+    test "$#" = 1 && test -b "$1"
+    disk=${1%3}
+    test "$(blkid -p -s TYPE -o value "$1")" = crypto_LUKS
+    cryptsetup luksDump "$1" | grep -q "argon2id"
+    cryptsetup luksDump "$1" | grep -q "allow-discards"
+    grep -Eq "Discarded /dev/vd[a-z] before|cannot discard" /run/a5os-installer/install.log
+    if printf %s "vault-fixture-passx" | cryptsetup open --key-file=- "$1" test; then exit 1; fi
+    printf %s "vault-fixture-pass" | cryptsetup open --key-file=- "$1" test
+    mount /dev/mapper/test /tmp
+    # The kernel belongs on /boot alone, with no copy left underneath it.
+    test -z "$(ls -A /tmp/boot)"
+    mount "${disk}2" /tmp/boot
+    test -s /tmp/boot/vmlinuz-KERNEL && test -s /tmp/boot/initrd.img-KERNEL
+    id=$(blkid -p -s UUID -o value "$1")
+    test "$(cat /tmp/etc/crypttab)" = "a5os-root UUID=$id none luks,discard"
+    grep -q "rd.luks.name=$id=a5os-root splash" /tmp/boot/grub/grub.cfg
+    grep -q "^UUID=$(blkid -p -s UUID -o value "${disk}2") /boot ext4" /tmp/etc/fstab
+    if grep -q "vault-fixture" /run/a5os-installer/install.log; then exit 1; fi
+else
+    set -- /dev/vd?2
+    test "$#" = 1 && test -b "$1"
+    disk=${1%2}
+    test ! -e "${disk}3" && test ! -e /tmp/etc/crypttab
+    mount "$1" /tmp
+fi
+udevadm info --query=property --name "$disk" | grep -q "TEST-0001"
+grep -q "^UUID=.* /boot/efi vfat" /tmp/etc/fstab
+grep -q "^mira:" /tmp/etc/passwd
+grep -q "^mira:[$]6[$]" /tmp/etc/shadow
+grep -q "forky-security" /tmp/etc/apt/sources.list.d/debian.sources
+test "$(cat /tmp/etc/locale.gen)" = "en_US.UTF-8 UTF-8"
+test ! -e /tmp/etc/timezone && test "$(readlink /tmp/etc/localtime)" = /usr/share/zoneinfo/UTC
+test -s /tmp/boot/grub/grub.cfg
+mount "${disk}1" /tmp/boot/efi
+# Firmware starts the fallback path. fbx64 then restores the named entry.
+for file in debian/shimx64.efi debian/grubx64.efi debian/mmx64.efi debian/grub.cfg debian/BOOTX64.CSV \
+            BOOT/BOOTX64.EFI BOOT/fbx64.efi; do
+    test -s "/tmp/boot/efi/EFI/$file" || { echo "Missing $file"; ls -R /tmp/boot/efi; exit 1; }
+done
+tr -d "\000" </tmp/boot/efi/EFI/debian/BOOTX64.CSV | grep -q "^shimx64.efi,A5OS,,"
+cmp /tmp/boot/efi/EFI/BOOT/BOOTX64.EFI /tmp/usr/lib/shim/shimx64.efi.signed
+cmp /tmp/boot/efi/EFI/debian/grubx64.efi /tmp/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed
+umount /tmp/boot/efi
+if test ! -e /benchmark; then
+    test /tmp/etc/login.defs -ef /tmp/etc/login.copy
+    test "$(stat -c %a /tmp/etc/login.copy)" = 640
+    test ! -e /tmp/rebuilt-initrd
+    test -f /tmp/opted-out
+fi
+if grep -q "tinykey" /run/a5os-installer/install.log; then exit 1; fi
+if test -e /encrypted; then umount /tmp/boot; fi
+umount /tmp
+if test -e /encrypted; then cryptsetup close test; fi
+echo A5OS_GUEST_OK
+' || { busybox echo A5OS_GUEST_FAILED; busybox tail -n 40 /new/run/a5os-installer/install.log
+    busybox chroot /new /bin/sh -c 'blkid -p /dev/vd*; busybox tail -n 12 /proc/filesystems; busybox head -n 12 /proc/modules'
+    busybox dmesg | busybox tail -n 12; }
+busybox poweroff -f
+INIT
+sed -i "s/KERNEL/$version/g" "$ram/init"
+chmod 755 "$ram/init" "$ram/modprobe"
+(cd "$ram" && find . -print0 | cpio --quiet --null -o -H newc --owner=0:0 | zstd -q -3) >"$tmp/initrd"
+cp /work/boot/vmlinuz "$tmp/vmlinuz"
+
+echo A5OS >"$iso/.disk/a5os-installer"
+echo 'version: 2
+sources: [{default: true, id: a5os, type: fsimage, path: a5os.squashfs, variant: desktop}]' >"$iso/a5os/install-sources.yaml"
+payload=$iso/a5os/a5os.squashfs
+make_iso() { xorriso -as mkisofs -follow-links -iso-level 3 -quiet -R -V "$1" -o "$2" "$iso"; }
+echo corrupt >"$payload"
+printf '%064d\n' 0 >"$payload.sha256"
+make_iso A5OS_BAD "$tmp/bad.iso"
+rm "$payload" "$payload.sha256"
+if [[ -n $CANDIDATE ]]; then
+    ln -s /candidate/desktop "$payload"
+    cp /candidate/checksum "$payload.sha256"
+    make_iso A5OS_TEST "$tmp/live.iso"
+    exit
+fi
+
+# Real Debian loader and account tools with a few configuration files.
+binaries() {
+    local file
+    for file in "$@"; do
+        (cd "$desktop_root" && cp -L --parents ".$file" "$desktop")
+        # A script has no libraries of its own.
+        { chroot "$desktop_root" ldd "$file" 2>/dev/null || true; } |
+            awk '/=> \// {print $3} /ld-linux/ {print $1}'
+    done | sort -u | while read -r lib; do install -Dm755 "$desktop_root$lib" "$desktop$lib"; done
+}
+mkdir -p "$desktop"/{etc/{default,apt/sources.list.d},run,tmp,usr/{bin,sbin,lib},sys,dev,proc,home,boot/efi,var/lib}
+for name in bin sbin lib; do ln -s "usr/$name" "$desktop/$name"; done
+if [[ -L $desktop_root/lib64 ]]; then ln -s "$(readlink "$desktop_root/lib64")" "$desktop/lib64"; fi
+mkdir -p "$desktop/usr/lib64"
+binaries /usr/sbin/{grub-install,grub-probe,useradd,chpasswd} /usr/bin/{bash,cat,true}
+ln -s bash "$desktop/usr/bin/sh"
+(cd "$desktop_root" && cp -a --parents usr/lib/grub/{x86_64-efi,x86_64-efi-signed} usr/lib/shim usr/share/zoneinfo/Etc/UTC \
+    usr/share/zoneinfo/UTC etc/login.defs etc/apt/sources.list.d/debian.sources etc/apt/sources.list.d/a5os.sources \
+    usr/share/a5os/stable.sources usr/bin/systemd-cryptsetup "$desktop")
+ln -s /proc/mounts "$desktop/etc/mtab"
+echo 'root:x:0:0:root:/root:/bin/bash' >"$desktop/etc/passwd"
+printf '%s\n' 'root:x:0:' 'adm:x:4:' 'sudo:x:27:' >"$desktop/etc/group"
+echo 'root:!:19000:0:99999:7:::' >"$desktop/etc/shadow"
+mkdir -p "$desktop"/{usr/lib/a5os-greeter,usr/share/a5os,var/lib/flatpak/exports/share/applications,usr/lib/modules}
+mkdir "$desktop/usr/lib/modules/$version"
+touch "$desktop"/usr/bin/{harbor,flatpak,gnome-software,gnome-firmware} "$desktop"/usr/share/a5os/{browser,updates}.py \
+    "$desktop/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+chmod 640 "$desktop/etc/login.defs"
+ln "$desktop/etc/login.defs" "$desktop/etc/login.copy"
+echo fixture >"$desktop/usr/lib/modules/$version/modules.dep"
+echo fixture >"$desktop/boot/vmlinuz-$version"
+echo fixture >"$desktop/boot/initrd.img-$version"
+(cd "$desktop" && sha256sum "boot/vmlinuz-$version" "boot/initrd.img-$version" >usr/share/a5os/generic-initramfs.sha256)
+stub() { printf '#!/bin/sh\n%s\n' "$2" >"$desktop/$1"; chmod 755 "$desktop/$1"; }
+for file in usr/bin/dracut usr/sbin/update-initramfs; do stub "$file" 'echo unexpected >/rebuilt-initrd'; done
+for file in usr/bin/{systemctl,apt-get} usr/sbin/{locale-gen,update-locale} usr/lib/a5os-greeter/select; do stub "$file" 'exit 0'; done
+stub usr/bin/localedef 'echo en_US.utf8'
+stub usr/bin/python3 'if [ "$*" = "-I /usr/share/a5os/updates.py set stable off" ]; then echo yes >/opted-out; fi'
+cat >"$desktop/usr/sbin/update-grub" <<'GRUB'
+#!/bin/sh
+GRUB_CMDLINE_LINUX=
+for file in /etc/default/grub.d/*.cfg; do if [ -e "$file" ]; then . "$file"; fi; done
+echo "# $GRUB_CMDLINE_LINUX" >/boot/grub/grub.cfg
+cat >>/boot/grub/grub.cfg <<'CFG'
+serial --speed=115200
+terminal_output serial
+echo A5OS_GRUB_OK
+echo LOCKDOWN-$lockdown
+halt
+CFG
+GRUB
+chmod 755 "$desktop/usr/sbin/update-grub"
+mksquashfs "$desktop" "$payload" -comp zstd -b 1M -noappend -all-root -quiet -no-progress
+sha256sum "$payload" | cut -d' ' -f1 >"$payload.sha256"
+make_iso A5OS_TEST "$tmp/live.iso"

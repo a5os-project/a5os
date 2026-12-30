@@ -1,0 +1,60 @@
+<schemalist>
+  <enum id="org.a5os.dock.Position">
+    <value nick="TOP" value="0"/>
+    <value nick="RIGHT" value="1"/>
+    <value nick="BOTTOM" value="2"/>
+    <value nick="LEFT" value="3"/>
+  </enum>
+  <!-- Keep the existing backend path, key names and types so upgrades and
+       removal preserve personal preferences without copying or resetting them. -->
+  <schema id="org.a5os.dock" path="/org/gnome/shell/extensions/dash-to-dock/">
+    <key name="dock-position" enum="org.a5os.dock.Position">
+      <default>'LEFT'</default>
+      <summary>Screen edge for the dock</summary>
+    </key>
+    <key name="dash-max-icon-size" type="i">
+      <default>44</default>
+      <summary>Maximum icon size in logical pixels</summary>
+    </key>
+    <key name="background-opacity" type="d">
+      <default>0.85</default>
+      <summary>Opacity of the dock background</summary>
+    </key>
+    <key name="dock-fixed" type="b">
+      <default>false</default>
+      <summary>Keep the dock visible over windows</summary>
+    </key>
+    <key name="autohide" type="b">
+      <default>true</default>
+      <summary>Reveal the hidden dock at the screen edge</summary>
+    </key>
+    <key name="intellihide" type="b">
+      <default>true</default>
+      <summary>Hide only when a window overlaps the dock</summary>
+    </key>
+    <key name="animation-time" type="d">
+      <default>0.2</default>
+      <summary>Slide duration in seconds</summary>
+    </key>
+    <key name="hide-delay" type="d">
+      <default>0.2</default>
+      <summary>Delay before hiding the dock in seconds</summary>
+    </key>
+    <key name="show-icons-emblems" type="b">
+      <default>true</default>
+      <summary>Show progress and badges on app icons</summary>
+    </key>
+    <key name="show-icons-notifications-counter" type="b">
+      <default>true</default>
+      <summary>Show notification counts on app icons</summary>
+    </key>
+    <key name="application-counter-overrides-notifications" type="b">
+      <default>true</default>
+      <summary>Use the app's own count when available instead of adding notification counts</summary>
+    </key>
+    <key name="dance-urgent-applications" type="b">
+      <default>true</default>
+      <summary>Pulse app icons that need attention</summary>
+    </key>
+  </schema>
+</schemalist>

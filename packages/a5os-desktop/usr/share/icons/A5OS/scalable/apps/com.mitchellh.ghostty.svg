@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <mask id="tile"><rect fill="#fff" x="10" y="10" width="108" height="108" rx="30"/></mask>
+  <g mask="url(#tile)">
+    <rect width="128" height="128" fill="#414862"/>
+    <path fill="#343a52" d="M8 81Q57 54 120 84V120H8Z"/>
+  </g>
+  <path fill="none" stroke="#fcfafc" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M33 44 54 64 33 84M65 84H92"/>
+</svg>

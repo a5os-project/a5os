@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Check what npm installed in this folder before any of it runs.
+
+npm signs the name, the version and the hash of every package. Its own check,
+`npm audit signatures`, asks the registry about a package once more and checks
+that answer. It never compares it with the files that were installed. This
+checks the hash that npm unpacked the files with, from package-lock.json,
+against the keys in npm-keys.json. The registry only delivers signatures, so
+nothing it says later can vouch for other files.
+
+npm also takes the list of dependencies from the registry, and no signature
+covers that list. So every package here must be one that a checked package asks
+for in its own package.json.
+
+Usage: agent-signatures KEYS PACKAGE VERSION
+Exit codes: 65 not verified, 69 registry unavailable, 78 signed with a new key.
+"""
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+NAME = re.compile(r'(@[a-z0-9~][a-z0-9._~-]*/)?[a-z0-9~][a-z0-9._~-]*')
+VERSION = re.compile(r'[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?')
+# One strong hash. npm accepts files that match any hash of a list.
+HASH = re.compile(r'sha512-[A-Za-z0-9+/]{86}==')
+MODULES = Path('node_modules')
+
+
+def fail(message, code=65):
+    print(f'agent-signatures: {message}', file=sys.stderr)
+    raise SystemExit(code)
+
+
+def load(path):
+    return json.loads(Path(path).read_text())
+
+
+def installed(folder):
+    """The folder of every package, however deep, by its name in the lockfile."""
+    for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if entry.name in ('.bin', '.package-lock.json'):
+            continue
+        scope = entry.name.startswith('@') and not entry.is_symlink()
+        for package in sorted(entry.iterdir()) if scope else [entry]:
+            if package.is_symlink() or not package.is_dir():
+                fail(f'Unexpected file {package}')
+            yield package.as_posix()
+            yield from installed(package / 'node_modules')
+
+
+def find(places, path, name):
+    """Where Node looks for `name` on behalf of the package at `path`."""
+    while path:
+        if (place := f'{path}/node_modules/{name}') in places:
+            return place
+        path = path.rpartition('/node_modules/')[0]
+    return place if (place := f'node_modules/{name}') in places else None
+
+
+def target(name, wanted):
+    """The package that a dependency means, and its version if it names one. A
+    range leaves the choice to the registry, as always with npm."""
+    if wanted.startswith('npm:'):
+        name, _, wanted = wanted[4:].rpartition('@')
+    return name, wanted if VERSION.fullmatch(wanted) else None
+
+
+def packages(package, version):
+    """The name, version and hash of everything on disk."""
+    places = set(installed(MODULES))
+    entries = load('package-lock.json')['packages']
+    found = {}
+    todo = [('', {package: version})]
+    while todo:
+        path, needs = todo.pop()
+        for name, wanted in needs.items():
+            place = find(places, path, name)
+            if place is None:
+                if not path:
+                    fail(f'{package} is missing.')
+                continue  # Optional, and not for this computer.
+            entry = entries[place]
+            actual = entry.get('name', name), entry['version']
+            asked, exact = target(name, wanted)
+            if actual[0] != asked or exact not in (None, actual[1]):
+                fail(f'{path or "The install"} asked for {asked} {wanted}, not {actual[0]} {actual[1]}.')
+            if place in found:
+                continue
+            found[place] = (*actual, entry['integrity'])
+            own = load(f'{place}/package.json')
+            kinds = ('dependencies', 'optionalDependencies', 'peerDependencies')
+            todo.append((place, {name: spec for kind in kinds for name, spec in own.get(kind, {}).items()}))
+    if extra := places - found.keys():
+        fail(f'No package asked for {min(extra)}.')
+    return list(found.values())
+
+
+def verify(package, keys, folder):
+    name, version, integrity = package
+    spec = f'{name}@{version}'
+    if not (NAME.fullmatch(name) and VERSION.fullmatch(version) and HASH.fullmatch(integrity)):
+        fail(f'{spec} has no usable name, version or hash.')
+    # npm knows the person's registry, proxy and certificates.
+    answer = subprocess.run(['npm', 'view', spec, 'dist.signatures', '--json'],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    if answer.returncode:
+        fail(f'Could not get the signatures of {spec}.', 69)
+    given = json.loads(answer.stdout or '[]')
+    given = given if isinstance(given, list) else [given]
+    known = [signature for signature in given if signature['keyid'] in keys]
+    if given and not known:
+        fail(f'{spec} is signed with a key that this A5OS does not know.', 78)
+    for signature in known:
+        with tempfile.NamedTemporaryFile(dir=folder) as key, tempfile.NamedTemporaryFile(dir=folder) as proof:
+            key.write(keys[signature['keyid']])
+            proof.write(base64.b64decode(signature['sig'], validate=True))
+            key.flush()
+            proof.flush()
+            result = subprocess.run(
+                ['/usr/bin/openssl', 'dgst', '-sha256', '-verify', key.name, '-signature', proof.name],
+                input=f'{spec}:{integrity}'.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            return
+    fail(f'The signature of {spec} does not cover the installed files.')
+
+
+def main(path, package, version):
+    keys = {}
+    for key in load(path)['keys']:
+        if key['keytype'] == 'ecdsa-sha2-nistp256':
+            keys[key['keyid']] = f'-----BEGIN PUBLIC KEY-----\n{key["key"]}\n-----END PUBLIC KEY-----\n'.encode()
+    found = packages(package, version)
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(4) as pool:
+        for _ in pool.map(lambda each: verify(each, keys, folder), found):
+            pass
+
+
+if __name__ == '__main__':
+    try:
+        main(*sys.argv[1:])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        fail(f'The installed packages could not be read: {error!r}')

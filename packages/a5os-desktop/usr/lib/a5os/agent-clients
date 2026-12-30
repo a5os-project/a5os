@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# The part of agent-tools that handles clients from the catalog. Each version is
+# an npm project of its own, with a lockfile that names every hash. The launcher
+# in agent-tools/bin changes last, in one rename.
+# Settings reads the stage from standard output and these exit codes:
+# 65 not verified, 69 registry unavailable, 75 busy, 78 signed with a new key.
+set -euo pipefail
+umask 077
+die() { echo "agent-tools: $2" >&2; exit "$1"; }
+usr=${0%/lib/a5os/agent-clients}
+action=$1
+id=$2
+version=${3:-}
+IFS=$'\t' read -r name program package channel scripts < <(jq -er --arg id "$id" \
+    '.clients[] | select(.id == $id) | [.name, .program, .source.npm, .source.channel, .source.scripts] | @tsv' \
+    "$usr/share/a5os/agents/clients.json") || die 1 "Unknown client: $id"
+
+if [[ $action == resolve ]]; then
+    # The tag list is small. The package document is several megabytes.
+    version=$(cd / && npm dist-tag ls --fetch-retries=0 --fetch-timeout=10000 "$package" |
+        sed -n "s/^$channel: //p") || die 69 "Could not check the version of $name."
+    [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || die 69 "Could not check the version of $name."
+    echo "$version"
+    exit
+fi
+
+tools=$HOME/.local/share/a5os/agent-tools
+mkdir -p "$tools/clients" "$tools/bin"
+tools=$(realpath "$tools")
+root=$tools/clients/$id
+global=$tools/lib/node_modules/$package
+exec 9> "$tools/lock"
+flock --nonblock 9 || die 75 'Another install is running.'
+rm -rf -- "$tools"/clients/*/staging.*
+
+running() {
+    local exe
+    # Other accounts' processes are unreadable. Unlike readlink, find goes on.
+    while read -r exe; do
+        if [[ $exe == "$1"/* ]]; then return 0; fi
+    done < <(find /proc -mindepth 2 -maxdepth 2 -path '/proc/[0-9]*' -name exe -printf '%l\n' 2>/dev/null)
+    return 1
+}
+
+if [[ $action == remove ]]; then
+    [[ -d $root || -d $global ]] || die 1 "$name was not installed by A5OS."
+    if running "$root" || running "$global"; then die 75 "Close $name before removing it."; fi
+    rm -rf -- "$tools/bin/${program:?}" "$root" "$global"
+    exit
+fi
+
+# Run a step in its own process group, so that cancelling also ends the
+# processes npm starts. Bash handles a signal at once while it waits.
+step() {
+    setsid "$@" 9>&- &
+    child=$!
+    local code=0
+    wait "$child" || code=$?
+    child=
+    return "$code"
+}
+finish() {
+    local code=$?
+    if [[ -n ${child:-} ]]; then
+        kill -TERM "$child" "-$child" 2>/dev/null || true
+        for ((i=0; i<20; i++)); do
+            kill -0 "-$child" 2>/dev/null || break
+            sleep .1
+        done
+        kill -KILL "$child" "-$child" 2>/dev/null || true
+    fi
+    if [[ -n ${stage:-} ]]; then
+        rm -rf -- "$stage"
+        rmdir --ignore-fail-on-non-empty -- "$root"
+    fi
+    exit "$code"
+}
+trap finish EXIT
+# The kernel signals once per thread of a parent that dies. A second signal
+# must not end the cleanup, so ignore it before leaving.
+trap 'trap "" INT TERM HUP; exit 130' INT
+trap 'trap "" INT TERM HUP; exit 143' TERM HUP
+
+echo "Downloading $name $version"
+mkdir -p "$root"
+stage=$(mktemp -d "$root/staging.XXXXXXXX")
+cd "$stage"
+# Everything npm keeps, including the archives, goes with the staging folder.
+export npm_config_cache=$stage/cache npm_config_update_notifier=false
+# npm refuses --allow-scripts in a project and reads this field instead.
+jq -n --arg package "$package" --argjson scripts "$scripts" \
+    '{private: true, allowScripts: (if $scripts then {($package): true} else {} end)}' > package.json
+# The person's own npm settings must not turn off the lockfile or its hashes.
+step npm install --ignore-scripts --save-exact --no-audit --no-fund \
+    --package-lock=true --lockfile-version=3 --install-strategy=hoisted "$package@$version" >&2 ||
+    die 69 "Could not download $name $version."
+
+echo "Verifying $name $version"
+code=0
+step /usr/bin/python3 -I "$usr/lib/a5os/agent-signatures" "$usr/share/a5os/agents/npm-keys.json" \
+    "$package" "$version" >&2 || code=$?
+case $code in
+    0) ;;
+    69) die 69 "Could not get the signatures of $name $version." ;;
+    78) die 78 "npm signed $name $version with a new key. Update A5OS." ;;
+    *) die 65 "The signature of $name $version is not valid." ;;
+esac
+
+echo "Finishing $name $version"
+if [[ $scripts == true ]]; then
+    step npm rebuild --ignore-scripts=false --offline "$package" >&2 || die 1 "Could not set up $name $version."
+fi
+target=$root/$version
+{
+    echo '#!/bin/bash'
+    jq -r --arg id "$id" '.clients[] | select(.id == $id) | .launch_env // {} | to_entries[] |
+        "export \(.key)=\(.value | @sh)"' "$usr/share/a5os/agents/clients.json"
+    printf 'exec %q "$@"\n' "$target/node_modules/.bin/$program"
+} > launcher
+chmod 700 launcher
+# Test the program as it will run, without letting it replace itself.
+sed "s|^exec .*|exec ./node_modules/.bin/$program --version|" launcher > check
+step timeout 30 bash check > version.txt || die 1 "$name $version does not start."
+[[ " $(tr '\n' ' ' < version.txt)" == *" $version "* ]] || die 1 "$name reports another version than $version."
+rm -rf -- cache check version.txt
+
+# From here on the new version is complete. Finish even if asked to stop.
+trap '' INT TERM HUP
+cd "$root"
+if [[ -e $target ]]; then mv -T -- "$target" "$(mktemp -u "$root/old.XXXXXXXX")"; fi
+mv -T -- "$stage" "$target"
+stage=
+mv -fT -- "$target/launcher" "$tools/bin/$program"
+# Keep an old version while something still runs from it.
+for old in "$root"/* "$global"; do
+    if [[ $old != "$target" && -d $old ]] && ! running "$old"; then rm -rf -- "$old"; fi
+done
+echo "Installed $name $version"

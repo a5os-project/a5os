@@ -1,0 +1,11 @@
+[terminal]
+vt = 7
+switch = true
+
+[general]
+service = "a5os-greetd"
+source_profile = false
+
+[default_session]
+user = "_greetd"
+command = "/usr/lib/a5os-greeter/launch"

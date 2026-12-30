@@ -1,0 +1,46 @@
+{
+  "resources": {
+    "gdm/userVerifier.js": [
+      "9f9c3c0794ddcb17a2c02ff3c11b090221332a045016f937dee5bef6a76424af"
+    ],
+    "misc/signals.js": [
+      "2ab4a50c8793d7c30e4b400c136bc35f2dc3e9611b08bce0a202fd9eda3cef88"
+    ],
+    "ui/main.js": [
+      "0d6a069faa68f9b919b02e0c1891dbc38ab2066f1c7ff15f3d98bd618f25532f"
+    ],
+    "ui/screenShield.js": [
+      "cbe6c9f35362fe485b961574b35f59fcd777bae8f36ec713ad1d2461eeeba0ca"
+    ],
+    "misc/loginManager.js": [
+      "30c2b7e11d019e3ca908420fc29dbdff946d694b96bf996616c25b23e078496b"
+    ],
+    "misc/systemActions.js": [
+      "1ae7d83f4a2ebb015326b214f2e53cec858f623b8a7a6af6d40829f795097e90"
+    ],
+    "ui/unlockDialog.js": [
+      "72769ac9dc198f6e4c4671dbf50266cd5592369bf6ca0f6d7726faae72cad1b0"
+    ],
+    "gdm/authPrompt.js": [
+      "320de0c4c3b21c88db0a5e1d0261843e68ec02127c0b580540d7a58d63c3ae70"
+    ]
+  },
+  "overlays": {
+    "ui/screenShield.js": "e7d9ada5bd48f7df6b5c6fb80751014201b36bf21f9f0a46e50f7bcea86c2ac3",
+    "misc/loginManager.js": "d62a27f8cf45156b1e04c764daebb02bd40e50819324444c09caf427e27394e0",
+    "ui/unlockDialog.js": "1c1dc46616a0f7808555ec2b7e4d6fd195d5edfee7296ac88a6a6d2db78193a6",
+    "misc/systemActions.js": "816d881d9cd31ed225fb92eca911977f64ae6a4ba8429211e607192a27dbdcd8"
+  },
+  "wallpaper": {
+    "resource": "29332466938cc144ae695f6c102f71cf6b3e7e1d6a26865c2e63edc8b9ecf916",
+    "overlay": "c2475056851c81e3f63489af188e8c3914997670c7f3bec515af26428ba85e86"
+  },
+  "date_menu": {
+    "resource": "43750bed09de13414d1cc63d0002cb27812701b1f5309656e3d109b7dfdcdda0",
+    "overlay": "a9cbc73c80c640f03e01554f26e43ed5a6c83d2136f5bfc46348ee2f30f0582f"
+  },
+  "layout": {
+    "resource": "a7dba213a2946830024610ac696996ae5d866deabc64ae590d474713b4d17fb7",
+    "overlay": "f8d4d2d58a7ce0c264f0f4bfaae0788d5b378ae27726bcf7800ae933bede0dc7"
+  }
+}

@@ -1,0 +1,15 @@
+#!/bin/sh
+# End GNOME Shell's unit on request. Leaves a mark, so that this never counts as a crash.
+# systemd would ask Shell and Xwayland to end at once. When Xwayland is faster, Shell waits
+# for its answer forever and has to be killed. So everyone here is asked, except Xwayland.
+# It ends with Shell, and systemd ends what is left after this.
+touch "$XDG_RUNTIME_DIR/a5os-shell-stopping"
+group=$(sed -n 's/^0:://p' "/proc/$MAINPID/cgroup") || exit
+while read -r pid; do
+    read -r name <"/proc/$pid/comm" && [ "$pid" != $$ ] && [ "$name" != Xwayland ] && kill -TERM "$pid"
+done 2>/dev/null <"/sys/fs/cgroup$group/cgroup.procs"
+tries=30
+while [ $tries -gt 0 ] && kill -0 "$MAINPID" 2>/dev/null; do
+    sleep .1
+    tries=$((tries - 1))
+done

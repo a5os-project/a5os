@@ -1,0 +1,13 @@
+<schemalist>
+  <schema id="org.a5os.panel" path="/org/a5os/panel/">
+    <key name="auto-hide" type="b">
+      <default>false</default>
+      <summary>Reveal the top bar at the upper screen edge</summary>
+    </key>
+    <key name="indicators" type="a(ss)">
+      <default>[]</default>
+      <summary>Ordered status indicators and visibility</summary>
+      <description>Each entry pairs a system, tray or legacy identifier with show, collapse or hide. Unlisted indicators follow in their original order.</description>
+    </key>
+  </schema>
+</schemalist>

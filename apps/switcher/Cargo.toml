@@ -1,0 +1,11 @@
+[package]
+name = "a5os-switcher"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+glib-sys = { version = "0.22", features = ["v2_68"] }
+gdk4-sys = "0.11"

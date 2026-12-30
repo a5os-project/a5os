@@ -1,0 +1,12 @@
+<schemalist>
+  <schema id="org.a5os.agents" path="/org/a5os/agents/">
+    <key name="ask-enabled" type="b">
+      <default>true</default>
+      <summary>Ask an AI client from Lumen with a question mark</summary>
+    </key>
+    <key name="default-client" type="s">
+      <default>''</default>
+      <summary>Catalog ID of the client that answers in Lumen</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,7 @@
+{
+  "uuid": "tray@a5os",
+  "name": "A5OS Tray",
+  "description": "Application status icons and menus beside Control Center.",
+  "shell-version": ["51"],
+  "version": 1
+}

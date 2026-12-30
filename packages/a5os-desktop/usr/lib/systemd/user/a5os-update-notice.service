@@ -1,0 +1,15 @@
+[Unit]
+Description=A5OS update notifications
+PartOf=gnome-session.target
+After=gnome-session.target org.gnome.Shell@a5os.service
+StartLimitIntervalSec=2min
+StartLimitBurst=3
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartSec=10s
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/updates.py notify

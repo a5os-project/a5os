@@ -1,0 +1,16 @@
+[Unit]
+Description=Queue the latest verified GitHub build of A5OS for Debian 14
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/a5os-builder-forky/github
+TimeoutStartSec=10min
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/a5os-builder-forky
+NoNewPrivileges=yes

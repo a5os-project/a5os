@@ -1,0 +1,13 @@
+#!/bin/sh
+# initramfs-tools hook. The medium identity and console digest are appended
+# as a second archive once the console image is final. See ../media.
+set -e
+[ "${1:-}" != prereqs ] || exit 0
+# shellcheck disable=SC1091
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/bin/sha256sum
+copy_exec /usr/sbin/blkid
+copy_exec /usr/sbin/losetup
+manual_add_modules ext4 isofs nls_utf8 nls_iso8859-1 squashfs loop overlay
+manual_add_modules sr_mod cdrom usb_storage uas sd_mod nvme ahci mmc_block sdhci_pci
+manual_add_modules virtio_blk virtio_scsi virtio_pci

@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for kernels that wait for their NVIDIA driver
+PartOf=gnome-session.target
+After=gnome-session.target
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+
+[Path]
+PathChanged=/var/lib/a5os/nvidia-kernels

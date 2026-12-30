@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Download NVIDIA's packages from NVIDIA and verify each against its pin. Prints
+# the directory. Unverified files never get their final name. Before the first
+# download, confirm that the pins are still what NVIDIA's signed index lists.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "$0")")
+dir=${A5OS_NVIDIA_CACHE:-$src/../../dist/nvidia}
+mkdir -p "$dir"
+dir=$(realpath "$dir")
+checked=false
+while read -r sha package version arch url; do
+  [[ $sha == \#* || -z $sha ]] && continue
+  file=${url##*/}
+  [[ $file == "${package}_${version#*:}_$arch.deb" ]] || { echo "Unexpected filename $file" >&2; exit 1; }
+  if [[ -f $dir/$file ]] && sha256sum --status --check <<<"$sha  $dir/$file"; then continue; fi
+  if ! $checked; then
+    "$src/pin" --check >&2
+    checked=true
+  fi
+  echo "Fetching $file" >&2
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$dir/.$file.part"
+  if ! sha256sum --status --check <<<"$sha  $dir/.$file.part"; then
+    rm -f -- "$dir/.$file.part"
+    echo "$file does not match its pin" >&2
+    exit 1
+  fi
+  mv -- "$dir/.$file.part" "$dir/$file"
+done <"$src/files"
+echo "$dir"

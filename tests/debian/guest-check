@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Runs in the virtual machine as root and reports on its second serial port.
+# shellcheck disable=SC1091,SC2016,SC2053,SC2153
+set -uo pipefail
+export LC_ALL=C.UTF-8
+state=$(</etc/a5os-guest)
+failed=0
+check() { # NAME EXPECTED ACTUAL
+    if [[ $3 == $2 ]]; then echo "ok   $1: ${3:0:150}"; else echo "FAIL $1: expected '$2', found '$3'"; failed=1; fi
+}
+user() { runuser -u mira -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@" 2>&1; }
+wait_for() { for _ in $(seq "$1"); do if "${@:2}" >/dev/null 2>&1; then return; fi; sleep 1; done; return 1; }
+echo "== Guest with $state"
+check 'boot' '*' "$(systemd-analyze time 2>/dev/null | head -1)"
+check 'sign-in service' active "$(systemctl is-active greetd)"
+wait_for 30 pgrep -u _greetd -f a5os-greeter
+check 'greeter process' '*a5os-greeter*' "$(pgrep -u _greetd -af a5os-greeter | head -1)"
+if [[ $state == desktop ]]; then name=A5OS; else name='Debian*'; fi
+check 'os-release' "$name" "$(. /etc/os-release; echo "$NAME")"
+check 'hostnamectl' "*Operating System: $name*" "$(hostnamectl | grep 'Operating System')"
+# Shell can show GNOME's overview while it is still loading A5OS. Record it.
+cat > /usr/local/bin/a5os-overview-log <<'PY'
+import time
+from gi.repository import Gio, GLib
+bus = None
+last = None
+end = time.monotonic() + 75
+while time.monotonic() < end:
+    try:
+        bus = bus or Gio.bus_get_sync(Gio.BusType.SESSION)
+        value = bus.call_sync('org.gnome.Shell', '/org/gnome/Shell', 'org.freedesktop.DBus.Properties', 'Get',
+                              GLib.Variant('(ss)', ('org.gnome.Shell', 'OverviewActive')), None,
+                              Gio.DBusCallFlags.NO_AUTO_START, 5000, None).unpack()[0]
+    except GLib.Error:
+        value = None
+    if value != last:
+        print(f'{time.monotonic():.2f} {value}', flush=True)
+        last = value
+    time.sleep(.02)
+PY
+# Start what greetd starts after a password. It ends the greeter first and
+# gives its virtual terminal to the session.
+systemctl stop greetd
+systemd-run --quiet --unit=a5os-test-login --uid=mira --working-directory=/home/mira \
+    -p PAMName=a5os-greetd -p TTYPath=/dev/tty7 -p StandardInput=tty -p UtmpMode=user -p TTYReset=yes \
+    -E XDG_SEAT=seat0 -E XDG_VTNR=7 -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=wayland \
+    -E XDG_CURRENT_DESKTOP=A5OS:GNOME -E XDG_SESSION_DESKTOP=a5os -E DESKTOP_SESSION=a5os \
+    -E GNOME_SHELL_SESSION_MODE=a5os -E SHELL=/bin/bash -E HOME=/home/mira \
+    /usr/lib/a5os-greeter/launch desktop
+chvt 7
+wait_for 30 test -S /run/user/1000/bus
+user /usr/bin/python3 /usr/local/bin/a5os-overview-log > /run/overview &
+wait_for 60 user systemctl --user is-active --quiet gnome-session-initialized.target
+check 'session on screen' active "$(loginctl show-user mira --property=State --value)"
+check 'session target' active "$(user systemctl --user is-active gnome-session@a5os.target)"
+check 'Shell unit' active "$(user systemctl --user is-active org.gnome.Shell@a5os.service)"
+check 'Shell mode' '*--mode=a5os*' "$(pgrep -u mira -af 'gnome-shell --mode' | head -1)"
+sleep 8
+environment=$(user systemctl --user show-environment)
+check 'desktop name' A5OS:GNOME "$(sed -n 's/^XDG_CURRENT_DESKTOP=//p' <<<"$environment")"
+echo "overview changes since boot, in seconds: $(tr '\n' ',' < /run/overview)"
+awk '$2 == "True" {start = $1} $2 == "False" && start {total += $1 - start; start = 0}
+    END {printf "overview visible for %.2f seconds%s\n", total, start ? " and still open" : ""}' /run/overview
+overview='b false'
+# Without the A5OS components, GNOME may open its overview as usual.
+if [[ $state == removed ]]; then overview='b *'; fi
+check 'overview at sign-in' "$overview" "$(user busctl --user get-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive)"
+if [[ $state == desktop ]]; then
+    check 'launcher path' '/usr/share/a5os:*' "$(sed -n 's/^XDG_DATA_DIRS=//p' <<<"$environment")"
+    active=$(user gnome-extensions list --active | sort | tr '\n' ' ')
+    for id in calendar controls dock overview panel power shortcuts switcher system terminal tiling tray; do
+        check "component $id" "*$id@a5os *" "$active"
+    done
+    check 'Lumen' '*lumen@local *' "$active"
+    check 'settings' "'A5OS' 'JetBrains Mono 10'" \
+        "$(user env XDG_CURRENT_DESKTOP=A5OS:GNOME bash -c 'echo $(gsettings get org.gnome.desktop.interface gtk-theme) $(gsettings get org.gnome.desktop.interface monospace-font-name)')"
+    # The user bus starts before login scripts run. Show in Folder must work.
+    user busctl --user call org.freedesktop.FileManager1 /org/freedesktop/FileManager1 org.freedesktop.FileManager1 \
+        ShowFolders ass 1 file:///home/mira '' >/dev/null
+    owner=$(user busctl --user status org.freedesktop.FileManager1 | sed -n 's/^PID=//p')
+    check 'Show in Folder' '/usr/bin/harbor*' "$(tr '\0' ' ' <"/proc/$owner/cmdline")"
+    check 'file chooser portal' '*FileChooser*' \
+        "$(user busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop | grep -o 'org.freedesktop.portal.FileChooser' | head -1)"
+    check 'reminders without a calendar' inactive "$(user systemctl --user is-active evolution-alarm-notify.service)"
+    check 'reminder watch' active "$(user systemctl --user is-active a5os-reminders.path)"
+    check 'terminal profile' '/home/mira/.local/state/a5os/terminal/initialized' "$(ls /home/mira/.local/state/a5os/terminal/initialized)"
+    check 'desktop folder' 'XDG_DESKTOP_DIR="$HOME/"' "$(grep DESKTOP /home/mira/.config/user-dirs.dirs)"
+    check 'memory pressure policy' auto "$(systemctl show --property=ManagedOOMMemoryPressure --value user@1000.service)"
+fi
+echo "Failed system units: $(systemctl --failed --plain --no-legend | cut -d' ' -f1 | tr '\n' ' ')"
+echo "Failed user units: $(user systemctl --user --failed --plain --no-legend | cut -d' ' -f1 | tr '\n' ' ')"
+journalctl --user-unit=org.gnome.Shell@a5os.service --no-pager -o cat 2>/dev/null | grep -E 'JS ERROR|Extension .*@a5os' | sort | uniq -c | head -8
+echo 'READY FOR SCREENSHOT'
+sleep 4
+if (( failed )); then journalctl -b -p warning --no-pager -o cat | tail -25; else echo 'GUEST PASSED'; fi

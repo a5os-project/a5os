@@ -1,0 +1,17 @@
+[Unit]
+Description=Start nouveau when the NVIDIA driver is unavailable
+# Only Debian's and NVIDIA's own packages keep nouveau from starting.
+ConditionPathExistsGlob=|/etc/modprobe.d/nvidia*
+ConditionPathExistsGlob=|/usr/lib/modprobe.d/nvidia*
+ConditionVirtualization=!container
+ConditionKernelCommandLine=!nomodeset
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=display-manager.service greetd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=a5os-graphics
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/nvidia.py fallback
+StandardOutput=journal+console
+StandardError=journal+console

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Keep Debian's real GNOME backend and all its non-chooser interfaces.
+set -euo pipefail
+umask 022
+out=$(realpath "$1")
+version=$(<"$(dirname "$(realpath "$0")")/VERSION")
+debian=${version%+a5os*}
+deb=xdg-desktop-portal-gnome_${debian}_amd64.deb
+sha=2eb1b4ea27e2bd24a6a419b64923ab0720d33eb834747b02ee99e459e27aa119
+path=pool/main/x/xdg-desktop-portal-gnome/$deb
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+if [[ -n ${A5OS_PORTAL_DEB:-} ]]; then
+  cp "$A5OS_PORTAL_DEB" "$deb"
+else
+  # The archive drops a revision once Debian replaces it. The snapshot keeps it.
+  for url in "https://deb.debian.org/debian/$path" "https://snapshot.debian.org/archive/debian/20261229T000000Z/$path"; do
+    if curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o "$deb"; then break; fi
+  done
+fi
+echo "$sha  $deb" | sha256sum --check
+dpkg-deb --raw-extract "$deb" root
+control=root/DEBIAN/control
+portal=root/usr/share/xdg-desktop-portal/portals/gnome.portal
+grep -Fxq "Version: $debian" "$control"
+grep -Fq 'org.freedesktop.impl.portal.FileChooser;' "$portal"
+sed -i 's/org\.freedesktop\.impl\.portal\.FileChooser;//' "$portal"
+grep -Fq 'nautilus (>= 47~beta), ' "$control"
+grep -Eq '^Recommends: .*, papers$' "$control"
+# Files and Preview replace Nautilus and Papers.
+sed -i -e "s/^Version: .*/Version: $version/" \
+  -e "/^Package:/a Source: xdg-desktop-portal-gnome ($debian)" \
+  -e 's/^Maintainer: .*/Maintainer: A5OS <maintainers@a5os.invalid>/' \
+  -e '/^Depends:/s/nautilus (>= 47~beta), //' \
+  -e '/^Recommends:/s/, papers$//' \
+  -e 's/^Description: .*/Description: GNOME portal backend without its file chooser/' "$control"
+grep -q '^Depends: .*xdg-desktop-portal-gtk' "$control"
+cat >> root/usr/share/doc/xdg-desktop-portal-gnome/copyright <<NOTICE
+
+Changes by A5OS
+ This is Debian's xdg-desktop-portal-gnome $debian with its programs unmodified.
+ A5OS removed the FileChooser interface from gnome.portal and the package
+ relationships with Nautilus and Papers in December 2026.
+NOTICE
+(cd root && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build root "$out/"

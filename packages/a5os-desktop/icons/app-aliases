@@ -1,0 +1,192 @@
+# Each line lists the source SVG name followed by its launcher aliases.
+# Games
+steam com.valvesoftware.Steam steam_icon steam-launcher steam-native steam-runtime
+com.heroicgameslauncher.hgl heroic heroic-games-launcher
+net.lutris.Lutris lutris
+com.usebottles.bottles bottles
+org.prismlauncher.PrismLauncher prismlauncher PrismLauncher
+com.mojang.Minecraft minecraft minecraft-launcher
+org.libretro.RetroArch retroarch
+net.pcsx2.PCSX2 pcsx2 PCSX2
+net.rpcs3.RPCS3 rpcs3
+org.DolphinEmu.dolphin-emu dolphin-emu dolphin-emu-qt
+net.davidotek.pupgui2 protonup-qt pupgui2
+io.itch.itch itch itch-setup
+# Browsers and mail
+firefox org.mozilla.firefox firefox-esr firefox_firefox firefox-bin
+firefox-developer-edition firefox-developer firefox-dev org.mozilla.FirefoxDevEdition
+google-chrome com.google.Chrome google-chrome-stable chrome
+brave-browser com.brave.Browser brave-browser-stable brave
+vivaldi vivaldi-stable com.vivaldi.Vivaldi vivaldi-snapshot
+opera com.opera.Opera opera-stable
+microsoft-edge com.microsoft.Edge microsoft-edge-stable microsoft-edge-beta
+torbrowser tor-browser torbrowser-launcher org.torproject.torbrowser-launcher org.torproject.TorBrowser-Launcher
+librewolf io.gitlab.librewolf-community
+zen-browser app.zen_browser.zen io.github.zen_browser.zen zen
+floorp one.ablaze.floorp
+thunderbird org.mozilla.Thunderbird thunderbird_thunderbird thunderbird-esr
+# Communication
+telegram org.telegram.desktop Telegram telegram-desktop
+signal-desktop org.signal.Signal signal
+slack com.slack.Slack
+element-desktop im.riot.Riot im.riot.Element element
+Zoom zoom us.zoom.Zoom ZoomLauncher
+teams-for-linux com.github.IsmaelMartinez.teams_for_linux teams microsoft-teams
+mattermost-desktop com.mattermost.Desktop mattermost
+vesktop dev.vencord.Vesktop
+viber com.viber.Viber Viber
+org.gnome.Fractal fractal
+hexchat io.github.Hexchat
+mumble info.mumble.Mumble
+# Creative tools
+blender org.blender.Blender
+gimp org.gimp.GIMP gimp-2.10 gimp-3.0
+inkscape org.inkscape.Inkscape
+krita org.kde.krita
+kdenlive org.kde.kdenlive
+com.obsproject.Studio obs obs-studio
+audacity org.audacityteam.Audacity
+darktable org.darktable.Darktable
+rawtherapee com.rawtherapee.RawTherapee
+freecad org.freecad.FreeCAD FreeCAD
+figma-linux io.github.Figma_Linux.figma_linux figma
+godot org.godotengine.Godot Godot godot4
+# Media
+vlc org.videolan.VLC
+mpv io.mpv.Mpv
+plex-desktop tv.plex.PlexDesktop plex plexmediaserver
+jellyfin-media-player com.github.iwalton3.jellyfin-media-player org.jellyfin.JellyfinDesktop jellyfin-desktop
+kodi tv.kodi.Kodi
+rhythmbox org.gnome.Rhythmbox
+strawberry org.strawberrymusicplayer.strawberry
+ghb fr.handbrake.ghb handbrake
+ardour org.ardour.Ardour ardour7 ardour8 ardour9
+lmms io.lmms.LMMS
+mixxx org.mixxx.Mixxx
+picard org.musicbrainz.Picard
+# Development
+cursor Cursor cursor-editor cursor-icon co.anysphere.cursor com.cursor.Cursor
+windsurf Windsurf windsurf-editor windsurf-next
+kiro Kiro kiro-ide
+antigravity Antigravity google-antigravity
+code com.visualstudio.code vscode visual-studio-code
+code-insiders vscode-insiders com.visualstudio.code-insiders
+codium com.vscodium.codium vscodium
+sublime-text com.sublimetext.three sublime_text subl
+zed dev.zed.Zed zed-editor zeditor
+nvim neovim io.neovim.nvim
+git git-gui
+github-desktop io.github.shiftey.Desktop GitHubDesktop
+docker-desktop docker com.docker.DockerDesktop
+podman-desktop io.podman_desktop.PodmanDesktop podman
+postman com.getpostman.Postman Postman
+dbeaver io.dbeaver.DBeaverCommunity dbeaver-ce
+android-studio com.google.AndroidStudio androidstudio
+# Office and notes
+libreoffice-startcenter org.libreoffice.LibreOffice.startcenter org.libreoffice.LibreOffice libreoffice libreoffice-main
+libreoffice-writer org.libreoffice.LibreOffice.writer
+libreoffice-calc org.libreoffice.LibreOffice.calc
+libreoffice-impress org.libreoffice.LibreOffice.impress
+libreoffice-draw org.libreoffice.LibreOffice.draw
+libreoffice-base org.libreoffice.LibreOffice.base
+libreoffice-math org.libreoffice.LibreOffice.math
+onlyoffice-desktopeditors org.onlyoffice.desktopeditors onlyoffice
+obsidian md.obsidian.Obsidian
+joplin net.cozic.joplin_desktop Joplin
+zotero org.zotero.Zotero zotero7
+calibre com.calibre_ebook.calibre calibre-gui
+# Files and networking
+transmission-gtk transmission-qt transmission com.transmissionbt.Transmission
+qbittorrent org.qbittorrent.qBittorrent
+deluge deluge-gtk org.deluge_torrent.deluge
+filezilla org.filezillaproject.Filezilla FileZilla
+Nextcloud nextcloud nextcloud-client com.nextcloud.desktopclient.nextcloud
+dropbox com.dropbox.Client
+syncthing syncthing-gtk syncthingtray me.kozec.syncthingtk
+localsend org.localsend.localsend_app localsend_app
+wireguard wireguard-ui
+tailscale com.tailscale.Tailscale
+org.remmina.Remmina remmina
+wireshark org.wireshark.Wireshark
+# Security and system
+bitwarden com.bitwarden.desktop Bitwarden
+1password com.onepassword.OnePassword 1Password
+keepassxc org.keepassxc.KeePassXC
+proton-vpn-gnome-desktop protonvpn-app protonvpn com.protonvpn.www proton-vpn
+veracrypt org.veracrypt.VeraCrypt
+com.github.tchx84.Flatseal flatseal
+virtualbox virtualbox-qt VirtualBox
+org.gnome.Boxes gnome-boxes
+virt-manager virt-manager-icon
+gparted gpartedbin
+timeshift timeshift-gtk
+balena-etcher balenaEtcher balena-etcher-electron
+# Terminals and editors
+warp-terminal dev.warp.Warp warp-terminal-preview
+Alacritty alacritty org.alacritty.Alacritty
+kitty net.kovidgoyal.kitty
+org.wezfurlong.wezterm wezterm
+org.gnome.Terminal gnome-terminal
+org.kde.konsole konsole
+com.gexperts.Tilix tilix
+emacs org.gnu.emacs emacsclient
+kate org.kde.kate
+idea com.jetbrains.IntelliJ-IDEA-Ultimate com.jetbrains.IntelliJ-IDEA-Community idea-community idea-ultimate jetbrains-idea
+pycharm com.jetbrains.PyCharm com.jetbrains.PyCharm-Community com.jetbrains.PyCharm-Professional pycharm-community pycharm-professional jetbrains-pycharm
+webstorm com.jetbrains.WebStorm jetbrains-webstorm
+clion com.jetbrains.CLion jetbrains-clion
+# Other packaged applications
+com.spotify.Client spotify
+com.discordapp.Discord discord discord-canary discord-ptb
+com.mitchellh.ghostty ghostty
+org.chromium.Chromium chromium chromium-browser
+claude-desktop com.anthropic.Claude
+flow io.flowtorrent.Flow
+# AI assistants
+google-gemini gemini-ai GoogleGemini gemini
+perplexity perplexity-ai Perplexity
+grok grok-ai Grok
+deepseek DeepSeek deepseek-chat com.deepseek.harness
+microsoft-copilot MicrosoftCopilot ms-copilot
+mistral-le-chat le-chat lechat mistral-ai mistral-lechat
+qwen Qwen qwen-chat
+# Local models
+ai.lmstudio.lm-studio lm-studio lmstudio LM-Studio LMStudio
+ollama Ollama ollama-desktop
+ai.jan.Jan jan Jan jan-ai
+io.gpt4all.gpt4all gpt4all GPT4All gpt4all-chat
+com.openwebui.open-webui open-webui openwebui OpenWebUI
+anythingllm-desktop anythingllm-desktop-app anythingLLM AnythingLLM anythingllm
+com.jeffser.Alpaca alpaca
+# Coding agents
+ai.opencode.opencode opencode OpenCode opencode-desktop ai.opencode.desktop
+github-copilot github-copilot-cli GitHubCopilot
+trae Trae TRAE trae-cn
+goose-desktop Goose goose block-goose goose-app
+qoder Qoder qoder-ide
+cline Cline cline-desktop
+roo-code roocode RooCode
+# Chat clients
+com.cherry_ai.CherryStudio cherry-studio CherryStudio cherry-studio-desktop
+chatbox Chatbox chatbox-ai chatboxai xyz.chatboxapp.app
+msty Msty msty-studio MstyStudio
+io.github.qwersyk.Newelle newelle
+me.proton.Lumo lumo proton-lumo
+dev.ibrahimcetin.reins reins
+# Image generation and enhancement
+comfyui ComfyUI comfy-ui com.comfy.ComfyUI
+invokeai InvokeAI invoke-ai invoke-community
+stabilitymatrix StabilityMatrix stability-matrix
+fooocus Fooocus
+org.upscayl.Upscayl upscayl Upscayl
+# Speech and transcription
+net.mkiol.SpeechNote speech-note speechnote dsnote
+openai-whisper whisper-ai whisper-desktop whisper
+io.github.chidiwilliams.Buzz buzz Buzz buzz-captions
+# AI platforms
+huggingface hugging-face HuggingFace huggingchat
+google-ai-studio google-aistudio ai-studio google-ai-studio-pwa
+notebooklm google-notebooklm NotebookLM
+openrouter OpenRouter open-router
+poe-ai poe Poe
+deepl DeepL deepl-translator deepl-linux

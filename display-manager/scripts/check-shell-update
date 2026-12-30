@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Inspect a trusted Debian GNOME Shell candidate without installing it.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+if (( $# == 0 )); then
+    (cd "$tmp" && apt-get download gnome-shell)
+    set -- "$tmp"/gnome-shell_*.deb
+fi
+[[ $# == 1 && $(dpkg-deb -f "$1" Package) == gnome-shell ]]
+dpkg-deb -x "$1" "$tmp/root"
+"$(dirname "$(realpath "$0")")"/../packaging/session --check "$tmp/root/usr/lib/gnome-shell/libshell-51.so"
+dpkg-deb -f "$1" Package Version

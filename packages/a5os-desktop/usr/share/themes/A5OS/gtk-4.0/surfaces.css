@@ -1,0 +1,27 @@
+/* GTK-only surfaces. libadwaita and the shared Rust controls set their own. */
+window.background, headerbar {
+    background: #efeff3;
+    color: #24242e;
+}
+headerbar { box-shadow: inset 0 -1px alpha(currentColor, .10); }
+/* GTK reserves a 30 px image slot. Keep it around the 22 px highlight.
+   libadwaita supplies its own button padding and skips this sheet. */
+windowcontrols > button > image { margin: 4px; }
+.view, textview > text, popover > contents {
+    background-color: #fff;
+    color: #24242e;
+}
+@media (prefers-color-scheme: dark) {
+    window.background, headerbar {
+        background: #1e1e27;
+        color: #f7f7fa;
+    }
+    .view, textview > text, popover > contents {
+        background-color: #17171f;
+        color: #f7f7fa;
+    }
+}
+.view > row:selected, .view > row:selected:focus, .navigation-sidebar > row:selected {
+    background: alpha(var(--horizon-fill), .18);
+    color: inherit;
+}

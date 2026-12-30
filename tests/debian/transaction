@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Install, upgrade and remove the built packages with real dpkg and APT.
+# tests/packages.sh starts this as root in a disposable root without network.
+set -euo pipefail
+[[ -e /run/.containerenv && $EUID == 0 && -d /test/dist && -d /test/next ]]
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+cd /test
+quiet() { "$@" >/tmp/log 2>&1 || { tail -40 /tmp/log >&2; echo "Failed: $*" >&2; exit 1; }; }
+# dpkg also knows the names of packages that others only mention.
+status() { dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | sed 's/^not-installed$/absent/' | grep . || echo absent; }
+is() { [[ $1 == "$2" ]] || { echo "Expected '$2', found '$1' at line ${BASH_LINENO[0]}" >&2; exit 1; }; }
+helper() { /usr/bin/python3 -I "/usr/share/a5os/$1.py" "$2"; }
+native=(a5os-{desktop,apps,harbor,lumen,screen-capture,session-base,greeter,session})
+mapfile -t own < <(for deb in dist/*.deb; do dpkg-deb -f "$deb" Package; done)
+# Everything that packages own, without caches that carry a build time.
+manifest() {
+    { find /usr /etc /boot -xdev \( -type l -printf '%p -> %l\n' \) -o \( -type d -printf '%m %p\n' \)
+      find /usr /etc /boot -xdev -type f ! -path '/boot/initrd*' ! -path /etc/ld.so.cache ! -path /etc/hosts ! -path /etc/hostname \
+          ! -name '*.pyc' -print0 | xargs -0 -n 400 -P 8 sha256sum
+      # Other packages keep changing state in /var. Look for ours by name.
+      find /var /opt /srv -xdev -name '*a5os*' ! -path '/var/log/*' ! -path '/var/cache/*' -printf 'state %p\n'
+    } | grep -vE '/__pycache__$' | LC_ALL=C sort
+}
+# Who installs security fixes, and from which archive.
+apt_value() { apt-config dump --format '%v%n' "$1"; }
+security_only() {
+    is "$(apt_value Unattended-Upgrade::Origins-Pattern | grep .)" \
+        'origin=Debian,codename=forky-security,label=Debian-Security'
+}
+# APT must be able to change our packages without touching anything else.
+simulate() {
+    apt-get -s "$@" >/tmp/plan 2>&1 || return 1
+    awk '/^(Inst|Remv|Purg) / {print $1, $2}' /tmp/plan
+}
+
+for package in "${own[@]}" gdm3 snapd nautilus; do is "$(status "$package")" absent; done
+is "$(status dracut)" installed
+is "$(status initramfs-tools)" absent
+manifest > /tmp/before
+initrd=$(echo /boot/initrd.img-*)
+cp /usr/lib/os-release /tmp/os-release
+test -s "$initrd"
+dpkg-divert --list | LC_ALL=C sort > /tmp/diversions
+
+echo '== Install'
+quiet apt-get -y --no-remove install ./dist/*.deb
+quiet apt-get check
+is "$(dpkg --audit)" ''
+is "$(status gdm3)" absent
+for package in "${native[@]}"; do is "$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package")" "installed $(<VERSION)"; done
+# Later updates must not bring in GDM. Asking for it must cost the A5OS greeter.
+simulate full-upgrade > /tmp/changes
+if grep -E ' (gdm3|a5os-|snapd|initramfs-tools)' /tmp/changes; then exit 1; fi
+if simulate install gdm3 > /tmp/changes; then
+    grep -Fxq 'Inst gdm3' /tmp/changes
+    grep -Ex 'Remv a5os-(greeter|session-base)' /tmp/changes
+fi
+if apt-get -s --no-remove install gdm3 >/tmp/plan 2>&1; then exit 1; fi
+# Debian's own packages can have maintainers at Ubuntu. Compare the archives.
+/usr/bin/python3 -I - "${own[@]}" <<'PY'
+import sys
+import apt
+for package in apt.Cache():
+    if not package.is_installed or package.name in sys.argv[1:]:
+        continue
+    known = {(o.origin, o.archive) for v in package.versions for o in v.origins if o.archive != 'now'}
+    if 'ubuntu' in package.installed.version or not known or {o for o, _ in known} != {'Debian'}:
+        sys.exit(f'{package.name} {package.installed.version} comes from {known}')
+PY
+
+# A normal account can use both tools on the first offline boot.
+gh --version
+hyperfine --version
+test -s /usr/share/doc/a5os-apps/gh/copyright
+test -s /usr/share/doc/a5os-apps/hyperfine/copyright
+
+echo '== Identity'
+is "$(readlink /etc/os-release)" ../usr/lib/os-release
+cmp /usr/lib/os-release /usr/share/a5os/os-release
+is "$(lsb_release -is) $(lsb_release -cs)" 'A5OS forky'
+is "$(dpkg -S /usr/lib/os-release | tail -1 | cut -d: -f1)" base-files
+/usr/bin/python3 -I - <<'PY'
+import aptsources.distro
+import aptsources.sourceslist
+distro = aptsources.distro.get_distro()
+assert (distro.id, distro.codename) == ('a5os', 'forky'), (distro.id, distro.codename)
+distro.get_sources(aptsources.sourceslist.SourcesList(deb822=True))
+assert distro.source_template.base_uri.startswith('https://deb.debian.org/debian'), distro.source_template.base_uri
+assert {'main', 'non-free-firmware'} <= set(distro.enabled_comps), distro.enabled_comps
+PY
+flatpak --version
+flatpak remotes --system >/dev/null
+helper identity verify
+if compgen -G '/usr/share/gnome-background-properties/debian-*.xml'; then exit 1; fi
+
+echo '== Session'
+helper dock verify
+helper settings verify
+helper splash verify
+helper terminal verify
+helper flow verify
+/usr/bin/python3 -I /usr/share/a5os/check-apps.py
+/usr/bin/python3 -I /usr/share/a5os/check-harbor.py
+for schema in 90_a5os 92_a5os_lock; do
+    /usr/bin/python3 -I check-defaults.py "/usr/share/glib-2.0/schemas/$schema.gschema.override" A5OS
+done
+/usr/lib/a5os-greeter/session --health
+[[ $(fc-match -f '%{family}' Geist) == Geist && $(fc-match -f '%{family}' 'JetBrains Mono') == 'JetBrains Mono' ]]
+XDG_RUNTIME_DIR=/tmp SYSTEMD_LOG_LEVEL=err systemd-analyze --user --man=no --recursive-errors=no verify \
+    gnome-session@a5os.target org.gnome.Shell@a5os.service evolution-alarm-notify.service a5os-{terminal,welcome,update-notice}.service
+systemctl --root=/ is-enabled a5os-updates.timer
+# A login shell of the A5OS session finds its launchers before the stock ones.
+paths() { runuser -u mira -- env -i HOME=/home/mira PATH=/usr/bin "XDG_SESSION_DESKTOP=$1" bash -lc 'printenv XDG_DATA_DIRS'; }
+[[ $(paths a5os) == /usr/share/a5os:*/usr/share* ]]
+[[ $(paths gnome) != *a5os* ]]
+echo '== Complete verification'
+cp /usr/bin/flatpak /tmp/flatpak
+install -m755 /test/tests/flatpak-fixture /usr/bin/flatpak
+helper browser apply
+./a5os verify
+cp /tmp/flatpak /usr/bin/flatpak
+rm -r /var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop /tmp/flathub
+
+echo '== Early boot'
+test "$initrd" -nt /tmp/before
+lsinitrd "$initrd" > /tmp/initrd
+grep -Fq usr/share/plymouth/themes/a5os/a5os.plymouth /tmp/initrd
+# dracut includes this only on a machine that has an encrypted disk.
+kernel=${initrd#/boot/initrd.img-}
+dracut --list-modules --kver "$kernel" >/tmp/modules 2>/dev/null
+grep -Fxq systemd-cryptsetup /tmp/modules
+is "$(lsinitrd -f usr/lib/initrd-release "$initrd" | sed -n 's/^NAME=//p')" '"A5OS"'
+
+echo '== Configure again, reinstall and update Debian packages'
+echo '# local' >> /etc/profile.d/zz-a5os-session.sh
+dpkg-reconfigure a5os-desktop
+quiet apt-get -y --reinstall install ./dist/*.deb
+helper identity verify
+# An update of the stock files must land beside ours.
+printf '%s\n' '# updated by Debian' >> /usr/lib/os-release.debian
+dpkg-trigger --by-package=a5os-desktop /usr/share/gnome-background-properties
+quiet dpkg --triggers-only --pending
+helper identity verify
+grep -Fxq '# updated by Debian' /usr/lib/os-release.debian
+sed -i '$d' /usr/lib/os-release.debian
+
+echo '== Upgrade'
+quiet apt-get -y --no-remove install ./next/*.deb
+quiet apt-get check
+for package in "${native[@]}"; do is "$(dpkg-query -W -f='${Version}' "$package")" "$(<VERSION).1"; done
+grep -Fxq '# local' /etc/profile.d/zz-a5os-session.sh
+helper identity verify
+helper dock verify
+/usr/lib/a5os-greeter/session --health
+
+echo '== Remove the desktop only'
+# Our service installs security fixes until now, and Debian's jobs afterwards.
+is "$(apt_value APT::Periodic::Enable)" 0
+security_only
+quiet dpkg --remove a5os-desktop
+cmp /tmp/os-release /usr/lib/os-release
+is "$(lsb_release -is)" Debian
+is "$(apt_value APT::Periodic::Enable)" ''
+is "$(apt_value APT::Periodic::Unattended-Upgrade)" 1
+security_only
+# Sign-in, its session and the kernel image must keep working.
+/usr/lib/a5os-greeter/session --health
+test -s /usr/share/gnome-shell/modes/a5os.json
+test -s /usr/share/wayland-sessions/a5os.desktop
+lsinitrd "$initrd" > /tmp/initrd
+if grep -F themes/a5os /tmp/initrd; then exit 1; fi
+grep -Fq "usr/lib/modules/$kernel/" /tmp/initrd
+grep -Fq usr/lib/systemd/systemd /tmp/initrd
+quiet dpkg --install ./next/a5os-desktop_*.deb
+helper identity verify
+
+echo '== Remove everything'
+# Someone who switched security updates off keeps that choice until a purge.
+/usr/bin/python3 -I -c "import runpy; runpy.run_path('/usr/share/a5os/updates.py')['set_security'](False)"
+quiet dpkg --remove "${own[@]}"
+is "$(apt_value APT::Periodic::Unattended-Upgrade)" 0
+quiet dpkg --purge "${own[@]}"
+is "$(apt_value APT::Periodic::Unattended-Upgrade)" 1
+quiet apt-get check
+is "$(dpkg --audit)" ''
+dpkg-divert --list | LC_ALL=C sort | diff /tmp/diversions -
+quiet systemctl --root=/ list-unit-files
+manifest > /tmp/after
+diff /tmp/before /tmp/after > /tmp/changes || { head -60 /tmp/changes >&2; exit 1; }
+echo 'Install, upgrade, removal and restoration passed.'

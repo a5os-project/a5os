@@ -1,0 +1,23 @@
+#!/bin/sh
+# Answers that packages read while they configure. Usage: preseed ROOT KIND
+set -eu
+root=$1
+chroot "$root" debconf-set-selections <<'ANSWERS'
+locales locales/default_environment_locale select en_US.UTF-8
+locales locales/locales_to_be_generated multiselect en_US.UTF-8 UTF-8
+keyboard-configuration keyboard-configuration/layoutcode string us
+keyboard-configuration keyboard-configuration/modelcode string pc105
+console-setup console-setup/charmap47 select UTF-8
+tzdata tzdata/Areas select Etc
+tzdata tzdata/Zones/Etc select UTC
+ANSWERS
+[ "$2" = desktop ] || exit 0
+# The installer starts the system from the fallback path and writes no
+# firmware variables. Package upgrades must keep that copy current too, or a
+# later Secure Boot revocation could stop an outdated loader.
+chroot "$root" debconf-set-selections <<'ANSWERS'
+grub-efi-amd64 grub2/force_efi_extra_removable boolean true
+grub-efi-amd64 grub2/enable_os_prober boolean false
+ANSWERS
+# Packages may not pull the other initramfs generator back in.
+install -Dm644 "$(dirname "$0")/a5os-initramfs.pref" "$root/etc/apt/preferences.d/a5os-initramfs.pref"

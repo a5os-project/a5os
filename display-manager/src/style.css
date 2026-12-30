@@ -1,0 +1,147 @@
+window {
+  background: #000;
+  color: #fff5ec;
+  font: 11pt "Geist", sans-serif;
+}
+.prompt { color: #ded8d2; margin-bottom: 14px; }
+.line {
+  /* Same field as the desktop unlock prompt, over the black greeter. */
+  background: rgba(0,0,0,0.52);
+  border: 1px solid rgba(255,255,255,0.24);
+  border-radius: 20px;
+  min-height: 66px;
+}
+.line:focus-within, .busy .line { border-color: rgba(255,255,255,0.48); }
+.line spinner { min-width: 18px; min-height: 18px; margin-right: 20px; color: #ff976b; }
+.busy .line :disabled { opacity: 1; }
+entry, button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  color: #fff5ec;
+  caret-color: #fff;
+  padding: 0;
+  border-radius: 19px;
+}
+entry { padding: 10px 0 10px 19px; font-size: 1.33em; min-height: 46px; }
+entry.secret { padding: 10px 19px 10px 0; }
+placeholder { color: #b6b6b6; opacity: 1; }
+button { min-width: 56px; }
+button:hover, button:focus-visible { background: rgba(255,255,255,0.10); color: #fff5ec; }
+button:disabled { color: #bbb; }
+.footer { margin-bottom: 20px; font-size: 14px; }
+.footer separator { margin: 10px 0; background: #514d49; }
+.footer button, .preview { color: #a39f9c; }
+.footer button { min-height: 34px; padding: 0 4px; }
+.footer button:hover, .footer button:focus-visible { color: #fff5ec; }
+.status { color: #bcb7b3; font-size: 14px; margin-top: 12px; min-height: 22px; }
+.status.caps, entry.secret image { color: #ffad79; }
+.preview { font-size: 13px; margin: 17px 0 0 12px; }
+.failed .line { border-color: #fa7373; }
+.failed .status { color: #ff9898; }
+.options { margin: 10px 16px; padding: 0 10px; min-height: 32px; color: #b6b2af; font-size: 13px; }
+
+.shortcut { font-size: 0.9em; color: #a39f9c; }
+.settings { padding: 6px; }
+.settings button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+}
+.settings dropdown button, .settings .power button {
+  min-height: 38px;
+  border: 1px solid rgba(255,255,255,0.24);
+  border-radius: 14px;
+}
+.settings .apply, .settings .confirm { color: #ffad79; }
+.settings .apply:disabled { color: #a39f9c; }
+.settings .question { font-size: 1.28em; font-weight: 600; }
+.settings .power .confirm { border-color: #b66945; }
+dropdown popover > contents {
+  background: #101010;
+  color: #fff5ec;
+  border: 1px solid #494542;
+  border-radius: 14px;
+  padding: 6px;
+}
+dropdown popover listview, dropdown popover row {
+  background: transparent;
+  color: #fff5ec;
+}
+dropdown popover row { padding: 9px 12px; border-radius: 9px; }
+dropdown popover row:hover, dropdown popover row:selected { background: #292421; }
+dropdown popover row:focus-visible { outline: 2px solid #ff976b; outline-offset: -2px; }
+dropdown popover row image { margin-left: 12px; color: #ff976b; }
+.settings separator { margin: 6px 12px; background: #373330; }
+.settings checkbutton { padding: 4px 10px; min-height: 24px; border-radius: 12px; }
+.settings check {
+  margin-right: 8px;
+  background: transparent;
+  border: 1px solid #87817d;
+  border-radius: 5px;
+  box-shadow: none;
+}
+.settings check:checked { background: #ff976b; border-color: #ff976b; color: #000; }
+.settings .recovery { font-size: 0.9em; margin-top: 6px; color: #b6b2af; }
+.settings button:hover, .settings checkbutton:hover { background-color: rgba(255,255,255,0.08); }
+.settings button:focus-visible, .settings checkbutton:focus-visible,
+.keys button:focus-visible { outline: 2px solid #ff984e; outline-offset: -2px; }
+.settings button:focus-visible .shortcut { color: #ffad79; }
+.keys button {
+  min-height: 38px;
+  min-width: 24px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.08);
+}
+.keys button:hover, .keys button:checked { background: #433c37; }
+.keys { margin-bottom: 8px; }
+.large { font-size: 14pt; }
+.large .status, .large .footer, .large .options { font-size: 17px; }
+.contrast .line, .contrast button { outline: 2px solid white; }
+.contrast .settings button, .contrast .keys button { outline-offset: -2px; }
+.contrast .settings check { border-color: white; }
+.contrast .settings .recovery { color: white; }
+.contrast .line button { outline: none; }
+.contrast label, .contrast placeholder { color: white; }
+.contrast button:focus-visible { background: #854112; }
+
+/* Supply the native controls used on this screen with GTK's Empty theme. */
+separator { min-width: 1px; min-height: 1px; }
+image:disabled { -gtk-icon-filter: opacity(0.5); }
+entry selection, preedit.selection { background: #854112; color: white; }
+preedit.whole { text-decoration: underline; }
+cursor-handle {
+  min-width: 20px;
+  min-height: 24px;
+  padding: 24px 20px;
+  color: #ff976b;
+  -gtk-icon-source: -gtk-icontheme("selection-end-symbolic");
+}
+cursor-handle.top { -gtk-icon-source: -gtk-icontheme("selection-start-symbolic"); }
+tooltip, popover > contents {
+  color: #fff5ec;
+  background: #101010;
+  border: 1px solid #494542;
+  border-radius: 9px;
+  padding: 6px 10px;
+}
+popover modelbutton { padding: 0 12px; min-height: 30px; border-radius: 6px; }
+popover modelbutton:selected { background: #433c37; }
+popover modelbutton:disabled { color: #a39f9c; }
+popover accelerator { margin-left: 12px; color: #b6b2af; }
+dropdown > button > box { border-spacing: 6px; }
+dropdown arrow {
+  min-width: 16px;
+  min-height: 16px;
+  -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+}
+dropdown popover { margin-top: 6px; }
+dropdown popover listview { margin: 8px; }
+scrollbar slider { min-width: 4px; min-height: 4px; border-radius: 4px; background: #87817d; }
+scrollbar.vertical slider { min-height: 40px; }
+scrollbar.horizontal slider { min-width: 40px; }
+scrollbar:hover slider { background: #ded8d2; }
+checkbutton { border-spacing: 4px; }
+check { min-width: 14px; min-height: 14px; -gtk-icon-size: 14px; }
+check:checked { -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }

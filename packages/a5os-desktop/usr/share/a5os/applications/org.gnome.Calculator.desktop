@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Exec=a5os-calculator
+Icon=org.a5os.Calculator
+NoDisplay=true
+Terminal=false
+StartupNotify=true

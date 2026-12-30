@@ -1,0 +1,4 @@
+#!/bin/sh
+# Files starts x-terminal-emulator in the selected folder. A running Ghostty
+# instance could otherwise open the window in its own working directory.
+exec /usr/bin/ghostty --gtk-single-instance=false --working-directory="$(pwd)" "$@"

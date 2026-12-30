@@ -1,0 +1,528 @@
+#!/usr/bin/env bash
+# A5OS agent workspaces. This command never needs administrator privileges.
+set -euo pipefail
+umask 077
+action=${0##*/}
+if [[ $action == a5os-agent ]]; then
+    action=${1:-help}
+    if (( $# )); then shift; fi
+else
+    action=${action#agent-}
+fi
+self=$(realpath "$0")
+usr=${self%/bin/a5os-agent}
+base=$HOME/Agents
+slice=a5osagents.slice
+tools=$HOME/.local/share/a5os/agent-tools
+
+die() { echo "a5os-agent: $*" >&2; exit 1; }
+# Sandboxed workspaces belong to this helper. Never run their programs from here.
+sandbox=$usr/lib/a5os/agent-sandbox
+sandboxed() { [[ -e $base/sandboxes/$name || -L $base/sandboxes/$name ]]; }
+workspace() {
+    name=${1:-}
+    [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$ ]] || die 'Choose a name of 1–40 letters, digits, hyphens or underscores, starting with a letter or digit.'
+    unit=a5os-agent-$name.service
+    mux=(tmux -L "a5os-$name")
+}
+headless() {
+    unset DISPLAY WAYLAND_DISPLAY XAUTHORITY SESSION_MANAGER
+    # Non-interactive shells skip aliases and most of .bashrc.
+    PATH="$tools/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+    PATH+=":$HOME/.cargo/bin:$HOME/go/bin:$HOME/.bun/bin:$HOME/.opencode/bin"
+    PATH+=":$HOME/.local/share/pnpm:$HOME/.local/share/pnpm/bin:$HOME/.local/share/vite-plus/bin:$HOME/.vite-plus/bin"
+    export PATH="$PATH:$usr/share/a5os/agent-bin"
+    # Raise only this process's soft limit, never past the account hard limit.
+    local limit
+    limit=$(ulimit -Sn)
+    if [[ $limit != unlimited ]] && (( limit < 65536 )); then
+        limit=$(ulimit -Hn)
+        if [[ $limit == unlimited ]] || (( limit > 65536 )); then limit=65536; fi
+        ulimit -Sn "$limit"
+    fi
+}
+# Only the server under xvfb-run sets these in the tmux server environment.
+# Never fall back to the caller's display or load arbitrary shell assignments.
+screen_env() {
+    local marker
+    marker=$("${mux[@]}" show-environment -g A5OS_SCREEN 2>/dev/null) ||
+        die "No private desktop for $name. Start agent-desktop $name --detach."
+    [[ $marker =~ ^A5OS_SCREEN=$name:([0-9]+):(/.+/Xauthority)$ ]] || die 'Invalid screen identity.'
+    screen=:${BASH_REMATCH[1]}
+    auth=${BASH_REMATCH[2]}
+    [[ $auth == */xvfb-run.*/Xauthority && -f $auth && -O $auth && ! -L $auth ]] || die 'Screen no longer available.'
+}
+# One variable of the workspace. Inside a sandbox there is no tmux server, and
+# the caller already has the workspace's environment.
+server_env() {
+    if [[ -f /run/a5os/policy.json ]]; then
+        echo "$1=${!1-}"
+    else
+        "${mux[@]}" show-environment -g "$1" 2>/dev/null
+    fi
+}
+# A person using agent-view --control holds this lock exclusively. Older
+# workspaces have no lock file.
+lock_file() {
+    local dir=/run/a5os
+    if [[ ! -f $dir/policy.json ]]; then dir=$(server_env RUNTIME_DIRECTORY) || true; fi
+    echo "${dir#*=}/control"
+}
+input() {
+    local lock
+    lock=$(lock_file)
+    if [[ ! -r $lock ]]; then return; fi
+    exec 9<"$lock"
+    flock -sn 9 || die 'A person is controlling this desktop. Wait and try again.'
+}
+on_screen() {
+    env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$screen" XAUTHORITY="$auth" timeout -k 2 15 "$@"
+}
+launch() {
+    # Multiple arguments keep tmux in exec mode, including for a single program.
+    # tmux normally substitutes the attaching client's PATH for new windows.
+    local path
+    path=$("${mux[@]}" show-environment -g PATH)
+    "${mux[@]}" new-window -d -P -F '#{pane_pid}' -t work -c "$PWD" -- /usr/bin/env -- "$path" "$@"
+}
+browser_session() {
+    flatpak info --system --show-ref org.chromium.Chromium stable >/dev/null ||
+        die 'Complete the A5OS Chromium Flatpak setup.'
+    local homes=$base/browsers
+    if [[ -n ${A5OS_BROWSER_GROUP:-} ]]; then
+        [[ $A5OS_BROWSER_GROUP =~ ^[0-9a-f-]{36}$ ]] || die 'Invalid browser workspace.'
+        homes+="/$A5OS_BROWSER_GROUP"
+    fi
+    mkdir -p "$homes"
+    A5OS_BROWSER_HOME=$(mktemp -d "$homes/a5os.XXXXXXXX")
+    export A5OS_BROWSER_HOME
+    trap 'rm -rf -- "$A5OS_BROWSER_HOME"' EXIT
+    # Flatpak shares only this part of the private home with Chromium.
+    export A5OS_PROFILES="$A5OS_BROWSER_HOME/.var/app/org.chromium.Chromium/cache"
+    mkdir -p "$A5OS_PROFILES"
+    export A5OS_CHROMIUM="$usr/lib/a5os/agent-chromium"
+}
+# Playwright is not in Debian. Download it once per account, into a folder of
+# its own. pip checks every file against the hashes shipped with A5OS.
+playwright_library() {
+    local pins=$usr/share/a5os/playwright.txt store=$tools/playwright tag key
+    tag=$(/usr/bin/python3 -Ic 'import sys; print(sys.implementation.cache_tag)')
+    key=$(sha256sum "$pins")
+    playwright=$store/$tag-${key:0:16}
+    if [[ -d $playwright ]]; then return; fi
+    # A sandbox sees the person's tools read-only and keeps a copy of its own.
+    if [[ -f /run/a5os/policy.json ]]; then
+        store=$HOME/.cache/a5os/playwright
+        playwright=$store/$tag-${key:0:16}
+        if [[ -d $playwright ]]; then return; fi
+    fi
+    mkdir -p "$store"
+    stage=$(mktemp -d "$store/.staging.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    echo 'Downloading Playwright for this account.' >&2
+    /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install --quiet --no-input --no-cache-dir \
+        --require-hashes --only-binary :all: --target "$stage/lib" --requirement "$pins" >&2 ||
+        die 'Could not download Playwright.'
+    # Another run may have finished first. Its copy is the same.
+    mv -T -- "$stage/lib" "$playwright" 2>/dev/null || [[ -d $playwright ]] || die 'Could not save Playwright.'
+    rm -rf -- "$stage"
+}
+# Inside a sandbox there is one desktop, without a tmux server or service manager.
+if [[ -f /run/a5os/policy.json ]]; then
+    sandboxed() { false; }
+    headless() { :; }
+    screen_env() {
+        [[ -n ${DISPLAY:-} ]] || die 'This sandboxed workspace has no desktop.'
+        screen=$DISPLAY auth=/dev/null
+    }
+    # Prints the process ID, like the launch above.
+    launch() {
+        # shellcheck disable=SC2016
+        setsid --fork -- sh -c 'echo "$$"; exec "$@" </dev/null >/dev/null 2>&1' launch "$@"
+    }
+    browser_session() {
+        A5OS_PROFILES=$(mktemp -d)
+        export A5OS_PROFILES A5OS_CHROMIUM=/run/a5os/bin/chromium
+        trap 'rm -rf -- "$A5OS_PROFILES"' EXIT
+    }
+    if [[ $action == screen && ${2:-} == open ]]; then
+        die 'The browser has no window here. Use agent-browser or agent-playwright.'
+    fi
+    case "$action" in
+        job|run) (( $# )) || die "Usage: agent-$action COMMAND [ARGS...]"
+            exec "$@" ;;
+        # agent-mcp asks for a desktop of its own, and this is the one it gets.
+        temporary|stop) workspace "$@"
+            [[ $name == mcp-* ]] || die 'Not available inside a sandboxed workspace.'
+            screen_env; exit ;;
+        screen|mcp|browser|playwright|state|actions|tools|guide|doctor|clean|help|-h|--help) ;;
+        *) die 'Not available inside a sandboxed workspace.' ;;
+    esac
+fi
+case "$action" in
+    start|desktop|temporary)
+        workspace "$@"
+        if [[ " $* " == *' --sandbox '* ]]; then exec "$sandbox" "$action" "$@"; fi
+        if sandboxed; then die "$name is sandboxed. Add --sandbox to start it again."; fi
+        [[ $# == 1 || ( $# == 2 && $2 == --detach ) ]] || die "Usage: agent-$action NAME [--detach]"
+        cwd=$PWD
+        if [[ $action != temporary && ( $cwd == "$HOME" || $cwd == / ) ]]; then
+            cwd="$base/workspaces/$name"
+            mkdir -p "$cwd"
+        fi
+        # A duplicate unit fails atomically. Never attach to someone else's job.
+        group=$(cat /proc/sys/kernel/random/uuid)
+        props=(-p "RuntimeDirectory=a5os-agent-$group" -p RuntimeDirectoryMode=0700 -E "A5OS_BROWSER_GROUP=$group"
+            -p "ExecStopPost=/usr/bin/rm -rf -- \${HOME}/Agents/browsers/$group"
+            # Mounts made by the document portal and gvfsd outlive their processes.
+            -p "ExecStopPost=-/usr/bin/fusermount3 -uqz -- \${RUNTIME_DIRECTORY}/doc"
+            -p "ExecStopPost=-/usr/bin/fusermount3 -uqz -- \${RUNTIME_DIRECTORY}/gvfs")
+        # agent-state reports from any process of the workspace.
+        props+=(-p NotifyAccess=all)
+        if [[ $action != start ]]; then props+=(-p MemoryMax=6G -p MemorySwapMax=1G); fi
+        if [[ $action == temporary ]]; then
+            [[ $name =~ ^mcp-[0-9a-f-]{36}$ ]] || die 'Use agent-mcp for temporary desktops.'
+            props+=(-E "A5OS_OWNER=$PPID")
+        fi
+        systemd-run --user --collect --unit="$unit" --service-type=exec --slice="$slice" \
+            -p Nice=5 "${props[@]}" --working-directory="$cwd" --expand-environment=no -E PATH \
+            -- "$self" server "$name" "$action"
+        for ((i=0; i<100; i++)); do
+            if "${mux[@]}" has-session -t work 2>/dev/null; then
+                if [[ ${2:-} == --detach ]]; then echo "Started $name"; exit; fi
+                exec "$self" attach "$name"
+            fi
+            sleep .1
+        done
+        systemctl --user stop "$unit" || true
+        die "Workspace unavailable. Inspect journalctl --user -u $unit" ;;
+    server)
+        workspace "$@"
+        if [[ ${3:-} == --sandbox ]]; then exec "$sandbox" serve "$name" "$2"; fi
+        headless
+        unset DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK TMUX XDG_CURRENT_DESKTOP A5OS_SCREEN
+        # A development server with systemd support could announce its own shutdown.
+        unset NOTIFY_SOCKET
+        if [[ ${2:-} == temporary ]]; then
+            base=${RUNTIME_DIRECTORY:?}
+        fi
+        export AGENT_WORKSPACE="$name" XDG_CONFIG_HOME="$base/workspaces/$name/config"
+        export XDG_CACHE_HOME="$base/workspaces/$name/cache" XDG_DATA_HOME="$base/workspaces/$name/data"
+        export XDG_STATE_HOME="$base/workspaces/$name/state"
+        mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
+        export HISTFILE="$XDG_STATE_HOME/bash_history"
+        if [[ ${2:-} != temporary ]]; then
+            export A5OS_BUILD_TMP="$XDG_CACHE_HOME/tmp"
+            mkdir -p "$A5OS_BUILD_TMP"
+        fi
+        # Bus-activated services replace the login session's document portal
+        # and accessibility socket when they share its runtime directory. The
+        # shell keeps the real one for systemd-run, Podman and agent-job.
+        services=${RUNTIME_DIRECTORY:?}
+        login=${XDG_RUNTIME_DIR:?}
+        # dconf tells running apps about changed settings through a file, and
+        # portals look up running Flatpaks. Both sides need the same directory.
+        for shared in dconf .flatpak; do
+            mkdir -p "$login/$shared"
+            ln -sfn "$login/$shared" "$services/$shared"
+        done
+        touch "$services/control"
+        # Private buses have no systemd manager to start the registry, and
+        # Chromium joins the accessibility bus only when asked.
+        export ATSPI_DBUS_IMPLEMENTATION=dbus-daemon ACCESSIBILITY_ENABLED=1
+        bus=(env "XDG_RUNTIME_DIR=$services" dbus-run-session -- env "XDG_RUNTIME_DIR=$login" "$self" serve "$name")
+        if [[ ${2:-} == desktop || ${2:-} == temporary ]]; then
+            export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
+            exec xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' "${bus[@]}" desktop
+        fi
+        exec "${bus[@]}" terminal ;;
+    serve)
+        workspace "$@"
+        [[ ${AGENT_WORKSPACE:-} == "$name" ]] || die 'Use agent-start or agent-desktop.'
+        if [[ ${2:-} == desktop ]]; then
+            export A5OS_SCREEN="$name${DISPLAY:?}:${XAUTHORITY:?}"
+            openbox --sm-disable &
+            # Openbox can miss a window that opens while it starts, and the new
+            # tmux session below tells everyone that the desktop is ready.
+            for ((i=0; i<100; i++)); do
+                if xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q 'window id'; then break; fi
+                sleep .05
+            done
+        fi
+        # Keep the short xvfb-run authority path accessible to the browser launcher.
+        if [[ -n ${A5OS_BUILD_TMP:-} ]]; then export TMPDIR="$A5OS_BUILD_TMP"; fi
+        # A separate socket and -E on attach keep the private screen and bus.
+        "${mux[@]}" -f /dev/null new-session -d -s work -c "$PWD" /bin/bash --noprofile --norc -i
+        # The workspace ends with its first session, even if others are open.
+        "${mux[@]}" set-hook -g session-closed "if -F '#{==:#{hook_session_name},work}' kill-server" || exit 0
+        # This client sleeps until the server exits.
+        "${mux[@]}" wait-for a5os-end 2>/dev/null &
+        ends=("$!")
+        if [[ -n ${A5OS_OWNER:-} ]]; then
+            { "$usr/lib/a5os/agent-state" wait "$A5OS_OWNER" || tail --pid="$A5OS_OWNER" -f /dev/null; } &
+            ends+=("$!")
+        fi
+        wait -n "${ends[@]}" || true ;;
+    tools)
+        headless
+        if (( $# == 0 )); then
+            for tool in t3 codex claude opencode pnpm bun vp ccusage fnm; do
+                printf '%-10s %s\n' "$tool" "$(command -v "$tool" || echo 'optional, not installed')"
+            done
+            echo 'Install or update for agent sessions with agent-tools install NAME X.Y.Z'
+            echo 'Newest version of a client, or remove one, with agent-tools resolve|remove codex|claude'
+            exit
+        fi
+        case "$1:$#" in
+            install:3) [[ $3 =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || die 'Choose an exact version, X.Y.Z.' ;;
+            resolve:2|remove:2) [[ $2 == codex || $2 == claude ]] || die 'Choose codex or claude.' ;;
+            *) die 'Usage: agent-tools install NAME X.Y.Z, or resolve|remove codex|claude' ;;
+        esac
+        (( EUID != 0 )) || die 'Run agent-tools as your normal account.'
+        case "$2" in
+            codex|claude) exec bash "$usr/lib/a5os/agent-clients" "$@" ;;
+            opencode) package=opencode-ai ;;
+            vp) package=vite-plus ;;
+            bun|pnpm|ccusage|t3|fnm) package=$2 ;;
+            *) die 'Choose codex, claude, opencode, vp, bun, pnpm, fnm, ccusage or t3.' ;;
+        esac
+        mkdir -p "$tools"
+        cd "$tools"
+        if [[ $package == fnm ]]; then
+            exec cargo install --locked --root "$tools" --version "=$3" fnm
+        fi
+        exec npm install --global --prefix "$tools" --no-audit --no-fund "$package@$3" ;;
+    guide)
+        exec cat "$usr/share/doc/a5os-desktop/agents.md" ;;
+    mcp)
+        (( $# == 0 )) || die 'Usage: agent-mcp'
+        headless
+        exec "$usr/lib/a5os/agent-mcp" ;;
+    state|actions|sandbox)
+        exec "$usr/lib/a5os/agent-$action" "$@" ;;
+    view)
+        workspace "$@"
+        if sandboxed; then exec "$sandbox" view "$@"; fi
+        [[ $# == 1 || ( $# == 2 && $2 == --control ) ]] || die 'Usage: agent-view NAME [--control]'
+        [[ -n ${DISPLAY:-} ]] || die 'Open the viewer from your graphical session.'
+        screen_env
+        control=0
+        title="A5OS • $name"
+        if [[ ${2:-} == --control ]]; then
+            control=1
+            file=$(lock_file)
+            if [[ -r $file ]]; then
+                exec {lock}<"$file"
+                if ! flock --exclusive --timeout 2 "$lock"; then
+                    echo 'Another program is still controlling this desktop. Opening anyway.' >&2
+                    title+=' (also controlled by another program)'
+                    # Take over as soon as it lets go.
+                    flock --exclusive "$lock" &
+                    waiting=$!
+                fi
+            fi
+        fi
+        dir=$(mktemp -d /tmp/a5os-view.XXXXXXXX)
+        # Private UNIX socket for this invocation only. No TCP or clipboard.
+        DISPLAY="$screen" XAUTHORITY="$auth" X0tigervnc -display "$screen" \
+            -desktop "$title" -rfbport -1 -rfbunixpath "$dir/view" -rfbunixmode 0600 -SecurityTypes None \
+            -AcceptKeyEvents="$control" -AcceptPointerEvents="$control" -AcceptSetDesktopSize=0 \
+            -AcceptCutText=0 -SendCutText=0 -MaxDisconnectionTime 10 </dev/null &
+        viewer=$!
+        trap 'kill "$viewer" ${waiting:-} 2>/dev/null || true; wait "$viewer" || true; rm -rf -- "$dir"' EXIT
+        for ((i=0; i<100; i++)); do
+            if [[ -S $dir/view ]]; then break; fi
+            kill -0 "$viewer" 2>/dev/null || die 'Cannot start local screen sharing.'
+            sleep .05
+        done
+        [[ -S $dir/view ]] || die 'Local screen sharing timed out.'
+        # A program in the workspace can take the server's place. The viewer shows its
+        # pictures and nothing else: no dialogs, clipboard, log text, huge screens or crash reports.
+        # apps/sandbox/src/desktop.rs explains each option.
+        # Only core limit 1 keeps systemd-coredump away. Zero does not. An account whose
+        # highest limit is 0 cannot use 1.
+        limits=(--as=1073741824)
+        if [[ $(ulimit -Hc) != 0 ]]; then limits+=(--core=1); fi
+        (XDG_CONFIG_HOME="$dir" exec prlimit "${limits[@]}" xtigervncviewer -SecurityTypes=None -AlertOnFatalError=0 -ReconnectOnError=0 \
+                -SendClipboard=0 -SendPrimary=0 -AcceptClipboard=0 -SetPrimary=0 -MaxCutText=0 -RemoteResize=0 -Shared=1 \
+                -ViewOnly="$((1-control))" "$dir/view" >/dev/null 2>&1) || die 'The viewer ended with an error.' ;;
+    screen)
+        workspace "$@"
+        if sandboxed; then exec "$sandbox" screen "$@"; fi
+        shift
+        screen_env
+        op=${1:-info}
+        if (( $# )); then shift; fi
+        case "$op" in
+            info) echo "Private desktop $name ($screen). View locally with agent-view $name."
+                  on_screen xdotool getdisplaygeometry ;;
+            windows)
+                ids=$(on_screen xprop -root _NET_CLIENT_LIST_STACKING)
+                while read -r window; do
+                    on_screen xdotool getwindowname "$window" || true
+                done < <(grep -oE '0x[0-9a-f]+' <<< "$ids") ;;
+            png|screenshot)
+                capture=(magick import -window root -define png:compression-level=1 png:-)
+                if [[ $op == png ]]; then on_screen "${capture[@]}"; exit; fi
+                mkdir -p "$base/screenshots"
+                shot=$(mktemp "$base/screenshots/$name.XXXXXXXX.png")
+                if ! on_screen "${capture[@]}" > "$shot" || [[ ! -s $shot ]]; then
+                    rm -f -- "$shot"; die 'Screen capture failed.'
+                fi
+                echo "$shot" ;;
+            bus) address=$(server_env DBUS_SESSION_BUS_ADDRESS) || true
+                 [[ $address =~ ^DBUS_SESSION_BUS_ADDRESS=(unix:.+)$ ]] || die 'Invalid private bus.'
+                 echo "${BASH_REMATCH[1]}"
+                 lock_file ;;
+            places)
+                ids=$(on_screen xprop -root _NET_CLIENT_LIST_STACKING)
+                while read -r window; do
+                    # xdotool counts the title bar twice.
+                    place=$(on_screen xwininfo -id "$window") || continue
+                    title=$(on_screen xdotool getwindowname "$window") || continue
+                    pid=$(on_screen xdotool getwindowpid "$window" 2>/dev/null) || pid=0
+                    [[ $place =~ Absolute\ upper-left\ X:\ +(-?[0-9]+).+Absolute\ upper-left\ Y:\ +(-?[0-9]+).+Width:\ ([0-9]+).+Height:\ ([0-9]+) ]] || continue
+                    echo "$((window)) $pid ${BASH_REMATCH[*]:1} ${title//$'\n'/ }"
+                done < <(grep -oE '0x[0-9a-f]+' <<< "$ids") ;;
+            # Runs until the caller stops it, so it has no time limit.
+            watch) DISPLAY=$screen XAUTHORITY=$auth exec xprop -spy -root _NET_CLIENT_LIST ;;
+            focus) [[ $# == 1 && $1 =~ ^[0-9]{1,10}$ ]] || die 'Expected one window number.'
+                   input
+                   if [[ $(on_screen xdotool getwindowfocus) != "$1" ]]; then
+                       on_screen xdotool windowactivate --sync "$1"
+                       [[ $(on_screen xdotool getwindowfocus) == "$1" ]] || die 'The window did not take focus.'
+                   fi ;;
+            crop) [[ $# == 4 && "$*" =~ ^[0-9]{1,4}\ [0-9]{1,4}\ [1-9][0-9]{0,3}\ [1-9][0-9]{0,3}$ ]] || die 'Expected X Y WIDTH HEIGHT.'
+                  on_screen magick import -window root -crop "$3x$4+$1+$2" +repage \
+                      -define png:compression-level=1 png:- ;;
+            launch) (( $# )) || die 'Usage: agent-screen NAME launch PROGRAM [ARGS...]'
+                    launch "$@" ;;
+            open) [[ $# == 1 && $1 =~ ^https?://[^[:space:]]+$ ]] || die 'Expected an HTTP(S) URL.'
+                  launch "$self" visible-browser "$1" >/dev/null
+                  echo 'Requested Chromium launch. Check windows or screenshot for the result.' ;;
+            key) [[ $# == 1 && $1 =~ ^[a-zA-Z0-9_+]+$ ]] || die 'Expected one key combination.'
+                 input
+                 on_screen xdotool key --clearmodifiers "$1" ;;
+            type) [[ $# == 1 ]] || die 'Expected one text argument.'
+                  input
+                  on_screen xdotool type --clearmodifiers --delay 1 -- "$1" ;;
+            click|move|drag|scroll)
+                for n in "$@"; do [[ $n =~ ^[0-9]{1,4}$ ]] || die 'Expected integer coordinates.'; done
+                input
+                case "$op:$#" in
+                    move:2) on_screen xdotool mousemove "$@" ;;
+                    click:2|click:3) [[ ${3:-1} =~ ^[123]$ ]] || die 'Expected button 1, 2 or 3.'
+                        on_screen xdotool mousemove "$1" "$2" click "${3:-1}" ;;
+                    drag:4) on_screen xdotool mousemove "$1" "$2" mousedown 1 mousemove "$3" "$4" mouseup 1 ;;
+                    scroll:4) [[ $3 =~ ^[4567]$ && $4 =~ ^([1-9]|[1-4][0-9]|50)$ ]] || die 'Expected direction 4–7 and count 1–50.'
+                        on_screen xdotool mousemove "$1" "$2" click --repeat "$4" "$3" ;;
+                    *) die 'Invalid arguments. See agent-guide.' ;;
+                esac ;;
+            *) die 'Use info, windows, screenshot, launch, open, move, click, drag, scroll, key or type.' ;;
+        esac ;;
+    attach)
+        workspace "$@"
+        unset TMUX
+        exec "${mux[@]}" attach-session -E -t work ;;
+    stop)
+        workspace "$@"
+        exec systemctl --user stop "$unit" ;;
+    list|status)
+        if [[ $action == status && $# != 0 ]]; then
+            workspace "$@"
+            exec systemctl --user show "$unit" -p ActiveState -p MemoryCurrent -p EffectiveMemoryHigh \
+                -p EffectiveMemoryMax -p MemorySwapCurrent -p CPUUsageNSec -p TasksCurrent
+        fi
+        systemctl --user list-units --plain --no-pager 'a5os-agent-*.service'
+        if [[ $action == status ]]; then
+            systemctl --user show "$slice" -p MemoryCurrent -p EffectiveMemoryHigh -p MemorySwapCurrent \
+                -p CPUQuotaPerSecUSec -p CPUWeight -p IOWeight -p CPUUsageNSec -p TasksCurrent
+            df -h "$HOME"
+        fi ;;
+    worktree)
+        workspace "$@"
+        root=$(git rev-parse --show-toplevel)
+        dest="$HOME/Projects/worktrees/${root##*/}-$name"
+        [[ ! -e $dest && ! -L $dest ]] || die "Already exists: $dest"
+        mkdir -p "$HOME/Projects/worktrees"
+        git worktree add --quiet -b "agent/$name" "$dest" HEAD
+        printf '%s\n' "$dest" ;;
+    job)
+        (( $# )) || die 'Usage: agent-job COMMAND [ARGS...]'
+        if [[ -z ${AGENT_WORKSPACE:-} ]]; then headless; fi
+        if grep -Fq '/a5osagents.slice/' /proc/self/cgroup; then exec "$@"; fi
+        if [[ ! -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]; then
+            echo 'No systemd user manager. Using nice only.' >&2
+            exec nice -n 5 -- "$@"
+        fi
+        exec systemd-run --user --scope --quiet --slice="$slice" --expand-environment=no -- nice -n 5 -- "$@" ;;
+    run)
+        (( $# )) || die 'Usage: agent-run COMMAND [ARGS...]'
+        exec systemd-inhibit --what=sleep --mode=block --why="Running A5OS agent task" -- "$@" ;;
+    playwright)
+        [[ $# == 1 && -f $1 ]] || die 'Usage: agent-playwright TEST.py'
+        headless
+        playwright_library
+        browser_session
+        /usr/bin/python3 -I "$usr/share/a5os/playwright-test.py" "$playwright" "$1" ;;
+    browser|visible-browser)
+        [[ $# == 1 && $1 =~ ^https?://[^[:space:]]+$ ]] || die 'Usage: agent-browser http://localhost:PORT/'
+        if [[ $action == browser ]]; then
+            headless
+        else
+            [[ -n ${A5OS_SCREEN:-} && $A5OS_SCREEN == "$AGENT_WORKSPACE$DISPLAY:$XAUTHORITY" ]] ||
+                die 'Use agent-screen NAME open URL.'
+        fi
+        browser_session
+        profile=$A5OS_PROFILES/profile
+        flags=(--no-first-run --no-default-browser-check --disable-sync --password-store=basic
+            --user-data-dir="$profile")
+        if [[ $action == visible-browser ]]; then
+            # Chromium also needs this flag before it describes pages to agents.
+            "$A5OS_CHROMIUM" "${flags[@]}" --force-renderer-accessibility "$1"
+            exit
+        fi
+        timeout -k 5 60 "$A5OS_CHROMIUM" --headless "${flags[@]}" --disable-background-networking \
+            --window-size=1600,900 --screenshot="$profile/frame.png" "$1"
+        [[ -s $profile/frame.png ]] || die 'Chromium did not capture a screenshot.'
+        mkdir -p "$base/screenshots"
+        shot=$(mktemp "$base/screenshots/page.XXXXXXXX.png")
+        cp "$profile/frame.png" "$shot"
+        printf '%s\n' "$shot" ;;
+    clean)
+        echo 'Read-only disk report'
+        df -h "$HOME" /tmp
+        for path in "$HOME/.cache" "$base" "$HOME/Projects/worktrees"; do
+            if [[ -d $path ]]; then du -sh "$path"; fi
+        done
+        if git rev-parse --git-dir >/dev/null 2>&1; then git worktree prune --dry-run --verbose; fi ;;
+    doctor)
+        headless
+        missing=0
+        echo "A5OS desktop $(dpkg-query -W -f='${Version}' a5os-desktop 2>/dev/null || echo 'source checkout')"
+        if [[ -f /run/reboot-required ]]; then echo 'Reboot requested by installed packages'; fi
+        for tool in git rg fd bat python tmux Xvfb xvfb-run xauth xdotool xprop openbox dbus-run-session \
+            systemd-run X0tigervnc xtigervncviewer magick flatpak node npm cargo just tig tokei cloc; do
+            command -v "$tool" || { echo "Missing $tool"; missing=1; }
+        done
+        flatpak info --system --show-ref org.chromium.Chromium stable || missing=1
+        for key in fs/inotify/max_user_instances fs/inotify/max_user_watches vm/max_map_count; do
+            echo "$key $(cat "/proc/sys/$key")"
+        done
+        echo "Soft file limit $(ulimit -Sn)"
+        echo "Available CPUs $(nproc)"
+        free -h
+        for key in cpu memory io; do
+            if [[ -r /proc/pressure/$key ]]; then echo "$key $(head -1 "/proc/pressure/$key")"; fi
+        done
+        "$self" tools
+        "$self" clean
+        exit "$missing" ;;
+    help|-h|--help)
+        echo 'agent-start|desktop NAME [--detach], agent-attach|stop|worktree NAME'
+        echo 'agent-job|run COMMAND [ARGS...], agent-browser URL, agent-list|status|doctor|clean'
+        echo 'agent-screen NAME ACTION [ARGS...], agent-view NAME [--control], agent-mcp'
+        echo 'agent-playwright TEST.py, agent-tools [install NAME X.Y.Z | resolve|remove NAME], agent-status [NAME]'
+        echo 'Run agent-guide for examples.' ;;
+    *) die 'Run a5os-agent --help for usage.' ;;
+esac

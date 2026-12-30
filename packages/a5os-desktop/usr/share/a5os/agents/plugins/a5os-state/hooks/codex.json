@@ -1,0 +1,59 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report working \"$PPID\" \"Codex\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report waiting \"$PPID\" \"Codex\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report working \"$PPID\" \"Codex\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report done \"$PPID\" \"Codex\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh /usr/share/a5os/agents/report clear \"$PPID\" \"Codex\" 2>/dev/null || true",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}

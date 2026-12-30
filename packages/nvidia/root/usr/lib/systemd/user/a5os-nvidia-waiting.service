@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell that a kernel waits for its NVIDIA driver
+PartOf=gnome-session.target
+After=gnome-session.target org.gnome.Shell@a5os.service
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /usr/share/a5os/nvidia-notice.py

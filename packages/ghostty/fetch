@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Download and verify everything the Ghostty package is built from. This is the
+# only step that uses the network. The same files are its corresponding source.
+set -euo pipefail
+umask 022
+src=$(dirname "$(realpath "$0")")
+dir=${A5OS_GHOSTTY_CACHE:-$src/../../dist/ghostty}/sources
+mkdir -p "$dir"
+cd "$dir"
+while read -r sha _ url; do
+  file=${url##*/}
+  if [[ -f $file ]] && sha256sum --status --check <<<"$sha  $file"; then continue; fi
+  echo "Fetching $file"
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "$url" -o ".$file.part"
+  # Name the download in the error. Nothing unverified gets its final name.
+  sha256sum --quiet --check <<<"$sha  .$file.part" || { rm -f ".$file.part"; exit 1; }
+  mv ".$file.part" "$file"
+done <"$src/sources"

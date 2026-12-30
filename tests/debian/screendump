@@ -1,0 +1,17 @@
+"""Save the virtual machine's screen through QEMU's control socket."""
+import json
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX) as control:
+    control.settimeout(20)
+    control.connect(sys.argv[1])
+    lines = control.makefile('rw')
+    lines.readline()
+    for command in ({'execute': 'qmp_capabilities'},
+                    {'execute': 'screendump', 'arguments': {'filename': sys.argv[2], 'format': 'png'}}):
+        lines.write(json.dumps(command) + '\n')
+        lines.flush()
+        while 'return' not in (reply := json.loads(lines.readline())):
+            if 'error' in reply:
+                sys.exit(str(reply['error']))

@@ -1,0 +1,122 @@
+#!/bin/bash
+# Match the NVIDIA driver with the installed kernels. A driver that does not
+# build must never stop a package, so every failure here only means waiting.
+#   hook KERNEL    a kernel is being installed, before DKMS, dracut and GRUB
+#   settle         packages changed. Build what is missing, then follow up
+#   top DEFAULT    print the kernel that the boot menu starts, if not the newest
+set -uo pipefail
+umask 022
+export LC_ALL=C.UTF-8
+state=/var/lib/a5os/nvidia-kernels
+protect=/etc/apt/apt.conf.d/61a5os-nvidia
+
+driver=$(dpkg-query -W -f='${Version}' nvidia-kernel-open-dkms 2>/dev/null)
+driver=${driver#*:}
+driver=${driver%-*}
+
+kernels() {  # Newest first, in the order of the boot menu
+    local image
+    for image in /boot/vmlinuz-*; do
+        if [[ -d /lib/modules/${image#/boot/vmlinuz-} ]]; then echo "${image#/boot/vmlinuz-}"; fi
+    done | sort -rV
+}
+
+works() {
+    [[ -n $driver && $(modinfo -k "$1" -F version nvidia 2>/dev/null) == "$driver" ]]
+}
+
+card() {  # A computer that lost its NVIDIA card has no reason to hold a kernel back
+    local device
+    for device in /sys/bus/pci/devices/*; do
+        [[ $(cat "$device/vendor" 2>/dev/null) == 0x10de && $(cat "$device/class" 2>/dev/null) == 0x03* ]] && return
+    done
+    return 1
+}
+
+build() {  # Succeeds only when the kernel has a working driver afterwards
+    local kernel=$1 headers attempt
+    [[ -e /var/lib/dkms/nvidia/$driver/source && -d /lib/modules/$kernel/build/include ]] || return
+    headers=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "linux-headers-$kernel" 2>/dev/null)
+    # Building takes minutes. Repeat it only with another driver, other headers
+    # or another a5os-nvidia, which can contain a finished module.
+    attempt="$driver ${headers#* } $(dpkg-query -W -f='${Version}' a5os-nvidia 2>/dev/null)"
+    [[ $(cat "$state/failed/$kernel" 2>/dev/null) != "$attempt" ]] || return
+    if A5OS_NVIDIA_BUILD=1 dkms install -m nvidia -v "$driver" -k "$kernel" && works "$kernel"; then
+        rm -f "$state/failed/$kernel"
+        return
+    fi
+    echo "The NVIDIA driver $driver does not build for Linux $kernel yet."
+    # Headers that are only unpacked get another chance when APT is done.
+    if [[ $headers == installed\ * ]]; then
+        mkdir -p "$state/failed" && echo "$attempt" >"$state/failed/$kernel"
+    fi
+    return 1
+}
+
+starts() {  # The newest kernel with a working driver, unless that is the newest one
+    local kernel newest=
+    card || return 0
+    while read -r kernel; do
+        newest=${newest:-$kernel}
+        if works "$kernel" && [[ -s /boot/initrd.img-$kernel ]]; then
+            [[ $kernel == "$newest" ]] || echo "$kernel"
+            return 0
+        fi
+    done < <(kernels)
+}
+
+write() {  # FILE TEXT, replaced in one step and only when it differs
+    if [[ -e $1 && $(cat "$1") == "$2" ]]; then return 0; fi
+    mkdir -p "$(dirname "$1")" && echo "$2" >"$1.new" && mv "$1.new" "$1"
+}
+
+top() {
+    local kernel=
+    # The owner's own choice in GRUB wins.
+    if [[ ${1:-0} == 0 ]]; then kernel=$(starts); fi
+    # Remember what this menu does, for settle and for the message.
+    if [[ $EUID == 0 ]]; then write "$state/menu" "$([[ ${1:-0} == 0 ]] && echo "${kernel:-newest}" || echo owner)"; fi
+    if [[ -n $kernel ]]; then echo "/boot/vmlinuz-$kernel"; fi
+}
+
+settle() {
+    local kernel newest using menu failed built=()
+    while read -r kernel; do
+        if ! works "$kernel" && build "$kernel" </dev/null; then built+=("$kernel"); fi
+    done < <(kernels)
+    # The splash and the passphrase need the driver before the disk opens.
+    for kernel in "${built[@]}"; do update-initramfs -u -k "$kernel"; done
+    for failed in "$state"/failed/*; do
+        if [[ -e $failed && ! -e /boot/vmlinuz-${failed##*/} ]]; then rm -f "$failed"; fi
+    done
+
+    newest=$(kernels | head -1)
+    using=$(starts)
+    if [[ -n $newest && -n $driver ]] && card && ! works "$newest"; then
+        if [[ ! -e $state/waiting ]]; then
+            echo "Linux $newest waits for a matching NVIDIA driver.${using:+ This computer keeps starting Linux $using.}"
+        fi
+        write "$state/waiting" "$using"
+    else
+        rm -f "$state/waiting"
+    fi
+    # APT keeps the running kernel and the two newest ones. Add the working one.
+    if [[ -n $using ]]; then
+        kernel=${using//./\\.}
+        write "$protect" "APT::NeverAutoRemove:: \"^linux-.*-${kernel//+/\\+}\$\";"
+    else
+        rm -f "$protect"
+    fi
+    menu=$(cat "$state/menu" 2>/dev/null)
+    if [[ ${menu:-newest} != owner && ${menu:-newest} != "${using:-newest}" && -x /etc/kernel/postinst.d/zz-update-grub ]]; then
+        env -u DEB_MAINT_PARAMS /etc/kernel/postinst.d/zz-update-grub
+    fi
+}
+
+case ${1-} in
+    hook) if ! works "${2:?}"; then build "$2"; fi ;;
+    settle) settle ;;
+    top) top "${2-}" ;;
+    *) echo 'Usage: nvidia-kernels hook KERNEL | settle | top GRUB_DEFAULT' >&2; exit 2 ;;
+esac
+exit 0

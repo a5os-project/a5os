@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Never select a display manager from a package script. GNOME Shell recommends
+# GDM, so the conflict also keeps APT from adding it next to greetd.
+set -euo pipefail
+umask 022
+cd "$(dirname "$(realpath "$0")")"/..
+cargo build --locked --release
+out=${1:-"$PWD/target/dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pkg="$tmp/a5os-greeter"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-greeter" "$pkg/usr/bin/a5os-greeter"
+lib="$pkg/usr/lib/a5os-greeter"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-unlock" "$lib/a5os-unlock"
+install -m755 "${CARGO_TARGET_DIR:-target}/release/launch" "${CARGO_TARGET_DIR:-target}/release/session" packaging/cage "$lib/"
+packaging/session --stage "$lib/shell"
+packaging/session --freeze "$lib/reviewed"
+packaging/session --wallpaper "$lib/background.js"
+packaging/session --date-menu "$lib/dateMenu.js"
+packaging/session --layout "$lib/layout.js"
+install -Dm644 /usr/share/doc/gnome-shell/copyright "$pkg/usr/share/doc/a5os-greeter/gnome-shell-copyright"
+install -Dm644 /usr/share/common-licenses/GPL-2 "$pkg/usr/share/doc/a5os-greeter/GPL-2"
+install -m644 packaging/unlock.js src/lock.svg "$lib/"
+install -Dm644 -t "$lib/wordmarks" ../packages/a5os-desktop/usr/share/backgrounds/a5os/wordmarks/*.svg
+# Debian's libpam supports services only in /etc. They are conffiles, so an
+# administrator's changes survive upgrades.
+install -Dm644 -t "$pkg/etc/pam.d" packaging/a5os-{greetd,unlock}
+printf '/etc/pam.d/%s\n' a5os-greetd a5os-unlock > "$pkg/DEBIAN/conffiles"
+install -Dm644 packaging/50-a5os-greeter.conf \
+  "$pkg/usr/lib/systemd/user/org.gnome.Shell@a5os.service.d/50-a5os-greeter.conf"
+install -Dm644 packaging/greetd.toml "$pkg/usr/share/doc/a5os-greeter/examples/greetd.toml"
+install -Dm644 -t "$pkg/usr/share/doc/a5os-greeter" README.md TESTING.md
+echo 'Source: a5os-greeter' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -e"$pkg/usr/bin/a5os-greeter" -e"$lib/a5os-unlock" -e"$lib/launch" -e"$lib/session")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-greeter
+Version: $version
+Architecture: $arch
+Section: x11
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: cage (>= 0.3.1), a5os-session (= $version), wlr-randr, xkb-data, speech-dispatcher, speech-dispatcher-espeak-ng, gnome-keyring, libpam-gnome-keyring, gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Suggests: greetd (>= 0.10.3)
+Conflicts: gdm3
+Description: A5OS Wayland sign-in frontend for greetd
+ Keyboard-first GTK greeter for the A5OS GNOME session.
+ Activation requires separate configuration of greetd by an administrator.
+CONTROL
+../packages/notices.py Cargo.toml "$pkg/usr/share/doc/a5os-greeter"
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"
+if (( $# == 0 )); then
+  (cd "$out" && sha256sum "a5os-greeter_${version}_${arch}.deb" > SHA256SUMS)
+fi
