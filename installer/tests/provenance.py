@@ -38,7 +38,7 @@ class Fixture:
             f'{hashlib.md5((self.root / real).read_bytes()).hexdigest()}  {name}\n' for name, real in files.items()))
         self.status.write_text(stanza('tool', '1.0-1', 'install ok installed'))
         self.index.write_text(stanza('tool', '1.0-1') + stanza('gdm3', '51.2-1') + stanza('gnome-core', '1:51+2')
-                              + stanza('nautilus', '51') + stanza('yaru-theme-icon', '26.04') + stanza('initramfs-tools', '0.151'))
+                              + stanza('gnome-software', '51.1-1') + stanza('nautilus', '51') + stanza('yaru-theme-icon', '26.04') + stanza('initramfs-tools', '0.151'))
 
     def write(self, name, data):
         path = self.root / name
@@ -71,6 +71,7 @@ CASES = {
     'Package yaru-theme-icon 26.04 may not': lambda f: f.install('yaru-theme-icon', '26.04'),
     'Package gdm3 51.2-1 may not': lambda f: f.install('gdm3', '51.2-1'),
     'Package gnome-core 1:51+2 may not': lambda f: f.install('gnome-core', '1:51+2'),
+    'Package gnome-software 51.1-1 may not': lambda f: f.install('gnome-software', '51.1-1'),
     'Package nautilus 51 may not': lambda f: f.install('nautilus', '51'),
     'Package initramfs-tools 0.151 may not': lambda f: f.install('initramfs-tools', '0.151'),
     'Debian file changed /lib/python3/tool.py': lambda f: f.write('usr/lib/python3/tool.py', b'changed'),

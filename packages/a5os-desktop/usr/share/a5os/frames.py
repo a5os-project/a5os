@@ -180,7 +180,7 @@ def deployment(app):
 def primary_launch(app, active, args):
     # Only the exported primary command qualifies. Preserve arguments after
     # the app ID (including URI placeholders) and skip alternate commands.
-    if app not in args or not BAR.is_file():
+    if app not in args:
         return False
     meta = configparser.ConfigParser(interpolation=None, strict=False)
     meta.read(active / 'metadata')
@@ -192,7 +192,7 @@ def primary_launch(app, active, args):
     branch = active.parent.name
     allowed = {'--arch=x86_64', f'--branch={branch}', f'--command={command}', '--file-forwarding'}
     return (len(options) == len(set(options)) and set(options) <= allowed and
-            active.parent.parent.name == 'x86_64' and f'--branch={branch}' in options)
+            active.parent.parent.name == 'x86_64')
 
 
 def native_bar(active, directory):
@@ -223,10 +223,13 @@ def launch(app, args, runtime):
     command = [FLATPAK, 'run']
     try:
         active = deployment(app)
-        if (active and os.environ.get('WAYLAND_DISPLAY') and app in args
+        # Both paths replace /app. A stale launcher for a different branch
+        # must never receive the current deployment's files, even from cache.
+        if (active and os.environ.get('WAYLAND_DISPLAY') and primary_launch(app, active, args)
                 and not os.statvfs(runtime.parent).f_flag & os.ST_NOEXEC):
             root = active / 'files'
-            native = native_bar(active, runtime / app) if primary_launch(app, active, args) else None
+            explicit = f'--branch={active.parent.name}' in args[:args.index(app)]
+            native = native_bar(active, runtime / app) if explicit and BAR.is_file() else None
             target = native or runtime / app / active.name
             if not target.exists() and (folder := bundle(root)):
                 target.parent.mkdir(parents=True, exist_ok=True)

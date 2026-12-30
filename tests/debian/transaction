@@ -136,6 +136,13 @@ grep -Fxq systemd-cryptsetup /tmp/modules
 is "$(lsinitrd -f usr/lib/initrd-release "$initrd" | sed -n 's/^NAME=//p')" '"A5OS"'
 
 echo '== Configure again, reinstall and update Debian packages'
+# Replace the package link with an administrator's opt-out. Reconfiguration,
+# upgrades and removal must preserve it, including when the file is empty.
+zram=/etc/systemd/zram-generator.conf
+is "$(readlink "$zram")" /usr/share/a5os/zram.conf
+test -s "$zram"
+rm "$zram"
+touch "$zram"
 echo '# local' >> /etc/profile.d/zz-a5os-session.sh
 dpkg-reconfigure a5os-desktop
 quiet apt-get -y --reinstall install ./dist/*.deb
@@ -153,6 +160,7 @@ quiet apt-get -y --no-remove install ./next/*.deb
 quiet apt-get check
 for package in "${native[@]}"; do is "$(dpkg-query -W -f='${Version}' "$package")" "$(<VERSION).1"; done
 grep -Fxq '# local' /etc/profile.d/zz-a5os-session.sh
+[[ -f $zram && ! -L $zram && ! -s $zram ]]
 helper identity verify
 helper dock verify
 /usr/lib/a5os-greeter/session --health
@@ -162,6 +170,8 @@ echo '== Remove the desktop only'
 is "$(apt_value APT::Periodic::Enable)" 0
 security_only
 quiet dpkg --remove a5os-desktop
+[[ -f $zram && ! -L $zram && ! -s $zram ]]
+rm "$zram"
 cmp /tmp/os-release /usr/lib/os-release
 is "$(lsb_release -is)" Debian
 is "$(apt_value APT::Periodic::Enable)" ''
@@ -176,12 +186,14 @@ if grep -F themes/a5os /tmp/initrd; then exit 1; fi
 grep -Fq "usr/lib/modules/$kernel/" /tmp/initrd
 grep -Fq usr/lib/systemd/systemd /tmp/initrd
 quiet dpkg --install ./next/a5os-desktop_*.deb
+is "$(readlink "$zram")" /usr/share/a5os/zram.conf
 helper identity verify
 
 echo '== Remove everything'
 # Someone who switched security updates off keeps that choice until a purge.
 /usr/bin/python3 -I -c "import runpy; runpy.run_path('/usr/share/a5os/updates.py')['set_security'](False)"
 quiet dpkg --remove "${own[@]}"
+[[ ! -e $zram && ! -L $zram ]]
 is "$(apt_value APT::Periodic::Unattended-Upgrade)" 0
 quiet dpkg --purge "${own[@]}"
 is "$(apt_value APT::Periodic::Unattended-Upgrade)" 1

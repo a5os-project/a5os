@@ -12,12 +12,15 @@ REPLACED = {
     "gdm3", "gnome-session", "nautilus", "gnome-sushi",
     # A5OS applications, Ghostty and the Chromium Flatpak.
     "gnome-calculator", "gnome-disk-utility", "gnome-text-editor", "loupe",
+    "gnome-software",
     "papers", "ptyxis", "resources", "showtime", "firefox-esr",
 }
 OPTIONAL = {
     # Never part of the A5OS desktop. Available in Software.
     "gnome-connections", "gnome-contacts", "gnome-maps",
-    "gnome-snapshot", "gnome-software-plugin-deb", "gnome-tour",
+    "gnome-snapshot", "gnome-tour",
+    # The codec helper recommends GNOME Software even without its plugins.
+    "gstreamer1.0-packagekit", "gnome-software-plugin-deb", "gnome-software-plugin-fwupd",
     "gnome-user-docs", "gnome-weather", "locales-all", "simple-scan",
     # Share files over the network.
     "gnome-user-share", "rygel-localsearch", "rygel-playbin",

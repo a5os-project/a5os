@@ -46,9 +46,6 @@ sleep-inactive-ac-timeout=0
 [org.gnome.settings-daemon.plugins.housekeeping:A5OS]
 donation-reminder-enabled=false
 
-[org.gnome.software:A5OS]
-first-run=false
-
 [org.gtk.Settings.FileChooser:A5OS]
 sort-directories-first=true
 startup-mode='cwd'
@@ -150,4 +147,4 @@ intellihide=true
 picture-uri='file:///usr/share/backgrounds/a5os/horizon-dusk.jpg'
 
 [org.gnome.desktop.search-providers:A5OS]
-disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop']
+disabled=['org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Software.desktop']
