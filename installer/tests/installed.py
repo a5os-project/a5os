@@ -168,11 +168,14 @@ efibootmgr
 ls /boot/efi/EFI /boot/efi/EFI/*
 dpkg-query -W initramfs-tools live-boot 2>&1 || true
 apt-get check
+cat /proc/swaps
 systemctl is-system-running || systemctl --failed --no-legend
 ''')
             (output / 'installed.txt').write_text(facts + '\n')
             if 'SecureBoot enabled' not in facts:
                 raise RuntimeError('Secure Boot is not active')
+            if not args.standin and '/dev/zram0' not in facts:
+                raise RuntimeError('Compressed swap is not active')
             names = re.findall(r'^Boot[0-9A-F]{4}\*? (.+?)\t.*shimx64', facts, re.M)
             if names != ['A5OS']:
                 raise RuntimeError(f"The firmware's menu names the system {names}")
