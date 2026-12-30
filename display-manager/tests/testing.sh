@@ -34,7 +34,8 @@ from gi.repository import GdkPixbuf
 
 share = Path(sys.argv[1])
 catalog = ET.parse(share / "gnome-background-properties/a5os.xml")
-assert len(catalog.findall("wallpaper")) == 3
+listed = {Path(w.findtext(tag)).name for w in catalog.findall("wallpaper") for tag in ("filename", "filename-dark")}
+assert listed == {p.name for p in (share / "backgrounds/a5os").glob("horizon-*.jpg")}
 for wallpaper in catalog.findall("wallpaper"):
     for tag in ("filename", "filename-dark"):
         original = share / Path(wallpaper.findtext(tag)).relative_to("/usr/share")

@@ -1,4 +1,4 @@
-"""Render all three A5OS wallpapers for standard and ultrawide displays.
+"""Render every A5OS wallpaper for standard and ultrawide displays.
 
 The default run updates the packaged JPEGs. Use --output DIR for a separate
 copy, with lossless masters in a lossless subdirectory of each size.
@@ -12,11 +12,13 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image, ImageFilter
 
-from wallpapers import ascent, beacon, horizon
-from wallpapers.toolkit import Frame
+from wallpapers import ascent, beacon, dissolve, horizon, slope
+from wallpapers.toolkit import Frame, variants
 
 OUTPUT = Path(__file__).resolve().parents[1] / 'packages/a5os-desktop/usr/share/backgrounds/a5os'
-SCENES = {'horizon': horizon, 'ascent': ascent, 'beacon': beacon}
+LANDSCAPES = {'horizon': horizon, 'ascent': ascent, 'beacon': beacon}
+LETTERS = {**slope.SCENES, **dissolve.SCENES}      # drawn from the A5 mark
+SCENES = [*LANDSCAPES, *LETTERS]
 SIZES = ((3840, 2160), (3440, 1440))
 
 
@@ -31,9 +33,17 @@ def greeter(directory):
     Image.fromarray(scene.clip(0, 255).astype('uint8')).save(directory / 'greeter.jpg', quality=94)
 
 
+def render(name, frame, folder):
+    if name in LANDSCAPES:
+        return LANDSCAPES[name].run(frame, folder)
+    # Flat colour needs neither film grain nor darker corners.
+    return variants(frame, folder, f'horizon-{name}', lambda theme: LETTERS[name](frame, theme['name'] == 'dusk'),
+                    {'day': {}, 'dusk': {}}, grain=0, vignette=0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('scenes', nargs='*', default=list(SCENES), help=', '.join(SCENES))
+    parser.add_argument('scenes', nargs='*', default=SCENES, help=', '.join(SCENES))
     parser.add_argument('--output', type=Path, help='export both sizes and PNG masters outside the package')
     args = parser.parse_args()
     for name in args.scenes:
@@ -48,7 +58,7 @@ def main():
                 size = f'{width}x{height}'
                 folder = Path(root) / size
                 folder.mkdir(parents=True, exist_ok=True)
-                images = SCENES[name].run(Frame(width, height), folder)
+                images = render(name, Frame(width, height), folder)
                 if name == 'horizon' and height == 2160:
                     greeter(folder)
                     images.append(folder / 'greeter.jpg')

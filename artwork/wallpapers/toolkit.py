@@ -326,10 +326,10 @@ def landscape(frame, sun, themes, names, *jobs):
         return dict(zip(names, pool.map(_build, work, chunksize=1)))
 
 
-def variants(frame, output, prefix, render, themes):
+def variants(frame, output, prefix, render, themes, **finishing):
     """Grade day and dusk side by side from the same geometry."""
     context = get_context('fork')
-    jobs = [context.Process(target=lambda n=name: finish(render(dict(themes[n], name=n)), frame, f'{prefix}-{n}.jpg', output))
+    jobs = [context.Process(target=lambda n=name: finish(render(dict(themes[n], name=n)), frame, f'{prefix}-{n}.jpg', output, **finishing))
             for name in themes]
     for job in jobs:
         job.start()
