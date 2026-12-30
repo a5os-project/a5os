@@ -47,7 +47,7 @@ export default class Shortcuts extends Extension {
         }
 
         for (const [action, route] of [
-            ['shortcuts', 'keyboard'], ['sound', 'sound'], ['bluetooth', 'bluetooth'],
+            ['shortcuts', 'shortcuts'], ['sound', 'sound'], ['bluetooth', 'bluetooth'],
             ['wifi', 'wifi'], ['wallpaper', 'wallpaper'],
         ]) {
             bind(action, () => {
