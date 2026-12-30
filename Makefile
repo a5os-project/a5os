@@ -32,7 +32,7 @@ quick: sources
 	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-clients searches_in_the_order_of_a_workspace -- --ignored
 	cargo test --workspace --locked --manifest-path a5os-ui/Cargo.toml
 	cargo test --locked --manifest-path a5snap/Cargo.toml
-	dbus-run-session -- cargo test --locked --manifest-path harbor/Cargo.toml
+	bash tests/private-session.sh cargo test --locked --manifest-path harbor/Cargo.toml
 	cargo test --locked --manifest-path installer/Cargo.toml
 	bash installer/tests/pack-session.sh
 	bash installer/tests/live-file.sh
@@ -91,6 +91,7 @@ desktop: build greeter
 	bash tests/harbor-default.sh
 	bash tests/accents.sh
 	bash tests/file-portal.sh
+	bash tests/portal-isolation.sh
 	bash tests/screen-capture-default.sh
 	bash tests/flow-default.sh
 	bash tests/apps-default.sh
