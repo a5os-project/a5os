@@ -244,7 +244,7 @@ system is a source only.
 ## Release
 
 - [x] **18. Hosting.** Both signed channels are live under `https://apt.a5os.dev/debian`.
-- [ ] **18a. Media.** Collect corresponding source for the preinstalled Flatpaks or omit them. Sign the final ISO checksums and verify every download.
+- [ ] **18a. Media.** The image contains no Flatpaks, and its build fails if one returns. An offline installation therefore starts without a browser. Sign the final ISO checksums and verify every download.
 - [ ] **19. Honest limits.** Never resizes another system, password sign-in only, no upgrade
   from 0.18. Offer a backup app or recommend one, since moving depends on it.
 - [ ] **20. Say that forky is unfinished.** Debian freezes on 15 March, 15 April

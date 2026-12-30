@@ -16,8 +16,8 @@ require = release['require']
 hash_file = release['package_digest']
 DIST = ROOT / 'dist'
 IMAGES = ('a5os.ext4.zst', 'a5os.squashfs')
-RECORDS = ('packages.sha256', 'a5os.manifest', 'console.packages.tsv', 'desktop.packages.tsv', 'desktop.flatpaks.tsv',
-           'desktop.flatpak-sources.tsv', 'inputs.env', 'medium-id')
+RECORDS = ('packages.sha256', 'a5os.manifest', 'console.packages.tsv', 'desktop.packages.tsv',
+           'inputs.env', 'medium-id')
 # Early boot is dracut, sign-in is A5OS and the live tools stay on the medium.
 UNWANTED = ('ubuntu-session', 'gnome-shell-ubuntu-extensions', 'snapd', 'nautilus', 'gdm3', 'initramfs-tools',
             'live-boot', 'a5os-standin', 'a5os-upgrade')
@@ -52,6 +52,9 @@ def validate(media, version, candidate):
             path = drivers / release['original_filename'](name, revision, arch)
             require(path.is_file() and hash_file(path)[0] == digest, f'NVIDIA package {path.name} differs from its pin.')
         require((media / 'a5os/licenses/nvidia-driver.txt').is_file(), 'Missing the NVIDIA license agreement.')
+    # Older image builds included Chromium and recorded it here.
+    require(not list((media / 'a5os').glob('*flatpak*')),
+            'This desktop image contains Flatpaks, whose source is incomplete. Build it again.')
     for unwanted in UNWANTED:
         require(unwanted not in installed, f'Unexpected desktop package {unwanted}')
     return desktop_image(media)

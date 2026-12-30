@@ -83,7 +83,9 @@ fn check_source(root: &Path, login: &str, packed: bool) -> Result<()> {
         "usr/sbin/chpasswd",
         "usr/sbin/locale-gen",
         "usr/sbin/update-locale",
-        "var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop",
+        // Answers links until someone installs a browser from Flathub.
+        "usr/share/applications/org.chromium.Chromium.desktop",
+        "var/lib/flatpak/repo/config",
         "etc/shadow",
         "etc/group",
         "etc/passwd",

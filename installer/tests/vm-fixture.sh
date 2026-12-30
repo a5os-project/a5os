@@ -262,10 +262,10 @@ ln -s /proc/mounts "$desktop/etc/mtab"
 echo 'root:x:0:0:root:/root:/bin/bash' >"$desktop/etc/passwd"
 printf '%s\n' 'root:x:0:' 'adm:x:4:' 'sudo:x:27:' >"$desktop/etc/group"
 echo 'root:!:19000:0:99999:7:::' >"$desktop/etc/shadow"
-mkdir -p "$desktop"/{usr/lib/a5os-greeter,usr/share/a5os,var/lib/flatpak/exports/share/applications,usr/lib/modules}
+mkdir -p "$desktop"/{usr/lib/a5os-greeter,usr/share/{a5os,applications},var/lib/flatpak/repo,usr/lib/modules}
 mkdir "$desktop/usr/lib/modules/$version"
 touch "$desktop"/usr/bin/{harbor,flatpak,gnome-software,gnome-firmware} "$desktop"/usr/share/a5os/{browser,updates}.py \
-    "$desktop/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop"
+    "$desktop/usr/share/applications/org.chromium.Chromium.desktop" "$desktop/var/lib/flatpak/repo/config"
 chmod 640 "$desktop/etc/login.defs"
 ln "$desktop/etc/login.defs" "$desktop/etc/login.copy"
 echo fixture >"$desktop/usr/lib/modules/$version/modules.dep"

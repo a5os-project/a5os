@@ -68,8 +68,12 @@ maximize, restore and close controls. No sign-in is necessary.
 
 ### Browser checks
 
-`tests/packages.sh` exercises the browser helper with a Flatpak fixture. It
-checks the Chromium origin, exported launcher and new-account defaults.
+`tests/packages.sh` exercises the browser helper without Chromium and with a
+Flatpak fixture. It checks the offline remote, the Chromium origin, both launchers
+and new-account defaults. `tests/welcome.py` covers the installation with a fake
+Flatpak. `tests/debian/run --root bash tests/browser.sh` follows links and
+presses the shortcut on a private display, for accounts without a browser, with
+another one and with their own choice. Test the real download in a disposable VM.
 
 With the system Chromium Flatpak installed, build the packages and run
 `bash tests/chromium-theme.sh`. The test stages the packaged GTK 3 theme
@@ -256,9 +260,9 @@ of the captures. Use the same light and dark wallpapers as a new account.
 | Desktop, dock and app menus | Run `bash tests/apps-wayland.sh` and inspect `dist/shell/`. A desktop with Chromium pinned needs the Flatpak's exported launcher on the test session's XDG data path. |
 | Control Center and notifications | Run `bash tests/controls/check.sh` and `bash tests/calendar/check.sh dist/calendar`. Use the fixture with sample notifications. |
 | Workspaces, switching, overlays and lock | Run `make windows`. Crop a multiple-output capture to the relevant display. Check focus, selected workspace and cancellation. |
-| Welcome | Follow the [isolated Welcome test](../tests/welcome.py). Capture all five pages after the wallpaper loads. Use the default launchers for Accounts. |
+| Welcome | Follow the [isolated Welcome test](../tests/welcome.py). Capture all five pages after the wallpaper loads, with Accounts before Chromium is installed. Use the default launchers for Accounts. |
 | Files, Open and Save | Run `bash tests/harbor-default.sh` and `bash tests/file-portal.sh`. Check the private chooser outputs under `dist/portal/`. |
-| Software | In a disposable session, search for Chromium, open **Chromium Web Browser** and expand the source selector. Check that the source reads **Flathub**. |
+| Software | In a disposable session with Chromium installed, search for it, open **Chromium Web Browser** and expand the source selector. Check that the source reads **Flathub**. |
 | System Monitor | Use `bash apps/monitor/tests/ui.sh` and the [Monitor checks](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md). Use a disposable process for thread history. Review every row before publishing. |
 | Console installer | Boot the [diskless preview](../installer/README.md#diskless-uefi-preview) in QEMU. Capture each step with fictional details and empty password fields. Check for **PREVIEW** and **F10 Finish preview** on Review. |
 

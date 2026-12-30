@@ -51,7 +51,7 @@ PY
 mkdir "dist/$version"
 cp dist/{SHA256SUMS,*.deb} "dist/$version/"
 for file in media/EFI/boot/{bootx64,grubx64,mmx64}.efi media/live/{vmlinuz,initrd,filesystem.squashfs} \
-            media/a5os/{a5os.ext4.zst,console.packages.tsv,desktop.packages.tsv,desktop.flatpaks.tsv,desktop.flatpak-sources.tsv,inputs.env} \
+            media/a5os/{a5os.ext4.zst,console.packages.tsv,desktop.packages.tsv,inputs.env} \
             media/a5os/licenses/{firmware.tsv,firmware-fixture.txt}; do
     echo "fixture $file" >"$file"
 done
@@ -86,6 +86,10 @@ for name in ubuntu-session snapd gdm3 initramfs-tools a5os-standin; do
     reject "Unexpected desktop package $name"
     sed -i '$d' media/a5os/a5os.manifest
 done
+# Media from before Chromium left the image.
+echo fixture >media/a5os/desktop.flatpaks.tsv
+reject 'contains Flatpaks'
+rm media/a5os/desktop.flatpaks.tsv
 echo 'Test build' >media/a5os/TEST
 reject 'It cannot become a release'
 rm media/a5os/TEST

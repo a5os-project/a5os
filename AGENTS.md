@@ -367,7 +367,7 @@ Leave internal artwork filenames alone unless all references move together.
   gnome-control-center from inside them.
 - Check every session default against the advertised MIME types. Do not write
   personal associations from package scripts. Test existing user choices and
-  fresh accounts. Keep HTML in Chromium and retain Files for archives.
+  fresh accounts. Keep HTML in Chromium or its offer and retain Files for archives.
 - `system@a5os` extends the user session. Keep the desktop menu reversible,
   and Polkit and keyring input in Shell. The crash window reads local
   systemd-coredump records only. Never send them or read the environment. Exercise
@@ -471,9 +471,14 @@ Leave internal artwork filenames alone unless all references move together.
 - New accounts get their browser, torrent, terminal, dock and wallpaper defaults
   from the packages, never from a script that edits an account. The one-time
   [terminal profile](packages/a5os-desktop/usr/share/a5os/terminal.py) leaves existing dotfiles alone.
-- The image provisions the system Chromium Flatpak. Verify its Flathub origin,
-  exported launcher and HTTP, HTTPS, HTML and XHTML defaults. Never provision
-  Flatpaks from Debian maintainer scripts.
+- The image has the system Flathub remote and no Flatpaks, because their source is
+  incomplete. Keep the build's refusal of any Flatpak commit. An offline
+  installation starts without a browser. [`browser_setup.py`](packages/a5os-desktop/usr/share/a5os/browser_setup.py)
+  installs Chromium when a person asks, from Welcome or from the offer behind
+  links, the shortcut and the dock pin. The offer's launcher shares its ID with the one that
+  Flatpak exports and has to stay behind it in `XDG_DATA_DIRS`. Verify the Flathub
+  origin, the exported launcher and the HTTP, HTTPS, HTML and XHTML defaults. Use
+  a browser that is already there. Never provision Flatpaks from Debian maintainer scripts.
 - A5OS Welcome replaces GNOME Initial Setup. Check that the Welcome service
   and a local account exist before removing the stock wizard. Installer
   images use the account created by the Rust installer. Preserve
@@ -528,6 +533,7 @@ dpkg-deb --contents "$deb"
 | `bash tests/packages.sh DIST` | Offline install, upgrade and removal of built packages, compared with the root before them |
 | `bash tests/agent-defaults.sh` | Isolated worktree, virtual desktop, limits, diagnostic commands and systemd validation |
 | `/usr/bin/python3 -I tests/agent-mcp.py` | Agent desktop tools on private desktops after a release build of `a5os-agent-mcp`. Add `browser` or `apps` to test Chromium or the installed apps |
+| `tests/debian/run --root bash tests/browser.sh` | Links, HTML files, the shortcut and the pin without a browser, with another one, with a personal choice and after installing Chromium |
 | `bash tests/agent-browser.sh` | `agent-browser` and `agent-playwright` with the system Flatpak, without access to the personal profile |
 | `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
 | `make windows` | Source-level desktop checks, including simulated device levels, recording power actions and an isolated lock prompt. Also run `bash tests/apps-wayland.sh` after building the packages |
@@ -550,7 +556,7 @@ Clippy checks aligned with the component guides.
 never reads or writes the host's packages. It runs `tests/repository.sh`, which
 modifies fixture files deliberately to check rejection of corrupted metadata and
 packages. The first run downloads the desktop's dependencies. Later runs reuse
-them until the dependencies change. The package test simulates Flatpak.
+them until the dependencies change. The package test simulates an installed Chromium.
 A private GNOME session exercises the GUI without a real login. Verify
 physical device compatibility, Secure Boot and encrypted-volume unlock
 separately. Use a throwaway VM or authorized

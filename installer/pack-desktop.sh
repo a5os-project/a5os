@@ -39,8 +39,7 @@ done < "$here/foreign-paths"
 # Exercise the exact offline defaults on an ephemeral overlay. The image
 # must already be prepared.
 podman run --rm --network=none --no-hosts --no-hostname --http-proxy=false \
-    --security-opt=mask=/sys/firmware/efi:/sys/bus/pci/devices:/sys/class/drm:/sys/module/nvidia:/proc/driver/nvidia \
-    -e FLATPAK_GL_DRIVERS=default --rootfs "$root:O" /bin/bash -euc '
+    --security-opt=mask=/sys/firmware/efi --rootfs "$root:O" /bin/bash -euc '
     test -e /run/.containerenv
     test ! -s /etc/machine-id
     test ! -e /etc/brlapi.key
@@ -79,6 +78,8 @@ podman run --rm --network=none --no-hosts --no-hostname --http-proxy=false \
     grep -q forky-security /etc/apt/sources.list.d/debian.sources
     test ! -e /etc/apt/apt.conf.d/99mmdebstrap
     /usr/bin/python3 -I /usr/share/a5os/browser.py verify
+    # The source of Flathub apps and runtimes is incomplete. Ship none.
+    test -z "$(flatpak list --system --all --columns=ref)"
     /usr/bin/python3 -I /usr/share/a5os/check-harbor.py
     /usr/bin/python3 -I /usr/share/a5os/check-apps.py
     /usr/bin/python3 -I /usr/share/a5os/dock.py verify
