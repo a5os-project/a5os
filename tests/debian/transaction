@@ -10,6 +10,7 @@ quiet() { "$@" >/tmp/log 2>&1 || { tail -40 /tmp/log >&2; echo "Failed: $*" >&2;
 status() { dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | sed 's/^not-installed$/absent/' | grep . || echo absent; }
 is() { [[ $1 == "$2" ]] || { echo "Expected '$2', found '$1' at line ${BASH_LINENO[0]}" >&2; exit 1; }; }
 helper() { /usr/bin/python3 -I "/usr/share/a5os/$1.py" "$2"; }
+chromium=/var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop
 native=(a5os-{desktop,apps,harbor,lumen,screen-capture,session-base,greeter,session})
 mapfile -t own < <(for deb in dist/*.deb; do dpkg-deb -f "$deb" Package; done)
 # Everything that packages own, without caches that carry a build time.
@@ -118,12 +119,26 @@ paths() { runuser -u mira -- env -i HOME=/home/mira PATH=/usr/bin "XDG_SESSION_D
 [[ $(paths a5os) == /usr/share/a5os:*/usr/share* ]]
 [[ $(paths gnome) != *a5os* ]]
 echo '== Complete verification'
+# The remote comes from the package. This root has no network.
+if helper browser verify; then exit 1; fi
+helper browser remote
+is "$(flatpak list --system --all)" ''
+for key in gpg-verify gpg-verify-summary; do is "$(grep "^$key=" /var/lib/flatpak/repo/config)" "$key=true"; done
+./a5os verify
+echo '== Verification with Chromium'
 cp /usr/bin/flatpak /tmp/flatpak
 install -m755 /test/tests/flatpak-fixture /usr/bin/flatpak
-helper browser apply
-./a5os verify
+is "$(helper browser verify)" 'Chromium is not installed. Links and the dock lead to the offer to install it.'
+flatpak install
+is "$(helper browser verify)" 'Flathub Chromium is the A5OS session default.'
+for wrong in ORIGIN=elsewhere BRANCH=beta URL=https://example.invalid/repo/ OPTIONS=disabled OPTIONS=no-gpg-verify; do
+    if (export "A5OS_FIXTURE_$wrong"; helper browser verify) 2>/tmp/log; then echo "Accepted $wrong"; exit 1; fi
+done
+sed -i 's|/usr/bin/flatpak|/usr/bin/true|' "$chromium"
+if helper browser verify 2>/tmp/log; then exit 1; fi
+rm "$chromium"
 cp /tmp/flatpak /usr/bin/flatpak
-rm -r /var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop /tmp/flathub
+helper browser verify
 
 echo '== Early boot'
 test "$initrd" -nt /tmp/before
