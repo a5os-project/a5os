@@ -25,6 +25,7 @@ quick: sources
 	bash tests/dracut-nvidia.sh
 	/usr/bin/python3 -I tests/boot-label.py packages/a5os-desktop/usr/share/a5os/boot-label.py
 	/usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
+	/usr/bin/python3 -I tests/gaming.py packages/a5os-desktop/usr/share/a5os/gaming.py
 	cargo test --workspace --locked --manifest-path desktop/Cargo.toml
 	cargo test --workspace --locked --manifest-path apps/Cargo.toml
 	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-clients searches_in_the_order_of_a_workspace -- --ignored

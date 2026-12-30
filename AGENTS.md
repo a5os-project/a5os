@@ -173,6 +173,7 @@ telemetry.
 | Lifecycle | [`postinst`](packages/a5os-desktop/postinst), [`prerm`](packages/a5os-desktop/prerm), [`triggers`](packages/a5os-desktop/triggers) and the [session check](packages/a5os-desktop/usr/share/a5os/dock.py) |
 | System identity | [`os-release`](packages/a5os-desktop/usr/share/a5os/os-release.in) and [`identity.py`](packages/a5os-desktop/usr/share/a5os/identity.py), with the [GRUB override](packages/a5os-desktop/usr/share/a5os/grub.cfg) that depends on them |
 | Browser and file types | [`browser.py`](packages/a5os-desktop/usr/share/a5os/browser.py) and [MIME defaults](packages/a5os-desktop/usr/share/applications/a5os-mimeapps.list) |
+| Games | [`gaming.py`](packages/a5os-desktop/usr/share/a5os/gaming.py) with its launcher `org.a5os.Gaming.desktop` and [`tests/gaming.py`](tests/gaming.py) |
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders, [source collection](packages/sources.py) and [release tests](docs/updates.md#tests) |
 
 Keep a single installation path. Every build ships `a5os-desktop`,
@@ -442,6 +443,15 @@ Leave internal artwork filenames alone unless all references move together.
 - Test the decision with `tests/nvidia.py` and the installation with
   `tests/nvidia-install.sh`. Report physical GPU, suspend and Secure Boot
   coverage separately from these simulated results.
+
+### Games
+
+- [`gaming.py`](packages/a5os-desktop/usr/share/a5os/gaming.py) sets up Steam only when the person asks for it
+  in **Gaming Setup**. Keep Steam and its helpers out of the image, the package dependencies and Welcome.
+- Steam comes from Flathub. Debian's package needs i386 libraries that match the pinned NVIDIA driver at every
+  update. Flatpak chooses the matching 32-bit driver by itself. Keep an existing Steam from any source.
+- `check` changes nothing. Test decisions with `tests/gaming.py`. Report real games, controllers and
+  graphics hardware separately.
 
 ### Flow, browser and first run
 

@@ -181,6 +181,22 @@ flatpak list --system --app
 
 Use the [update guide](docs/updates.md#choose-the-right-updater) to keep Flatpaks, APT packages and device firmware current. A5OS provides [Files](#files) for apps that use the desktop portal to open or save documents.
 
+### Games
+
+Open **Gaming Setup** from Start. It lists what this computer needs for games, asks once and then installs
+
+- **Steam** from Flathub, for every account. The Flathub community packages it, not Valve. It includes the
+  32-bit graphics driver that matches yours. Allow about 2 GB, before any games.
+- **Controller access** with Debian's `steam-devices`.
+- **ntsync** with Debian's `ntsync-autoload`. Proton uses it to run Windows games.
+
+Steam fetches Proton by itself. Some games with anti-cheat refuse to run on Linux. Look a game up on
+[ProtonDB](https://www.protondb.com/) before you buy it.
+
+**If games stop starting after a graphics driver update**, open Gaming Setup again. It checks that Steam has
+the same driver version as the computer and fetches it if not. Steam from Debian or Valve stays in use if you
+installed it yourself. For a read-only check, run `python3 -I /usr/share/a5os/gaming.py check`.
+
 ### A5OS Shell
 
 <p align="center">
