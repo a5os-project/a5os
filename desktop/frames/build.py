@@ -1,5 +1,5 @@
-"""Build the optional native Spotify bar against the public CEF 146 C API."""
-import hashlib
+"""Build the shared A5OS title bar against the public CEF 146 C API."""
+import runpy
 from io import BytesIO
 from pathlib import Path
 import subprocess
@@ -31,14 +31,15 @@ def symbols(directory):
                 yield out.getvalue()
 
 
-def build(sdk, icons, output):
-    digest = hashlib.sha256()
-    for path in sorted((sdk / 'include').rglob('*')):
-        if path.is_file():
-            digest.update(str(path.relative_to(sdk)).encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
-    if digest.hexdigest() != '852569bb92d3134d7fe4503d14fa5ead77aa125b23fc04c2c2288f815bac3db7':
-        sys.exit('Expected the original Linux x64 CEF 146.0.10+g8219561 SDK headers.')
+def build(output, sdk=None):
+    theme = Path(__file__).resolve().parents[2] / 'packages/a5os-desktop/icons'
+    painter = runpy.run_path(str(theme / 'build.py'))
     with tempfile.TemporaryDirectory() as tmp:
+        icons = Path(tmp)
+        for row in (theme / 'paths').read_text().splitlines():
+            if row.startswith('window-'):
+                names, *paths = row.split('|')
+                painter['write'](icons, names.split()[0] + '-symbolic', painter['shape'](*paths))
         with (Path(tmp) / 'symbols.h').open('w') as stream:
             for i, data in enumerate(symbols(icons)):
                 print(f'static const unsigned char png{i}[] = {{' + ','.join(map(str, data)) + '};', file=stream)
@@ -47,11 +48,12 @@ def build(sdk, icons, output):
                 print(f'    {{png{i}, sizeof(png{i})}},', file=stream)
             print('};', file=stream)
         subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Werror', '-fPIC', '-shared',
-                        '-I', sdk, '-I', tmp, Path(__file__).with_name('bar.c'),
+                        '-I', tmp, *(['-DA5OS_FULL_SDK', '-I', sdk] if sdk else []),
+                        Path(__file__).with_name('bar.c'),
                         '-Wl,-z,relro', '-ldl', '-o', output], check=True)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
-        sys.exit('Usage: build.py SDK_ROOT A5OS_SYMBOLIC_ACTIONS OUTPUT')
+    if len(sys.argv) not in (2, 3):
+        sys.exit('Usage: build.py OUTPUT [SDK_ROOT]')
     build(*map(Path, sys.argv[1:]))

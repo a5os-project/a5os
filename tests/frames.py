@@ -4,6 +4,7 @@ from io import BytesIO
 import os
 from pathlib import Path
 import runpy
+import shutil
 import struct
 import tempfile
 import unittest
@@ -44,7 +45,7 @@ class Frames(unittest.TestCase):
         system.start()
         self.addCleanup(system.stop)
         self.runtime = self.root / 'session'
-        self.active = self.root / 'flatpak/app' / APP / 'stable/commit'
+        self.active = self.root / 'flatpak/app' / APP / 'x86_64/stable/commit'
         self.files = self.active / 'files'
         self.folder = self.files / 'extra/share/music'
         self.folder.mkdir(parents=True)
@@ -53,7 +54,7 @@ class Frames(unittest.TestCase):
         (self.folder / 'music').chmod(0o755)
         for scale in (100, 200):
             (self.folder / f'chrome_{scale}_percent.pak').write_bytes(self.data)
-        (self.active.parents[1] / 'current').symlink_to('stable')
+        (self.active.parents[2] / 'current').symlink_to('x86_64/stable')
         (self.active.parent / 'active').symlink_to('commit')
 
     def test_resources(self):
@@ -84,36 +85,60 @@ class Frames(unittest.TestCase):
             frames['launch'](APP, args, self.runtime)
             self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
 
-    def test_native_bar_is_limited_to_the_reviewed_wayland_client(self):
-        app = 'com.spotify.Client'
-        args = ['--branch=stable', '--arch=x86_64', '--command=spotify',
-                '--file-forwarding', app, '@@u', 'spotify:track:5', '@@']
-        library = self.root / 'spotify-bar.so'
+    def test_native_bar_matches_the_engine_across_apps(self):
+        library = self.root / 'cef-bar.so'
+        library.write_bytes(b'controls')
         module = frames['launch'].__globals__
-        with (patch.dict(module, SPOTIFY_BAR=library, SPOTIFY_BUILD='commit'),
-              patch.dict(module, deployment=lambda name: self.active),
+        engine = self.folder / 'libcef.so'
+        engine.write_bytes(b'engine')
+        with (patch.dict(module, BAR=library, CEF_BUILD=sha256(b'engine').hexdigest(),
+                         CEF_SIZE=6, FRAMES={100: self.digest, 200: self.digest}),
               patch.object(os, 'execv') as execute):
-            def command():
-                frames['launch'](app, args, self.runtime)
-                return execute.call_args.args[1]
+            for app in (APP, 'org.example.Notes', 'com.spotify.Client'):
+                with self.subTest(app=app):
+                    active = self.active.parents[3] / app / 'x86_64/stable/commit'
+                    if app != APP:
+                        active.parent.mkdir(parents=True)
+                        shutil.copytree(self.active, active)
+                        (active.parents[2] / 'current').symlink_to('x86_64/stable')
+                        (active.parent / 'active').symlink_to('commit')
+                    (active / 'metadata').write_text(f'[Application]\nname={app}\ncommand=music\n')
+                    args = ['--branch=stable', '--arch=x86_64', '--command=music',
+                            '--file-forwarding', app, '@@u', 'music:track:5', '@@']
 
-            original = ['/usr/bin/flatpak', 'run', *args]
-            self.assertEqual(command(), original)
-            library.write_bytes(b'fixture')
-            first = command()
-            self.assertEqual(first[3:], ['--env=LD_PRELOAD=/app/a5os-bar.so', *args])
-            view = Path(first[2].removeprefix('--app-path='))
-            self.assertEqual((view / 'a5os-bar.so').read_bytes(), b'fixture')
-            self.assertEqual(str((view / 'extra').readlink()), '/run/parent/app/extra')
-            self.assertEqual(command(), first)
-            library.write_bytes(b'new')
-            self.assertNotEqual(command()[2], first[2])
-            with patch.dict(os.environ, WAYLAND_DISPLAY=''):
-                self.assertEqual(command(), original)
-            with patch.dict(module, SPOTIFY_BUILD='unreviewed'):
-                self.assertEqual(command(), original)
-            args[2] = '--command=other'
-            self.assertEqual(command(), ['/usr/bin/flatpak', 'run', *args])
+                    def launch():
+                        frames['launch'](app, args, self.runtime)
+                        return execute.call_args.args[1]
+
+                    first = launch()
+                    self.assertEqual(first[3:], ['--env=LD_PRELOAD=/app/a5os-bar.so', *args])
+                    view = Path(first[2].removeprefix('--app-path='))
+                    self.assertEqual((view / 'a5os-bar.so').read_bytes(), b'controls')
+                    self.assertEqual(str((view / 'extra').readlink()), '/run/parent/app/extra')
+                    with patch.object(module['hashlib'], 'file_digest', side_effect=AssertionError):
+                        self.assertEqual(launch(), first)
+                    with patch.dict(os.environ, WAYLAND_DISPLAY=''):
+                        self.assertEqual(launch(), ['/usr/bin/flatpak', 'run', *args])
+                    args[2] = '--command=other'
+                    self.assertNotIn('--env=LD_PRELOAD=/app/a5os-bar.so', launch())
+
+    def test_unknown_engine_and_custom_artwork(self):
+        library = self.root / 'cef-bar.so'
+        library.write_bytes(b'controls')
+        module = frames['launch'].__globals__
+        (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
+        args = ['--branch=stable', '--command=music', APP]
+        with (patch.dict(module, BAR=library, CEF_BUILD=sha256(b'engine').hexdigest(),
+                         CEF_SIZE=6, FRAMES={100: self.digest, 200: self.digest}),
+              patch.object(os, 'execv') as execute):
+            (self.folder / 'libcef.so').write_bytes(b'other!')
+            frames['launch'](APP, args, self.runtime)
+            self.assertTrue(execute.call_args.args[1][2].startswith('--app-path='))
+            self.assertEqual(execute.call_args.args[1][3:], args)
+            (self.folder / 'libcef.so').write_bytes(b'engine')
+            (self.folder / 'chrome_200_percent.pak').write_bytes(b'custom')
+            frames['launch'](APP, args, self.root / 'next-session')
+            self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
 
     def test_refresh_and_removal(self):
         name = APP + '.desktop'

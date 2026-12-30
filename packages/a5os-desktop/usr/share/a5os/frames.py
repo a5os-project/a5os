@@ -1,4 +1,5 @@
 """Style the legacy Chromium Embedded Framework window in Wayland Flatpaks."""
+import configparser
 import hashlib
 from io import BytesIO
 import os
@@ -19,9 +20,12 @@ FLATPAK = '/usr/bin/flatpak'
 SCRIPT = '/usr/share/a5os/frames.py'
 APP_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]+')
 SYSTEM = Path('/var/lib/flatpak')
-# The optional native Views layout is specific to this Spotify client.
-SPOTIFY_BUILD = 'c220ff3a3fea1408ad4d5133d692eacaa1ac2399ff0d3a20a56c5292cd991f8d'
-SPOTIFY_BAR = Path(__file__).with_name('spotify-bar.so')
+# Match the shared CEF build, independent of the app ID, version or UI title.
+CEF_SIZE = 249576072
+CEF_BUILD = '561de648ea8fe8b6cf31ebed7d21253d7350800d6009ab0dad2e8ae6e650d1d6'
+BAR = Path(__file__).with_name('cef-bar.so')
+if not BAR.is_file():
+    BAR = Path('/usr/lib/a5os/cef-bar.so')
 
 
 def installations():
@@ -57,7 +61,7 @@ def artwork(index, size):
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
-def style(data, scale):
+def frame_group(data, scale):
     if len(data) < 12 or data[:4] != b'\x05\0\0\0':
         return None
     count, aliases = struct.unpack_from('<HH', data, 8)
@@ -76,46 +80,67 @@ def style(data, scale):
         chunk = data[offsets[start]:offsets[start+47]]
         if hashlib.sha256(chunk).hexdigest() != FRAMES[scale]:
             continue
-        # Check the resource boundaries as well as the bytes of the group.
-        output = bytearray(data[:offsets[start]])
-        for i in range(start, start+47):
-            struct.pack_into('<I', output, 14 + i*6, len(output))
-            png = data[offsets[i]:offsets[i+1]]
-            if not png.startswith(b'\x89PNG\r\n\x1a\n') or len(png) < 24:
-                return None
-            size = struct.unpack_from('>II', png, 16)
-            if min(size) < 1 or max(size) > 256:
-                return None
-            styled = BytesIO()
-            artwork(i-start, size).save(styled, 'PNG')
-            output.extend(styled.getvalue())
-        delta = len(output) - offsets[start+47]
-        for i in range(start+47, count+1):
-            struct.pack_into('<I', output, 14 + i*6, offsets[i]+delta)
-        output.extend(data[offsets[start+47]:])
-        return output
+        return start, offsets
     return None
+
+
+def style(data, scale):
+    group = frame_group(data, scale)
+    if not group:
+        return None
+    start, offsets = group
+    # Check the resource boundaries as well as the bytes of the group.
+    output = bytearray(data[:offsets[start]])
+    for i in range(start, start+47):
+        struct.pack_into('<I', output, 14 + i*6, len(output))
+        png = data[offsets[i]:offsets[i+1]]
+        if not png.startswith(b'\x89PNG\r\n\x1a\n') or len(png) < 24:
+            return None
+        size = struct.unpack_from('>II', png, 16)
+        if min(size) < 1 or max(size) > 256:
+            return None
+        styled = BytesIO()
+        artwork(i-start, size).save(styled, 'PNG')
+        output.extend(styled.getvalue())
+    delta = len(output) - offsets[start+47]
+    for i in range(start+47, len(offsets)):
+        struct.pack_into('<I', output, 14 + i*6, offsets[i]+delta)
+    output.extend(data[offsets[start+47]:])
+    return output
 
 
 def bundle(root):
     # Limit discovery to the usual /app/{extra/,}share/<name> and /app/<name>.
-    for pattern in ('*', 'share/*', 'extra/*', 'extra/share/*', 'lib/*', 'opt/*'):
-        for folder in root.glob(pattern):
+    for pattern in ('.', '*', 'share/*', 'extra/*', 'extra/share/*', 'lib/*', 'libexec/*', 'opt/*'):
+        for folder in ([root] if pattern == '.' else root.glob(pattern)):
             if (folder / 'libcef.so').is_file() and folder.resolve() == folder:
                 if all((folder / f'chrome_{n}_percent.pak').is_file() for n in FRAMES):
                     return folder
     return None
 
 
-def overlay(root, folder, target):
+def resources(folder, *, render=False):
     packs = {}
     for scale in FRAMES:
         path = folder / f'chrome_{scale}_percent.pak'
         if path.is_symlink() or path.stat().st_size > 16 << 20:
-            return False
-        packs[path] = style(path.read_bytes(), scale)
-        if packs[path] is None:
-            return False
+            return None
+        data = path.read_bytes()
+        if render:
+            packs[path] = style(data, scale)
+            if packs[path] is None:
+                return None
+        elif frame_group(data, scale):
+            packs[path] = data
+        else:
+            return None
+    return packs
+
+
+def overlay(root, folder, target):
+    packs = resources(folder, render=True)
+    if not packs:
+        return False
 
     # Flatpak exposes the original deployment read-only at /run/parent/app.
     # CEF locates resources relative to /proc/self/exe, so the executable
@@ -151,16 +176,39 @@ def deployment(app):
     return None
 
 
-def native_bar(active, args, directory):
-    # Keep the optional library inside this one launch. Do not copy the player
-    # or patch the resource packs. Flatpak supplies the original app read-only.
-    if (active.name != SPOTIFY_BUILD or not SPOTIFY_BAR.is_file() or
-            args[:5] != ['--branch=stable', '--arch=x86_64', '--command=spotify',
-                         '--file-forwarding', 'com.spotify.Client']):
-        return None
-    data = SPOTIFY_BAR.read_bytes()
+def primary_launch(app, active, args):
+    # Only the exported primary command qualifies. Preserve arguments after
+    # the app ID (including URI placeholders) and skip alternate commands.
+    if app not in args or not BAR.is_file():
+        return False
+    meta = configparser.ConfigParser(interpolation=None, strict=False)
+    meta.read(active / 'metadata')
+    command = meta.get('Application', 'command', fallback='')
+    if (not command or meta.get('Application', 'name', fallback='') != app or
+            meta.has_option('Environment', 'LD_PRELOAD')):
+        return False
+    options = args[:args.index(app)]
+    branch = active.parent.name
+    allowed = {'--arch=x86_64', f'--branch={branch}', f'--command={command}', '--file-forwarding'}
+    return (len(options) == len(set(options)) and set(options) <= allowed and
+            active.parent.parent.name == 'x86_64' and f'--branch={branch}' in options)
+
+
+def native_bar(active, directory):
+    # Only a tested engine with both original frame packs is eligible. Keep
+    # the engine read-only and cache the check per immutable deployment.
+    data = BAR.read_bytes()
     target = directory / f'{active.name}-{hashlib.sha256(data).hexdigest()}'
     if not target.is_dir():
+        folder = bundle(active / 'files')
+        if not folder or not resources(folder):
+            return None
+        engine = folder / 'libcef.so'
+        if engine.is_symlink() or engine.stat().st_size != CEF_SIZE:
+            return None
+        with engine.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != CEF_BUILD:
+                return None
         directory.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=directory) as tmp:
             view = Path(tmp)
@@ -178,7 +226,7 @@ def launch(app, args, runtime):
         if (active and os.environ.get('WAYLAND_DISPLAY') and app in args
                 and not os.statvfs(runtime.parent).f_flag & os.ST_NOEXEC):
             root = active / 'files'
-            native = native_bar(active, args, runtime / app) if app == 'com.spotify.Client' else None
+            native = native_bar(active, runtime / app) if primary_launch(app, active, args) else None
             target = native or runtime / app / active.name
             if not target.exists() and (folder := bundle(root)):
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -189,7 +237,7 @@ def launch(app, args, runtime):
                 command.append(f'--app-path={target}')
                 if native:
                     command.append('--env=LD_PRELOAD=/app/a5os-bar.so')
-    except (OSError, ValueError, ImportError) as error:
+    except (OSError, ValueError, ImportError, configparser.Error) as error:
         print(f'A5OS frame unavailable for {app}: {error}', file=sys.stderr)
     os.execv(FLATPAK, command + args)
 

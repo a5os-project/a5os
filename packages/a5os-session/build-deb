@@ -11,6 +11,11 @@ trap 'rm -rf -- "$tmp"' EXIT
 pkg=$tmp/a5os-session
 mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
 install -Dsm755 "${CARGO_TARGET_DIR:-../../desktop/target}/release/a5os-session" "$pkg/usr/lib/a5os/session"
+if [[ $(dpkg --print-architecture) == amd64 ]]; then
+  /usr/bin/python3 -I ../../desktop/frames/build.py "$pkg/usr/lib/a5os/cef-bar.so"
+  chmod 644 "$pkg/usr/lib/a5os/cef-bar.so"
+  install -Dm644 ../../desktop/frames/CEF-LICENSE "$pkg/usr/share/doc/a5os-session/CEF-LICENSE"
+fi
 install -Dm644 a5os.desktop "$pkg/usr/share/wayland-sessions/a5os.desktop"
 install -Dm644 a5os.session "$pkg/usr/share/gnome-session/sessions/a5os.session"
 install -Dm644 50-a5os.conf "$pkg/usr/lib/systemd/user/gnome-session@a5os.target.d/50-a5os.conf"

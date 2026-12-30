@@ -47,16 +47,19 @@ The A5OS session looks for Flatpaks with the Chromium Embedded Framework
 (CEF) library and both scale packs beside it. At sign-in and after Flatpak
 changes, `a5os-frames.service` generates launchers under
 `$XDG_RUNTIME_DIR/a5os-frames/applications`. Personal launchers take precedence.
-The helper checks the original frame images on first launch. Unknown artwork
-keeps its original appearance. Run `flatpak run com.spotify.Client` to compare
-with the stock window.
 
-Flatpak's `--app-path` mounts the styled view at `/app` and exposes the
-original deployment at `/run/parent/app`. The two resource packs and the
-executable live in the session directory because CEF locates the packs
-relative to the executable. Spotify 1.2.95 uses about 59 MiB there per
-launched version until the user runtime directory is cleared. The installed
-Flatpak and the app's Wayland permissions stay unchanged.
+On Wayland, primary launches with the tested amd64 CEF library and matching
+legacy images get the [A5OS title bar](../desktop/frames/README.md). The
+helper checks the engine once per deployment and adapter build. The native
+controls run inside the application sandbox. Clients that supply their own
+frameless window keep it.
+
+Flatpak's `--app-path` mounts the session copy at `/app` and exposes the
+original deployment at `/run/parent/app`. For other CEF builds with the same
+images, the fallback copies the executable and styles both resource packs
+in the session directory. This uses about 59 MiB for Spotify 1.2.95.
+Unknown artwork stays unchanged. Quit Spotify and run
+`flatpak run com.spotify.Client` to compare with the stock window.
 
 Run `python3 -I tests/frames.py` for resource matching, argument forwarding,
 fallback and launcher removal. In an isolated Wayland session with X11

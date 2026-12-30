@@ -1,21 +1,19 @@
-// A native Views header for the tested Spotify Linux client. CEF owns the
+// A native Views header for applications using the legacy CEF frame. CEF owns the
 // widgets, hit testing, accessibility and all Wayland window operations.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <string.h>
+#include <stdlib.h>
 #include <uchar.h>
-#include "include/capi/cef_image_capi.h"
-#include "include/capi/cef_task_capi.h"
-#include "include/capi/views/cef_box_layout_capi.h"
-#include "include/capi/views/cef_button_delegate_capi.h"
-#include "include/capi/views/cef_label_button_capi.h"
-#include "include/capi/views/cef_window_capi.h"
-#include "include/capi/views/cef_window_delegate_capi.h"
-#include "include/cef_version.h"
+#ifdef A5OS_FULL_SDK
+#include "sdk.h"
+#else
+#include "cef146.h"
+#endif
 #include "symbols.h"
 
 #define TEXT(s) (&(cef_string_t){(char16_t *)u##s, sizeof(u##s) / 2 - 1, NULL})
-enum { HEIGHT = 60, TOP = 4, EDGE = 12, WIDTH = 34, MENU = 66, BAR = 5010, MINIMIZE, MAXIMIZE, CLOSE };
+enum { EDGE = 12, WIDTH = 34, BAR = 5010, MINIMIZE, MAXIMIZE, CLOSE };
 enum symbol { MINUS, SQUARE, RESTORE, CROSS };
 
 // CEF passes ownership of one reference across its C API for each object
@@ -65,12 +63,28 @@ static void press(cef_button_delegate_t *delegate, cef_button_t *button) {
     release(window);
 }
 
+// CEF resets the background when attaching a view or changing themes.
+static void paint_bar(cef_view_delegate_t *delegate, cef_view_t *view) {
+    view->set_background_color(view, 0xff1e1e27);
+    release(view);
+}
+
+static cef_panel_delegate_t panel = {
+    .base.base = STATIC_BASE(cef_panel_delegate_t),
+    .base.on_theme_changed = paint_bar,
+};
+
 static cef_button_delegate_t buttons = {
+    .base.on_theme_changed = paint_bar,
     .base.base = STATIC_BASE(cef_button_delegate_t),
     .on_button_pressed = press,
 };
 
-static int installed, maximized;
+// Only Spotify has a menu overlay centered at y=32. A normal window can
+// use the whole left side as a drag handle.
+static int installed, maximized, custom_frame;
+static int height = 46, top, menu;
+static __typeof__(((cef_window_delegate_t *)0)->is_frameless) client_frameless;
 
 static void item(cef_panel_t *row, int id, int width, const cef_string_t *text) {
     cef_label_button_t *label = cef_label_button_create(&buttons, text);
@@ -88,7 +102,7 @@ static void item(cef_panel_t *row, int id, int width, const cef_string_t *text) 
         label->set_font_list(label, TEXT("Geist, Semi-Bold 14px"));
         label->set_horizontal_alignment(label, CEF_HORIZONTAL_ALIGNMENT_CENTER);
     }
-    cef_size_t size = {width, HEIGHT - TOP};
+    cef_size_t size = {width, height - top};
     label->set_minimum_size(label, &size);
     if (width)
         label->set_maximum_size(label, &size);
@@ -99,8 +113,7 @@ static __typeof__(((cef_window_delegate_t *)0)->on_window_bounds_changed) bounds
 static __typeof__(((cef_window_delegate_t *)0)->on_window_fullscreen_transition) fullscreen_changed;
 
 static void regions(cef_window_t *window, int width) {
-    // The existing Spotify menu occupies the upper left corner.
-    cef_draggable_region_t drag = {{MENU, 0, width - MENU - 3 * WIDTH - EDGE, HEIGHT}, 1};
+    cef_draggable_region_t drag = {{menu, 0, width - menu - 3 * WIDTH - EDGE, height}, 1};
     if (window->is_fullscreen(window) || drag.bounds.width <= 0)
         window->set_draggable_regions(window, 0, NULL);
     else
@@ -150,32 +163,41 @@ static void fullscreen(cef_window_delegate_t *self, cef_window_t *window, int co
 }
 
 static cef_window_t *pending;
+static __typeof__(((cef_view_delegate_t *)0)->on_child_view_changed) child_changed;
 
 static void install(cef_task_t *task) {
     cef_window_t *window = pending;
     pending = NULL;
-    if (window->is_closed(window)) {
+    if (window->is_closed(window) || custom_frame || !window->base.get_child_view_count(&window->base)) {
         release(window);
         return;
     }
+    // Adding our row also triggers the child callback.
+    installed = 1;
     cef_panel_t *root = &window->base;
     cef_box_layout_settings_t column = {
         .size = sizeof(column), .cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH, .default_flex = 1,
     };
     cef_box_layout_t *layout = root->set_to_box_layout(root, &column);
-    cef_panel_t *bar = cef_panel_create(NULL);
+    cef_panel_t *bar = cef_panel_create(&panel);
     bar->base.set_id(&bar->base, BAR);
-    bar->base.set_background_color(&bar->base, 0xff1e1e27);
     cef_box_layout_settings_t row = {
         .size = sizeof(row), .horizontal = 1, .cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER,
-        // Align with Spotify's own menu, centered at y=32.
-        .inside_border_insets = {.top = TOP, .left = EDGE, .right = EDGE},
+        .inside_border_insets = {.top = top, .left = EDGE, .right = EDGE},
     };
     cef_box_layout_t *line = bar->set_to_box_layout(bar, &row);
     maximized = window->is_maximized(window);
     item(bar, 0, 3 * WIDTH, TEXT(""));
     cef_string_userfree_t title = window->get_title(window);
-    item(bar, 0, 0, title && title->length ? title : TEXT("Spotify"));
+    cef_string_t fallback = {0};
+    const char *app = getenv("FLATPAK_ID");
+    if ((!title || !title->length) && app) {
+        const char *dot = strrchr(app, '.');
+        const char *name = menu ? "Spotify" : dot ? dot + 1 : app;
+        cef_string_utf8_to_utf16(name, strlen(name), &fallback);
+    }
+    item(bar, 0, 0, title && title->length ? title : &fallback);
+    cef_string_clear(&fallback);
     if (title)
         cef_string_userfree_free(title);
     item(bar, MINIMIZE, WIDTH, TEXT(""));
@@ -188,14 +210,37 @@ static void install(cef_task_t *task) {
     release(layout);
     root->layout(root);
     regions(window, root->base.get_size(&root->base).width);
-    installed = 1;
     release(window);
 }
 
 static cef_task_t task = {.base = STATIC_BASE(cef_task_t), .execute = install};
 
+// Some clients attach content after the first event loop turn on cold
+// startup. Queue layout from the child notification, never mutate the tree
+// in the notification itself. Only one task may hold a window reference.
+static void content(cef_view_delegate_t *self, cef_view_t *view, int added, cef_view_t *child) {
+    if (added && !installed && !pending && !custom_frame) {
+        pending = view->get_window(view);
+        if (pending && !cef_post_task(TID_UI, &task)) {
+            release(pending);
+            pending = NULL;
+        }
+    }
+    if (child_changed)
+        child_changed(self, view, added, child);
+    else {
+        release(child);
+        release(view);
+    }
+}
+
 static int frameless(cef_window_delegate_t *self, cef_window_t *window) {
-    release(window);
+    // Preserve the application's own frame and pointer regions if it
+    // requested a frameless window. The client callback owns this reference.
+    if (client_frameless)
+        custom_frame = client_frameless(self, window);
+    else
+        release(window);
     return 1;
 }
 
@@ -211,20 +256,19 @@ cef_window_t *cef_window_create_top_level(cef_window_delegate_t *delegate) {
         strcmp(cef_api_hash(CEF_API_VERSION, 2), CEF_COMMIT_HASH))
         return create(delegate);
     started = 1;
+    const char *app = getenv("FLATPAK_ID");
+    if (app && strcmp(app, "com.spotify.Client") == 0) {
+        height = 60;
+        top = 4;
+        menu = 66;
+    }
+    child_changed = delegate->base.base.on_child_view_changed;
+    delegate->base.base.on_child_view_changed = content;
+    client_frameless = delegate->is_frameless;
     bounds_changed = delegate->on_window_bounds_changed;
     fullscreen_changed = delegate->on_window_fullscreen_transition;
     delegate->is_frameless = frameless;
     delegate->on_window_bounds_changed = resize;
     delegate->on_window_fullscreen_transition = fullscreen;
-    cef_window_t *window = create(delegate);
-    if (window) {
-        // The app attaches its BrowserView on return. Run after that UI task.
-        window->base.base.base.add_ref(&window->base.base.base);
-        pending = window;
-        if (!cef_post_task(TID_UI, &task)) {
-            pending = NULL;
-            release(window);
-        }
-    }
-    return window;
+    return create(delegate);
 }
