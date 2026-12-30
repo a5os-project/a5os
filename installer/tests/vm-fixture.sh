@@ -30,7 +30,9 @@ chmod 755 "$live/usr/bin/systemctl.fixture"
 mv "$live/usr/bin/systemctl.fixture" "$live/usr/bin/systemctl"
 if [[ $ENCRYPTED == true ]]; then touch "$live/encrypted"; fi
 if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
+console_image() {
 mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
+}
 
 # A tiny initramfs mounts that console the way live-boot does. The full ISO
 # test covers live-boot itself. Number the modules in their loading order.
@@ -115,7 +117,8 @@ if test -e /encrypted; then
     grep -Eq "Discarded /dev/vd[a-z] before|cannot discard" /run/a5os-installer/install.log
     if printf %s "vault-fixture-passx" | cryptsetup open --key-file=- "$1" test; then exit 1; fi
     printf %s "vault-fixture-pass" | cryptsetup open --key-file=- "$1" test
-    mount /dev/mapper/test /tmp
+    root=/dev/mapper/test
+    mount -t btrfs -o subvol=/@ $root /tmp
     # The kernel belongs on /boot alone, with no copy left underneath it.
     test -z "$(ls -A /tmp/boot)"
     mount "${disk}2" /tmp/boot
@@ -129,11 +132,40 @@ else
     set -- /dev/vd?2
     test "$#" = 1 && test -b "$1"
     disk=${1%2}
-    test ! -e "${disk}3" && test ! -e /tmp/etc/crypttab
-    mount "$1" /tmp
+    test ! -e "${disk}3"
+    root=$1
+    mount -t btrfs -o subvol=/@ $root /tmp
+    test ! -e /tmp/etc/crypttab
 fi
+id=$(blkid -p -s UUID -o value $root)
+# Everything that belongs to another subvolume leaves an empty place in @.
+for place in home var/log var/lib/flatpak .snapshots; do
+    test -d /tmp/$place && test -z "$(ls -A /tmp/$place)"
+done
+while read -r name place; do
+    echo "UUID=$id $place btrfs noatime,compress=zstd:1,subvol=/$name 0 0"
+done >/run/layout <<LAYOUT
+@ /
+@home /home
+@log /var/log
+@flatpak /var/lib/flatpak
+@snapshots /.snapshots
+LAYOUT
+grep " btrfs " /tmp/etc/fstab | cmp - /run/layout
+while read -r _ place _ options _; do
+    test "$place" = / || mount -t btrfs -o "$options" $root "/tmp$place"
+done </run/layout
+test -d /tmp/home/mira && test -e /tmp/var/lib/flatpak/exports
+test "$(stat -c "%a %u %g" /tmp/.snapshots)" = "700 0 0" && test -z "$(ls -A /tmp/.snapshots)"
+btrfs subvolume list /tmp | cut -d" " -f5- | sort >/run/found
+printf "top level 5 path %s\n" @ @flatpak @home @log @snapshots | cmp - /run/found
+btrfs subvolume get-default /tmp | grep -q "^ID 5 "
+# Setup grew the image to the whole partition, down to a multiple of 4 KiB.
+bytes=$(blockdev --getsize64 $root)
+btrfs inspect-internal dump-super $root | grep -q "^total_bytes[[:space:]]*$((bytes / 4096 * 4096))$"
 udevadm info --query=property --name "$disk" | grep -q "TEST-0001"
 grep -q "^UUID=.* /boot/efi vfat" /tmp/etc/fstab
+grep "^[[:space:]]*linux[[:space:]]" /tmp/boot/grub/grub.cfg | grep -q "rootflags=subvol=@ "
 grep -q "^mira:" /tmp/etc/passwd
 grep -q "^mira:[$]6[$]" /tmp/etc/shadow
 grep -q "forky-security" /tmp/etc/apt/sources.list.d/debian.sources
@@ -146,6 +178,7 @@ for file in debian/shimx64.efi debian/grubx64.efi debian/mmx64.efi debian/grub.c
             BOOT/BOOTX64.EFI BOOT/fbx64.efi; do
     test -s "/tmp/boot/efi/EFI/$file" || { echo "Missing $file"; ls -R /tmp/boot/efi; exit 1; }
 done
+if test ! -e /encrypted; then grep -q "^set prefix=.*/@/boot/grub" /tmp/boot/efi/EFI/debian/grub.cfg; fi
 tr -d "\000" </tmp/boot/efi/EFI/debian/BOOTX64.CSV | grep -q "^shimx64.efi,A5OS,,"
 cmp /tmp/boot/efi/EFI/BOOT/BOOTX64.EFI /tmp/usr/lib/shim/shimx64.efi.signed
 cmp /tmp/boot/efi/EFI/debian/grubx64.efi /tmp/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed
@@ -158,7 +191,18 @@ if test ! -e /benchmark; then
 fi
 if grep -q "tinykey" /run/a5os-installer/install.log; then exit 1; fi
 if test -e /encrypted; then umount /tmp/boot; fi
-umount /tmp
+umount /tmp/.snapshots /tmp/var/lib/flatpak /tmp/var/log /tmp/home /tmp
+btrfs check --readonly --check-data-csum $root
+if test -d /usr/lib/a5os-installer/desktop; then
+    # A new identity. The one from the image stays inside, and no copy of the
+    # superblock is left from the filesystem that used the partition before.
+    template=a5050000-0000-4000-8000-000000000000
+    test "$id" != $template
+    btrfs inspect-internal dump-super -a $root >/run/supers
+    test "$(grep -c "^superblock: bytenr=" /run/supers)" = 3
+    test "$(grep -c "^fsid[[:space:]]*$id" /run/supers)" = 3
+    test "$(grep -c "^metadata_uuid[[:space:]]*$template" /run/supers)" = 3
+fi
 if test -e /encrypted; then cryptsetup close test; fi
 echo A5OS_GUEST_OK
 ' || { busybox echo A5OS_GUEST_FAILED; busybox tail -n 40 /new/run/a5os-installer/install.log
@@ -172,14 +216,18 @@ chmod 755 "$ram/init" "$ram/modprobe"
 cp /work/boot/vmlinuz "$tmp/vmlinuz"
 
 echo A5OS >"$iso/.disk/a5os-installer"
-echo 'version: 2
-sources: [{default: true, id: a5os, type: fsimage, path: a5os.squashfs, variant: desktop}]' >"$iso/a5os/install-sources.yaml"
 payload=$iso/a5os/a5os.squashfs
+if [[ $PACKED == true ]]; then payload=$iso/a5os/a5os.btrfs.zst; fi
+echo "version: 2
+sources: [{default: true, id: a5os, type: fsimage, path: ${payload##*/}, variant: desktop}]" >"$iso/a5os/install-sources.yaml"
 make_iso() { xorriso -as mkisofs -follow-links -iso-level 3 -quiet -R -V "$1" -o "$2" "$iso"; }
-echo corrupt >"$payload"
-printf '%064d\n' 0 >"$payload.sha256"
-make_iso A5OS_BAD "$tmp/bad.iso"
-rm "$payload" "$payload.sha256"
+if [[ $PACKED == false ]]; then
+    console_image
+    echo corrupt >"$payload"
+    printf '%064d\n' 0 >"$payload.sha256"
+    make_iso A5OS_BAD "$tmp/bad.iso"
+    rm "$payload" "$payload.sha256"
+fi
 if [[ -n $CANDIDATE ]]; then
     ln -s /candidate/desktop "$payload"
     cp /candidate/checksum "$payload.sha256"
@@ -201,7 +249,7 @@ mkdir -p "$desktop"/{etc/{default,apt/sources.list.d},run,tmp,usr/{bin,sbin,lib}
 for name in bin sbin lib; do ln -s "usr/$name" "$desktop/$name"; done
 if [[ -L $desktop_root/lib64 ]]; then ln -s "$(readlink "$desktop_root/lib64")" "$desktop/lib64"; fi
 mkdir -p "$desktop/usr/lib64"
-binaries /usr/sbin/{grub-install,grub-probe,useradd,chpasswd} /usr/bin/{bash,cat,true}
+binaries /usr/sbin/{grub-install,grub-probe,useradd,chpasswd} /usr/bin/{bash,cat,cut,grub-mkrelpath,true}
 ln -s bash "$desktop/usr/bin/sh"
 (cd "$desktop_root" && cp -a --parents usr/lib/grub/{x86_64-efi,x86_64-efi-signed} usr/lib/shim usr/share/zoneinfo/Etc/UTC \
     usr/share/zoneinfo/UTC etc/login.defs etc/apt/sources.list.d/debian.sources etc/apt/sources.list.d/a5os.sources \
@@ -230,6 +278,11 @@ cat >"$desktop/usr/sbin/update-grub" <<'GRUB'
 GRUB_CMDLINE_LINUX=
 for file in /etc/default/grub.d/*.cfg; do if [ -e "$file" ]; then . "$file"; fi; done
 echo "# $GRUB_CMDLINE_LINUX" >/boot/grub/grub.cfg
+# The words that Debian's 10_linux writes for a Btrfs root.
+root=$(grub-probe --target=fs_uuid /)
+echo "menuentry A5OS {
+    linux $(grub-mkrelpath /boot)/vmlinuz root=UUID=$root ro rootflags=subvol=$(grub-mkrelpath / | cut -c2-) $GRUB_CMDLINE_LINUX quiet
+}" >>/boot/grub/grub.cfg
 cat >>/boot/grub/grub.cfg <<'CFG'
 serial --speed=115200
 terminal_output serial
@@ -239,6 +292,41 @@ halt
 CFG
 GRUB
 chmod 755 "$desktop/usr/sbin/update-grub"
+if [[ $PACKED == true ]]; then
+    # The same steps as pack-desktop.sh, on a root small enough to split by hand.
+    layout=$tmp/layout
+    mkdir -p "$layout" "$desktop/var/log"
+    mkdir -m 700 "$layout/@snapshots"
+    for part in @home:home @log:var/log @flatpak:var/lib/flatpak; do
+        mv "$desktop/${part#*:}" "$layout/${part%%:*}"
+        mkdir "$desktop/${part#*:}"
+    done
+    mv "$desktop" "$layout/@"
+    "$source/image/filesystem" "$layout" "$tmp/root.btrfs"
+    checks=$live/usr/lib/a5os-installer/desktop
+    mkdir -p "$checks"/{etc,usr/share/a5os}
+    for file in etc/passwd etc/group usr/share/a5os/generic-initramfs.sha256; do
+        cp "$layout/@/$file" "$checks/$file"
+    done
+    /work/target/release/examples/pack "$tmp/root.btrfs" "$payload"
+    "$source/image/digests.py" "$payload" "$checks"
+    console_image
+    make_iso A5OS_TEST "$tmp/live.iso"
+    # Damage one byte in the middle. The digests on the medium stay as they are.
+    middle=$(($(stat -c %s "$payload") / 2))
+    byte=$(od -An -tu1 -j "$middle" -N 1 "$payload")
+    printf '%b' "\\x$(printf %02x $((byte ^ 1)))" | dd of="$payload" bs=1 seek="$middle" conv=notrunc status=none
+    make_iso A5OS_BAD "$tmp/bad.iso"
+    # An older, larger Btrfs filesystem in the place of the new partition.
+    # Its three superblocks lie at fixed distances from the start.
+    truncate -s 298G "$tmp/older"
+    mkfs.btrfs --quiet "$tmp/older"
+    for offset in 65536 67108864 274877906944; do
+        dd if="$tmp/older" bs=4096 skip=$((offset / 4096)) count=1 status=none
+    done >"$tmp/older-superblocks"
+    rm "$tmp/older"
+    exit
+fi
 mksquashfs "$desktop" "$payload" -comp zstd -b 1M -noappend -all-root -quiet -no-progress
 sha256sum "$payload" | cut -d' ' -f1 >"$payload.sha256"
 make_iso A5OS_TEST "$tmp/live.iso"

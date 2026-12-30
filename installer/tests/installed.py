@@ -20,6 +20,7 @@ import time
 HERE = Path(__file__).resolve().parent
 VM = runpy.run_path(str(HERE / 'reading.py'))['readable'](
     runpy.run_path(str(HERE.parents[1] / 'tests/release/vm.py'))['VM'])
+TARGET = runpy.run_path(str(HERE / 'target.py'))
 SHELL = ' systemd.debug_shell=1 systemd.default_debug_tty=ttyS0'
 
 
@@ -88,6 +89,23 @@ def sign_in(vm, args):
     vm.wait('welcome', timeout=60, name='welcome')
 
 
+def layout(vm):
+    """The mounted system has the fixed subvolumes and nothing below @ that a snapshot would leave out."""
+    found = vm.sh('btrfs subvolume list / | cut -d" " -f5-').splitlines()
+    if sorted(found) != sorted(f'top level 5 path {name}' for name in TARGET['SUBVOLUMES']):
+        raise RuntimeError(f'Unexpected subvolumes: {found}')
+    if not vm.sh('btrfs subvolume get-default /').startswith('ID 5 '):
+        raise RuntimeError('The default subvolume changed')
+    TARGET['check_mounts'](vm.sh('cat /etc/fstab'), vm.sh('findmnt -no UUID /'))
+    for name, place in TARGET['SUBVOLUMES'].items():
+        options = vm.sh(f'findmnt -no FSROOT,OPTIONS {place}').split()
+        wanted = {'rw', 'noatime', 'compress=zstd:1', 'discard=async'}
+        if options[0] != f'/{name}' or not wanted <= set(options[1].split(',')):
+            raise RuntimeError(f'{place} is mounted as {options}')
+    if vm.sh('stat -c "%a %U" /.snapshots') != '700 root' or vm.sh('btrfs device stats --check / >/dev/null && echo clean') != 'clean':
+        raise RuntimeError('Snapshots are not private, or the filesystem has errors')
+
+
 def console_keys(vm):
     """Early boot can fail to load the keys and still report success. Repeat that state on purpose."""
     found = vm.sh('''printf 'keycode 12 = minus underscore\\n' | loadkeys -C /dev/tty3 -
@@ -140,6 +158,8 @@ systemctl is-system-running || systemctl --failed --no-legend
             if names != ['A5OS']:
                 raise RuntimeError(f"The firmware's menu names the system {names}")
             print('unlocked, signed in, Secure Boot active, ISO detached', flush=True)
+            layout(vm)
+            print('the subvolumes are the fixed ones and discard reaches the disk', flush=True)
             if args.keyboard == 'dk' and not args.standin:
                 console_keys(vm)
                 print('text consoles recover the Danish keys', flush=True)
@@ -147,7 +167,7 @@ systemctl is-system-running || systemctl --failed --no-legend
             # What a kernel update and a boot loader update run.
             vm.sh('update-initramfs -u -k all', timeout=240)
             vm.sh('lsinitrd /boot/initrd.img-$(uname -r) >/tmp/new-initrd; '
-                  'grep -q systemd-cryptsetup /tmp/new-initrd && grep -q dm-crypt /tmp/new-initrd')
+                  'grep -q systemd-cryptsetup /tmp/new-initrd && grep -q dm-crypt /tmp/new-initrd && grep -q /btrfs.ko /tmp/new-initrd')
             vm.sh('mkdir /tmp/kept; cp -a /boot/efi/EFI /tmp/kept/; '
                   'rm /boot/efi/EFI/BOOT/BOOTX64.EFI /boot/efi/EFI/debian/grubx64.efi')
             vm.sh('dpkg-reconfigure -f noninteractive grub-efi-amd64 </dev/null', timeout=120)
@@ -170,6 +190,8 @@ cryptsetup luksChangeKey --key-file /run/old "$device" /run/new; rm /run/old /ru
             time.sleep(4)
             unlock(vm, changed, 'new-passphrase')
             sign_in(vm, args)
+            attach_shell(vm)
+            layout(vm)
             print('old passphrase refused, new one unlocks after the rebuild', flush=True)
             vm.shut_down()
 

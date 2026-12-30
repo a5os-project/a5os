@@ -6,18 +6,24 @@
 set -euo pipefail
 umask 022
 usage() {
-    echo "Usage: $0 [--encrypted | --no-discard | --benchmark|--benchmark-typed SQUASHFS] IMAGE_BUILD_OUTPUT" >&2
+    echo "Usage: $0 [--packed] [--encrypted | --no-discard] IMAGE_BUILD_OUTPUT" >&2
+    echo "       $0 --benchmark|--benchmark-typed SQUASHFS IMAGE_BUILD_OUTPUT" >&2
     exit 2
 }
 # Benchmark a trusted, complete candidate in the same isolated guest.
 # The ordinary smoke test has no timing threshold and boots its GRUB fixture.
 candidate=
 encrypted=false
+packed=false
 discard=on
+# Without --packed the desktop is unpacked file by file. With it setup restores
+# a filesystem image, as it does from a real medium.
+if [[ ${1:-} == --packed ]]; then packed=true; shift; fi
 case ${1:-} in
     --encrypted) encrypted=true; shift ;;
     --no-discard) encrypted=true; discard=off; shift ;;
     --benchmark|--benchmark-typed)
+        ! $packed || usage
         export A5OS_VM_MODE=$1
         candidate=$(realpath -e "${2:?}")
         test -f "$candidate" && test -f "$candidate.sha256"
@@ -26,7 +32,7 @@ case ${1:-} in
 esac
 (( $# == 1 )) || usage
 build=$(realpath -e "$1")
-for path in roots/console roots/desktop boot/vmlinuz target/release/a5os-installer; do
+for path in roots/console roots/desktop boot/vmlinuz target/release/{a5os-installer,examples/pack}; do
     test -e "$build/$path" || { echo "Run installer/image/build first. Missing $path" >&2; exit 1; }
 done
 cd "$(dirname "$(realpath "$0")")"/..
@@ -43,7 +49,8 @@ if [[ -n $candidate ]]; then
     mounts+=(-v "$candidate:/candidate/desktop:ro" -v "$candidate.sha256:/candidate/checksum:ro")
 fi
 podman run --rm --network=none --memory=4g --security-opt=label=disable "${mounts[@]}" \
-    --env ENCRYPTED="$encrypted" --env CANDIDATE="$candidate" \
+    --env ENCRYPTED="$encrypted" --env PACKED="$packed" --env CANDIDATE="$candidate" \
+    --env SOURCE_DATE_EPOCH="$(sed -n 's/^SOURCE_DATE_EPOCH=//p' image/inputs.env)" \
     "$builder" bash /source/installer/tests/vm-fixture.sh
 if [[ -n $candidate ]]; then
     export A5OS_TEST_BUDGET=10
@@ -51,7 +58,7 @@ if [[ -n $candidate ]]; then
     cpu=4
     mem=4096
 else
-    unset A5OS_TEST_BUDGET A5OS_VM_MODE A5OS_VM_DISCARD
+    unset A5OS_TEST_BUDGET A5OS_VM_MODE A5OS_VM_DISCARD A5OS_VM_USED
     if $encrypted; then export A5OS_VM_MODE=--encrypted A5OS_VM_DISCARD=$discard; fi
     cache=writeback
     cpu=2
@@ -63,7 +70,21 @@ if [[ -n ${A5OS_VM_LOCK:-} ]]; then
     flock 9
 fi
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$tmp/vars.fd"
-truncate -s 40G "$tmp/disk" "$tmp/other"
+# Large enough for the last copy of the Btrfs superblock, 256 GiB in.
+size=40
+if $packed; then size=300; fi
+truncate -s "${size}G" "$tmp/disk"
+truncate -s 40G "$tmp/other"
+export A5OS_VM_SIZE=$size
+if $packed; then
+    # The new root starts behind the EFI partition, and behind /boot as well on
+    # an encrypted disk. Encryption then discards or hides the old copies.
+    index=0
+    for mib in 0 64 262144; do
+        dd if="$tmp/older-superblocks" of="$tmp/disk" bs=4096 skip="$((index++))" count=1 \
+            seek="$(((1025 + mib) * 256 + (mib ? 0 : 16)))" conv=notrunc status=none
+    done
+fi
 if $encrypted; then
     # Leftovers from an earlier system, where the fixture writes nothing. The
     # first two sit in the new EFI partition and /boot, outside encryption.
@@ -71,6 +92,9 @@ if $encrypted; then
         head -c 1M < <(yes A5OS-OLD-PLAINTEXT-FILE) |
             dd of="$tmp/disk" bs=1M seek="$mib" conv=notrunc iflag=fullblock status=none
     done
+fi
+if $packed || $encrypted; then
+    export A5OS_VM_USED=true
     # An old filesystem signature must not confuse the discard step.
     mkfs.ext4 -q -F -E nodiscard,lazy_itable_init=1,lazy_journal_init=1 "$tmp/disk" 100M
 fi
@@ -103,14 +127,15 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
             guest.expect('Disk 1 of 2')
             guest.expect('(no partitions or files on this disk|It holds the file system ext4)')
             disks = re.findall(r'(/dev/vd[a-z]).*?Serial ending in EST-000([12])', guest.before, re.S)
-            assert guest.before.count('40.0 GiB') == 2
+            sizes = [f"{os.environ['A5OS_VM_SIZE']}.0 GiB", '40.0 GiB']
+            assert all(guest.before.count(size) == sizes.count(size) for size in sizes)
             assert len(disks) == 2, guest.before[-1200:]
             if disks[0][1] == '2':
                 guest.send('\x1b[B')
             target = next(path for path, number in disks if number == '1')
             encrypt = os.environ.get('A5OS_VM_MODE') == '--encrypted'
             vault = ' \rvault-fixture-pass\rvault-fixture-pass' if encrypt else ''
-            if encrypt:
+            if os.environ.get('A5OS_VM_USED'):
                 # This disk has an old filesystem. Enter alone only goes back.
                 for _ in range(3):
                     guest.send('\r')
@@ -194,22 +219,39 @@ timeout 40 qemu-system-x86_64 -machine q35,accel=kvm,smm=on -cpu host -m 2048 -n
 grep -q A5OS_GRUB_OK "$tmp/boot.log"
 grep -q LOCKDOWN-y "$tmp/boot.log"
 if $encrypted; then
-    # Never buffer a whole line from a sparse disk. A hole can span GiB
-    # without a newline. Keep enough overlap for every marker.
+    # Read everything that was ever written and skip the holes, which hold only
+    # zeros. Keep enough overlap between two blocks for every marker.
     old=$(python3 -I - "$tmp/disk" <<'SCAN'
+import errno
+import os
 import sys
 
 secrets = (b'vault-fixture', b'\nmira:')
 marker = b'A5OS-OLD-PLAINTEXT-FILE'
 overlap = max(map(len, (*secrets, marker))) - 1
-tail, found = b'\n', False
-with open(sys.argv[1], 'rb') as disk:
-    while block := disk.read(4 * 1024 * 1024):
-        data = tail + block
-        if any(secret in data for secret in secrets):
-            sys.exit('Plaintext on the encrypted disk')
-        found = found or marker in data
-        tail = data[-overlap:]
+found, end, scanned = False, 0, 0
+with open(sys.argv[1], 'rb', buffering=0) as disk:
+    while True:
+        try:
+            start = os.lseek(disk.fileno(), end, os.SEEK_DATA)
+        except OSError as error:
+            if error.errno != errno.ENXIO:
+                raise
+            break
+        end = os.lseek(disk.fileno(), start, os.SEEK_HOLE)
+        disk.seek(start)
+        tail = b'\n'
+        while start < end:
+            block = disk.read(min(4 * 1024 * 1024, end - start))
+            start += len(block)
+            scanned += len(block)
+            data = tail + block
+            if any(secret in data for secret in secrets):
+                sys.exit('Plaintext on the encrypted disk')
+            found = found or marker in data
+            tail = data[-overlap:]
+if scanned < 16 * 1024 * 1024:
+    sys.exit('The disk image does not hold an installation')
 print('present' if found else 'gone')
 SCAN
     )

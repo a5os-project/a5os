@@ -231,6 +231,10 @@ def healthy(report, vm):
     report.check('no failed units', not units, units)
     log = vm.sh("journalctl -b -q --no-pager | grep -E 'JS ERROR|Unreviewed' | head -5", check=False)
     report.check('no desktop errors in the journal', not log, log)
+    if vm.sh('findmnt -no FSTYPE /') == 'btrfs':  # Older candidates have ext4.
+        found = vm.sh('btrfs subvolume list / | cut -d" " -f5-').splitlines()
+        nested = [line for line in found if not line.startswith('top level 5 path @')]
+        report.check('snapshots leave nothing out', not nested, nested)
     report.check('no GDM', vm.sh('test -e /usr/sbin/gdm3 && echo present', check=False) != 'present')
 
 

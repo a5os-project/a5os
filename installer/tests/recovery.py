@@ -9,7 +9,6 @@ and no shell without a password. A network card is connected, without access to
 anything outside the guest.
 """
 import argparse
-import json
 from pathlib import Path
 import re
 import runpy
@@ -18,6 +17,7 @@ import tempfile
 import time
 
 installed = runpy.run_path(str(Path(__file__).with_name('installed.py')))
+target = runpy.run_path(str(Path(__file__).with_name('target.py')))
 # What a US keyboard would have to type for the same character on a Danish one.
 DANISH = str.maketrans({'-': '/', '/': '&', '=': ')', '_': '?', ':': '>', ';': '<', '"': '@', "'": '\\', '(': '*', ')': '(', '&': '^'})
 
@@ -62,11 +62,14 @@ def install(work, disk, args):
 
 def boot_menu(disk, output, options):
     """Return the options of the recovery entry. Replace them for an ISO that is older than this test."""
-    table = json.loads(subprocess.check_output(['sfdisk', '--json', disk]))['partitiontable']
-    # An encrypted system has a separate /boot. It comes right after the EFI partition.
-    esp, first, *root = table['partitions']
-    image, path = f"{disk}?offset={first['start'] * table['sectorsize']}", '/grub/grub.cfg' if root else '/boot/grub/grub.cfg'
-    menu = subprocess.check_output(['debugfs', '-R', f'cat {path}', image], text=True, stderr=subprocess.DEVNULL)
+    esp, first, *root = target['partitions'](disk)
+    if root:
+        # An encrypted system has a separate ext4 /boot, right after the EFI partition.
+        image, path = f"{disk}?offset={first['start']}", '/grub/grub.cfg'
+        menu = subprocess.check_output(['debugfs', '-R', f'cat {path}', image], text=True, stderr=subprocess.DEVNULL)
+    else:
+        menu = target['read'](disk, 2, '/@/boot/grub/grub.cfg')
+    target['check_menu'](menu)
     pattern = r"(\(recovery mode\)' [^}]*?\n\s+linux\s+\S+ \S+ ro )(.*?)( dis_ucode_ldr)"
     if options:
         menu, count = re.subn(pattern, lambda m: m[1] + options + m[3], menu)
@@ -135,6 +138,8 @@ def main():
     parser.add_argument('--password', default='sign-in-word')
     parser.add_argument('--options', help='try these kernel options instead of the installed ones')
     args = parser.parse_args()
+    if args.options and not args.encrypt:
+        parser.error('Nothing can change the menu on a Btrfs disk from outside. Add --encrypt.')
     args.standin = False
     args.output.mkdir(mode=0o700, parents=True)
     output = args.output.resolve()
