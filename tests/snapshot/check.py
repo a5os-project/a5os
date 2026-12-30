@@ -481,11 +481,20 @@ def power(c):
             kernel, version = g.sh('uname -r'), g.sh('cat /usr/share/desk/version')
             before = kernel == new
             seen['cut before' if before else 'cut after'] += 1
-            good = (accounts(g) == password and g.sh(f'ls -d /lib/modules/{kernel}/kernel') and
-                    g.sh("ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||'") == kernel and version == '1' and
-                    not g.sh('ls /.snapshots/{pending.cfg,restoring} /boot/a5os-snapshots/pending.cfg 2>/dev/null', check=False) and
-                    numbers(g.sh(LIST)) == ([1] if before else [2, 1]) and not g.sh('systemctl --failed --no-legend --plain'))
-            c.check(f'power cut {step} of {steps}', good, f'starts {kernel} by itself, {g.sh(LIST)}')
+            left = numbers(g.sh(LIST))
+            holds = {
+                'accounts': accounts(g) == password,
+                'modules': g.sh(f'test -d /lib/modules/{kernel}/kernel && echo yes', check=False) == 'yes',
+                'only its own kernels in /boot': g.sh("ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||'") == kernel,
+                'packages': version == '1' and g.sh('dpkg --audit') == '',
+                'nothing pending': not g.sh('ls /.snapshots/{pending.cfg,restoring} /boot/a5os-snapshots/pending.cfg 2>/dev/null', check=False),
+                # Work that began again after the cut has a new number.
+                'snapshots': left == [1] if before else left in ([2, 1], [3, 1]),
+                'no other subvolumes': len(g.sh("btrfs subvolume list / | grep '@snapshots/'").splitlines()) == len(left),
+                'services': not g.sh('systemctl --failed --no-legend --plain'),
+            }
+            wrong = [name for name, passed in holds.items() if not passed]
+            c.check(f'power cut {step} of {steps}', not wrong, f'starts {kernel} by itself, snapshots {left}, wrong: {wrong or "nothing"}')
             g.off()
     c.check('the cuts hit both sides of the exchange', all(seen.values()), seen)
 
