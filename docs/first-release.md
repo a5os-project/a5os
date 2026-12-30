@@ -49,7 +49,8 @@ if the new candidate does not have a higher version.
   hard disks cannot do it at all.
 - [ ] **7. Encrypted disks over time.** Wrong passphrase, `~` and `^` on a
   layout with dead keys, a long wait at the
-  prompt, a rebuilt boot image, a kernel update and a changed passphrase.
+  prompt, a rebuilt boot image, a kernel update and a changed passphrase. The
+  recovery key from setup still unlocks after all of them.
 - [ ] **8. Sign-in and lock.** A session started without the A5OS lock screen is
   refused. Two accounts, wrong password, Escape, idle lock,
   sleep and wake, and a GNOME Shell version nobody has reviewed.
@@ -293,15 +294,20 @@ are the assumptions I trust least. **Confirmed** means I checked the code.
    backtick typed as a dead key followed by Space. Danish and many other layouts
    work that way. Whether the startup prompt and sign-in compose them the same
    way is untested. I only tested `+` on a Danish keyboard.
-9. **Weak passphrases pass.** The only rule is eight characters, so `aaaaaaaa`
-   is accepted.
+9. **Weak passphrases.** Fixed since. Setup estimates how many guesses a passphrase
+   takes and compares it with the login, the name and the computer. It knows only
+   English words. Of other languages it refuses single words, but not a well-known
+   sentence.
 10. **The boot files are not protected.** Secure Boot does not cover the
     initramfs on `/boot`. Someone with repeated access can replace it and
     capture the passphrase. The guide says so. The installer screen does not.
 11. **Argon2 is tuned on the machine during setup.** Unlocking after moving the
     disk to a computer with much less memory is untested.
-12. **Memory hygiene is best effort.** Buffers are cleared on drop. Copies in
-    the terminal, pipes and kernel are not.
+12. **Memory hygiene is best effort.** Buffers are cleared on drop, including the
+    screen lines with the recovery key. Copies in the strength estimate, the
+    terminal, pipes and the kernel are not.
+12a. **The recovery key exists once, on paper.** Setup checks two of its eight groups.
+    A mistake in the others shows only when someone needs the key.
 
 ### Updates and operations
 
