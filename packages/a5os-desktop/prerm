@@ -18,4 +18,6 @@ if [ "$1" = remove ]; then
         rm "$config"
         rmdir --ignore-fail-on-non-empty /etc/xdg/fastfetch
     fi
+    config=/etc/systemd/zram-generator.conf
+    if [ "$(readlink "$config" || true)" = /usr/share/a5os/zram.conf ]; then rm "$config"; fi
 fi

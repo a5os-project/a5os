@@ -8,7 +8,7 @@ Provides: x-terminal-emulator
 Maintainer: A5OS <maintainers@a5os.invalid>
 Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capture (>= @VERSION@),
  a5os-apps (>= @VERSION@), flow-torrent (>= @FLOW_VERSION@), a5os-sculta (>= @SCULTA_VERSION@) | sculta,
- python3-apt, gpg, unattended-upgrades, systemd-coredump,
+ python3-apt, gpg, unattended-upgrades, systemd-coredump, systemd-zram-generator,
  git, ripgrep, fd-find, tmux, xvfb, xauth, openbox, xdotool, imagemagick, dbus-daemon, util-linux,
  x11-utils, x11-xserver-utils, xdg-dbus-proxy, bubblewrap, passt, fuse2fs, fuse3, at-spi2-core, tigervnc-scraping-server, tigervnc-viewer, python3-pyatspi,
  python3-pil, libsecret-1-dev, mesa-utils, vulkan-tools, fonts-noto-core, fonts-noto-mono,
