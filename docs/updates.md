@@ -227,11 +227,21 @@ one rename. It refuses to overwrite an existing release.
 ## Prepare release notes
 
 Every push to A5OS `main` starts the [Release notes workflow](https://github.com/a5os-project/a5os/actions/workflows/release-notes.yml).
-Open the run summary to read the AI draft. Expand **Copy draft JSON** for the
-editable text. Links to the exact changes and the reviewed notes for the
-build appear below the draft. Use **Run
-workflow** on `main` with the full commit ID of an earlier A5OS revision to
-summarize several pushes together.
+Its run records the exact previous commit and shows a retrieval command.
+After **Source** succeeds for the pushed commit, the [private worker](../builder/README.md#private-release-notes)
+picks up each request separately. Allow five minutes for pickup. From a
+checkout with `a5os.builder` configured, read the latest nonempty draft with
+
+```sh
+./builder/notes
+./builder/notes --json
+```
+
+Pass a numeric Release notes run ID for a specific push. To summarize
+several pushes together, use **Run workflow** on `main` with the full commit
+ID of an earlier A5OS revision. This creates a separate request. A green
+Release notes run means GitHub recorded the request. The draft stays on the
+homelab and is available over SSH.
 
 The [collector](../packages/ai-notes.py) compares the old and new OS trees.
 When a pin changes in [components.lock](../components.lock), it compares
@@ -241,13 +251,10 @@ It samples up to 500 non-merge commit messages per project, changed interface
 labels and file names. It skips common maintenance files. A push with only
 documentation, tests or release notes needs no model run.
 
-The job runs [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF)
-with [llama.cpp](https://github.com/ggml-org/llama.cpp) on the GitHub runner.
-It verifies both downloads by SHA-256, caches the 2.7 GB model and performs
-inference offline. It needs no model API key or repository write access.
-The job is independent of **Source** and the private builder. On failure,
-the summary offers unedited OS commit subjects when available. To get that
-fallback locally, run
+The worker sends a bounded selection of public Git evidence through a5proxy
+to the configured model provider. It requests structured output with storage
+disabled and validates the response with the package validator. This uses
+the provider's quota. For offline suggestions from OS commit subjects, run
 
 ```sh
 python3 -I packages/notes.py --before "$(git rev-parse origin/main)"

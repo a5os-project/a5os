@@ -1,12 +1,11 @@
-"""Draft release notes on a CI runner. Never invoked by the package builder."""
-import argparse
-from html import escape
+"""Draft release notes on the private worker. Never invoked by the package builder."""
+import http.client
+import os
 import json
 from pathlib import Path
 import re
 import runpy
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +13,7 @@ notes = runpy.run_path(str(ROOT / 'packages/notes.py'))
 PROJECTS = runpy.run_path(str(ROOT / 'packages/components.py'))['PROJECTS']
 EXCLUDE = [':(exclude)' + pattern for pattern in (
     '*.lock', '*.md', 'tests/**', '**/tests/**', '**/tests.rs', '**/*_tests.rs', '.github/**',
-    'notes/**', 'packages/ai-notes.py', 'packages/notes.py', 'Makefile', 'VERSION',
+    'notes/**', 'builder/**', 'packages/ai-notes.py', 'packages/notes.py', 'Makefile', 'VERSION',
 )]
 MAINTENANCE = re.compile(
     r'^(Say|Document|Test|Prepare .* Build|Match .* revision|Align .* dependencies|'
@@ -99,15 +98,15 @@ def changes(repo, old, new):
             'files': files, 'range': f'{revision(old)}..{revision(new)}'}
 
 
-def collect(before, root=ROOT):
+def collect(before, root=ROOT, head=None):
     before = revision(before)
+    head = revision(head or git(root, 'rev-parse', 'HEAD').strip())
     if before == '0' * 40:
         # A newly created branch has no previous tree. Compare its tip to its first parent.
-        before = git(root, 'rev-parse', 'HEAD^').strip()
-    head = revision(git(root, 'rev-parse', 'HEAD').strip())
+        before = git(root, 'rev-parse', head + '^').strip()
     result = {'a5os': changes(root, before, head)}
     previous = json.loads(git(root, 'show', f'{before}:components.lock'))
-    current = json.loads(git(root, 'show', 'HEAD:components.lock'))
+    current = json.loads(git(root, 'show', f'{head}:components.lock'))
     for project in PROJECTS:
         old, new = (revision(lock[project]['commit']) for lock in (previous, current))
         if old == new:
@@ -143,62 +142,31 @@ def evidence(data):
     return '\n\n'.join(sections).replace('<|', '< |')
 
 
-def generate(data, binary, model):
-    # Use Qwen3.5’s non-thinking ChatML template, constrain generation to JSON
-    # and check the response with the offline packager’s validator.
-    prompt = (f'<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n'
-              f'{evidence(data)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
-    output = subprocess.check_output(
-        [binary, '--model', model, '--offline', '--no-warmup', '--no-conversation',
-         '--no-display-prompt', '--no-escape', '--simple-io', '--color', 'off',
-         '--threads', '4', '--ctx-size', '12288', '--predict', '768', '--temp', '0',
-         '--json-schema', json.dumps(SCHEMA), '--prompt', prompt],
-        stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, timeout=900)
-    result = json.loads(output.strip().removesuffix('[end of text]'))
+def generate(data):
+    # Connect directly to the local a5proxy. Never follow redirects or use HTTP_PROXY.
+    key = (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'key').read_text().strip()
+    model = os.environ['A5OS_NOTES_MODEL']
+    payload = {'model': model, 'store': False, 'instructions': SYSTEM,
+               'input': evidence(data), 'max_output_tokens': 4096,
+               'text': {'format': {'type': 'json_schema', 'name': 'release_notes',
+                                   'strict': True, 'schema': SCHEMA}}}
+    conn = http.client.HTTPConnection('127.0.0.1', 8317, timeout=150)
+    try:
+        conn.request('POST', '/v1/responses', json.dumps(payload),
+                     {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError(f'a5proxy HTTP {response.status}')
+        body = json.loads(response.read(1024 * 1024))
+    finally:
+        conn.close()
+    if body.get('status') != 'completed' or body.get('model') != model or body.get('error'):
+        raise ValueError('Unexpected a5proxy response')
+    texts = [part['text'] for item in body['output'] if item['type'] == 'message'
+             for part in item['content'] if part['type'] == 'output_text']
+    if len(texts) != 1:
+        raise ValueError('Expected one response')
+    result = json.loads(texts[0])
     if result == {'highlights': [], 'fixes': []}:
         return None
     return notes['validate'](result)
-
-
-def render(result):
-    print('## AI draft from this push\n')
-    if not result:
-        print('No user-facing changes identified.')
-        return
-    print('Check the wording and facts before merging these suggestions into the reviewed notes.\n')
-    for section, lines in result.items():
-        if lines:
-            print(f'### {section.title()}\n')
-            print('<ul>')
-            for line in lines:
-                print(f'<li>{escape(line)}</li>')
-            print('</ul>\n')
-    print('<details><summary>Copy draft JSON</summary>\n')
-    print('<pre>' + escape(json.dumps(result, indent=2, ensure_ascii=False)) + '</pre>\n</details>')
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--collect', metavar='BEFORE')
-    mode.add_argument('--generate', nargs=2, metavar=('LLAMA_COMPLETION', 'MODEL'))
-    args = parser.parse_args()
-    if args.collect:
-        data = collect(args.collect)
-        if data:
-            print(json.dumps(data))
-    else:
-        data = json.load(sys.stdin)
-        render(generate(data, *args.generate))
-        print('\n### Check the changes\n')
-        for project, fields in data.items():
-            print(f'- [{project}](https://github.com/a5os-project/{project}/compare/{fields["range"]})')
-
-
-if __name__ == '__main__':
-    try:
-        main()
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        # Subprocess exceptions can include the entire model prompt.
-        sys.exit(f'Release notes failed during {"inference" if "--generate" in sys.argv else "collection"} '
-                 f'({type(error).__name__}).')

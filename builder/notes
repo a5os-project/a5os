@@ -1,0 +1,58 @@
+#!/usr/bin/python3 -I
+"""Read the latest nonempty private draft or one Release notes workflow run."""
+import argparse
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+validate = runpy.run_path(str(ROOT / 'packages/notes.py'))['validate']
+
+
+def read(run):
+    if run and not re.fullmatch('[1-9][0-9]{0,19}', run):
+        raise ValueError('Expected a numeric Release notes run ID')
+    host = subprocess.check_output(['git', 'config', '--get', 'a5os.builder'], cwd=ROOT, text=True).strip()
+    path = f'{run}/result.json' if run else 'latest.json'
+    data = subprocess.check_output(['ssh', '-a', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
+                                    '--', host, f'cat /var/lib/a5os-notes/{path}'], timeout=30)
+    record = json.loads(data)
+    if run and str(record['run']) != run:
+        raise ValueError('Unexpected workflow run ID')
+    if record['notes'] is not None:
+        validate(record['notes'])
+    return record
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run', nargs='?', help='Release notes run ID from GitHub Actions')
+    parser.add_argument('--json', action='store_true', help='print just the suggested notes')
+    args = parser.parse_args()
+    record = read(args.run)
+    notes = record['notes']
+    if args.json:
+        if notes is None:
+            sys.exit('No user-facing changes identified.')
+        print(json.dumps(notes, indent=2, ensure_ascii=False))
+        return
+    print(f"Draft for {record['head'][:12]} · run {record['run']} · review before shipping")
+    if not notes:
+        print('No user-facing changes identified.')
+    for section, items in (notes or {}).items():
+        if items:
+            print(f'\n{section.title()}')
+            for item in items:
+                print(f'- {item}')
+    for project, revisions in record['ranges'].items():
+        print(f'\nhttps://github.com/a5os-project/{project}/compare/{revisions}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        sys.exit(f'Cannot read draft ({type(error).__name__}). Check a5os.builder, SSH and the worker status.')

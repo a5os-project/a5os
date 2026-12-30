@@ -1,6 +1,6 @@
 name: Release notes
-
-# Advisory only. The private builder follows Source, independently of this job.
+# The private worker reads the exact push boundary from the public run record.
+run-name: Draft from ${{ github.event.before || inputs.before }}
 on:
   push:
     branches: [main]
@@ -15,53 +15,18 @@ permissions:
   contents: read
 
 jobs:
-  draft:
+  queue:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      BEFORE: ${{ github.event.before || inputs.before }}
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Compare the OS and changed application pins
-        id: changes
+      - name: Record the request for the private worker
+        env:
+          BEFORE: ${{ github.event.before || inputs.before }}
         run: |
-          python3 -I packages/ai-notes.py --collect "$BEFORE" > "$RUNNER_TEMP/changes.json"
-          if test -s "$RUNNER_TEMP/changes.json"; then
-            echo 'found=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'No user-facing changes to summarize.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Cache the public model
-        if: steps.changes.outputs.found == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/model.gguf
-          key: qwen3.5-4b-q4-k-m-00fe7986ff5f6b46
-      - name: Verify the model and CPU runtime
-        if: steps.changes.outputs.found == 'true'
-        working-directory: ${{ runner.temp }}
-        run: |
-          if ! test -f model.gguf; then
-            curl -fsSL --retry 2 --max-time 480 -o model.gguf \
-              https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf
-          fi
-          echo '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4  model.gguf' | sha256sum -c -
-          curl -fsSL --retry 2 --max-time 90 -o llama.tar.gz \
-            https://github.com/ggml-org/llama.cpp/releases/download/b13842/llama-b13842-bin-ubuntu-x64.tar.gz
-          echo '77d2cc20229571c4cbd219449eff19c3e3cd19bb414bff5e78327c066fbe22f4  llama.tar.gz' | sha256sum -c -
-          tar xzf llama.tar.gz
-      - name: Draft and validate on the runner
-        if: steps.changes.outputs.found == 'true'
-        run: |
-          python3 -I packages/ai-notes.py --generate "$RUNNER_TEMP/llama-b13842/llama-completion" \
-            "$RUNNER_TEMP/model.gguf" < "$RUNNER_TEMP/changes.json" >> "$GITHUB_STEP_SUMMARY"
-          python3 -I packages/notes.py >> "$GITHUB_STEP_SUMMARY"
-      - name: Offer the offline draft if generation failed
-        if: failure()
-        run: |
-          echo 'AI draft unavailable. The suggestions below are unedited OS commit subjects.' >> "$GITHUB_STEP_SUMMARY"
-          python3 -I packages/notes.py --before "$BEFORE" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo 'The homelab drafts notes after Source passes. Allow five minutes for pickup.'
+            echo
+            echo "Read the private result with \`./builder/notes $GITHUB_RUN_ID\` from your checkout."
+          } >> "$GITHUB_STEP_SUMMARY"

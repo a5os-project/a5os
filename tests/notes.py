@@ -1,4 +1,5 @@
 """Release notes from a push draft to the signed package index."""
+import io
 import json
 import os
 from pathlib import Path
@@ -97,24 +98,121 @@ class Draft(unittest.TestCase):
         self.assertNotIn('<|', text)
         self.assertLess(len(text), 21000)
 
-    @patch('subprocess.check_output')
-    def test_validate_inference_and_escape_the_summary(self, complete):
-        def generate(raw):
-            complete.return_value = raw
-            return ai['generate']({'a5os': {'changes': ['Update Files']}}, 'runtime', 'model')
+    @patch('http.client.HTTPConnection')
+    def test_validate_inference(self, connect):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / 'key').write_text('fixture')
+            with patch.dict(os.environ, CREDENTIALS_DIRECTORY=temp, A5OS_NOTES_MODEL='test'):
+                self.check_response(connect)
 
-        expected = {'highlights': ['Files & <details>'], 'fixes': []}
-        self.assertEqual(generate(json.dumps(expected) + ' [end of text]'), expected)
-        self.assertIn('--offline', complete.call_args.args[0])
-        self.assertNotIn('--log-disable', complete.call_args.args[0])
-        with patch('builtins.print') as output:
-            ai['render'](expected)
-            self.assertIn('Files &amp; &lt;details&gt;', str(output.call_args_list))
+    def check_response(self, connect):
+        response = connect.return_value.getresponse.return_value
+        response.status = 200
+
+        def generate(raw, model='test'):
+            response.read.return_value = json.dumps(dict(
+                model=model, status='completed',
+                output=[dict(type='message', content=[dict(type='output_text', text=raw)])]))
+            return ai['generate']({'a5os': {'changes': ['Update Files']}})
+
+        expected = {'highlights': ['Files & folders'], 'fixes': []}
+        self.assertEqual(generate(json.dumps(expected)), expected)
+        connect.assert_called_with('127.0.0.1', 8317, timeout=150)
+        method, route, payload, headers = connect.return_value.request.call_args.args
+        self.assertEqual((method, route), ('POST', '/v1/responses'))
+        self.assertFalse(json.loads(payload)['store'])
+        self.assertNotIn('fixture', payload)
+        self.assertEqual(headers['Authorization'], 'Bearer fixture')
         self.assertIsNone(generate('{"highlights":[],"fixes":[]}'))
         for invalid in ('', 'not json', '[]', '{"highlights":["same"],"fixes":["same"]}',
                         json.dumps(dict(expected, extra='unknown')), json.dumps(dict(expected, fixes=['x' * 181]))):
             with self.assertRaises(ValueError):
                 generate(invalid)
+        with self.assertRaises(ValueError):
+            generate(json.dumps(expected), 'other')
+        response.status = 429
+        with self.assertRaisesRegex(ValueError, '429'):
+            generate(json.dumps(expected))
+
+
+class Worker(unittest.TestCase):
+    def setUp(self):
+        self.worker = runpy.run_path('builder/notes-worker')
+        self.env = self.worker['process'].__globals__
+        self.run = dict(id=14, run_number=4, head_repository={'full_name': 'a5os-project/a5os'},
+                        head_branch='main', status='completed', conclusion='success',
+                        event='push', head_sha='b' * 40, display_title='Draft from ' + 'a' * 40)
+
+    def test_only_successful_main_requests_and_matching_source(self):
+        request = self.worker['request']
+        self.assertEqual(request(self.run)['before'], 'a' * 40)
+        self.assertTrue(request(dict(self.run, event='workflow_dispatch')))
+        for key, value in dict(head_repository=None, head_branch='testing', status='queued',
+                               conclusion='failure', event='pull_request', head_sha='-',
+                               display_title='Draft from --all').items():
+            self.assertIsNone(request(dict(self.run, **{key: value})))
+        with patch.dict(self.env, runs=Mock(return_value=[self.run])):
+            self.assertTrue(self.worker['source_passed']('b' * 40))
+            self.assertFalse(self.worker['source_passed']('c' * 40))
+
+    def test_create_bare_cache_and_compare_queued_commits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / 'upstream'
+            repo.mkdir()
+            ai['git'](repo, 'init', '-q')
+            pins = {name: {'commit': 'a' * 40} for name in ai['PROJECTS']}
+            (repo / 'components.lock').write_text(json.dumps(pins))
+            before = commit(repo, 'Start')
+            (repo / 'feature.rs').write_text('settings')
+            head = commit(repo, 'Add a Settings option')
+            (repo / 'README.md').write_text('Documentation')
+            last = commit(repo, 'Document this option')
+            env = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': f'url.{repo.as_uri()}.insteadOf',
+                   'GIT_CONFIG_VALUE_0': 'https://github.com/a5os-project/a5os.git'}
+            result = dict(highlights=['New setting'], fixes=[])
+            generate = Mock(return_value=result)
+            with patch.dict(os.environ, env), patch.dict(self.worker['ai'], generate=generate):
+                cache = root / 'cache.git'
+                draft = self.worker['draft'](cache, before, head)
+                self.assertEqual(draft, dict(notes=result, ranges={'a5os': f'{before}..{head}'}))
+                self.assertIsNone(self.worker['draft'](cache, head, last)['notes'])
+                generate.assert_called_once()
+                self.assertFalse((cache / 'feature.rs').exists())
+
+    def test_queue_retry_and_deduplication(self):
+        jobs = [dict(self.run, id=15, run_number=5, head_sha='c' * 40), self.run]
+        result = dict(notes={'highlights': ['Settings'], 'fixes': []}, ranges={})
+        draft = Mock(side_effect=[OSError('private'), result, dict(notes=None, ranges={})])
+        with tempfile.TemporaryDirectory() as temp, patch.dict(
+                self.env, runs=Mock(return_value=jobs), source_passed=Mock(return_value=True), draft=draft):
+            state = Path(temp)
+            self.worker['discover'](state)
+            self.worker['discover'](state)
+            with patch('sys.stderr', new_callable=io.StringIO) as errors:
+                self.assertTrue(self.worker['process'](state))
+                self.assertNotIn('private', errors.getvalue())
+            self.assertEqual(len(list(state.glob('*/result.json'))), 1)
+            self.assertEqual(json.loads((state / 'latest.json').read_text())['notes'], result['notes'])
+            self.assertFalse(self.worker['process'](state))
+            self.assertEqual(draft.call_count, 2)
+            next(state.glob('*/retry')).unlink()
+            self.assertFalse(self.worker['process'](state))
+            self.worker['discover'](state)
+            self.assertFalse(self.worker['process'](state))
+            self.assertEqual(draft.call_count, 3)
+            self.assertEqual(len(list(state.glob('*/result.json'))), 2)
+            self.assertEqual(json.loads((state / 'latest.json').read_text())['notes'], result['notes'])
+
+    def test_read_only_request_by_number(self):
+        read = runpy.run_path('builder/notes')['read']
+        with patch('subprocess.check_output') as command:
+            with self.assertRaises(ValueError):
+                read('../other')
+            command.assert_not_called()
+            command.side_effect = ['builder', '{"run":14,"notes":null}']
+            self.assertIsNone(read('14')['notes'])
+            self.assertEqual(command.call_args.args[0][-1], 'cat /var/lib/a5os-notes/14/result.json')
 
 
 class Notes(unittest.TestCase):

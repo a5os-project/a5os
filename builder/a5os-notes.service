@@ -1,0 +1,29 @@
+[Unit]
+Description=Draft private A5OS release notes through a5proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=a5os-notes
+StateDirectoryMode=0700
+LoadCredential=key:/etc/a5proxy-watch.key
+Environment=A5OS_NOTES_MODEL=gpt-6.3-astra
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/python3 -I /usr/local/lib/a5os-notes/builder/notes-worker
+TimeoutStartSec=20min
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=1G
+CPUQuota=100%
+Nice=15

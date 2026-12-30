@@ -76,3 +76,43 @@ certificate, both signatures, expiry, indexes and every package. The
 every pool. Only then does the archive go online, in one step. A failed check
 leaves the current copy in place. The release machine must still
 [renew metadata](../docs/updates.md#expiry-and-recovery) before it expires.
+
+## Private release notes
+
+The [worker](notes-worker) runs separately from package builds. The
+[workflow](../.github/workflows/release-notes.yml) puts the push boundary
+in its run title. Every five minutes the worker reads the public Actions
+API, saves each successful main request by run ID and checks **Source** for
+the exact head. It processes up to three requests per pass. It uses a bare
+Git cache and runs only the installed collector. It never checks out or
+executes pushed code. No runner, inbound endpoint, GitHub token or signing
+key is needed on the homelab.
+
+Use a Linux host with Python 3.12 or newer, Git, systemd and a5proxy on
+loopback port 8317. The service uses the local inference key provisioned for
+the a5proxy monitor. Set `LoadCredential=key:/path/to/client-key` in the
+unit for a different root-only credential. Choose a model that supports
+structured Responses requests with `A5OS_NOTES_MODEL`. Install from reviewed
+sources as the host administrator. Repeat after changing the worker or its
+dependencies.
+
+```sh
+for file in packages/ai-notes.py packages/components.py packages/notes.py builder/notes-worker; do
+    install -D -m644 "$file" "/usr/local/lib/a5os-notes/$file"
+done
+install -m644 builder/a5os-notes.service builder/a5os-notes.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now a5os-notes.timer
+systemctl start a5os-notes.service
+```
+
+Read drafts with [builder/notes](notes) using the SSH destination above.
+The SSH account needs access to the private state directory
+`/var/lib/a5os-notes`. Each run keeps its request and validated result.
+The latest nonempty draft remains available after maintenance pushes.
+If a draft is missing, check Source and
+`journalctl -u a5os-notes.service`. Requests waiting for Source are checked
+again next pass, then hourly. Failed model and Git requests retry after
+15 minutes. A new manual run can replay an older range. Disable processing
+with `systemctl disable --now a5os-notes.timer`. Reviewed notes and package
+builds continue independently.

@@ -1,0 +1,124 @@
+#!/usr/bin/python3 -I
+"""Queue private release notes for review from public main workflow runs."""
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+import time
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+ai = runpy.run_path(str(ROOT / 'packages/ai-notes.py'))
+REPO = 'a5os-project/a5os'
+STATE = Path('/var/lib/a5os-notes')
+URL = f'https://api.github.com/repos/{REPO}/actions/workflows/'
+
+
+def runs(workflow, query):
+    with urlopen(f'{URL}{workflow}.yml/runs?{query}', timeout=30) as response:
+        return json.load(response)['workflow_runs']
+
+
+def trusted(run):
+    return ((run.get('head_repository') or {}).get('full_name') == REPO
+            and run['head_branch'] == 'main' and run['status'] == 'completed'
+            and run['conclusion'] == 'success'
+            and bool(re.fullmatch('[a-f0-9]{40}', run['head_sha'])))
+
+
+def request(run):
+    if not trusted(run) or run['event'] not in ('push', 'workflow_dispatch'):
+        return None
+    match = re.fullmatch('Draft from ([a-f0-9]{40})', run['display_title'])
+    if match:
+        return dict(before=match[1], head=run['head_sha'], event=run['event'])
+
+
+def save(path, data):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    tmp.replace(path)
+
+
+def discover(state):
+    # Revisit the newest page for in-flight runs and reruns. Walk older pages
+    # after outages. Persist each boundary before advancing the scan position.
+    marker = state / 'cursor'
+    previous = int(marker.read_text()) if marker.exists() else 0
+    newest = previous
+    page = 1
+    while True:
+        batch = runs('release-notes', f'per_page=100&page={page}')
+        for run in batch:
+            number = int(run['run_number'])
+            newest = max(newest, number)
+            job = request(run)
+            if job:
+                folder = state / str(int(run['id']))
+                folder.mkdir(exist_ok=True)
+                if not (folder / 'request.json').exists():
+                    save(folder / 'request.json', job)
+        if len(batch) < 100 or min(r['run_number'] for r in batch) <= previous:
+            break
+        page += 1
+    save(marker, newest)
+
+
+def source_passed(head):
+    return any(trusted(run) and run['event'] == 'push' and run['head_sha'] == head
+               for run in runs('source', f'branch=main&event=push&head_sha={head}&per_page=100'))
+
+
+def draft(repo, before, head):
+    # Use a bare repository. Never check out a push or run its scripts.
+    git = ai['git']
+    repo.mkdir(exist_ok=True)
+    git(repo, 'init', '--bare', '-q')
+    git(repo, 'fetch', '-q', '--no-tags', f'https://github.com/{REPO}.git',
+        head, *([before] if before != '0' * 40 else []))
+    data = ai['collect'](before, repo, head)
+    result = ai['generate'](data) if data else None
+    return {'notes': result, 'ranges': {name: fields['range'] for name, fields in data.items()}}
+
+
+def process(state):
+    # Bound API use and let newer jobs through even if a model call fails.
+    failed = False
+    pending = [p for p in state.glob('*/request.json') if not (p.parent / 'result.json').exists()]
+    remaining = 3
+    for path in sorted(pending, key=lambda p: p.stat().st_mtime):
+        folder = path.parent
+        retry = folder / 'retry'
+        if retry.exists() and int(retry.read_text()) > time.time():
+            continue
+        if remaining == 0:
+            break
+        remaining -= 1
+        try:
+            job = json.loads(path.read_text())
+            if not source_passed(job['head']):
+                print(f'{folder.name} waiting for Source')
+                path.touch()
+                save(retry, int(time.time()) + (3600 if retry.exists() else 240))
+                continue
+            result = draft(state / 'repo.git', job['before'], job['head'])
+            record = dict(run=int(folder.name), **job, **result)
+            latest = state / 'latest.json'
+            if result['notes'] and (not latest.exists() or json.loads(latest.read_text())['run'] < record['run']):
+                save(latest, record)
+            save(folder / 'result.json', record)
+            retry.unlink(missing_ok=True)
+            print(f'{folder.name} ready')
+        except Exception as error:
+            # Keep credentials, request data and provider responses out of logs.
+            print(f'{folder.name} failed ({type(error).__name__})', file=sys.stderr)
+            path.touch()
+            save(retry, int(time.time()) + 900)
+            failed = True
+    return failed
+
+
+if __name__ == '__main__':
+    discover(STATE)
+    sys.exit(int(process(STATE)))
