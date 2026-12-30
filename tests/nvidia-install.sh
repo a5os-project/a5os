@@ -38,7 +38,7 @@ mapfile -t choice < <(/usr/bin/python3 -I /usr/share/a5os/nvidia.py plan)
 [[ ${choice[*]} == a5os-nvidia ]] || fail "The fixture card selected '${choice[*]}'"
 
 started=$SECONDS
-apt-get --no-install-recommends --yes install "${choice[@]}" 2>&1 | while IFS= read -r line; do echo "$SECONDS $line"; done >"$work/install.log" || { tail -30 "$work/install.log"; fail install; }
+apt-get --no-install-recommends --yes install "${choice[@]}" nvidia-driver-cuda nvidia-settings 2>&1 | while IFS= read -r line; do echo "$SECONDS $line"; done >"$work/install.log" || { tail -30 "$work/install.log"; fail install; }
 echo "Installed in $((SECONDS - started)) seconds without a network."
 if [[ -n ${TIMES-} ]]; then awk '{t=$1; if (NR>1 && t-last>2) print t-last "s before: " $0; last=t}' "$work/install.log"; fi
 grep -Fq "Using the A5OS module of NVIDIA $driver for Linux $kernel." /var/lib/dkms/nvidia/"$driver"/"$kernel"/x86_64/log/make.log ||
