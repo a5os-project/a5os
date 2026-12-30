@@ -15,6 +15,9 @@ mkdir -p "$extensions" /usr/share/gnome-shell/modes
 cp -R packages/a5os-desktop"$extensions"/shortcuts@a5os tests/shell/start@local "$extensions/"
 cp packages/a5os-desktop"$extensions"/overview@a5os/start.js "$extensions/start@local/"
 jq '.enabledExtensions = ["start@local", "shortcuts@a5os"]' packages/a5os-session/a5os.json >/usr/share/gnome-shell/modes/a5os.json
+# A private checkout has files that only its owner can read.
+chmod -R a+rX "$extensions" /usr/share/{a5os,applications,backgrounds,icons,themes,glib-2.0/schemas,gnome-shell/modes}
+install -Dm644 -t /usr/local/share/browser-test tests/browser.py lumen/tests/gnome/*.py
 install -m755 tests/flatpak-fixture /usr/bin/flatpak
 # Debian's desktop brings a browser. The A5OS image has none.
 grep -l '^Categories=.*WebBrowser' /usr/share/applications/*.desktop | grep -v org.chromium.Chromium | xargs -r rm --
@@ -25,8 +28,8 @@ if ! runuser -u mira -- env -i HOME=/tmp/session/home USER=mira PATH=/usr/bin:/b
     XDG_RUNTIME_DIR=/tmp/session/run XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=A5OS:GNOME \
     XDG_DATA_DIRS=/usr/share/a5os:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share \
     A5OS_FIXTURE_LOG=/tmp/session/opened GSETTINGS_BACKEND=keyfile LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
-    WAYLAND_DISPLAY=lumen-test PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lumen/tests/gnome" \
-    timeout 90 dbus-run-session -- bash -eu >/tmp/session/log 2>&1 <<'SESSION'
+    WAYLAND_DISPLAY=lumen-test PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/usr/local/share/browser-test \
+    timeout 90 env --chdir=/ dbus-run-session -- bash -eu >/tmp/session/log 2>&1 <<'SESSION'
 # No access to the container's system services from Shell.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 dbus-update-activation-environment --all
@@ -34,7 +37,7 @@ gnome-shell --mode=a5os --unsafe-mode --headless --no-x11 --virtual-monitor 1280
 shell=$!
 trap 'kill "$shell" 2>/dev/null || true; wait "$shell" || true' EXIT
 gdbus wait --session --timeout 20 org.gnome.Shell
-/usr/bin/python3 tests/browser.py
+/usr/bin/python3 /usr/local/share/browser-test/browser.py
 SESSION
 then
     grep -v 'GLib-GIO\|libEGL' /tmp/session/log | tail -40 >&2
