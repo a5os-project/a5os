@@ -5,6 +5,8 @@
 if [ "${XDG_SESSION_DESKTOP-}" = a5os ]; then
   case ":${XDG_DATA_DIRS-}:" in
     *:/usr/share/a5os:*) ;;
-    *) export XDG_DATA_DIRS="/usr/share/a5os:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ;;
+    *)
+      export XDG_DATA_DIRS="/usr/share/a5os:${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/a5os-frames:}${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      ;;
   esac
 fi

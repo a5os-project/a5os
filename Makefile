@@ -12,6 +12,7 @@ sources:
 	./packages/components.py
 
 quick: sources
+	/usr/bin/python3 -I tests/frames.py
 	/usr/bin/python3 -I tests/cursors.py
 	/usr/bin/python3 -I tests/updates.py
 	/usr/bin/python3 -I tests/release-packages.py
