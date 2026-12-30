@@ -304,6 +304,12 @@ Leave internal artwork filenames alone unless all references move together.
   session mode and stays. Xwayland must outlive Shell, or Mutter waits for its
   answer forever. After changes to the Shell unit run
   `tests/session-stop.sh`, `tests/shell/restore.sh` and `tests/session-stop-vm.py`.
+- A service with `DefaultDependencies=no` needs `Conflicts=shutdown.target` and
+  `Before=shutdown.target`. Otherwise nothing stops it, and `systemd-shutdown`
+  waits 90 seconds if it hangs. Debian's `brltty.service` lacks both, so A5OS adds
+  [them with a limit](packages/a5os-desktop/usr/lib/systemd/system/brltty.service.d/50-a5os-stop.conf).
+  Keep the global stop timeout. After such changes run `tests/shutdown.sh` and
+  `tests/restart-vm.py`, which also fails when anything new runs until the end.
 - Match the [documented Omarchy shortcuts](docs/shortcuts.md) where GNOME
   has corresponding actions. Super+Ctrl+L locks, Super+L changes layouts
   and Super+Ctrl+Escape releases inhibited shortcuts. Keep Super+Space in
