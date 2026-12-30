@@ -36,7 +36,8 @@ bash tests/dracut-nvidia.sh
 shellcheck -s sh $helpers/grub.cfg
 shellcheck -s bash $helpers/terminal/bashrc tests/debian/{target,guest}-setup
 desktop-file-validate $helpers/applications/*.desktop $desktop/usr/share/applications/*.desktop
-if grep -rIilE 'ubuntu|canonical|\bsnap(d|craft)?\b|yaru' packages/a5os-session desktop/session \
+# A snap preview describes window placement in the tiling schema.
+if grep -rIilP 'ubuntu|canonical|\bsnap(d|craft)?\b(?! previews\b)|yaru' packages/a5os-session desktop/session \
     $desktop/{control.in,postinst,prerm,postrm,triggers} $helpers/{browser,terminal,dock,identity,user-dirs}.py \
     $desktop/usr/share/{applications,glib-2.0}; then
     echo 'Unexpected Ubuntu references' >&2
