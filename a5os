@@ -143,6 +143,7 @@ build_desktop() {
   sed -e "s/@VERSION@/$version/g" -e "s/@FLOW_VERSION@/${upstream[flow-torrent]}/g" \
     -e "s/@SCULTA_VERSION@/${upstream[a5os-sculta]}/g" "$input/control.in" > "$tree/DEBIAN/control"
   cp -R "$input/usr" "$input/etc" "$tree/"
+  /usr/bin/python3 -I "$src/packages/notes.py" --stage "$tree"
   # Administrators can edit these files, and package updates keep their version.
   (cd "$tree" && find etc -type f | LC_ALL=C sort | sed 's|^|/|') > "$tree/DEBIAN/conffiles"
   local identity="$tree/usr/share/a5os/os-release"

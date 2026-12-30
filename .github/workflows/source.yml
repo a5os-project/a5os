@@ -23,6 +23,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       # The checks refuse root, as every build does.
       - run: useradd --create-home checker && chown -R checker "$GITHUB_WORKSPACE"
+      - name: Generate release notes for this push
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: runuser -u checker -- python3 -I packages/notes.py --before "$BEFORE" >> "$GITHUB_STEP_SUMMARY"
       - run: runuser -u checker -- env HOME=/home/checker bash tests/source.sh

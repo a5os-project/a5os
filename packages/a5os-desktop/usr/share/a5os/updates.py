@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -367,6 +368,45 @@ def available(channel):
             apt_pkg.config.set(key, value)
 
 
+def build_number(version):
+    match = re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:~[a-z0-9.]+)?\+debian14\.([0-9]+(?:\.[0-9]+)*)', version)
+    return match[1] if match else None
+
+
+def review(cache, packages):
+    """Match the actual PackageKit selection. Never estimate from a partial list."""
+    result = {}
+    total = 0
+    complete = True
+    for name, version, arch in packages:
+        key = name if arch == 'all' else f'{name}:{arch}'
+        candidate = cache[key].candidate if key in cache else None
+        if not candidate or candidate.version != version or candidate.architecture not in (arch, 'all'):
+            complete = False
+            continue
+        if not candidate.size:
+            complete = False
+        total += candidate.size
+        if name != 'a5os-desktop' or not build_number(version):
+            continue
+        # python-apt reads the first record when several archives offer this version.
+        origin = next(iter(candidate.origins), None)
+        if not (origin and origin.trusted and origin.origin == 'A5OS' and origin.site == 'apt.a5os.dev'
+                and origin.archive in ('forky-stable', 'forky-testing')):
+            continue
+        raw = candidate.record.get('X-A5OS-Notes', '')
+        if raw and len(raw) <= 8192:
+            try:
+                notes = json.loads(raw)
+                if isinstance(notes, dict) and notes.get('version') == version:
+                    result['notes'] = notes
+            except ValueError:
+                pass
+    if complete and total:
+        result['bytes'] = total
+    return result
+
+
 def debian_updates():
     """Return pending security fixes, other Debian updates and whether this is testing."""
     import apt
@@ -416,11 +456,14 @@ def notify_updates(state, choice):
     ours = available(channel) if channel in CHANNELS else []
     kept = kept_back() if ours else []
     security, other, testing = debian_updates()
+    build = next((build_number(p.split('=', 1)[1]) for p in ours if p.startswith('a5os-desktop=')), None)
     failed = failing('interrupted') or (ours and failing('a5os-install')) or (security and failing('security-install'))
     if failed:
         title = 'Updates could not be installed'
     elif kept:
         title = 'Updates need your review'
+    elif build:
+        title = f'A5OS Horizon · Build {build} available'
     else:
         title = 'Updates available'
     lines = []
@@ -430,7 +473,7 @@ def notify_updates(state, choice):
     if kept:
         names = ', '.join(package.split('=')[0] for package in kept)
         lines.append(f'Not installed automatically because they change other packages: {names}.')
-    elif ours:
+    elif ours and (not build or failed):
         lines.append(f"{count(len(ours), 'A5OS update')}.")
     if other:
         lines.append(f"{count(len(other), 'Debian update')}." + (
@@ -473,6 +516,13 @@ def notify():
 
 
 def main(args):
+    if args == ['review'] and os.geteuid() != 0:
+        import apt
+
+        packages = json.loads(sys.stdin.buffer.read(1024 * 1024))
+        with apt.Cache(memonly=True) as cache:
+            print(json.dumps(review(cache, packages)))
+        return
     if args == ['status']:
         print(status())
         # Settings reads the first line. Report what the last run left behind.
