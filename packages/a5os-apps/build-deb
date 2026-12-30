@@ -25,6 +25,11 @@ for name in Settings Preview Editor Player Calculator Disks Monitor; do
   install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
   grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
 done
+# Older app source pins predate the shared custom accent provider.
+if [[ -d appearance ]]; then
+  install -Dm644 appearance/org.a5os.appearance.gschema.xml -t "$share/glib-2.0/schemas/"
+  glib-compile-schemas --strict --dry-run "$share/glib-2.0/schemas/"
+fi
 install -Dm644 settings/data/org.a5os.Wallpaper.desktop -t "$share/applications/"
 units="$pkg/usr/lib/systemd/user"
 install -Dm644 settings/data/a5os-wallpaper.service -t "$units/"

@@ -580,7 +580,7 @@ still take precedence. Apps can supply their own fonts and rendering.
 
 In A5OS apps, the focused window casts a slightly deeper shadow. Context menus align shortcut hints along the edge, and dialogs use the same spacing and rounded buttons. The desktop still handles permission requests and file access.
 
-**Settings → About** shows the split A5 mark and **A5OS Horizon**. **Settings → Dock** controls dock hiding, icon size and position. All four edges are available. The desktop hides Debian's wallpaper catalogs and keeps the images.
+**Settings → About** shows the computer model, A5OS release and hardware details. **Settings → Dock** previews all four positions, icon size and opacity. You can also adjust hiding, slide timing and app badges. The desktop hides Debian's wallpaper catalogs and keeps the images.
 
 The login session is **A5OS**. Standard local console prompts show **A5OS Horizon**. The system identifies as `a5os` in `/etc/os-release`, with `ID_LIKE=debian` and the Debian code name, so tools that support Debian derivatives keep working. Package sources and the package vendor stay Debian's.
 
@@ -590,7 +590,9 @@ kernel updates reuse the same defaults. Custom distributor names take precedence
 The signed boot files stay under `EFI/debian`, the only directory in which
 Debian's signed GRUB looks for its configuration.
 
-In **Settings → Displays**, adjust resolution, refresh rate and scaling. For extended desktops, choose a primary display and arrange the screens side by side or stacked. Confirm the layout before the countdown ends or the previous layout returns. Mirrored layouts are read-only.
+In **Settings → Displays**, adjust resolution, refresh rate and scaling. Drag the screens to arrange them, choose a primary display or mirror compatible monitors. Confirm the layout before the countdown ends or the previous layout returns. The **Color** tab manages ICC profiles. Find print queues under **Hardware → Printers**.
+
+In **Settings → Appearance**, choose the multicolor swatch to preview a custom accent. Settings, Calculator, Editor, Disks, Player, Preview and System Monitor use your custom color. Shell and other apps that use the GNOME palette follow the closest preset.
 
 [A5OS Dock](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
 
