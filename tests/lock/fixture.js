@@ -167,6 +167,15 @@ async function checkRequests(shield) {
         // Shell must hold off sleep again while nothing is locked.
         await until(() => logind('State')[1], `${what}: nothing delays sleep`);
     };
+    await until(() => Extension.lookupByUUID('screensaver@a5os')?.enabled &&
+        Main.actionMode === Shell.ActionMode.NORMAL && !shield.activationTime, 'Desktop did not return');
+    const saver = Extension.lookupByUUID('screensaver@a5os');
+    saver._show(false);
+    await until(() => saver._root?.mapped, 'Screensaver did not start before lock');
+    shield.lock(true);
+    await until(() => covered() && !saver._root, 'Screensaver blocked lock');
+    await finish('screensaver');
+    print('LOCK REQUEST animated screensaver yielded to the shield');
     const requests = {
         'lock-session': () => send('Lock', true),
         'suspend': () => send('PrepareForSleep', true),
@@ -338,7 +347,9 @@ async function run() {
         check(prompt._passwordEntry.style.includes('border-color'), 'A failed attempt is not marked');
         prompt.cancel();
         check(!prompt._passwordEntry.style.includes('border-color'), 'Cancelling kept the mark of an error');
-        await delay(400);
+        // The failure animation may still be moving the field after cancel.
+        await until(() => !prompt._entryArea.get_transition('translation-x') &&
+            prompt._entryArea.translation_x === 0, 'Password field did not settle');
         checkForm();
         dialog.popModal();
         Main.sessionMode.popMode('unlock-dialog');

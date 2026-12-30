@@ -72,6 +72,7 @@ windows: sources
 	bash tests/osd/check.sh
 	bash tests/power/prompts.sh
 	bash tests/power/session.sh
+	bash tests/screensaver/check.sh
 	bash tests/lock/preview.sh
 	bash tests/lock/preview.sh --desktop
 

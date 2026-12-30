@@ -1,0 +1,8 @@
+{
+  "uuid": "screensaver@a5os",
+  "name": "A5OS Screensavers",
+  "description": "Play animated A5 scenes before the screen blanks or from the Power menu.",
+  "settings-schema": "org.a5os.screensaver",
+  "shell-version": ["51"],
+  "version": 1
+}

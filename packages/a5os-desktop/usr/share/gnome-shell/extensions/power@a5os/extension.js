@@ -110,6 +110,22 @@ function buildMenu(dialog, actions) {
         });
     }
 
+    const saver = Extension.lookupByUUID('screensaver@a5os');
+    if (saver?.enabled) {
+        const choose = dialog.addButton({
+            label: 'Screensavers', key: Clutter.KEY_s,
+            action: () => {
+                if (pending)
+                    return;
+                dialog.close();
+                saver.choose();
+            },
+        });
+        // Keep the arrow sequence for power actions stable. The footer
+        // shortcut is available with S, Tab or a click.
+        row.connectObject('notify::visible', () => choose.visible = row.visible, dialog);
+    }
+
     // Measure with the current font and scale before choosing a single row.
     const monitor = Main.layoutManager.currentMonitor;
     const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
@@ -143,7 +159,8 @@ function buildMenu(dialog, actions) {
             return Clutter.EVENT_PROPAGATE;
         const choices = buttons.filter(b => b.mapped && b.can_focus);
         const index = choices.indexOf(global.stage.key_focus);
-        choices[(index + delta + choices.length) % choices.length].grab_key_focus();
+        const next = index < 0 ? cancel : choices[(index + delta + choices.length) % choices.length];
+        next.grab_key_focus();
         return Clutter.EVENT_STOP;
     });
     dialog.add_action_full('power-navigation', Clutter.EventPhase.CAPTURE, keys);

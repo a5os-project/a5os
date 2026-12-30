@@ -112,6 +112,7 @@ a different window. Pinned windows stay out of the scratchpad.
 | Ctrl+F9 | Open clipboard history in Control Center |
 | Super+M | Show floating notifications |
 | Super+Escape | Open [Power](../tests/power/README.md) with Cancel focused |
+| S in Power | Open [Screensavers](../artwork/previews/screensavers.png). Choose with ← and →, press Enter to start, then move the pointer or press a key to dismiss. |
 | Print Screen | Open a5snap |
 | Super+Mute | Switch audio outputs |
 | Alt+Brightness or Alt+Volume | Adjust brightness by one percentage point or volume by two |
