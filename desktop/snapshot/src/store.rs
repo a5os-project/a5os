@@ -296,11 +296,20 @@ impl Disk {
                 continue;
             }
             let _ = self.flush();
+            // This ends as soon as Btrfs has cleaned up.
+            let limit = (patience / 5).as_secs().min(60).to_string();
+            let words = [&limit, "btrfs", "subvolume", "sync"].map(OsStr::new);
             let _ = self.unlocked(|| {
-                let next = Instant::now() + patience / 5;
-                while self.short(needed) && Instant::now() < next.min(end) {
-                    std::thread::sleep(Duration::from_millis(200));
-                }
+                run(
+                    "timeout",
+                    &[
+                        words[0],
+                        words[1],
+                        words[2],
+                        words[3],
+                        self.top().as_os_str(),
+                    ],
+                )
             });
         }
     }

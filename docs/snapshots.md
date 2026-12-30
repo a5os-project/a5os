@@ -167,4 +167,5 @@ tests/snapshot/run back:encrypted   # one check with one layout
 It needs KVM, QEMU, OVMF and rootless Podman. A small Debian guest starts through
 Debian's signed GRUB with Secure Boot, with and without encryption. `loops` stops the
 program at each of its system calls, and `power` cuts the power while a slow disk goes
-back. `make sources` has to run first. `tests/snapshot/desktop.py` repeats the main path with an installed A5OS.
+back. `make sources` has to run first. `tests/snapshot/desktop.py`
+repeats the main path on an A5OS that its installer put on a virtual disk.
