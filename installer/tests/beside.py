@@ -265,7 +265,7 @@ class NextVM(VM):
     extra = ('-fw_cfg', 'name=opt/a5os/next,string=1')
 
 
-def enter_alone(work, disk, args, finished):
+def enter_alone(work, disk, args, reached):
     """What someone sees who starts setup again after a power cut and only presses Enter."""
     with VM(work, disk, iso=args.iso, mem=4096) as vm:
         vm.wait('choose a disk', timeout=60, name='again-disk')
@@ -276,6 +276,9 @@ def enter_alone(work, disk, args, finished):
             vm.type('\n')
             vm.wait('keep everything and go back', timeout=15, name='again-held')
             text = ' '.join(vm.text().lower().split())
+            # Setup takes its mark away once everything is on the disk, a moment before
+            # it reports the end. A cut in between leaves a complete system.
+            finished = reached == 'complete' or reached == 'sync' and 'already on this disk' in text
             wanted = ('already on this disk',) if finished else ('was interrupted', 'delete the partitions named', 'folder efi/debian')
             missing = [needle for needle in wanted if needle not in text]
             if missing:
@@ -293,7 +296,7 @@ def enter_alone(work, disk, args, finished):
 
 def power_cuts(args, base, output):
     before = snapshot(args, base / 'disk', base)
-    for phase, delay in (('partition', 0), ('copy', 2), ('configure', 0), ('boot', 0), ('boot', 1.2), ('account', 0), ('sync', .2)):
+    for phase, delay in (('partition', 0), ('copy', 2), ('configure', 0), ('boot', 0), ('boot', 1.2), ('account', 0), ('sync', 0), ('sync', .1), ('sync', .2)):
         name = f'cut-{phase}-{delay}'
         work = output / name
         disk = base / f'{name}.qcow2'
@@ -316,8 +319,17 @@ def power_cuts(args, base, output):
         after['files'] = {k: v for k, v in after['files'].items() if not k.startswith('./EFI/debian/')}
         compare(before, after, False)
         order, entries = start_neighbour(work, disk, True, 'neighbour')
-        shown = enter_alone(work, disk, args, reached == 'complete')
+        shown = enter_alone(work, disk, args, reached)
         compare(before, snapshot(args, disk, base) | {'files': after['files']}, False)
+        if 'finished' in shown:
+            # Whatever setup calls finished has to start. A firmware entry can be missing.
+            with NextVM(work, disk, mem=4096) as vm:
+                vm.wait('sign in as', timeout=120, name='finished-sign-in')
+                time.sleep(1)
+                vm.type('sign-in-word\n')
+                vm.wait('welcome', timeout=90, name='finished-welcome')
+                vm.shut_down()
+            shown += ', and that starts and signs in'
         print(f'power cut in {reached}: nothing old changed and the neighbour starts. Enter alone: {shown}', flush=True)
         disk.unlink()
 

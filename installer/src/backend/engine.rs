@@ -862,23 +862,23 @@ impl Engine {
         for filesystem in filesystems {
             rustix::fs::syncfs(filesystem).context("Failed to sync the installed system")?;
         }
+        // Everything is on the disk now. Add the firmware's entry before the mark of an
+        // unfinished installation goes. After a power cut in between, setup offers to
+        // clean up. The other way round it would send people to a startup menu that
+        // does not list the new system.
+        let mut entry = None;
+        if let Place::Beside { first, .. } = place {
+            // From here nothing may take the new system back.
+            self.joined = None;
+            match self.add_entry(&disk.path, &parts.efi, *first) {
+                Ok(name) => entry = Some(name),
+                Err(error) => writeln!(&self.log, "Firmware entry: {error:#}")?,
+            }
+        }
         self.finished()?;
         self.unmount()?;
-        let Place::Beside { first, .. } = place else {
-            return Ok(Outcome {
-                entry: None,
-                code,
-                old_data: self.old_data,
-            });
-        };
-        // The new system is complete. From here nothing may take it back.
-        self.joined = None;
-        let added = self.add_entry(&disk.path, &parts.efi, *first);
-        if let Err(error) = &added {
-            writeln!(&self.log, "Firmware entry: {error:#}")?;
-        }
         Ok(Outcome {
-            entry: added.ok(),
+            entry,
             code,
             old_data: self.old_data,
         })
