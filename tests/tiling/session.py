@@ -1,8 +1,10 @@
 """Drive real GTK clients through Mutter in a private Wayland session."""
 import json
 import os
+from pathlib import Path
 import time
 import gi
+from PIL import Image
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk
 from keys import Keys
@@ -36,6 +38,26 @@ def state():
 def capture(label):
     settle()
     call('Capture', GLib.Variant('(s)', (label,)))
+
+
+def check_border(title, contrast=False):
+    s = state()
+    assert s['focus'] == title, s
+    bounds = [s['windows'][title][key] for key in ('x', 'y', 'width', 'height')]
+    assert s['borders'] == [dict(title=title, rect=bounds, reactive=False, contrast=contrast)], s
+
+
+def border_color(title, label):
+    capture(label)
+    x, y, width, height = rect(title)
+    with Image.open(Path.home() / f'tiling-{label}.png') as image:
+        # Sample inwards from every edge, away from rounded corners.
+        color = image.getpixel((x, y + height // 2))
+        for i in range(3):
+            for point in [(x + i, y + height // 2), (x + width - 1 - i, y + height // 2),
+                          (x + width // 2, y + i), (x + width // 2, y + height - 1 - i)]:
+                assert (image.getpixel(point) == color) == (i < 2), (label, point, color)
+        return color
 
 
 def chord(key, shift=False):
@@ -96,6 +118,7 @@ def resize(title, cancel):
     motion(keys, -80, 0)
     settle()
     assert rect(title)[2] == width - 80 and state()['preview'] is None, state()
+    check_border(title)
     if cancel:
         keys.tap(keys.ESC)
         settle()
@@ -125,11 +148,36 @@ def run():
     packing = window(left, 'On deck\n\n☑   Windproof jacket\n☑   Map and compass\n'
                            '☐   Binoculars\n☐   Camera and batteries\n☐   Thermos')
     original = rect(left)
+    check_border(left)
+    packing.maximize()
+    settle()
+    assert packing.is_maximized()
+    check_border(left)
+    packing.fullscreen()
+    settle()
+    assert packing.is_fullscreen() and not state()['borders'], state()
+    packing.unfullscreen()
+    settle()
+    check_border(left)
+    packing.unmaximize()
+    settle()
+    assert rect(left) == original, state()
+    check_border(left)
+    print('Tiling focus border followed floating, maximized and fullscreen transitions.')
     panel = state()['area'][0]['y']
     half = (12, panel + 12, 702, 900 - panel - 24)
     chord('j')
     assert rect(left) == half and rect(right)[0] == 726, state()
-    capture('early')
+    check_border(left)
+    interface = Gio.Settings.new('org.gnome.desktop.interface')
+    assert interface.set_string('accent-color', 'blue')
+    Gio.Settings.sync()
+    blue = border_color(left, 'blue')
+    assert interface.set_string('accent-color', 'orange')
+    Gio.Settings.sync()
+    orange = border_color(left, 'early')
+    assert blue[2] > blue[0] and orange[0] > orange[2], (blue, orange)
+    print('Tiling painted two pixels on all four edges and updated the live accent.')
     # A minimized window stays tracked, but no longer shares a live divider.
     neighbor = rect(right)
     notes.minimize()
@@ -144,7 +192,8 @@ def run():
     assert rect(left) == half and rect(right) == neighbor, state()
     print('Tiling left a minimized neighbor untouched during divider resize.')
     chord(0xff53)  # Right
-    assert state()['focus'] == right, state()
+    check_border(right)
+    capture('focus-right')
     chord(0xff51, True)  # Shift+Left
     assert rect(right) == half and state()['focus'] == right, state()
     chord(0xff53, True)
@@ -167,6 +216,7 @@ def run():
     print('Tiling split, directional focus, swap and 100 px divider moves passed.')
     chord(0xff08, True)
     assert rect(left) == (0, panel, 720, 900 - panel), state()
+    check_border(left)
     chord(0xff08, True)
     settings = Gio.Settings.new('org.a5os.tiling')
     assert settings.set_int('gap-size', 24)
@@ -226,8 +276,9 @@ def run():
     drag(right, 2718, 798)
     drop()
     assert rect(right) == (2086, 406, 622, 382), state()
+    check_border(right)
     chord(0xff51)
-    assert state()['focus'] == left, state()
+    check_border(left)
     chord(0xff53, True)
     assert rect(left) == (2086, 406, 622, 382), state()
     chord(0xff51, True)
@@ -270,6 +321,7 @@ def run():
     Gio.Settings.sync()
     settle(.4)
     assert state()['contrast'] and state()['outline'] == outline, state()
+    check_border(third, contrast=True)
     capture('contrast')
     a11y.reset('high-contrast')
     Gio.Settings.sync()
@@ -296,11 +348,13 @@ def run():
     settle(.4)
     previous = rect(third)
     assert previous[2:] == original[2:], state()
+    assert not state()['borders'], state()
     chord('t')
     assert rect(third) == previous, state()
     shell.reset('disabled-extensions')
     Gio.Settings.sync()
     settle(.4)
+    check_border(third)
     chord('j')
     assert rect(third) == half, state()
     print('Tiling layouts, corner and extension disable/re-enable passed.')
@@ -334,7 +388,12 @@ def run():
     settle()
     chord(0xff08, True)
     assert third not in state()['windows'], state()
+    check_border(state()['focus'])
     print('Tiling handled closing a tracked client and changing the gaps.')
+    packing.close()
+    notes.close()
+    settle()
+    assert not state()['borders'], state()
 
 
 try:

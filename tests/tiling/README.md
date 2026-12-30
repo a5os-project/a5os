@@ -2,6 +2,10 @@
 
 [tiling@a5os](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/)
 uses GNOME Shell 51 and Mutter directly. Ordinary windows start floating.
+The focused window has a two-pixel border in the desktop accent color.
+The border follows the window through moves, resizing and maximization,
+disappears in fullscreen and switches to black and white in high contrast.
+
 Drag a titlebar or use Super + left drag to see a labelled outline with the
 destination size in logical pixels. Release at a side for half the work area,
 at a corner for a quarter, at the top to fill the work area, or at the bottom
@@ -84,7 +88,8 @@ in a temporary home. It runs a private D-Bus session, headless GNOME Shell
 and two virtual Wayland monitors.
 GTK test windows receive real Mutter keyboard and pointer input through the
 repository's Lumen test helpers. Assertions compare actual frame rectangles,
-focus, pin state, preview text and outline geometry. They also cover
-high contrast during a drag and cancellation across displays. The harness
+focus, pin state, preview text and outline geometry. Pixel checks verify
+the border width on all four sides and a live accent change. Tests also
+cover high contrast during a drag and cancellation across displays. The harness
 releases conflicting stock shortcuts only inside its temporary profile.
 Test the A5OS mode and real hardware separately.

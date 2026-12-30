@@ -46,6 +46,18 @@ function windows() {
         .filter(w => !w.minimized && normal(w));
 }
 
+function followContrast(actor) {
+    const settings = St.Settings.get();
+    const sync = () => {
+        if (settings.high_contrast)
+            actor.add_style_pseudo_class('high-contrast');
+        else
+            actor.remove_style_pseudo_class('high-contrast');
+    };
+    settings.connectObject('notify::high-contrast', sync, actor);
+    sync();
+}
+
 export default class Tiling extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -78,9 +90,11 @@ export default class Tiling extends Extension {
         const refresh = () => this._refresh();
         this._settings.connectObject('changed::gaps-enabled', refresh, 'changed::gap-size', refresh, this);
         global.display.connectObject(
+            'notify::focus-window', () => this._focusBorder(),
             'workareas-changed', refresh,
             'grab-op-begin', (_, w, op, sprite) => this._begin(w, op, sprite),
             'grab-op-end', (_, w) => this._end(w), this);
+        this._focusBorder();
     }
 
     disable() {
@@ -88,6 +102,7 @@ export default class Tiling extends Extension {
         for (const name of this._bindings)
             Main.wm.removeKeybinding(name);
         global.display.disconnectObject(this);
+        this._border?.destroy();
         this._settings.disconnectObject(this);
         for (const w of this._tiles.keys()) {
             const tile = this._forget(w);
@@ -95,6 +110,38 @@ export default class Tiling extends Extension {
                 move(w, fit(tile.saved, w.get_work_area_current_monitor(), tile.monitor !== w.get_monitor()));
         }
         this._settings = null;
+    }
+
+    _focusBorder() {
+        this._border?.destroy();
+        const w = global.display.focus_window;
+        const actor = normal(w) && w.get_compositor_private();
+        if (!actor)
+            return;
+
+        // Stay in the window's stacking order and inherit its movement and animations.
+        const border = new St.Widget({style_class: 'a5os-focus-border', reactive: false});
+        this._border = border;
+        border.connect('destroy', () => this._border = null);
+        actor.add_child(border);
+        followContrast(border);
+        const sync = () => {
+            border.visible = !w.fullscreen && !w.minimized;
+            if (!border.visible)
+                return;
+            // Client-side shadows occupy the space between the buffer and frame.
+            const frame = w.get_frame_rect();
+            const buffer = w.get_buffer_rect();
+            border.set_position(frame.x - buffer.x, frame.y - buffer.y);
+            border.set_size(frame.width, frame.height);
+            if (w.is_maximized() || buffer.width === frame.width)
+                border.add_style_pseudo_class('square');
+            else
+                border.remove_style_pseudo_class('square');
+        };
+        w.connectObject('size-changed', sync, 'notify::fullscreen', sync,
+            'notify::minimized', sync, 'unmanaged', () => border.destroy(), border);
+        sync();
     }
 
     get _gap() {
@@ -351,15 +398,7 @@ export default class Tiling extends Extension {
             label.add_child(new St.Label({style_class: 'a5os-snap-title'}));
             label.add_child(new St.Label({style_class: 'a5os-snap-detail'}));
             this._overlay = new St.Bin({style_class: 'a5os-snap', child: label});
-            const settings = St.Settings.get();
-            const sync = () => {
-                if (settings.high_contrast)
-                    this._overlay.add_style_pseudo_class('high-contrast');
-                else
-                    this._overlay.remove_style_pseudo_class('high-contrast');
-            };
-            settings.connectObject('notify::high-contrast', sync, this._overlay);
-            sync();
+            followContrast(this._overlay);
             Main.uiGroup.add_child(this._overlay);
         }
         const size = `${rect.width} × ${rect.height}`;
