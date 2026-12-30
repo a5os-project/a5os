@@ -72,4 +72,7 @@ P''')
     check('two days without a check stay quiet', 'unchecked' not in (now := failing(48)), now)
     check('more than three days are reported', 'unchecked debian' in (now := failing(74)), now)
     vm.sh(f'rm -rf /home/mira/.local/state/a5os/update-*; {USER} python3 -I /usr/share/a5os/updates.py notify')
-    check('the person at the computer sees it', vm.wait('have not been checked', timeout=15, name='unchecked'))
+    # The banner can truncate the title next to the timestamp. Check the
+    # visible message about Debian's last successful check instead.
+    check('the person at the computer sees it',
+          vm.wait(r'last successful check for Debian\s+updates was on', timeout=15, name='unchecked'))
