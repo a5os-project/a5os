@@ -31,7 +31,7 @@ mv "$live/usr/bin/systemctl.fixture" "$live/usr/bin/systemctl"
 if [[ $ENCRYPTED == true ]]; then touch "$live/encrypted"; fi
 if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
 console_image() {
-mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
+    mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
 }
 
 # A tiny initramfs mounts that console the way live-boot does. The full ISO

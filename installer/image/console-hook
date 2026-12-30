@@ -19,8 +19,8 @@ CONF
 install -Dm644 /dev/stdin "$root/usr/lib/systemd/system-preset/10-a5os-console.preset" <<'CONF'
 disable *
 CONF
-# The driver measures its checksum code for half a second when it loads. Do
-# that during startup and not between F10 and the end of the installation.
+# The driver compares its checksum routines when it loads. Do that during
+# startup and not between F10 and the end of the installation.
 install -Dm644 /dev/stdin "$root/etc/modules-load.d/a5os.conf" <<'CONF'
 btrfs
 CONF

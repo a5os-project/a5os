@@ -91,7 +91,7 @@ def sign_in(vm, args):
 
 def layout(vm):
     """The mounted system has the fixed subvolumes and nothing below @ that a snapshot would leave out."""
-    found = vm.sh('btrfs subvolume list / | cut -d" " -f5-').splitlines()
+    found = vm.sh('btrfs subvolume list / | cut -d" " -f5- | grep -v " path @snapshots/"').splitlines()
     if sorted(found) != sorted(f'top level 5 path {name}' for name in TARGET['SUBVOLUMES']):
         raise RuntimeError(f'Unexpected subvolumes: {found}')
     if not vm.sh('btrfs subvolume get-default /').startswith('ID 5 '):
@@ -185,6 +185,8 @@ cryptsetup luksChangeKey --key-file /run/old "$device" /run/new; rm /run/old /ru
             print('rebuilt initramfs, reinstalled loaders, changed passphrase', flush=True)
             vm.shut_down()
 
+        # The loader package wrote a new menu, without the shell.
+        open_debug_shell(disk, output)
         with VM(output / 'second', disk, mem=4096) as vm:
             unlock(vm, args.passphrase, 'old-passphrase')
             time.sleep(4)

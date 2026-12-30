@@ -43,10 +43,13 @@ pub(super) fn starts_from(menu: &str, id: Option<&str>) -> bool {
         })
 }
 
-// A subvolume inside @ would be empty in every snapshot of the system.
+// A subvolume inside @ would be empty in every snapshot of the system. The
+// packages that setup installs may have left a snapshot in its own place.
 fn exact(list: &str) -> bool {
+    let snapshot = format!(" path {SNAPSHOTS}/");
     let mut found: Vec<_> = list
         .lines()
+        .filter(|line| !line.contains(&snapshot))
         .map(|line| line.split_once(" top level 5 path ").map(|(_, path)| path))
         .collect();
     let mut wanted: Vec<_> = SUBVOLUMES.iter().map(|(name, _)| Some(*name)).collect();
@@ -171,11 +174,15 @@ ID 259 gen 9 top level 5 path @flatpak
 ID 260 gen 9 top level 5 path @snapshots";
         assert!(exact(list));
         assert!(!exact(""));
+        assert!(exact(&format!(
+            "{list}\nID 261 gen 12 top level 260 path @snapshots/1"
+        )));
         for bad in [
             list.replace("\nID 260 gen 9 top level 5 path @snapshots", ""),
             list.replace("@flatpak", "@other"),
             format!("{list}\nID 261 gen 12 top level 256 path @/var/lib/machines"),
             format!("{list}\nID 261 gen 12 top level 5 path @old"),
+            format!("{list}\nID 261 gen 12 top level 5 path @snapshots-old"),
         ] {
             assert!(!exact(&bad), "{bad}");
         }
