@@ -353,7 +353,7 @@ class TestBrowser(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         scope = patch.dict(setup_module['Setup'].install.__globals__,
-                           libraries=lambda: (fake.Flatpak, fake.Polkit))
+                           direct_install=lambda: True, libraries=lambda: (fake.Flatpak, fake.Polkit))
         scope.start()
         self.addCleanup(scope.stop)
         self.app = Mock(get_windows=lambda: [object()], inhibit=Mock(return_value=7))
@@ -401,6 +401,31 @@ class TestBrowser(unittest.TestCase):
         self.assertFalse(self.group.progress.get_visible())
         self.assertEqual(self.fake.installs, 0)
         self.app.hold.assert_not_called()
+
+    def test_older_desktop_uses_software(self):
+        self.wait(lambda: not self.setup.measuring)
+        with patch.object(setup_module['gi'], 'require_version', side_effect=ValueError('Namespace Flatpak not available')):
+            self.assertFalse(setup_module['direct_install']())
+        self.setup.update(direct=False, size=0, measured=False)
+        self.assertFalse(self.setup.measuring)
+        with patch.object(Gio.Subprocess, 'new') as launch:
+            self.fake.remote = False
+            self.click('Open in Software')
+            self.settle()
+            launch.assert_not_called()
+            self.assertIn('Flathub is missing', self.text)
+            self.fake.remote = True
+            self.app.get_windows = lambda: []
+            self.click('Open in Software')
+            self.settle()
+            launch.assert_called_once_with(['/usr/bin/gnome-software', '--details=org.chromium.Chromium'],
+                                           Gio.SubprocessFlags.NONE)
+        self.assertFalse(self.setup.chromium)
+        self.app.send_notification.assert_not_called()
+        self.fake.present = True
+        self.setup.monitor.emit('changed')
+        self.click('Open')
+        self.fake.app.launch_uris.assert_called_once_with([], None)
 
     def test_installs_with_progress(self):
         self.wait(lambda: self.setup.size)
