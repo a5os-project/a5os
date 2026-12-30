@@ -5,6 +5,7 @@ mod keys;
 mod region;
 mod ui;
 mod verify;
+mod wipe;
 mod wizard;
 
 use anyhow::{Result, bail, ensure};
@@ -14,6 +15,9 @@ use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use wizard::Wizard;
+
+#[global_allocator]
+static MEMORY: wipe::Wipe = wipe::Wipe;
 
 fn main() -> Result<ExitCode> {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -92,6 +96,7 @@ fn run(real: bool, dedicated: bool) -> Result<()> {
     let mut serial = real.then(timing_port).flatten();
     let Some(confirmed) = terminal.run(&mut wizard, verification.as_mut())? else {
         drop(terminal);
+        drop(wizard); // The closing pages can stay for long.
         if dedicated {
             return ui::notice(
                 "Cancelled",
@@ -107,6 +112,7 @@ fn run(real: bool, dedicated: bool) -> Result<()> {
         return Ok(());
     };
     let Some(mut verification) = verification else {
+        drop(wizard);
         if dedicated {
             drop(terminal);
             return ui::finished(

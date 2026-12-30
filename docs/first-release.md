@@ -303,9 +303,9 @@ are the assumptions I trust least. **Confirmed** means I checked the code.
     capture the passphrase. The guide says so. The installer screen does not.
 11. **Argon2 is tuned on the machine during setup.** Unlocking after moving the
     disk to a computer with much less memory is untested.
-12. **Memory hygiene is best effort.** Buffers are cleared on drop, including the
-    screen lines with the recovery key. Copies in the strength estimate, the
-    terminal, pipes and the kernel are not.
+12. **Memory hygiene is best effort.** Setup clears every block up to 64 KiB when it
+    frees it, which covers the strength estimate and the screen. Copies in the
+    terminal, pipes and the kernel are not cleared.
 12a. **The recovery key exists once, on paper.** Setup checks two of its eight groups.
     A mistake in the others shows only when someone needs the key.
 

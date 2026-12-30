@@ -41,7 +41,21 @@ for process in /proc/[0-9]*; do
 done >>/run/visible 2>/dev/null
 exec /usr/sbin/cryptsetup.real "$@"
 WATCH
-    chmod 755 "$live/usr/sbin/cryptsetup"
+    # The first filesystem goes away right after encryption. The recovery key has
+    # to be gone from setup's memory by then, long before the closing page.
+    mv "$live/usr/bin/umount" "$live/usr/bin/umount.real"
+    cat >"$live/usr/bin/umount" <<'MEMORY'
+#!/bin/sh
+if grep -qa a5os-installer/wizard "/proc/$PPID/cmdline" && test ! -e /run/memory; then
+    while read -r range mode _; do
+        case $mode in rw*) ;; *) continue ;; esac
+        from=$((0x${range%-*} / 4096))
+        dd if="/proc/$PPID/mem" bs=4096 skip="$from" count="$((0x${range#*-} / 4096 - from))"
+    done <"/proc/$PPID/maps" >/run/memory 2>/dev/null
+fi
+exec /usr/bin/umount.real "$@"
+MEMORY
+    chmod 755 "$live/usr/sbin/cryptsetup" "$live/usr/bin/umount"
 fi
 if [[ -n $CANDIDATE ]]; then touch "$live/benchmark"; fi
 mksquashfs "$live" "$iso/live/filesystem.squashfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level 3
@@ -158,6 +172,10 @@ if test -e /encrypted; then
     for secret in "vault-fixture" "$half" "${recovery#"$half-"}"; do
         if grep -qaF -e "$secret" /run/a5os-installer/install.log /run/visible; then exit 1; fi
         if grep -rqaF -e "$secret" /tmp; then exit 1; fi
+    done
+    grep -qa "a5os-root" /run/memory
+    for secret in "$half" "${recovery#"$half-"}"; do
+        if grep -qaF -e "$secret" /run/memory; then exit 1; fi
     done
 else
     set -- /dev/vd?2

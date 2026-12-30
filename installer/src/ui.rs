@@ -14,7 +14,6 @@ use crossterm::{
 };
 use std::io::{self, BufWriter, Write};
 use std::time::Duration;
-use zeroize::Zeroize;
 
 mod finish;
 
@@ -67,8 +66,7 @@ const MARK: [(&str, &str); 3] = [
 const STEPS: [&str; 5] = [" Disk ", " Region ", " Encrypt ", " Account ", " Review "];
 
 // Compose the visible rows before writing. A keystroke or clock tick only
-// repaints affected lines. The recovery key is the only secret among them, so
-// frames are wiped, and so is the output buffer after its page.
+// repaints affected lines. The recovery key is the only secret among them.
 struct Frame {
     size: (u16, u16),
     width: u16,
@@ -80,12 +78,6 @@ struct Frame {
     lines: Vec<Vec<u8>>,
     cursor: Option<MoveTo>,
     secret: bool,
-}
-
-impl Drop for Frame {
-    fn drop(&mut self) {
-        self.lines.zeroize();
-    }
 }
 
 impl Frame {
@@ -741,8 +733,6 @@ impl Frame {
         let first = self.title + 3 + self.padding();
         if let Some(recovery) = &w.recovery {
             self.secret = true;
-            // Enough for the whole line, so that no copy stays behind.
-            self.lines[usize::from(first)].reserve(256);
             self.put(first, 3, &recovery.key, self.accent);
         }
         self.line(
@@ -1505,8 +1495,8 @@ fn celebrate(mut frame: Frame) -> anyhow::Result<()> {
 fn persist(frame: Frame) -> anyhow::Result<()> {
     let mut out = io::stdout().lock();
     queue!(out, Clear(ClearType::All))?;
-    for line in &frame.lines {
-        out.write_all(line)?;
+    for line in frame.lines {
+        out.write_all(&line)?;
     }
     execute!(out, ResetColor, MoveTo(0, frame.size.1.saturating_sub(2)))?;
     Ok(())
@@ -1561,10 +1551,8 @@ impl Terminal {
         }
         self.out.flush()?;
         if frame.secret {
-            let used = std::mem::replace(&mut self.out, BufWriter::new(io::stdout()));
-            if let (_, Ok(mut buffer)) = used.into_parts() {
-                buffer.zeroize();
-            }
+            // The old buffer still holds the key and is cleared with this.
+            self.out = BufWriter::new(io::stdout());
         }
         self.previous = Some(frame);
         Ok(())
@@ -1882,7 +1870,7 @@ mod tests {
         let key = wizard.recovery.as_ref().unwrap().key.clone();
         let part = wizard.recovery.as_ref().unwrap().part().to_owned();
         for cols in [60, 64, 68, 80, 106] {
-            for lines in 18..=32 {
+            for lines in 18..=40 {
                 for (renewed, us_keys) in [(false, false), (true, true)] {
                     wizard.renewed = renewed;
                     wizard.us_keys = us_keys;

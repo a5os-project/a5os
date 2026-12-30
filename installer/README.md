@@ -487,6 +487,7 @@ Run from this directory.
 cargo fmt --check
 agent-job cargo clippy --locked --all-targets -- -D warnings
 agent-job cargo test --release --locked
+python3 -I tests/memory.py target/release/a5os-installer
 shellcheck stage.sh pack-desktop.sh tests/*.sh
 bash tests/pack-session.sh
 bash tests/live-file.sh
@@ -516,7 +517,8 @@ deploys to one of two disposable disks, checks hard links, modes and account
 creation, then starts the installed disk with Secure Boot through GRUB.
 `--encrypted` also checks that discarding removes the files of an earlier
 system, that the passphrase and the recovery key each open the disk, and that
-neither shows up in the log, in a process list or on the disk. `--no-discard` checks setup on a disk without that support.
+neither shows up in the log, in a process list or on the disk. The recovery key also
+has to be gone from memory before the desktop is copied. `--no-discard` checks setup on a disk without that support.
 The fixture substitutes for the desktop, locale generation, initramfs and
 boot menu. It does not boot an installed desktop kernel.
 
@@ -549,6 +551,9 @@ without `--encrypt` as well.
 `installed.py` encrypts a disk, signs in, rebuilds the initramfs, reinstalls the
 loader packages and changes the passphrase. It unlocks with the recovery key, replaces
 that as well and checks that each old secret fails while the other one still works.
+
+`memory.py` runs the preview and searches its memory for the passphrase and the
+recovery key while the closing page is on the screen.
 
 `layouts.py` types a recovery key and every passphrase character on each layout,
 through the console map and through libxkbcommon, which reads the startup prompt's
