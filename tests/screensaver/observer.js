@@ -79,9 +79,9 @@ async function run() {
     check(!prefs.get_boolean('automatic') && !saver._watch, 'Cannot turn off automatic start');
     await click(auto);
     check(prefs.get_boolean('automatic') && saver._watch, 'Cannot restore automatic start');
-    for (const id of ['rabbit-hole', 'clockwork', 'horizon']) {
+    for (const id of ['raid', 'outpost', 'arena']) {
         check(prefs.get_string('scene') === id, 'Incorrect selection ' + id);
-        if (id === 'clockwork')
+        if (id === 'outpost')
             await click(saver._dialog.buttonLayout.get_last_child());
         else
             await tap(Clutter.KEY_Return);
@@ -92,7 +92,7 @@ async function run() {
         outputs[0].connect('repaint', () => frames++);
         await capture(id);
         await until(() => frames > 1, 'No animation frames');
-        if (id === 'horizon') {
+        if (id === 'arena') {
             motion.set_string('reduced-motion', 'reduce');
             await until(() => St.Settings.get().reduced_motion === St.ReducedMotion.REDUCE, 'Motion preference');
             await wait(200);
@@ -102,7 +102,7 @@ async function run() {
             motion.reset('reduced-motion');
             await until(() => frames > last, 'Animation did not resume');
         }
-        if (id === 'rabbit-hole')
+        if (id === 'raid')
             await tap(Clutter.KEY_Escape);
         else
             move();
@@ -111,7 +111,7 @@ async function run() {
         await tap(Clutter.KEY_Right);
     }
     await tap(Clutter.KEY_Escape);
-    check(!saver._dialog, 'Escape left chooser open');
+    await until(() => !saver._dialog, 'Escape left chooser open');
     print('SAVER manual scenes, selection and dismissal passed');
 
     const state = {SessionIsActive: true, InhibitedActions: 8};

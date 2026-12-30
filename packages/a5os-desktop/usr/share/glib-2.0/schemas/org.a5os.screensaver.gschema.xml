@@ -2,11 +2,11 @@
   <schema id="org.a5os.screensaver" path="/org/a5os/screensaver/">
     <key name="scene" type="s">
       <choices>
-        <choice value="rabbit-hole"/>
-        <choice value="clockwork"/>
-        <choice value="horizon"/>
+        <choice value="raid"/>
+        <choice value="outpost"/>
+        <choice value="arena"/>
       </choices>
-      <default>'rabbit-hole'</default>
+      <default>'raid'</default>
       <summary>Selected A5OS screensaver</summary>
     </key>
     <key name="automatic" type="b">

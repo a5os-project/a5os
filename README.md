@@ -342,10 +342,11 @@ menu keep their own **Log Out** confirmation. You can [restore the GNOME
 prompt for your account](tests/power/README.md#session-preference).
 
 Open **Super+Escape → [Screensavers](artwork/previews/screensavers.png)** or
-press **S** in the power menu. Switch scenes with **←** and **→**. Rabbit Hole
-dives through the 5 into a smaller A5, Clockwork spins rings of marks in
-opposite directions, and Horizon doubles each row into the distance. Press
-**Enter** to start, then move the pointer or press a key to return.
+press **S** in the power menu. Switch scenes with **←** and **→**.
+In **Raid** (MMO), a party fights a dragon under the A5 guild banner.
+In **Outpost** (RTS), harvesters bring crystals back to the A5 command
+center. **Arena** (FPS) takes you through a neon city with an A5 blaster.
+Press **Enter** to start, then move the pointer or press a key to return.
 
 Automatic playback starts after two minutes of inactivity or halfway to
 screen blanking, whichever comes first. Clear the checkbox to keep manual
