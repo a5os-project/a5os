@@ -7,7 +7,7 @@ Each application has its own Cargo lockfile and Rust checks.
 | Repository | Work here | Build path in A5OS |
 | --- | --- | --- |
 | [a5os](https://github.com/a5os-project/a5os) | Session, Shell bridges, services, agents, artwork, sign-in, installer, Debian packaging and releases | [desktop](../desktop/), [packages](../packages/) and integration tests |
-| [a5os-apps](https://github.com/a5os-project/a5os-apps) | Settings, Calculator, Disks, Editor, Player, Preview, System Monitor, a5top, action catalog and client libraries | `apps/` |
+| [a5os-apps](https://github.com/a5os-project/a5os-apps) | Settings, Software, Calculator, Disks, Editor, Player, Preview, System Monitor, a5top, action catalog and client libraries | `apps/` |
 | [a5os-ui](https://github.com/a5os-project/a5os-ui) | Horizon GTK controls, styles, accent colors and gallery | `a5os-ui/` |
 | [harbor](https://github.com/a5os-project/harbor) | Files, search provider, archives and file chooser | `harbor/` |
 | [lumen](https://github.com/a5os-project/lumen) | Launcher, search, Ask and dock client | `lumen/` |
