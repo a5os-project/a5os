@@ -122,7 +122,8 @@ def main():
         vm.key('ret')
         vm.wait(r'changing \d+ packages', timeout=20, name='menu-snapshots')
         vm.key('ret')
-        vm.wait('cancel', timeout=20, name='menu-confirm')
+        # Cancel is marked, which the text recognition cannot read. This is the line below.
+        vm.wait('flatpak apps stay', timeout=20, name='menu-confirm')
         vm.key('down')
         vm.key('ret')
         unlock(vm, encrypted)
