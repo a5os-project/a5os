@@ -4,13 +4,16 @@ Text recognition mixes up letters in a word that means nothing. On a console eve
 letter looks exactly the same each time, so learn them from the sentences around
 the key and compare cells.
 """
+from pathlib import Path
+import re
 import time
 
 from PIL import Image
 
-# The sizes of the installer's fonts, see installer/src/console.rs.
-FONTS = [(64, 118), (48, 89), (40, 74), (32, 59), (28, 51), (24, 43), (20, 36),
-         (16, 32), (14, 28), (12, 24), (10, 20), (8, 16), (6, 12)]
+# The installer picks one of these cell sizes for the screen.
+SOURCE = Path(__file__).resolve().parents[2] / 'installer/src/console.rs'
+FONTS = [(int(width), int(height)) for width, height in
+         re.findall(r'^    \((\d+), (\d+)\),$', SOURCE.read_text(), re.M)]
 TITLE = 'Write down your recovery key'
 KNOWN = [TITLE, 'It opens this disk if you forget the passphrase.', 'Small letters and hyphens, exactly as shown.',
          'only time you see it. Setup saves no copy.', 'Next, setup hides it and asks you for a part of it.']
@@ -40,7 +43,7 @@ def black_and_white(path):
     with Image.open(path) as image:
         red, green, blue = image.convert('RGB').split()
         # The brightest channel, since the key has the accent color.
-        bright = [channel.point(lambda level: 255 if level > 90 else 0) for channel in (red, green, blue)]
+        bright = [channel.point(lambda level: 255 if level > 110 else 0) for channel in (red, green, blue)]
         return Image.merge('RGB', bright).convert('L').point(lambda level: 1 if level else 0)
 
 
