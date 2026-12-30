@@ -185,6 +185,8 @@ cryptsetup luksChangeKey --key-file /run/old "$device" /run/new; rm /run/old /ru
             print('rebuilt initramfs, reinstalled loaders, changed passphrase', flush=True)
             vm.shut_down()
 
+        # The loader update wrote a new boot menu, without the shell.
+        open_debug_shell(disk, output)
         with VM(output / 'second', disk, mem=4096) as vm:
             unlock(vm, args.passphrase, 'old-passphrase')
             time.sleep(4)
