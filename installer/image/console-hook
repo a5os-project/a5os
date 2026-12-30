@@ -19,6 +19,11 @@ CONF
 install -Dm644 /dev/stdin "$root/usr/lib/systemd/system-preset/10-a5os-console.preset" <<'CONF'
 disable *
 CONF
+# The driver measures its checksum code for half a second when it loads. Do
+# that during startup and not between F10 and the end of the installation.
+install -Dm644 /dev/stdin "$root/etc/modules-load.d/a5os.conf" <<'CONF'
+btrfs
+CONF
 # Nothing here should run on a schedule, mount or activate a disk, or ask
 # questions on the console before the wizard does.
 for unit in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer e2scrub_all.timer e2scrub_reap.service \

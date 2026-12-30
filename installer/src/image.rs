@@ -1,7 +1,7 @@
 //! Restore a previously verified desktop image using bounded parallel I/O.
 mod format;
 use anyhow::{Result, anyhow, ensure};
-use format::{CHUNK, MAGIC, MAX_CHUNKS, TAG, check_ext4};
+use format::{CHUNK, MAGIC, MAX_CHUNKS, TAG, check_btrfs};
 use rustix::fs::{FallocateFlags, fallocate};
 use rustix::io::Errno;
 use std::fs::File;
@@ -59,7 +59,7 @@ impl Image {
         image.file.read_exact_at(&mut frame, offset)?;
         let first = zstd::bulk::decompress(&frame, CHUNK)?;
         ensure!(first.len() == CHUNK, "Short first desktop block");
-        check_ext4(&first, image.size())?;
+        check_btrfs(&first, image.size())?;
         Ok(image)
     }
 

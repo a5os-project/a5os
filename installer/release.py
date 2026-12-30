@@ -15,7 +15,7 @@ release = runpy.run_path(str(ROOT / 'release.py'))
 require = release['require']
 hash_file = release['package_digest']
 DIST = ROOT / 'dist'
-IMAGES = ('a5os.ext4.zst', 'a5os.squashfs')
+IMAGES = ('a5os.btrfs.zst', 'a5os.squashfs')
 RECORDS = ('packages.sha256', 'a5os.manifest', 'console.packages.tsv', 'desktop.packages.tsv', 'desktop.flatpaks.tsv',
            'desktop.flatpak-sources.tsv', 'inputs.env', 'medium-id')
 # Early boot is dracut, sign-in is A5OS and the live tools stay on the medium.

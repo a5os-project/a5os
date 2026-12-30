@@ -75,11 +75,23 @@ version=$(basename "$root"/usr/lib/modules/*)
 [[ -d $root/usr/lib/modules/$version ]]
 run dracut --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-$version" "$version"
 run lsinitrd "/boot/initrd.img-$version" >"$stage/initramfs"
-for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko nvme.ko ahci.ko vmd.ko \
+for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko btrfs.ko nvme.ko ahci.ko vmd.ko \
             virtio_blk.ko usbhid.ko i2c-hid-acpi.ko plymouthd usr/share/X11/xkb/rules/evdev; do
     grep -q -- "$need" "$stage/initramfs" || { echo "Early boot is missing $need" >&2; exit 1; }
 done
 (cd "$root" && sha256sum "boot/vmlinuz-$version" "boot/initrd.img-$version" >usr/share/a5os/generic-initramfs.sha256)
+
+# systemd makes a missing directory of these kinds a Btrfs subvolume, and a
+# snapshot of the system leaves out the contents of any subvolume inside it.
+# The last two belong to systemd-container, which someone may add later.
+{
+    run systemd-tmpfiles --cat-config | awk '$1 ~ /^[vqQ]/ { print $2, $3 }'
+    printf '%s 0700\n' /var/lib/machines /var/lib/portables
+} >"$stage/directories"
+while read -r path mode; do
+    [[ $path == /* && $path != *[%*?]* && $mode =~ ^[0-7]{3,4}$ ]] || { echo "Unexpected directory $path $mode" >&2; exit 1; }
+    [[ -d $root$path ]] || install -d -m "$mode" "$root$path"
+done <"$stage/directories"
 
 # A separate offline repository for computers with a supported NVIDIA card:
 # NVIDIA's unmodified packages, our module and what Debian adds to this exact

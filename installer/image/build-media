@@ -62,7 +62,7 @@ truncate -s %4 "$media/live/initrd"
 cp /work/boot/vmlinuz "$media/live/vmlinuz"
 echo "$id" >"$media/a5os/medium-id"
 
-cp /work/packed/a5os.ext4.zst /work/packed/a5os.ext4.zst.sha256 "$media/a5os/"
+cp /work/packed/a5os.btrfs.zst /work/packed/a5os.btrfs.zst.sha256 "$media/a5os/"
 awk -F'\t' 'NR > 1 { print $1, $2 }' /work/records/desktop.packages.tsv >"$media/a5os/a5os.manifest"
 cp /debs/SHA256SUMS "$media/a5os/packages.sha256"
 cp /work/records/{console,desktop}.packages.tsv "$here/inputs.env" "$media/a5os/"

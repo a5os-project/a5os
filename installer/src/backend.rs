@@ -18,7 +18,7 @@ const RUNTIME: &str = "/run/a5os-installer";
 // live-boot would stack any filesystem image it finds there onto the console.
 const MEDIUM: &str = "/run/live/medium";
 const IMAGE: &str = "/run/live/medium/a5os/a5os.squashfs";
-pub(crate) const PACKED: &str = "/run/live/medium/a5os/a5os.ext4.zst";
+pub(crate) const PACKED: &str = "/run/live/medium/a5os/a5os.btrfs.zst";
 pub(crate) const PREFLIGHT: &str = "/usr/lib/a5os-installer/desktop";
 const GIB: u64 = 1 << 30;
 
@@ -195,7 +195,7 @@ fn catalog_ok(catalog: &Value, packed: bool) -> bool {
         && item["type"] == "fsimage"
         && item["path"]
             == if packed {
-                "a5os.ext4.zst"
+                "a5os.btrfs.zst"
             } else {
                 "a5os.squashfs"
             }
@@ -422,7 +422,7 @@ pub fn install(
     );
     let payload = verification.finish()?;
     ensure!(
-        matches!(payload, verify::Payload::Ext4(_)) == Path::new(PREFLIGHT).is_dir(),
+        matches!(payload, verify::Payload::Packed(_)) == Path::new(PREFLIGHT).is_dir(),
         "Desktop source changed."
     );
     let disk = confirmed.disk();
@@ -569,7 +569,7 @@ mod tests {
           "default":true,"variant":"desktop","path":"a5os.squashfs","preinstalled_langs":[]}]});
         assert!(catalog_ok(&cat, false));
         assert!(!catalog_ok(&cat, true));
-        cat["sources"][0]["path"] = json!("a5os.ext4.zst");
+        cat["sources"][0]["path"] = json!("a5os.btrfs.zst");
         assert!(catalog_ok(&cat, true));
         assert!(!catalog_ok(&cat, false));
         cat["sources"][0]["path"] = json!("a5os.squashfs");

@@ -8,6 +8,9 @@ set -e
 copy_exec /usr/bin/sha256sum
 copy_exec /usr/sbin/blkid
 copy_exec /usr/sbin/losetup
+# Early boot has no business with the computer's own Btrfs disks. The tools
+# are only for the wizard, and this script would scan for such disks.
+rm -f "${DESTDIR:?}/bin/btrfs" "$DESTDIR/scripts/local-premount/btrfs"
 manual_add_modules ext4 isofs nls_utf8 nls_iso8859-1 squashfs loop overlay
 manual_add_modules sr_mod cdrom usb_storage uas sd_mod nvme ahci mmc_block sdhci_pci
 manual_add_modules virtio_blk virtio_scsi virtio_pci

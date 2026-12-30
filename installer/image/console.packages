@@ -1,5 +1,6 @@
 # The console that runs the wizard. No desktop, package manager, network
 # tools, SSH, LVM or RAID assembly. Recommended packages stay out.
+btrfs-progs
 busybox
 console-setup-linux
 coreutils

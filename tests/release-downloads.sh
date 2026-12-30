@@ -51,13 +51,13 @@ PY
 mkdir "dist/$version"
 cp dist/{SHA256SUMS,*.deb} "dist/$version/"
 for file in media/EFI/boot/{bootx64,grubx64,mmx64}.efi media/live/{vmlinuz,initrd,filesystem.squashfs} \
-            media/a5os/{a5os.ext4.zst,console.packages.tsv,desktop.packages.tsv,desktop.flatpaks.tsv,desktop.flatpak-sources.tsv,inputs.env} \
+            media/a5os/{a5os.btrfs.zst,console.packages.tsv,desktop.packages.tsv,desktop.flatpaks.tsv,desktop.flatpak-sources.tsv,inputs.env} \
             media/a5os/licenses/{firmware.tsv,firmware-fixture.txt}; do
     echo "fixture $file" >"$file"
 done
 echo 2031-02-03-04-05-06-07 >media/a5os/medium-id
 cp dist/SHA256SUMS media/a5os/packages.sha256
-sha256sum media/a5os/a5os.ext4.zst | cut -d' ' -f1 >media/a5os/a5os.ext4.zst.sha256
+sha256sum media/a5os/a5os.btrfs.zst | cut -d' ' -f1 >media/a5os/a5os.btrfs.zst.sha256
 cp dist/a5os-nvidia_*.deb media/a5os/drivers/
 echo 'fixture license' >media/a5os/licenses/nvidia-driver.txt
 for f in dist/*.deb; do
@@ -95,17 +95,17 @@ sed -i 's/^a5os-desktop 99\./a5os-desktop /' media/a5os/a5os.manifest
 echo stale >>media/a5os/packages.sha256
 reject 'different manifests'
 cp dist/SHA256SUMS media/a5os/packages.sha256
-mv media/a5os/a5os.ext4.zst hidden
+mv media/a5os/a5os.btrfs.zst hidden
 reject 'Expected exactly one complete desktop image'
-mv hidden media/a5os/a5os.ext4.zst
+mv hidden media/a5os/a5os.btrfs.zst
 desktop=$(./a5os filename a5os-desktop)
 if [[ ! -f dist/$version/$desktop ]]; then desktop=$(basename "$(ls "dist/$version"/a5os-desktop_*.deb)"); fi
 mv "dist/$version/$desktop" hidden
 reject "$desktop"
 mv hidden "dist/$version/$desktop"
-echo damaged >>media/a5os/a5os.ext4.zst
+echo damaged >>media/a5os/a5os.btrfs.zst
 reject 'Desktop payload checksum mismatch'
-sed -i '$d' media/a5os/a5os.ext4.zst
+sed -i '$d' media/a5os/a5os.btrfs.zst
 echo '../../elsewhere' >media/a5os/medium-id
 reject 'Invalid medium ID'
 echo 2031-02-03-04-05-06-07 >media/a5os/medium-id

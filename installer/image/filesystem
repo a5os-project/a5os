@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs inside the builder container. Makes the packed desktop's Btrfs image
+# from LAYOUT, a directory with one folder for each subvolume.
+# Usage: filesystem LAYOUT IMAGE
+set -euo pipefail
+layout=${1:?} image=${2:?}
+: "${SOURCE_DATE_EPOCH:?}"
+# The subvolumes of every installation. engine/btrfs.rs mounts the same ones.
+names=(@ @home @log @flatpak @snapshots)
+[[ $(cd "$layout" && printf '%s\n' * | sort) == "$(printf '%s\n' "${names[@]}" | sort)" ]] ||
+    { echo "Expected exactly ${names[*]} in the layout" >&2; exit 1; }
+[[ $(stat -c '%a %u:%g' "$layout/@snapshots") == '700 0:0' && -z $(ls -A "$layout/@snapshots") ]] ||
+    { echo 'Snapshots need an empty place that only root can open' >&2; exit 1; }
+# Every feature is named, because the installer accepts exactly this set. The
+# UUID is only a template that setup replaces on each computer. With it and
+# the two variables, equal input gives an identical image.
+export DETERMINISTIC_SEED=1
+: >"$image"
+mkfs.btrfs --quiet --uuid a5050000-0000-4000-8000-000000000000 --csum crc32c --sectorsize 4096 --nodesize 16384 \
+    --data single --metadata dup --features extref,skinny-metadata,no-holes,free-space-tree,block-group-tree \
+    --compress "zstd:${A5OS_PACK_LEVEL:-9}" --shrink --rootdir "$layout" "${names[@]/#/--subvol=rw:}" "$image"
+# The packer works in whole blocks of 2 MiB. Setup grows the filesystem to
+# its partition.
+truncate -s %2M "$image"
+if ! report=$(btrfs check --readonly --check-data-csum "$image" 2>&1); then
+    printf '%s\n' "$report" >&2
+    exit 1
+fi
