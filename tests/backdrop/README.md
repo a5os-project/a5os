@@ -5,12 +5,20 @@ each background actor of Shell, so the desktop, every display and the overview
 stay in step. The lock screen keeps the picture.
 
 ```sh
+bash tests/backdrop/picker.sh                # prepared Settings picker
 bash tests/backdrop/check.sh                 # all displays
 bash tests/backdrop/check.sh 2560x1440       # one display
 bash tests/backdrop/check.sh --stills        # redraw the cards of the picker
 ```
 
-The check starts GNOME Shell with private buses, settings and virtual displays.
+The picker test runs the release build of Settings with the sign-in service’s
+environment on a private X display. Pass the binary path as its first argument
+for a different build. With speed set to zero, it checks that changing the
+palette repaints both the center card and the full-screen background.
+It then switches scenes at normal speed and compares frames of the center
+and neighboring cards after the slide finishes.
+
+The Shell check starts GNOME Shell with private buses, settings and virtual displays.
 It draws every background, checks that each fills its display and that the motion
 pauses for maximized and tiled windows, reduced motion and speed zero. Simulated
 power services cover the battery and Power Saver. It also checks custom colors,
