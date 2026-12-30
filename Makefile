@@ -2,10 +2,10 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 .NOTPARALLEL:
-.PHONY: help sources quick build remote-build desktop greeter windows check candidate release vm installer-preview
+.PHONY: help sources quick build remote-build desktop greeter windows snapshots check candidate release vm installer-preview
 
 help:
-	@echo 'sources  quick  build  remote-build  greeter  desktop  windows  check  candidate  release MEDIA=...  vm BASE=...  installer-preview'
+	@echo 'sources  quick  build  remote-build  greeter  desktop  windows  snapshots  check  candidate  release MEDIA=...  vm BASE=...  installer-preview'
 	@echo 'See docs/development.md for the test and promotion workflow.'
 
 sources:
@@ -49,6 +49,10 @@ build:
 
 greeter:
 	bash display-manager/tests/check.sh
+
+# Small disposable guests. Needs KVM and QEMU.
+snapshots:
+	bash tests/snapshot/run
 
 # Focused Wayland fixtures exercise the source without installing packages.
 windows: sources

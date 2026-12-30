@@ -44,7 +44,7 @@ version=$(basename "$root"/usr/lib/modules/*)
 [[ -d $root/usr/lib/modules/$version ]]
 run dracut --no-hostonly --no-hostonly-cmdline --force "/boot/initrd.img-$version" "$version"
 run lsinitrd "/boot/initrd.img-$version" >"$stage/initramfs"
-for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko btrfs.ko nvme.ko ahci.ko vmd.ko \
+for need in usr/lib/systemd/system-generators/systemd-cryptsetup-generator dm-crypt.ko btrfs.ko a5os-snapshot-restore.service nvme.ko ahci.ko vmd.ko \
             virtio_blk.ko usbhid.ko i2c-hid-acpi.ko plymouthd usr/share/X11/xkb/rules/evdev; do
     grep -q -- "$need" "$stage/initramfs" || { echo "Early boot is missing $need" >&2; exit 1; }
 done

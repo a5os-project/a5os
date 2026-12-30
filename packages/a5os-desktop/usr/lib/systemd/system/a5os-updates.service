@@ -8,6 +8,8 @@ Type=oneshot
 # Try again later the same day, for example after starting without a network.
 Restart=on-failure
 RestartSec=3h
+# Old snapshots also have to go when nothing is installed for weeks.
+ExecStartPre=-/usr/bin/a5os-snapshot prune
 ExecStartPre=-/usr/lib/apt/apt-helper wait-online
 ExecStart=/usr/bin/python3 -I /usr/share/a5os/updates.py daily
 Nice=10

@@ -1,5 +1,6 @@
 """Client policy fixtures. No host configuration, network, authorization or login."""
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -29,7 +30,7 @@ class Updates(unittest.TestCase):
         parts.mkdir()
         self.manual, self.periodic, self.reboot = parts / '53', parts / '54', root / 'reboot-required'
         self.client.update(SOURCE=self.source, STATE=self.state, LOCK=root / 'lock', MANUAL=self.manual,
-                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal')
+                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal', WENT_BACK=root / 'went-back')
         self.debian = Mock(return_value=([], [], True))
         self.client['debian_updates'] = self.debian
         self.client['send'] = self.send = Mock()
@@ -98,6 +99,30 @@ class Updates(unittest.TestCase):
         self.assertEqual(self.run_daily(), ['a5os update', 'debian update', 'unattended-upgrade'])
         self.source.write_text(self.official('stable', True))
         self.assertEqual(self.run_daily(), ['a5os update', 'a5os upgrade', 'debian update', 'unattended-upgrade'])
+
+    def test_nothing_installs_itself_in_the_week_after_going_back(self):
+        self.source.write_text(self.official('stable', True))
+        mark = self.client['WENT_BACK']
+        mark.write_text('token=abc\ndate=30 December 2026, 14:05\nundo=7\naccounts=current\n')
+        self.assertEqual(self.run_daily(), ['a5os update', 'debian update'])
+        self.client['notify_went_back'](self.user)
+        self.client['notify_went_back'](self.user)
+        self.send.assert_called_once()
+        body = self.send.call_args.args[1]
+        self.assertEqual(body, 'It is from 30 December 2026, 14:05. To undo: sudo a5os-snapshot restore 7. '
+                               'Automatic updates wait 7 days.')
+        self.assertLessEqual(len(body), 120)
+        mark.write_text(mark.read_text().replace('abc', 'def').replace('current', 'old'))
+        self.client['notify_went_back'](self.user)
+        self.assertIn('Passwords from that day', self.send.call_args.args[1])
+        everything = ['a5os update', 'a5os upgrade', 'debian update', 'unattended-upgrade']
+        # A clock that was wrong while going back must not stop updates for years.
+        for age in (8 * 86400, -86400):
+            os.utime(mark, (time.time() - age,) * 2)
+            self.assertEqual(self.run_daily(), everything)
+        self.send.reset_mock()
+        self.client['notify_went_back'](self.user / 'new')
+        self.send.assert_not_called()
 
     def test_every_failure_is_recorded_and_the_rest_still_runs(self):
         self.source.write_text(self.official('stable', True))

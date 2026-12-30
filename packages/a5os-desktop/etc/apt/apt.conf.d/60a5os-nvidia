@@ -1,3 +1,4 @@
 // Try a new NVIDIA driver before the working one is removed. Every APT client
 // runs this, and stops without changes when the driver does not build.
-DPkg::Pre-Install-Pkgs { "/usr/lib/a5os/nvidia-module trial"; };
+// The file stays after a5os-desktop is removed, so the program can be missing.
+DPkg::Pre-Install-Pkgs { "test ! -x /usr/lib/a5os/nvidia-module || /usr/lib/a5os/nvidia-module trial"; };

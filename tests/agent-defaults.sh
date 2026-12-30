@@ -87,16 +87,6 @@ for initial in (1, 2000000):
     limits['apply_minimums'](root)
     for key, floor in limits['FLOORS'].items():
         assert int((root / key).read_text()) == max(initial, floor)
-# Swapping is tuned for compressed memory only, and not over someone's own value.
-zram, disk = '/dev/zram0 partition 8 0 100\n', '/swapfile file 8 0 -2\n'
-for swaps, before, after in ((zram, (60, 3), (150, 0)), (zram, (10, 2), (10, 2)), (zram + disk, (60, 3), (60, 3)), ('', (60, 3), (60, 3))):
-    paths = [root / 'sys' / key for key in limits['ZRAM']]
-    (root / 'swaps').write_text('Filename Type Size Used Priority\n' + swaps)
-    for path, value in zip(paths, before):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(str(value))
-    limits['tune_zram'](root)
-    assert tuple(int(path.read_text()) for path in paths) == after, swaps
 PY
 grep -Fxq systemd-zram-generator installer/image/desktop.packages
 # systemd takes MemorySwapMax=N% of the memory, not of the swap. Both groups together

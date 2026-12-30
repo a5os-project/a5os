@@ -60,6 +60,10 @@ installation until then. `a5os-updates-resume.service` completes it after the ne
 start, and the daily check tries again if that fails. It never removes a package.
 By hand, run `sudo dpkg --configure -a` and then `sudo apt --fix-broken install`.
 
+**On Btrfs, APT takes a [snapshot](snapshots.md) before it changes packages.** After
+someone goes back to one, automatic installation pauses for seven days. The checks
+and notifications continue.
+
 Removing `a5os-desktop` hands the work back to Debian's own timers, with the same
 limit and your choice intact.
 
@@ -260,7 +264,7 @@ Without arguments it runs only its fixture, as the test suite does. The first
 Debian release has nothing to compare with.
 
 If it fails, remove the new dependency, make it a suggestion or put the feature
-behind a check for the program. If the dependency is unavoidable, decide on it
+behind a check for the program. A recommendation keeps the update back as well. If the dependency is unavoidable, decide on it
 explicitly and tell users that this update needs a review.
 
 ### Change the package set

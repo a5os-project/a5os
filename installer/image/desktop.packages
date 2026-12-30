@@ -2,7 +2,8 @@
 # dependencies: kernel, signed boot chain, early boot and Debian's archive key.
 # dracut is explicit. Debian prefers initramfs-tools, which ignores the
 # rd.luks.name= argument that unlocks an encrypted disk.
-# With btrfs-progs dracut includes the driver for the root filesystem.
+# With btrfs-progs dracut includes the driver for the root filesystem and the module
+# that goes back to a snapshot. a5os-desktop only suggests it, like compressed swap below.
 apparmor
 bolt
 btrfs-progs

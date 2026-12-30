@@ -38,8 +38,11 @@ UNATTENDED = Path(__file__).with_name('unattended.conf')
 REBOOT = Path('/run/reboot-required')
 # dpkg keeps numbered files here while it works, and removes them when it is done.
 JOURNAL = Path('/var/lib/dpkg/updates')
+# Arrives with an older system when someone goes back to a snapshot.
+WENT_BACK = Path('/var/lib/a5os/went-back')
 DAY = 86400
 STALE = 3 * DAY
+PAUSE_DAYS = 7
 
 
 @contextmanager
@@ -294,6 +297,18 @@ def interrupted():
                for line in states.splitlines())
 
 
+def went_back():
+    """What the last return to a snapshot left behind, for as long as updates wait."""
+    try:
+        age = time.time() - WENT_BACK.stat().st_mtime
+        text = WENT_BACK.read_text()
+    except FileNotFoundError:
+        return {}
+    if not 0 <= age < PAUSE_DAYS * DAY:
+        return {}
+    return dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+
+
 def finish_interrupted(choice):
     """Complete what was started. APT refuses every other installation until then."""
     if not interrupted():
@@ -324,17 +339,21 @@ def install_security():
 def daily():
     choice = status()
     done = []
+    # The update that someone just went back from would return the same night.
+    wait = bool(went_back())
+    if wait:
+        print('Automatic installation waits a week after going back to a snapshot', flush=True)
     try:
         if choice in ACTIVE:
             done.append(attempt('a5os', lambda: refresh(SOURCE)))
         checked = all(done)
         # Also without a network. APT downloads everything before it starts.
         done.append(attempt('interrupted', lambda: finish_interrupted(choice)))
-        if checked and choice.endswith('-auto'):
+        if checked and choice.endswith('-auto') and not wait:
             done.append(attempt('a5os-install', lambda: upgrade(choice)))
         done.append(attempt('debian', refresh_others))
         # Install what is known even if some other source could not be checked.
-        if security_automatic():
+        if security_automatic() and not wait:
             done.append(attempt('security-install', install_security))
     finally:
         # Wake logged-in sessions after dpkg exits, including after a failure.
@@ -440,6 +459,18 @@ def notify_updates(state, choice):
     once(state / 'update-versions', '\n'.join((title, *pending)) if pending else '', title, ' '.join(lines))
 
 
+def notify_went_back(state):
+    back = went_back()
+    if not back:
+        return
+    # The banner shows about 120 characters.
+    text = f"It is from {back.get('date')}. To undo: sudo a5os-snapshot restore {back.get('undo')}. "
+    if back.get('accounts') == 'old':
+        text = 'Passwords from that day count again, since the newer accounts were damaged. ' + text
+    text += f'Automatic updates wait {PAUSE_DAYS} days.'
+    once(state / 'went-back', back.get('token', ''), 'Earlier system restored', text, 'went-back')
+
+
 def notify_problems(state):
     old = {name: since for name in ('a5os', 'debian') if (since := unchecked_since(name))}
     if old:
@@ -468,6 +499,7 @@ def notify():
     if choice == 'offer' and not (state / 'update-invitation').exists():
         send('Get A5OS updates', 'Open Settings to subscribe to Stable and get daily update checks.', 'updates-offer')
         atomic(state / 'update-invitation', b'1\n')
+    notify_went_back(state)
     notify_problems(state)
     notify_updates(state, choice)
 

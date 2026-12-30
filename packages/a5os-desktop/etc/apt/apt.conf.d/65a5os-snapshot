@@ -1,0 +1,6 @@
+// Take a snapshot of the system before APT changes it, once per run. This never
+// stops APT, and does nothing without the A5OS Btrfs layout or without the program.
+// To turn it off, set this to "false" in a later file.
+A5OS::Snapshots "true";
+DPkg::Pre-Install-Pkgs { "/usr/bin/a5os-snapshot apt 2>/dev/null || true"; };
+DPkg::Tools::Options::/usr/bin/a5os-snapshot::Version "3";

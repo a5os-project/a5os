@@ -172,6 +172,7 @@ telemetry.
 | GNOME defaults | [`90_a5os.gschema.override`](packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override) and [`check-defaults.py`](check-defaults.py) |
 | Lifecycle | [`postinst`](packages/a5os-desktop/postinst), [`prerm`](packages/a5os-desktop/prerm), [`triggers`](packages/a5os-desktop/triggers) and the [session check](packages/a5os-desktop/usr/share/a5os/dock.py) |
 | System identity | [`os-release`](packages/a5os-desktop/usr/share/a5os/os-release.in) and [`identity.py`](packages/a5os-desktop/usr/share/a5os/identity.py), with the [GRUB override](packages/a5os-desktop/usr/share/a5os/grub.cfg) that depends on them |
+| Snapshots and swap | [`a5os-snapshot`](desktop/snapshot), its APT hook, dracut module, GRUB entry and service in `packages/a5os-desktop`, and the [guide](docs/snapshots.md). [`zram.conf`](packages/a5os-desktop/usr/share/a5os/zram.conf) sets the size of compressed swap |
 | Browser and file types | [`browser.py`](packages/a5os-desktop/usr/share/a5os/browser.py) and [MIME defaults](packages/a5os-desktop/usr/share/applications/a5os-mimeapps.list) |
 | Games | [`gaming.py`](packages/a5os-desktop/usr/share/a5os/gaming.py) with its launcher `org.a5os.Gaming.desktop` and [`tests/gaming.py`](tests/gaming.py) |
 | Release | [`VERSION`](VERSION), [`release.py`](release.py), the package builders, [source collection](packages/sources.py) and [release tests](docs/updates.md#tests) |
@@ -283,6 +284,22 @@ Leave internal artwork filenames alone unless all references move together.
   from package scripts, image builds or tests. The installer enables a service
   on the installed target for its first boot. Test the data parser on fixtures
   and keep the restore command documented.
+
+### Snapshots
+
+- The disk layout in the [guide](docs/snapshots.md#disk-layout) is shared with the
+  installer. Mount subvolumes by name and keep the top level as the default.
+- A snapshot must never stop, delay or fail an update. The APT hook always
+  succeeds and stays silent without the layout.
+- Going back must never return an old password, a removed person or a lost group.
+  Extend the account tests with any change to `accounts.rs`.
+- The exchange of `@` is the only step that decides. Everything before it can be
+  dropped, and everything after it can run again. After changing the order, run
+  `tests/snapshot/run loops` and `tests/snapshot/run power`.
+- Debian copies kernels over the existing file on a separate `/boot`. Never give a
+  saved kernel a second name there.
+- `a5os-desktop` only suggests `btrfs-progs`, and the image lists it. Without it,
+  everything that runs by itself stays quiet, and an initramfs still builds.
 
 ### GNOME, applications and input
 
@@ -547,6 +564,7 @@ dpkg-deb --contents "$deb"
 | `tests/debian/run --root bash tests/browser.sh` | Links, HTML files, the shortcut and the pin without a browser, with another one, with a personal choice and after installing Chromium |
 | `bash tests/agent-browser.sh` | `agent-browser` and `agent-playwright` with the system Flatpak, without access to the personal profile |
 | `bash tests/apps-default.sh` | File handlers, packaged GTK activation, file editing, user choices, Player logout and [Wayland rendering](tests/apps-wayland.sh) |
+| `bash tests/snapshot/run` | Snapshots for each APT client, limits, a nearly full disk, going back from the boot menu with another kernel, accounts, undo and power cuts, in a small guest with and without encryption. Needs KVM |
 | `make windows` | Source-level desktop checks, including simulated device levels, recording power actions and an isolated lock prompt. Also run `bash tests/apps-wayland.sh` after building the packages |
 | [Shell checks](docs/development.md#shell-integration) | Panel accessibility, media controls, notification actions, keyboard access, individual opt-outs and timed rollback on virtual displays |
 | `bash lumen/tests/actions.sh` | Lumen actions with private clipboard, file provider and argument-recording fixtures for power, updates and command execution |

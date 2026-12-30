@@ -16,8 +16,10 @@ depends=$(dpkg-deb -f "$deb" Depends)
 [[ $(dpkg-deb -f "$deb" Provides) == x-terminal-emulator ]]
 for name in btop gdm3 gnome-core gnome task-gnome-desktop gnome-software gnome-software-plugin-flatpak snapd uv; do [[ ", $depends, " != *", $name, "* ]]; done
 # A dependency or recommendation would hold back upgrades of older systems.
-[[ ", $(dpkg-deb -f "$deb" Suggests), " == *", systemd-zram-generator, "* ]]
-[[ "$depends $(dpkg-deb -f "$deb" Recommends)" != *systemd-zram-generator* ]]
+for name in btrfs-progs systemd-zram-generator; do
+    [[ ", $(dpkg-deb -f "$deb" Suggests), " == *", $name, "* ]]
+    [[ "$depends $(dpkg-deb -f "$deb" Recommends)" != *"$name"* ]]
+done
 for name in dracut console-setup systemd-cryptsetup flatpak gnome-firmware ghostty fonts-jetbrains-mono \
     xdg-terminal-exec power-profiles-daemon upower iio-sensor-proxy build-essential clangd nodejs cargo git-lfs \
     postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do

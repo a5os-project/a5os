@@ -1,0 +1,13 @@
+#!/bin/sh
+# Offer the snapshots of the system. a5os-snapshot writes their list next to them, so
+# this menu shows the current ones, even after going back to an older menu.
+[ "$(findmnt -nro FSTYPE,FSROOT / 2>/dev/null)" = 'btrfs /@' ] && [ -d /.snapshots ] || exit 0
+[ -n "${GRUB_DEVICE_BOOT_UUID-}" ] || exit 0
+if [ "${GRUB_DEVICE_BOOT-}" = "${GRUB_DEVICE-}" ]; then folder=/@snapshots; else folder=/a5os-snapshots; fi
+cat <<GRUB
+search --no-floppy --fs-uuid --set=a5os_snapshots $GRUB_DEVICE_BOOT_UUID
+if [ -n "\$a5os_snapshots" ]; then
+  if [ -s "(\$a5os_snapshots)$folder/menu.cfg" ]; then source "(\$a5os_snapshots)$folder/menu.cfg"; fi
+  if [ -s "(\$a5os_snapshots)$folder/pending.cfg" ]; then source "(\$a5os_snapshots)$folder/pending.cfg"; fi
+fi
+GRUB

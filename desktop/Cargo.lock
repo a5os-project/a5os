@@ -76,6 +76,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "a5os-snapshot"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "a5os-switcher"
 version = "0.1.0"
 dependencies = [
