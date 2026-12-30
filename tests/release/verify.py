@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import archive  # noqa: E402
 import desktop  # noqa: E402
+import recovery_key  # noqa: E402
 import relock  # noqa: E402
 import updates  # noqa: E402
 import upgrade  # noqa: E402
@@ -151,7 +152,11 @@ def install(report, iso, image, keyboard='us', encrypt=False, language=None, wor
             vm.type('2' + {'dk': 'danish', 'ru': 'russian'}[keyboard] + '\n')
             vm.wait('type with us keys' if keyboard == 'ru' else 'now use this keyboard')
             vm.key('down')
-        vm.type('\n' + (f' \n{phrase}\n{phrase}' if encrypt else '') + f'\nmira\n{PASSWORD}\n{PASSWORD}\n')
+        vm.type('\n' + (f' \n{phrase}\n{phrase}' if encrypt else '') + '\n')
+        if encrypt:
+            key = recovery_key.note(lambda: vm.shot('recovery'), vm.type, '/' if keyboard == 'dk' else '-')
+            (work / 'recovery-key').write_text(key)
+        vm.type(f'mira\n{PASSWORD}\n{PASSWORD}\n')
         vm.wait('review installation', name='review')
         vm.key('f10')
         vm.p.wait(300)
@@ -254,7 +259,8 @@ def whole_disk(keyboard='us', encrypt=False):
 
 
 def lifetime(report, iso):
-    """An encrypted system after an idle prompt, a new initramfs and a new passphrase."""
+    """An encrypted system after an idle prompt, a new initramfs and a new passphrase.
+    The recovery key from setup outlives all of it."""
     image, old, new = installed(report, iso, 'ru-encrypted'), PHRASES['ru'], 'battery staple 9&'
     with VM(report.work, image) as vm:
         vm.wait('passphrase', timeout=90)
@@ -277,6 +283,11 @@ def lifetime(report, iso):
         vm.type(new + '\n')
         sign_in(vm)
         report.check('the new passphrase works after the rebuild', True)
+        vm.poweroff()
+    with VM(report.work, image) as vm:
+        unlock(vm, (report.output / 'base/ru-encrypted/recovery-key').read_text())
+        sign_in(vm)
+        report.check('the recovery key works after the rebuild', True)
         vm.poweroff()
 
 
@@ -390,7 +401,7 @@ def dead_keys(report, iso):
             vm.wait('now use this keyboard')
             vm.key('down')
             vm.type('\n \n')
-            vm.wait('no recovery key')
+            vm.wait('have paper ready')
             if symbol:
                 desktop.dropped(vm, symbol, report.check)
             else:

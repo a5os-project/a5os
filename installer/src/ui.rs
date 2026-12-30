@@ -66,7 +66,7 @@ const MARK: [(&str, &str); 3] = [
 const STEPS: [&str; 5] = [" Disk ", " Region ", " Encrypt ", " Account ", " Review "];
 
 // Compose the visible rows before writing. A keystroke or clock tick only
-// repaints affected lines, and the terminal never receives a plaintext secret.
+// repaints affected lines. The recovery key is the only secret among them.
 struct Frame {
     size: (u16, u16),
     width: u16,
@@ -77,6 +77,7 @@ struct Frame {
     accent: Color,
     lines: Vec<Vec<u8>>,
     cursor: Option<MoveTo>,
+    secret: bool,
 }
 
 impl Frame {
@@ -101,6 +102,7 @@ impl Frame {
             accent,
             lines: vec![Vec::new(); height as usize],
             cursor: None,
+            secret: false,
         }
     }
 
@@ -657,11 +659,15 @@ impl Frame {
             }
             self.line(
                 first + 6,
-                "No recovery key exists. Forget it and your data is gone.",
+                "Without the passphrase or recovery key, your data is gone.",
                 Color::Red,
             );
             if w.disk().can_discard() {
-                self.line(first + 7, "Write it down and keep it somewhere safe.", TEXT);
+                self.line(
+                    first + 7,
+                    "Next, setup shows the recovery key. Have paper ready.",
+                    TEXT,
+                );
             } else {
                 self.line(
                     first + 7,
@@ -702,7 +708,7 @@ impl Frame {
                 if w.us_keys {
                     "Type with US keys. At least 8 characters."
                 } else {
-                    "At least 8 characters. Several words work well."
+                    "At least 8 characters. Three words work well."
                 },
                 TEXT,
             );
@@ -715,6 +721,89 @@ impl Frame {
                 ("Space", "On/Off")
             },
             ("Esc", "Back"),
+            ("Ctrl+C", "Cancel"),
+        ]);
+    }
+
+    fn recovery(&mut self, w: &Wizard) {
+        self.heading(
+            "Write down your recovery key",
+            "It opens this disk if you forget the passphrase.",
+        );
+        let first = self.title + 3 + self.padding();
+        if let Some(recovery) = &w.recovery {
+            self.secret = true;
+            self.put(first, 3, &recovery.key, self.accent);
+        }
+        self.line(
+            first + 2,
+            "Small letters and hyphens, exactly as shown.",
+            WHITE,
+        );
+        self.line(
+            first + 3,
+            "Keep it on paper, away from this computer. This is the",
+            TEXT,
+        );
+        self.line(
+            first + 4,
+            "only time you see it. Setup saves no copy.",
+            TEXT,
+        );
+        if w.renewed {
+            self.line(
+                first + 6,
+                "This is a new key. Cross out the one from before.",
+                Color::Red,
+            );
+        }
+        self.line(
+            self.height - 4,
+            "Next, setup hides it and asks you for a part of it.",
+            TEXT,
+        );
+        self.keys(&[
+            ("Enter", "I wrote it down"),
+            ("Esc", "Back"),
+            ("Ctrl+C", "Cancel"),
+        ]);
+    }
+
+    fn written(&mut self, w: &Wizard) {
+        self.heading(
+            "Check your recovery key",
+            "Read it from your paper. The key is hidden now.",
+        );
+        let first = self.title + 3 + self.padding();
+        if let Some(recovery) = &w.recovery {
+            self.put(first, 3, &recovery.gap(), TEXT);
+            self.line(
+                first + 2,
+                &format!(
+                    "Type groups {} and {} with the hyphen between them.",
+                    recovery.asked + 1,
+                    recovery.asked + 2
+                ),
+                WHITE,
+            );
+        }
+        self.field(first + 4, true, Field::Part.label());
+        self.input(first + 4, 17, w.answer(Field::Part), w.cursor, false);
+        if w.warning.is_empty() {
+            self.line(
+                self.height - 4,
+                if w.us_keys {
+                    "Type with US keys, here and at startup."
+                } else {
+                    "At startup, type the whole key instead of the passphrase."
+                },
+                TEXT,
+            );
+        }
+        self.keys(&[
+            ("Enter", "Check"),
+            ("Ctrl+U", "Clear"),
+            ("Esc", "Show key"),
             ("Ctrl+C", "Cancel"),
         ]);
     }
@@ -757,7 +846,7 @@ impl Frame {
             Field::Repeat => "Type the password again.",
             Field::Name => "Leave blank to use your login as your display name.",
             Field::Host => "Leave blank for a5os. Use a-z, 0-9 or hyphens.",
-            Field::Passphrase | Field::Confirm => "",
+            Field::Passphrase | Field::Confirm | Field::Part => "",
         };
         if w.warning.is_empty() {
             self.line(self.height - 4, hint, TEXT);
@@ -1077,7 +1166,7 @@ impl Frame {
         let step = match w.page {
             Page::Disk | Page::Space | Page::Held | Page::Erase => 0,
             Page::Region | Page::Search(_) => 1,
-            Page::Encrypt => 2,
+            Page::Encrypt | Page::Recovery | Page::Written => 2,
             Page::Account => 3,
             Page::Review | Page::License => 4,
         };
@@ -1107,6 +1196,8 @@ impl Frame {
             Page::Region => self.region(w),
             Page::Search(kind) => self.search(w, kind),
             Page::Encrypt => self.encryption(w),
+            Page::Recovery => self.recovery(w),
+            Page::Written => self.written(w),
             Page::Account => self.account(w),
             Page::Review => self.review(w),
             Page::License => self.license(w),
@@ -1458,8 +1549,13 @@ impl Terminal {
         if let Some(cursor) = frame.cursor {
             queue!(self.out, cursor, Show)?;
         }
+        self.out.flush()?;
+        if frame.secret {
+            // The old buffer still holds the key and is cleared with this.
+            self.out = BufWriter::new(io::stdout());
+        }
         self.previous = Some(frame);
-        self.out.flush()
+        Ok(())
     }
 
     pub fn status(
@@ -1746,7 +1842,7 @@ mod tests {
                         assert!(visible.contains(" Encrypt "), "{cols}x{lines}");
                         if page == Page::Encrypt {
                             assert!(visible.contains(if encrypt {
-                                "No recovery key exists. Forget it and your data is gone."
+                                "Without the passphrase or recovery key, your data is gone."
                             } else {
                                 "Recommended for laptops."
                             }));
@@ -1761,6 +1857,49 @@ mod tests {
                             }));
                         }
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_recovery_key_is_complete_on_one_page_and_hidden_on_the_next() {
+        let mut wizard = Wizard::new(true, vec![Disk::demo()]);
+        wizard.encrypt = true;
+        wizard.recovery = crate::keys::Recovery::new();
+        let key = wizard.recovery.as_ref().unwrap().key.clone();
+        let part = wizard.recovery.as_ref().unwrap().part().to_owned();
+        for cols in [60, 64, 68, 80, 106] {
+            for lines in 18..=40 {
+                for (renewed, us_keys) in [(false, false), (true, true)] {
+                    wizard.renewed = renewed;
+                    wizard.us_keys = us_keys;
+                    let mut show = |page, warning| {
+                        wizard.page = page;
+                        wizard.warning = warning;
+                        let mut frame = Frame::new((cols, lines), Color::Yellow);
+                        frame.setup(&wizard, Some((3, 4)));
+                        (rows(&frame).join("\n"), frame.secret)
+                    };
+                    let place = format!("{cols}x{lines}");
+                    let (shown, secret) = show(Page::Recovery, "");
+                    assert!(secret && shown.contains(key.as_str()), "{place}");
+                    for needle in [
+                        "Small letters and hyphens, exactly as shown.",
+                        "only time you see it. Setup saves no copy.",
+                        "asks you for a part of it.",
+                        "Enter I wrote it down",
+                    ] {
+                        assert!(shown.contains(needle), "{place} {needle}");
+                    }
+                    assert_eq!(renewed, shown.contains("Cross out the one from before."));
+                    let (check, secret) = show(Page::Written, "");
+                    assert!(!secret && !check.contains(&part), "{place}");
+                    assert!(check.contains("****-") && check.contains("____-____"));
+                    assert!(check.contains("with the hyphen between them."));
+                    assert_eq!(us_keys, check.contains("Type with US keys"));
+                    let (wrong, _) = show(Page::Written, "Wrong");
+                    assert!(wrong.contains("Wrong") && wrong.contains("Esc Show key"));
                 }
             }
         }

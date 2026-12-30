@@ -71,6 +71,35 @@ impl Preview {
         }
     }
 
+    // Read the recovery key as a person would and type the part setup asks for.
+    fn note_key(&mut self) -> String {
+        let start = self.transcript.len();
+        self.expect("I wrote it down");
+        let shown = &self.transcript[start..];
+        let key = shown
+            .as_bytes()
+            .windows(39)
+            .find(|text| {
+                let hyphen = |(i, &b): (usize, &u8)| match i % 5 {
+                    4 => b == b'-',
+                    _ => b.is_ascii_lowercase(),
+                };
+                text.iter().enumerate().all(hyphen)
+            })
+            .unwrap_or_else(|| panic!("no recovery key in {shown}"));
+        let key = String::from_utf8(key.to_vec()).unwrap();
+        self.send(b"\r");
+        let start = self.transcript.len();
+        self.expect("Show key");
+        let gap = self.transcript[start..].find("____-____").unwrap();
+        let mask = self.transcript[start..].find("****").unwrap().min(gap);
+        let part = &key[gap - mask..gap - mask + 9];
+        self.send(part.as_bytes());
+        self.send(b"\r");
+        self.expect("Create your account");
+        key
+    }
+
     fn finish(mut self, keys: &[u8], message: &str) -> String {
         self.send(keys);
         self.expect(message);
@@ -218,7 +247,9 @@ fn encryption_asks_twice_and_never_prints_the_passphrase() {
     p.expect("Use at least 8 characters");
     p.send(b"\x15fixture phrase\rfixture phrasx\r");
     p.expect("Passphrases did not match");
-    p.send(b"fixture phrase\ra5fixture\rx\rx\r");
+    p.send(b"fixture phrase\r");
+    let key = p.note_key();
+    p.send(b"a5fixture\rx\rx\r");
     p.expect("On, asks at startup");
     // Back to the switch and off again. The account form starts afresh.
     p.send(b"5 \r\rx\rx\r");
@@ -227,6 +258,7 @@ fn encryption_asks_twice_and_never_prints_the_passphrase() {
     assert!(text.contains("Whole disk  /  Encrypted"));
     assert!(text.contains("your data is gone"));
     assert!(!text.contains("fixture phras"));
+    assert_eq!(text.matches(&key).count(), 1);
 }
 
 #[test]
@@ -242,7 +274,9 @@ fn a_refused_character_never_shortens_a_hidden_secret() {
         preview.expect("No accented letters. Press Ctrl+U and start again.");
         preview.send(typed.as_bytes());
         // Start again as the message says. Setup continues only with the full text.
-        preview.send(b"\x15battery horse 7\rbattery horse 7\ra5fixture\rx\rx\r");
+        preview.send(b"\x15battery horse 7\rbattery horse 7\r");
+        preview.note_key();
+        preview.send(b"a5fixture\rx\rx\r");
         preview.expect("asks at startup");
         let text = preview.finish(b"\x1b[21~", "preview complete");
         assert!(!text.contains("battery horse"));

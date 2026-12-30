@@ -700,7 +700,8 @@ starts without the sign-in screen and without the graphics driver.
 
 1. Restart. When the boot menu appears, press an arrow key within five seconds.
 2. Choose **Advanced options for A5OS GNU/Linux**, then the first entry that ends in
-   **(recovery mode)**. On an encrypted computer, enter the disk passphrase.
+   **(recovery mode)**. On an encrypted computer, enter the disk passphrase or the
+   recovery key.
 3. At `login:`, sign in with your own login and password. Then use `sudo` for repairs,
    such as the commands below. There is no root password.
 4. Run `sudo systemctl reboot` to start normally again.
@@ -753,7 +754,8 @@ sudo systemctl restart greetd
 
 See the [recovery guide](display-manager/TESTING.md#recovery) if the check
 still reports a problem. On an encrypted computer, enter the disk passphrase
-first. Nobody can recover the files without it.
+or the [recovery key](installer/README.md#recovery-key) first. Nobody can recover
+the files without one of them.
 
 To remove just the desktop defaults, review APT’s proposed changes before confirming.
 

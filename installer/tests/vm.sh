@@ -80,7 +80,7 @@ vm=(qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp "$cpu" -m "$mem" -n
     -drive if=pflash,format=raw,unit=1,file="$tmp/vars.fd"
     -drive "if=none,id=os,cache=$cache,discard=unmap,format=raw,file=$tmp/disk"
     -device "virtio-blk-pci,drive=os,serial=TEST-0001,discard=$discard")
-python3 - "${vm[@]}" -kernel "$tmp/vmlinuz" -initrd "$tmp/initrd" \
+RECOVERY="$tmp/recovery" python3 - "${vm[@]}" -kernel "$tmp/vmlinuz" -initrd "$tmp/initrd" \
     -append 'console=ttyS0 quiet panic=-1 boot=live nopersistence a5os.install=1 systemd.unit=a5os-installer.target' \
     -drive if=virtio,readonly=on,format=raw,file="$tmp/bad.iso" \
     -drive if=virtio,readonly=on,format=raw,file="$tmp/live.iso" \
@@ -109,7 +109,7 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
                 guest.send('\x1b[B')
             target = next(path for path, number in disks if number == '1')
             encrypt = os.environ.get('A5OS_VM_MODE') == '--encrypted'
-            vault = ' \rvault-fixture-pass\rvault-fixture-pass' if encrypt else ''
+            vault = ' \rvault-fixture-pass\rvault-fixture-pass\r'
             if encrypt:
                 # This disk has an old filesystem. Enter alone only goes back.
                 for _ in range(3):
@@ -122,7 +122,19 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
                 guest.send('\x1b[B\r')
                 guest.expect('type the word ERASE')
                 guest.send('erase')
-            keys = f'\r\r{vault}\rmira\rtinykey\rtinykey\r'
+            keys = '\r\r\rmira\rtinykey\rtinykey\r'
+            if encrypt:
+                guest.send('\r\r' + vault)
+                # Note the recovery key, then type the part that setup asks for.
+                guest.expect(r'\x1b\[[0-9;]*m([a-z]{4}(?:-[a-z]{4}){7})\x1b')
+                key = guest.match[1]
+                guest.send('\r')
+                guest.expect(r'm([*_]{4}(?:-[*_]{4}){7})\x1b')
+                gap = guest.match[1].index('_')
+                guest.send(key[gap:gap + 9] + '\r')
+                with open(os.environ['RECOVERY'], 'w') as paper:
+                    paper.write(key)
+                keys = 'mira\rtinykey\rtinykey\r'
             if typed:
                 # Model manual entry at four keys/s. No wait for verification.
                 guest.delaybeforesend = 0.25
@@ -171,6 +183,10 @@ with pexpect.spawn(sys.argv[1], sys.argv[2:], timeout=180, encoding='utf8', code
         print('Seconds after confirmation by stage. ' + ', '.join(durations))
         print(f'Setup took {start - opened:.3f} s. F10 through sync and unmount took {elapsed:.3f} s. '
               f'Total {elapsed + start - opened:.3f} s.', flush=True)
+        if os.environ.get('A5OS_VM_MODE') == '--encrypted':
+            guest.expect('A5OS_NEEDS_RECOVERY')
+            with open(os.environ['RECOVERY']) as paper:
+                guest.send(paper.read() + '\n')
         guest.expect('A5OS_GUEST_OK')
         guest.expect(pexpect.EOF)
         if 'A5OS_TEST_BUDGET' in os.environ and elapsed >= int(os.environ['A5OS_TEST_BUDGET']):
@@ -196,10 +212,12 @@ grep -q LOCKDOWN-y "$tmp/boot.log"
 if $encrypted; then
     # Never buffer a whole line from a sparse disk. A hole can span GiB
     # without a newline. Keep enough overlap for every marker.
-    old=$(python3 -I - "$tmp/disk" <<'SCAN'
+    old=$(python3 -I - "$tmp/disk" "$tmp/recovery" <<'SCAN'
 import sys
 
-secrets = (b'vault-fixture', b'\nmira:')
+with open(sys.argv[2], 'rb') as paper:
+    recovery = paper.read()
+secrets = (b'vault-fixture', b'\nmira:', recovery[:19], recovery[20:])
 marker = b'A5OS-OLD-PLAINTEXT-FILE'
 overlap = max(map(len, (*secrets, marker))) - 1
 tail, found = b'\n', False
@@ -222,5 +240,7 @@ SCAN
         echo 'Verified setup on a disk without discard support. Its old data remains, as documented.'
     fi
     echo 'Verified an encrypted root, wrong passphrase rejection and a separate /boot.'
+    echo 'Verified that the passphrase and the recovery key each open the disk and leave no trace.'
+    echo 'Verified that the recovery key was gone from memory before the desktop was copied.'
 fi
 echo 'Verified cancellation, corrupt media rejection, two-disk UEFI deployment and Secure Boot to GRUB.'

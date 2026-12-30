@@ -4,8 +4,9 @@
 
 Detaches the ISO, unlocks the disk and signs in. Then, as root, it rebuilds the
 initramfs the way a kernel update does, lets the boot loader package reinstall
-itself, changes the passphrase and restarts. The old passphrase must fail and
-the new one must work.
+itself, changes the passphrase and restarts. The old passphrase must fail and the
+recovery key from setup must work. Then it replaces the recovery key and restarts.
+The one from setup must fail and the new passphrase must work.
 """
 import argparse
 import json
@@ -20,6 +21,9 @@ import time
 HERE = Path(__file__).resolve().parent
 VM = runpy.run_path(str(HERE / 'reading.py'))['readable'](
     runpy.run_path(str(HERE.parents[1] / 'tests/release/vm.py'))['VM'])
+note = runpy.run_path(str(HERE.parents[1] / 'tests/release/recovery_key.py'))['note']
+# The US name of the key that types a hyphen.
+HYPHEN = {'dk': '/'}
 SHELL = ' systemd.debug_shell=1 systemd.default_debug_tty=ttyS0'
 
 
@@ -64,13 +68,21 @@ def install(work, disk, iso, args):
             vm.key('down')
         vm.type('\n \n')
         # The same physical keys go to setup, the unlock prompt and sign-in.
-        vm.type(f'{args.passphrase}\n{args.passphrase}\nmira\n{args.password}\n{args.password}\n')
+        vm.type(f'{args.passphrase}\n{args.passphrase}\n')
+        recovery = note_key(vm, args.keyboard)
+        vm.type(f'mira\n{args.password}\n{args.password}\n')
         vm.wait('review installation', timeout=30, name='review')
         vm.key('f10')
         vm.p.wait(timeout=240)
     if 'timing complete' not in (work / 'serial.log').read_text(errors='replace'):
         raise RuntimeError('Setup did not finish')
     print('installed with encryption and keyboard', args.keyboard, flush=True)
+    return recovery
+
+
+def note_key(vm, keyboard):
+    """Pass both pages of the recovery key. Returns the keys that type it."""
+    return note(lambda: vm.shot('recovery'), vm.type, HYPHEN.get(keyboard, '-'))
 
 
 def unlock(vm, passphrase, name):
@@ -98,6 +110,13 @@ dumpkeys -C /dev/tty3 | grep -E "^keycode +12 "''')
         raise RuntimeError(f'The text consoles keep the wrong keys: {found[:60]}')
 
 
+def check_slots(vm):
+    """One passphrase and one recovery key, whatever changed before."""
+    kinds = vm.sh('systemd-cryptenroll "$(blkid -t TYPE=crypto_LUKS -o device)"').split()
+    if sorted(kinds[3::2]) != ['password', 'recovery']:
+        raise RuntimeError(f'Unexpected key slots: {kinds}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('iso', type=Path)
@@ -115,7 +134,7 @@ def main():
         disk = Path(temp) / 'disk'
         with disk.open('xb') as data:
             data.truncate(40 * 1024**3)
-        install(output / 'setup', disk, args.iso.resolve(strict=True), args)
+        recovery = install(output / 'setup', disk, args.iso.resolve(strict=True), args)
         open_debug_shell(disk, output)
 
         with VM(output / 'first', disk, mem=4096) as vm:
@@ -162,15 +181,36 @@ systemctl is-system-running || systemctl --failed --no-legend
             vm.sh(f'''printf %s '{old}' >/run/old; printf %s '{new}' >/run/new
 device=$(blkid -t TYPE=crypto_LUKS -o device)
 cryptsetup luksChangeKey --key-file /run/old "$device" /run/new; rm /run/old /run/new''', timeout=120)
+            check_slots(vm)
             print('rebuilt initramfs, reinstalled loaders, changed passphrase', flush=True)
             vm.shut_down()
 
+        # The loader update wrote a new boot menu, without the shell.
+        open_debug_shell(disk, output)
         with VM(output / 'second', disk, mem=4096) as vm:
             unlock(vm, args.passphrase, 'old-passphrase')
             time.sleep(4)
+            unlock(vm, recovery, 'recovery-key')
+            sign_in(vm, args)
+            print('old passphrase refused, recovery key unlocks after the rebuild', flush=True)
+            attach_shell(vm)
+            # As in the guide, which asks for the passphrase instead.
+            symbol = '+' if args.keyboard == 'dk' else '-'
+            answer = vm.sh(f'''printf %s '{changed.replace('-', symbol)}' >/run/new; chmod 600 /run/new
+device=$(blkid -t TYPE=crypto_LUKS -o device)
+systemd-cryptenroll --unlock-key-file=/run/new --wipe-slot=recovery --recovery-key "$device" 2>/dev/null | wc -c; rm /run/new''', timeout=120)
+            if answer.split()[-1] != '72':
+                raise RuntimeError('No new recovery key')
+            check_slots(vm)
+            print('replaced the recovery key', flush=True)
+            vm.shut_down()
+
+        with VM(output / 'third', disk, mem=4096) as vm:
+            unlock(vm, recovery, 'old-recovery-key')
+            time.sleep(4)
             unlock(vm, changed, 'new-passphrase')
             sign_in(vm, args)
-            print('old passphrase refused, new one unlocks after the rebuild', flush=True)
+            print('old recovery key refused, new passphrase unlocks', flush=True)
             vm.shut_down()
 
 

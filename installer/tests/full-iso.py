@@ -17,6 +17,7 @@ import time
 
 OVMF = Path('/usr/share/OVMF')
 READING = runpy.run_path(str(Path(__file__).with_name('reading.py')))
+note = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'tests/release/recovery_key.py'))['note']
 
 
 def command(vm, name, **args):
@@ -78,13 +79,19 @@ def key(vm, code):
 
 # Physical keys, named after their US symbols. With another layout the same
 # keys type other characters, in setup and again on the installed system.
-KEYS = {'\n': 'ret', ' ': 'spc', '-': 'minus', '[': 'bracket_left', ';': 'semicolon'}
+KEYS = {'\n': 'ret', ' ': 'spc', '-': 'minus', '/': 'slash', '[': 'bracket_left', ';': 'semicolon'}
 
 
 def type_keys(vm, value, delay):
     for char in value:
         key(vm, KEYS.get(char, char))
         time.sleep(delay)
+
+
+def capture(vm, work):
+    # Holds the recovery key of a disposable disk. It goes with the directory.
+    command(vm, 'screendump', filename='recovery.png', format='png')
+    return work / 'recovery.png'
 
 
 def screen(vm, work, output, expected, label):
@@ -221,8 +228,12 @@ def exercise(args, work, output, first_boot):
             screen(vm, work, output, 'this keyboard', 'region')
         type_keys(vm, '\n', args.delay)
         if args.encrypt:
-            type_keys(vm, f' \n{passphrase}\n{passphrase}', args.delay)
-        type_keys(vm, f'\nmira\n{password}\n{password}\n', args.delay)
+            type_keys(vm, f' \n{passphrase}\n{passphrase}\n', args.delay)
+            note(lambda: capture(vm, work), lambda text: type_keys(vm, text, args.delay),
+                 '/' if args.keyboard == 'dk' else '-')
+        else:
+            type_keys(vm, '\n', args.delay)
+        type_keys(vm, f'mira\n{password}\n{password}\n', args.delay)
         screen(vm, work, output, 'review installation', 'review')
         check_target(vm, disk)
         print('Confirmed zero writes, discards and allocated blocks before F10', flush=True)

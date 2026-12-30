@@ -50,6 +50,8 @@ def install(work, disk, args):
             time.sleep(.5)
             vm.key('down')
         vm.type('\n' + (f' \n{args.passphrase}\n{args.passphrase}\n' if args.encrypt else '\n'))
+        if args.encrypt:
+            installed['note_key'](vm, args.keyboard)
         vm.type(f'mira\n{args.password}\n{args.password}\n')
         vm.wait('review installation', timeout=30, name='review')
         if bool(re.search('asks at startup', vm.text(), re.I)) != args.encrypt:
