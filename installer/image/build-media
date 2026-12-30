@@ -55,10 +55,12 @@ mkdir "$extra/conf"
 echo "$id" >"$extra/conf/a5os-medium"
 echo "$digest" >"$extra/conf/a5os-console.sha256"
 find "$extra" -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
-cp /work/boot/initrd.base "$media/live/initrd"
-# The kernel reads concatenated archives that start on a four byte boundary.
-truncate -s %4 "$media/live/initrd"
-(cd "$extra" && find conf | sort | cpio --quiet -o -H newc --reproducible -R 0:0 | zstd -q -19) >>"$media/live/initrd"
+# This archive goes first and stays uncompressed. The kernel accepts any order,
+# but Ventoy unpacks an initramfs by itself and stops after the first compressed
+# archive. The kernel wants each one on a four byte boundary. cpio pads to 512.
+(cd "$extra" && find conf | sort | cpio --quiet -o -H newc --reproducible -R 0:0) >"$media/live/initrd"
+(( $(stat -c %s "$media/live/initrd") % 512 == 0 ))
+cat /work/boot/initrd.base >>"$media/live/initrd"
 cp /work/boot/vmlinuz "$media/live/vmlinuz"
 echo "$id" >"$media/a5os/medium-id"
 
