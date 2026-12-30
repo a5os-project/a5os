@@ -61,6 +61,9 @@ for binding, action in {
     "<Super>z": "a5os-zoom",
     "<Super><Shift>s": "a5os-scratchpad",
     "<Super><Control>s": "a5os-clear-scratchpad",
+    "<Super><Control>Up": "shift-overview-up",
+    **{f"<Super><Shift>{direction}": f"a5os-swap-{direction.lower()}"
+       for direction in ("Left", "Right", "Up", "Down")},
     **{f"<Super><Control><Shift>{direction}": f"a5os-monitor-{direction.lower()}"
        for direction in ("Left", "Right", "Up", "Down")},
     "<Super>j": "a5os-split",

@@ -9,13 +9,17 @@ export class History {
         this._stacks = new WeakMap();
     }
 
-    checkpoint() {
+    clear(workspace) {
+        this._stacks.delete(workspace);
+    }
+
+    capture() {
         const owner = this._tiling;
         const workspace = active();
         const items = new Map();
         for (const w of windows(workspace, true)) {
             const tile = owner._tiles.get(w);
-            if (!tile && (w.minimized || !movable(w)))
+            if (!tile && (w.minimized || w.fullscreen || !w.allows_move()))
                 continue;
             const {x, y, width, height} = w.get_frame_rect();
             items.set(w.get_stable_sequence(), {
@@ -23,7 +27,11 @@ export class History {
                 maximized: w.is_maximized(), tile: tile ? {...tile} : null,
             });
         }
-        const snapshot = {workspace, items, mode: owner._groups.mode(workspace)};
+        return {workspace, items, mode: owner._groups.mode(workspace)};
+    }
+
+    checkpoint(snapshot = this.capture()) {
+        const {workspace} = snapshot;
         const stack = this._stacks.get(workspace) ?? [];
         stack.push(snapshot);
         if (stack.length > 12)
@@ -48,9 +56,13 @@ export class History {
         for (const w of windows(workspace, true)) {
             const saved = items.get(w.get_stable_sequence());
             const tile = owner._tiles.get(w);
-            if (!saved || w.fullscreen || (!movable(w) && !w.is_maximized()))
+            if (!saved || w.fullscreen || (!w.allows_move() && !w.is_maximized()))
                 continue;
             const {tile: previous, monitor, frame, maximized} = saved;
+            // A fixed-size floating window can still move by keyboard. Never
+            // recreate an old tile if its client stopped allowing resize.
+            if ((previous || tile) && !movable(w) && !w.is_maximized())
+                continue;
             if (monitor < 0 || !owner._displays.has(monitor))
                 return false;
             const current = w.get_frame_rect();
@@ -84,7 +96,10 @@ export class History {
                     continue;
                 }
             }
-            move(w, previous?.pseudo && !previous.pop ? fit(previous.saved, rect, true) : rect);
+            if (!w.allows_resize() && !maximized)
+                w.move_frame(true, rect.x, rect.y);
+            else
+                move(w, previous?.pseudo && !previous.pop ? fit(previous.saved, rect, true) : rect);
             if (maximized && w.can_maximize())
                 w.maximize();
         }

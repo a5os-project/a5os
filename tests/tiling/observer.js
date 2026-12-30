@@ -21,12 +21,15 @@ export default class TestObserver extends Extension {
 
     Geometry() {
         const windows = {};
+        const dividers = [];
         const borders = [];
         for (const actor of global.get_window_actors()) {
             const w = actor.meta_window;
             const {x, y, width, height} = w.get_frame_rect();
             windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces(), minimized: w.minimized};
             for (const child of actor.get_children()) {
+                if (child.style_class === 'a5os-divider')
+                    dividers.push([w.title, ...child.get_transformed_position(), ...child.get_transformed_size(), child.hover]);
                 if (child.style_class === 'a5os-focus-border' && child.visible) {
                     borders.push({title: w.title, reactive: child.reactive,
                         rect: [...child.get_transformed_position(), ...child.get_transformed_size()].map(Math.round),
@@ -39,7 +42,7 @@ export default class TestObserver extends Extension {
             const {x, y, width, height} = Main.layoutManager.getWorkAreaForMonitor(m.index);
             return {x, y, width, height};
         });
-        return JSON.stringify({windows, borders, area, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
+        return JSON.stringify({windows, borders, area, dividers, pointer: global.get_pointer(), focus: global.display.focus_window?.title,
             preview: overlay?.accessible_name ?? null,
             outline: overlay ? [overlay.x, overlay.y, overlay.width, overlay.height] : null,
             detail: overlay?.child.visible ? overlay.child.get_last_child().text : null,

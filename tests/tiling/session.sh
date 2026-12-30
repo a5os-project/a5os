@@ -69,7 +69,7 @@ then
     tail -65 "$tmp/session.log" >&2
     exit 1
 fi
-if grep -E 'JS ERROR|JS WARNING|CRITICAL' "$tmp/session.log" | grep -v "Could not get a proxy for user"; then
+if grep -E 'JS ERROR|JS WARNING|CRITICAL|clutter_actor_event: runtime check failed' "$tmp/session.log" | grep -v "Could not get a proxy for user"; then
     tail -40 "$tmp/session.log"
     exit 1
 fi

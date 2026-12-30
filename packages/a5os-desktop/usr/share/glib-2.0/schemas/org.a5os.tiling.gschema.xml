@@ -98,7 +98,7 @@
     </key>
     <key name="a5os-swap-left" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Left']</default>
-      <summary>Swap Window Left</summary>
+      <summary>Move or Swap Window Left</summary>
     </key>
     <key name="a5os-focus-right" type="as">
       <default>['&lt;Super&gt;Right']</default>
@@ -106,7 +106,7 @@
     </key>
     <key name="a5os-swap-right" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Right']</default>
-      <summary>Swap Window Right</summary>
+      <summary>Move or Swap Window Right</summary>
     </key>
     <key name="a5os-focus-up" type="as">
       <default>['&lt;Super&gt;Up']</default>
@@ -114,7 +114,7 @@
     </key>
     <key name="a5os-swap-up" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Up']</default>
-      <summary>Swap Window Up</summary>
+      <summary>Move or Swap Window Up</summary>
     </key>
     <key name="a5os-focus-down" type="as">
       <default>['&lt;Super&gt;Down']</default>
@@ -122,7 +122,7 @@
     </key>
     <key name="a5os-swap-down" type="as">
       <default>['&lt;Super&gt;&lt;Shift&gt;Down']</default>
-      <summary>Swap Window Down</summary>
+      <summary>Move or Swap Window Down</summary>
     </key>
     <key name="a5os-resize-mode" type="as">
       <default>['&lt;Super&gt;r']</default>

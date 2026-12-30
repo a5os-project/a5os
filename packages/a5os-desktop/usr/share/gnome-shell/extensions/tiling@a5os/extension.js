@@ -33,7 +33,7 @@ export default class Tiling extends Extension {
         }, repeat);
         for (const dir of ['left', 'right', 'up', 'down']) {
             bind('focus-' + dir, w => this._direction(w, dir, false));
-            change('swap-' + dir, w => this._direction(w, dir, true));
+            change('swap-' + dir, w => this._direction(w, dir, true), true);
         }
         change('split', w => this._split(w));
         change('layout', () => this._groups.cycle(false));
@@ -117,9 +117,11 @@ export default class Tiling extends Extension {
         // area changed. Recompute just that tile when it returns.
         const resume = () => {
             this._dividers.queue();
+            if (!w.get_workspace() || tile.away || w.get_monitor() < 0)
+                return;
             if (tile.parked)
                 this._groups.reveal(w);
-            else if (w.get_workspace() && !tile.away && tile.refreshOnRestore && !tileHidden(w) && movable(w) && w.get_monitor() >= 0)
+            else if (tile.refreshOnRestore && !tileHidden(w) && movable(w))
                 this._apply([[w, tile.cell]]);
         };
         w.connectObject('notify::minimized', resume, 'notify::fullscreen', resume,
@@ -129,6 +131,7 @@ export default class Tiling extends Extension {
                 this._dividers.cancel();
                 w.disconnectObject(this);
                 this._tiles.delete(w);
+                this._history.clear(w.get_workspace());
                 this._groups.close(tile, w.get_workspace(), w.get_monitor());
                 this._dividers.queue();
             }, this);
@@ -154,7 +157,7 @@ export default class Tiling extends Extension {
             tile.pinned = false;
         }
         tile.pop = false;
-        tile.cover = false;
+        tile.cover = tile.cover && cell === tile.cell;
         tile.away = false;
         tile.connector = this._displays.get(monitor);
         if (tile.parked) {
@@ -265,7 +268,8 @@ export default class Tiling extends Extension {
     }
 
     _join(w) {
-        if (this._groups.auto(w.get_workspace()))
+        if (this._groups.auto(w.get_workspace()) || this._groups.hasVacancy(w) ||
+            this._groups.mode() === 'scrolling')
             return this._groups.join(w);
         const peers = this._group(w).filter(other => this._tiles.has(other));
         return this._groups.arrange([...peers, w], this._groups.mode());
@@ -335,12 +339,37 @@ export default class Tiling extends Extension {
     _direction(w, direction, swap) {
         if (!normal(w))
             return;
-        if ((!swap && this._commands.zoomDirection(w, direction)) || this._groups.step(w, direction, swap))
+        const tile = this._tiles.get(w);
+        if (swap && (!tile?.cell || tile.pop || tile.away)) {
+            if (w.fullscreen || w.is_maximized() || !w.allows_move())
+                return;
+            // A move should work for fixed-size windows too.
+            const rect = w.get_frame_rect();
+            const axis = direction === 'left' || direction === 'right' ? 'x' : 'y';
+            rect[axis] += direction === 'left' || direction === 'up' ? -64 : 64;
+            const target = fit(rect, w.get_work_area_current_monitor());
+            w.move_frame(true, target.x, target.y);
             return;
-        const other = nearest(w.get_frame_rect(), windows().filter(p => p !== w)
-            .map(p => [p, p.get_frame_rect()]), direction);
-        if (!other)
+        }
+        if (this._groups.step(w, direction, swap) || (!swap && this._commands.zoomDirection(w, direction)))
             return;
+        const other = nearest(w.get_frame_rect(), windows().filter(p => {
+            if (p === w)
+                return false;
+            const peer = this._tiles.get(p);
+            return !swap || (peer?.cell && !peer.pop && !peer.away && !peer.cover && movable(p));
+        }).map(p => [p, p.get_frame_rect()]), direction);
+        if (!other) {
+            if (swap && movable(w) && !w.is_maximized()) {
+                const cell = {
+                    left: [0, 0, .5, 1], right: [.5, 0, 1, 1],
+                    up: [0, 0, 1, .5], down: [0, .5, 1, 1],
+                }[direction];
+                if (disjoint([[w, cell], ...this._entries(w).slice(1)]))
+                    this._apply([[w, cell]]);
+            }
+            return;
+        }
         if (!swap) {
             Main.activateWindow(other);
             return;
@@ -406,7 +435,7 @@ export default class Tiling extends Extension {
         const drag = {w, sprite, moving, start: w.get_frame_rect(), monitor: w.get_monitor()};
         this._drag = drag;
         this._dividers.queue();
-        this._checkpoint();
+        drag.before = this._history.capture();
         w.connectObject('unmanaged', () => this._cancel(), drag);
         if (!moving)
             return;
@@ -487,7 +516,7 @@ export default class Tiling extends Extension {
     _end(w) {
         if (w !== this._drag?.w)
             return;
-        const {start, monitor, moving, sprite} = this._drag;
+        const {start, monitor, moving, sprite, before} = this._drag;
         const rect = w.get_frame_rect();
         const event = Clutter.get_current_event();
         const type = event?.type();
@@ -512,11 +541,14 @@ export default class Tiling extends Extension {
         const point = moving && pointer(sprite);
         const target = moving && this._target(point);
         this._cancel();
+        this._history.checkpoint(before);
         if (!target && this._tiles.get(w)?.pop)
             return;
         if (!moving) {
             // A committed manual resize establishes a new floating rectangle.
-            this._forget(w);
+            const tile = this._forget(w);
+            if (this._groups.auto(w.get_workspace()))
+                this._groups.close(tile, w.get_workspace(), monitor);
             return;
         }
         if (target?.other) {
@@ -527,7 +559,10 @@ export default class Tiling extends Extension {
             this._place(w, target.cell, target.monitor, target.rect);
             tile.cover = target.cover;
         } else if (this._tiles.has(w)) {
-            const {saved} = this._forget(w);
+            const tile = this._forget(w);
+            const {saved} = tile;
+            if (this._groups.auto(w.get_workspace()))
+                this._groups.close(tile, w.get_workspace(), monitor);
             const destination = point.monitor ?? w.get_monitor();
             const area = w.get_work_area_for_monitor(destination);
             if (destination !== w.get_monitor())

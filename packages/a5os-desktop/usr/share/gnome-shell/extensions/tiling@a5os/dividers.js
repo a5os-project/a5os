@@ -17,10 +17,13 @@ export class Dividers {
             this.queue();
         }, this);
         Main.overview.connectObject('showing', () => this.cancel(), this);
+        Main.layoutManager.connectObject('system-modal-opened', () => this.cancel(), this);
+        global.display.connectObject('restacked', () => this.queue(), this);
     }
 
     queue() {
-        if (this._later || this._drag || !this.owner)
+        if (this._later || this._drag || !this.owner ||
+            (!this._handles.size && this.owner._tiles.size < 2))
             return;
         this._later = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
             this._later = 0;
@@ -44,6 +47,9 @@ export class Dividers {
         for (const {index} of Main.layoutManager.monitors) {
             const members = owner._groups.members(active(), index);
             const visible = members.filter(([w, t]) => !tileHidden(w) && movable(w) && !t.pseudo);
+            // The higher client's input region may extend into the gap.
+            const stack = new Map(global.display.sort_windows_by_stacking(visible.map(([w]) => w))
+                .map((w, index) => [w, index]));
             for (const [w, tile] of visible) {
                 const a = w.get_frame_rect();
                 for (const [other, peer] of visible) {
@@ -59,18 +65,19 @@ export class Dividers {
                         const edge = axis ? a.y + a.height : a.x + a.width;
                         const gap = (axis ? b.y : b.x) - edge;
                         if (end > start && gap === owner._gap)
-                            this._add(w, axis, edge, start, end - start, gap);
+                            this._add(w, stack.get(w) > stack.get(other) ? w : other,
+                                axis, edge, start, end - start, gap);
                     }
                 }
             }
         }
     }
 
-    _add(w, axis, edge, start, length, gap) {
-        const actor = w.get_compositor_private();
+    _add(w, parent, axis, edge, start, length, gap) {
+        const actor = parent.get_compositor_private();
         if (!actor)
             return;
-        const buffer = w.get_buffer_rect();
+        const buffer = parent.get_buffer_rect();
         const thickness = Math.min(8, gap);
         const pos = edge + Math.floor((gap - thickness) / 2);
         const handle = new St.Widget({
@@ -90,7 +97,7 @@ export class Dividers {
             if (event.get_button() !== Clutter.BUTTON_PRIMARY || this._drag || this.owner._drag ||
                 Main.actionMode !== Shell.ActionMode.NORMAL || Main.overview.visible)
                 return Clutter.EVENT_PROPAGATE;
-            const grab = Main.pushModal(handle);
+            const grab = Main.pushModal(handle, {actionMode: Shell.ActionMode.POPUP});
             if (grab.is_revoked()) {
                 Main.popModal(grab);
                 return Clutter.EVENT_STOP;
@@ -98,9 +105,9 @@ export class Dividers {
             const entries = this.owner._entries(w);
             const area = w.get_work_area_current_monitor();
             handle.add_style_pseudo_class('active');
-            this._drag = {handle, grab, entries, axis, origin: event.get_coords()[axis],
+            this._drag = {handle, grab, entries, axis, fixed: parent === w, origin: event.get_coords()[axis],
                 span: (axis ? area.height : area.width) - gap, gap};
-            global.stage.connectObject('captured-event', (_stage, e) => this._event(e), this);
+            handle.connectObject('event', (_stage, e) => this._event(e), this);
             return Clutter.EVENT_STOP;
         });
     }
@@ -142,8 +149,11 @@ export class Dividers {
         if (!changes.length)
             return;
         drag.snapshot ??= this.owner._checkpoint();
-        if (this.owner._apply(changes, gap, axis ? 'height' : 'width'))
+        if (this.owner._apply(changes, gap, axis ? 'height' : 'width')) {
             drag.applied = delta;
+            if (drag.fixed)
+                drag.handle[axis ? 'translation_y' : 'translation_x'] = delta;
+        }
     }
 
     cancel() {
@@ -159,7 +169,7 @@ export class Dividers {
         this._drag = null;
         if (drag.later)
             global.compositor.get_laters().remove(drag.later);
-        global.stage.disconnectObject(this);
+        drag.handle.disconnectObject(this);
         Main.popModal(drag.grab);
         this.queue();
     }
@@ -170,6 +180,8 @@ export class Dividers {
             global.compositor.get_laters().remove(this._later);
         global.workspace_manager.disconnectObject(this);
         Main.overview.disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        global.display.disconnectObject(this);
         this._clear();
         this.owner = null;
     }

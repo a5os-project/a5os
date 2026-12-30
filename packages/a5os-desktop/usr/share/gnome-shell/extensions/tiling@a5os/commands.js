@@ -72,10 +72,14 @@ export class Commands {
                     // One undo record for the entire interaction, including key repeats.
                     this._mode.before ??= this._tiling._checkpoint();
                     this._tiling._resize(w, axis, sign * (event.has_shift_modifier() ? 5 : 25));
+                } else {
+                    return Clutter.EVENT_PROPAGATE;
                 }
             } else if (event.type() === Clutter.EventType.BUTTON_PRESS ||
                        event.type() === Clutter.EventType.TOUCH_BEGIN) {
                 cancel();
+            } else {
+                return Clutter.EVENT_PROPAGATE;
             }
             return Clutter.EVENT_STOP;
         });

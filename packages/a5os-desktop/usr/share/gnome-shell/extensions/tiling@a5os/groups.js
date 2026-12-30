@@ -30,9 +30,15 @@ export class Groups {
                 for (const ws of this._workspaces())
                     this.arrangeWorkspace(ws, this.mode(ws), true);
             }, this);
+        // A map can also be an unminimize. Only add genuinely new windows.
+        const newClients = new WeakSet();
+        global.display.connectObject('window-created', (_display, w) => {
+            if (this._automatic.size)
+                newClients.add(w);
+        }, this);
         global.window_manager.connectObject('map', (_manager, actor) => {
             const w = actor.meta_window;
-            if (w && this._automatic.size && !tiling._tiles.has(w))
+            if (w && newClients.delete(w) && !tiling._tiles.has(w))
                 this._queue(w);
         }, this);
     }
@@ -74,12 +80,17 @@ export class Groups {
             this._later = 0;
             for (const client of this._pending) {
                 if (client.get_compositor_private() && this.auto(client.get_workspace()) &&
-                    !this.owner._tiles.has(client) && this._eligible(client) && client.get_monitor() >= 0)
-                    this.join(client);
+                    !this.owner._tiles.has(client) && this._eligible(client) &&
+                    client.get_monitor() >= 0 && this.join(client))
+                    this.owner._history.clear(client.get_workspace());
             }
             this._pending.clear();
             return false;
         });
+    }
+
+    hasVacancy(w) {
+        return !!this._vacancies.get(w.get_workspace())?.get(w.get_monitor())?.length;
     }
 
     mode(ws = active()) {
@@ -98,8 +109,12 @@ export class Groups {
         const owner = this.owner;
         const clients = windows(ws, true).filter(w => {
             const tile = owner._tiles.get(w);
-            if (tile?.pop || tile?.away || w.fullscreen || (!tile?.parked && w.minimized))
+            if (tile?.pop || tile?.away)
                 return false;
+            // Keep a slot for a minimized or fullscreen tile. Only our own
+            // offscreen columns may be unminimized by an arrangement.
+            if (w.fullscreen || w.minimized)
+                return !!tile && (mode !== 'scrolling' || tile.parked);
             return movable(w) && (!auto || this._eligible(w)) && (!trackedOnly || !!tile);
         }).sort(sequence);
         let changed = false;
@@ -117,7 +132,8 @@ export class Groups {
         const owner = this.owner;
         const scrolling = mode === 'scrolling';
         const area = group[0].get_work_area_current_monitor();
-        let count = scrolling ? Math.min(group.length, Math.max(1, Math.min(3, Math.floor(area.width / 620)))) : group.length;
+        const capacity = Math.max(1, Math.min(3, Math.floor(area.width / 620)));
+        let count = scrolling ? Math.min(group.length, capacity) : group.length;
         // A scrolling viewport can shrink to one column for wide clients.
         for (; count > 0; count--) {
             const at = group.indexOf(focus);
@@ -196,22 +212,26 @@ export class Groups {
         const ws = w.get_workspace();
         const owner = this.owner;
         const mode = this.mode(ws);
-        if (monitor === w.get_monitor() && mode !== 'split') {
-            const group = this._ordered(ws, monitor).filter(p => p !== w);
-            return this.arrange([...group, w], mode, false, w);
-        }
         const peers = this.members(ws, monitor).filter(([p, t]) => p !== w && !t.parked);
         const byWindow = new Map(peers);
         const entries = windows(ws, true).filter(p => byWindow.has(p))
             .map(p => [p, byWindow.get(p).cell]);
-        const vacancy = this._vacancies.get(ws)?.get(monitor);
-        if (vacancy && entries.length === vacancy.after.size &&
-            entries.every(([p, cell]) => vacancy.after.get(p.get_stable_sequence()) === cell)) {
-            const changes = entries.map(([p]) => [p, vacancy.before.get(p.get_stable_sequence())]);
+        const stack = this._vacancies.get(ws)?.get(monitor);
+        const vacancy = stack?.at(-1);
+        // Unedited cells keep their identity even if a different client takes
+        // the slot. This also handles reopening several windows in succession.
+        if (vacancy && entries.length === vacancy.before.size &&
+            entries.every(([, cell]) => vacancy.before.has(cell))) {
+            const changes = entries.map(([p, cell]) => [p, vacancy.before.get(cell)]);
             if (owner._apply([...changes, [w, vacancy.cell]], owner._gap, null, monitor)) {
-                this._vacancies.get(ws).delete(monitor);
+                stack.pop();
                 return true;
             }
+        }
+        if (monitor === w.get_monitor() && mode !== 'split') {
+            const group = mode === 'scrolling' ? this._ordered(ws, monitor).filter(p => p !== w)
+                : peers.map(([p]) => p).sort(sequence);
+            return this.arrange([...group, w], mode, false, w);
         }
         const area = w.get_work_area_for_monitor(monitor);
         // Prefer the active neighbor, then try another if the minimum size
@@ -237,23 +257,27 @@ export class Groups {
             return;
         }
         const peers = this.members(ws, monitor);
-        if (!peers.length)
+        if (!peers.length) {
+            this._vacancies.get(ws)?.delete(monitor);
             return;
+        }
         const entries = peers.map(([w, t]) => [w, t.cell]);
         const changes = remove([[null, tile.cell], ...entries]);
         if (!changes.length || !this.owner._apply(changes))
             return;
         const vacancies = this._vacancies.get(ws) ?? new Map();
-        vacancies.set(monitor, {
-            before: new Map(entries.map(([w, cell]) => [w.get_stable_sequence(), cell])),
-            after: new Map(peers.map(([w, t]) => [w.get_stable_sequence(), t.cell])),
-            cell: tile.cell,
-        });
+        const stack = vacancies.get(monitor) ?? [];
+        const before = new Map(peers.map(([, t], i) => [t.cell, entries[i][1]]));
+        stack.push({before, cell: tile.cell});
+        if (stack.length > 12)
+            stack.shift();
+        vacancies.set(monitor, stack);
         this._vacancies.set(ws, vacancies);
     }
 
     destroy() {
         global.window_manager.disconnectObject(this);
+        global.display.disconnectObject(this);
         this.owner._settings.disconnectObject(this);
         if (this._later)
             global.compositor.get_laters().remove(this._later);
