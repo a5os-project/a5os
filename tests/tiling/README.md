@@ -2,11 +2,16 @@
 
 [tiling@a5os](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/)
 uses GNOME Shell 51 and Mutter directly. Ordinary windows start floating.
+The focused window has a two-pixel border in the desktop accent color.
+The border follows the window through moves, resizing and maximization,
+disappears in fullscreen and switches to black and white in high contrast.
+
 Drag a titlebar or use Super + left drag to see a labelled outline with the
 destination size in logical pixels. Release at a side for half the work area,
 at a corner for a quarter, at the top to fill the work area, or at the bottom
 for the lower half. The outline follows the nearest facing divider, even
-when several tiles share it. Press Escape before releasing to cancel.
+when several tiles share it. A narrow outline drops the shortcut hint
+first to keep the size readable. Press Escape before releasing to cancel.
 Dragging a tile into the interior restores its floating size under the
 pointer on that display. Super + right drag resizes by hand and leaves
 the window floating. Escape during a resize keeps the original tile.
@@ -26,13 +31,19 @@ the window floating. Escape during a resize keeps the original tile.
 
 These bindings follow Omarchy's [tiling-v2.conf](https://github.com/basecamp/omarchy/blob/f4378f0de5b44d331ee943746a97872b718a6c18/default/hypr/bindings/tiling-v2.conf)
 and [utilities.conf](https://github.com/basecamp/omarchy/blob/f4378f0de5b44d331ee943746a97872b718a6c18/default/hypr/bindings/utilities.conf).
+Directional focus prefers the nearest facing edge. A tall neighbor can
+have its center far away and still be the next window. When swapping a
+centered window, the other app gets the whole tile.
+
 Resize uses physical keycodes 20 and 21, the US minus and equals positions.
-It moves the shared divider and all tiles attached to it. In a grid, the
-two rows can have different column widths.
+It moves the shared divider and all tiles attached to it. Minimized,
+maximized and fullscreen neighbors pick up changes to gaps and dividers
+when they return. In a grid, the two rows can have different column widths.
 Columns fit inside Mutter's work area. Hyprland's scrolling viewport is
 unavailable here. Super + L arranges the current windows on demand. Newly
-opened windows stay floating until tiled. A split that would violate a
-client's minimum size leaves the existing arrangement in place.
+opened windows stay floating until tiled. If a split, resize or swap would
+make a tile too small for its app, the layout stays as it was. A pop-out
+that outgrows its tile returns as a floating window.
 
 ## Session integration
 
@@ -43,7 +54,7 @@ The extension leaves the user's own GNOME bindings and extension list alone.
 It skips dialogs, the dock, Lumen and Quick Terminal. A per-window record
 stores the floating frame and monitor, plus fractional tile edges. Work area
 and gap changes recompute frames without polling. Disabling releases the
-shortcuts, removes the preview and restores tracked floating frames where
+shortcuts, removes the border and preview and restores floating frames where
 the window is still movable. Pop-out removes only pins it added.
 
 The [schema](../../packages/a5os-desktop/usr/share/glib-2.0/schemas/org.a5os.tiling.gschema.xml)
@@ -54,8 +65,10 @@ geometry and the per-workspace layout selection live in the Shell process.
 
 The [Rust library](../../desktop/tiling/src/lib.rs) computes layouts, split
 rotation, divider moves, focus, snapping and floating frame geometry.
-Shell handles grabs, window eligibility, client minimum sizes and the
-preview. The [GJS bridge](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/layout.js)
+Shell handles grabs, window eligibility and client minimum sizes.
+The [focus border and snap preview](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/indicators.js)
+use the window's visible frame, excluding client shadows. The
+[GJS bridge](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/layout.js)
 passes numbers through GObject Introspection in process. Interior pointer
 motion checks the snap zone without collecting other windows. Split and
 resize results identify only the clients whose frames need updating.
@@ -84,7 +97,8 @@ in a temporary home. It runs a private D-Bus session, headless GNOME Shell
 and two virtual Wayland monitors.
 GTK test windows receive real Mutter keyboard and pointer input through the
 repository's Lumen test helpers. Assertions compare actual frame rectangles,
-focus, pin state, preview text and outline geometry. They also cover
-high contrast during a drag and cancellation across displays. The harness
+focus, pin state, preview text and outline geometry. Pixel checks verify
+the border width on all four sides and a live accent change. Tests also
+cover high contrast during a drag and cancellation across displays. The harness
 releases conflicting stock shortcuts only inside its temporary profile.
 Test the A5OS mode and real hardware separately.

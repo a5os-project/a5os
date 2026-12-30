@@ -89,4 +89,10 @@ const aligned = frame(right, area, 12);
 const diagonal = {...aligned, x: -900, y: 1100};
 equal(nearest(origin, [['diagonal', diagonal], ['aligned', aligned]], 'right'), 'aligned');
 equal(nearest(origin, [['aligned', aligned]], 'left'), null);
+// A narrow tile on the left monitor comes before the next monitor's window.
+const narrow = {x: -232, y: -200, width: 220, height: 1800};
+const primary = {x: 0, y: -200, width: 200, height: 200};
+const other = {x: -544, y: -200, width: 300, height: 200};
+equal(nearest(other, [['primary', primary], ['narrow', narrow]], 'right'), 'narrow');
+equal(nearest(primary, [['other', other], ['narrow', narrow]], 'left'), 'narrow');
 print('Tiling geometry passed for offset monitors, odd gaps, layouts, snapping and focus.');

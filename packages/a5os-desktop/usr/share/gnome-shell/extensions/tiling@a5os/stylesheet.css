@@ -1,3 +1,17 @@
+.a5os-focus-border {
+    border: 2px solid -st-accent-color;
+    border-radius: 12px;
+}
+
+.a5os-focus-border:square {
+    border-radius: 0;
+}
+
+.a5os-focus-border:high-contrast {
+    border-color: white;
+    box-shadow: inset 0 0 0 2px black;
+}
+
 .a5os-snap {
     border: 3px solid st-mix(-st-accent-color, white, 58%);
     border-radius: 12px;
@@ -14,6 +28,11 @@
     padding: 11px 18px;
     spacing: 3px;
     text-align: center;
+}
+
+.a5os-snap-label:compact {
+    border-radius: 10px;
+    padding: 6px 8px;
 }
 
 .a5os-snap-title {

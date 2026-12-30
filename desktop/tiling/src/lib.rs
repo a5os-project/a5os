@@ -249,7 +249,7 @@ fn nearest(rects: &[Rect], direction: u32) -> Option<usize> {
     let axis = (direction % 2) as usize;
     let cross = 1 - axis;
     let sign = if direction < 2 { -1. } else { 1. };
-    let mut best = f64::INFINITY;
+    let mut best = (true, f64::INFINITY, f64::INFINITY);
     let mut result = None;
     for (i, r) in candidates.iter().enumerate() {
         let distance = |j: usize| r[j] + r[j + 2] / 2. - origin[j] - origin[j + 2] / 2.;
@@ -257,10 +257,17 @@ fn nearest(rects: &[Rect], direction: u32) -> Option<usize> {
         if forward <= 0. {
             continue;
         }
-        // Prefer neighbors sharing part of an edge. MRU order breaks ties.
         let offset = distance(cross).abs();
         let diagonal = offset >= (r[cross + 2] + origin[cross + 2]) / 2.;
-        let score = if diagonal { 1e6 } else { 0. } + forward + offset / 2.;
+        // Compare facing edges first so a tall tile's distant center cannot
+        // send focus past it. Overlapping windows and diagonal fallbacks use
+        // center distances. Equal scores keep the first (most recent) window.
+        let gap = if diagonal {
+            0.
+        } else {
+            (forward - (r[axis + 2] + origin[axis + 2]) / 2.).max(0.)
+        };
+        let score = (diagonal, gap, forward + offset / 2.);
         if score < best {
             result = Some(i);
             best = score;
