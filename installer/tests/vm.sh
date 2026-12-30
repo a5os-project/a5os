@@ -194,9 +194,25 @@ timeout 40 qemu-system-x86_64 -machine q35,accel=kvm,smm=on -cpu host -m 2048 -n
 grep -q A5OS_GRUB_OK "$tmp/boot.log"
 grep -q LOCKDOWN-y "$tmp/boot.log"
 if $encrypted; then
-    # Read the raw disk. Neither account data nor the passphrase may appear.
-    if grep -aqE 'vault-fixture|^mira:' "$tmp/disk"; then echo 'Plaintext on the encrypted disk' >&2; exit 1; fi
-    if grep -aq A5OS-OLD-PLAINTEXT-FILE "$tmp/disk"; then old=present; else old=gone; fi
+    # Never buffer a whole line from a sparse disk. A hole can span GiB
+    # without a newline. Keep enough overlap for every marker.
+    old=$(python3 -I - "$tmp/disk" <<'SCAN'
+import sys
+
+secrets = (b'vault-fixture', b'\nmira:')
+marker = b'A5OS-OLD-PLAINTEXT-FILE'
+overlap = max(map(len, (*secrets, marker))) - 1
+tail, found = b'\n', False
+with open(sys.argv[1], 'rb') as disk:
+    while block := disk.read(4 * 1024 * 1024):
+        data = tail + block
+        if any(secret in data for secret in secrets):
+            sys.exit('Plaintext on the encrypted disk')
+        found = found or marker in data
+        tail = data[-overlap:]
+print('present' if found else 'gone')
+SCAN
+    )
     if [[ $discard == on ]]; then
         [[ $old == gone ]] || { echo 'Files from the earlier system survived encryption' >&2; exit 1; }
         echo 'Verified that encryption discards the files of an earlier system.'
