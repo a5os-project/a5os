@@ -30,6 +30,8 @@ class TestGaming(unittest.TestCase):
         self.packages, self.apps, self.runtimes = set(), {}, set()
         self.driver, self.remote, self.fails, self.commands = DRIVER, FLATHUB, set(), []
         self.kernel = True
+        self.platform = '25.08'
+        self.runtime_place = None
         self.enterContext(patch('subprocess.run', side_effect=self.run_command))
         self.enterContext(patch('subprocess.check_output', side_effect=lambda *_, **__: self.remote))
         self.enterContext(patch.dict(gaming['report'].__globals__, NTSYNC=self.ntsync,
@@ -42,9 +44,18 @@ class TestGaming(unittest.TestCase):
         name, args = Path(command[0]).name, command[1:]
         if name == 'dpkg-query':
             return SimpleNamespace(returncode=0, stdout='installed' if args[-1] in self.packages else '')
-        if name == 'flatpak' and args[0] in ('list', '--gl-drivers'):
-            lines = ([self.driver, 'default', 'host'] if args[0] == '--gl-drivers' else
-                     [f'{app}\t{place}' for app, place in self.apps.items()] if '--app' in args else self.runtimes)
+        if name == 'flatpak' and args[0] in ('list', '--gl-drivers', 'info'):
+            if args[0] == '--gl-drivers':
+                lines = [self.driver, 'default', 'host']
+            elif args[0] == 'info':
+                lines = [f'org.freedesktop.Platform/x86_64/{self.platform}']
+            elif '--app' in args:
+                lines = [f'{app}\t{place}' for app, place in self.apps.items()]
+            else:
+                lines = self.runtimes
+                if self.runtime_place and any(scope in args for scope in ('--system', '--user')):
+                    if '--' + self.runtime_place not in args:
+                        lines = []
             return SimpleNamespace(returncode=0, stdout='\n'.join(lines) + '\n')
         self.commands.append(command)
         program = 'apt-get' if 'apt-get' in command[1] else Path(command[1]).name if name == 'sudo' else name
@@ -58,7 +69,8 @@ class TestGaming(unittest.TestCase):
             self.ntsync.touch()
         elif program == 'flatpak':
             self.apps.setdefault(STEAM, 'system')
-            self.runtimes.add(gaming['GRAPHICS'] + self.driver)
+            self.runtime_place = self.apps[STEAM]
+            self.add_driver()
         return SimpleNamespace(returncode=0)
 
     def card(self, driver):
@@ -72,7 +84,11 @@ class TestGaming(unittest.TestCase):
         (self.rules / '60-steam-input.rules').touch()
         self.ntsync.touch()
         self.apps[STEAM] = place
-        self.runtimes.add(gaming['GRAPHICS'] + self.driver)
+        self.add_driver()
+
+    def add_driver(self):
+        branch = self.platform if self.driver == 'default' else '1.4'
+        self.runtimes.add(f"{gaming['GRAPHICS']}{self.driver}\t{branch}")
 
     def guide(self, *answers):
         self.commands.clear()
@@ -103,6 +119,16 @@ class TestGaming(unittest.TestCase):
             self.assertEqual(self.guide('y'), (0, [['/usr/bin/flatpak', 'update', scope, '-y', STEAM]]))
             self.said('does not match this computer', 'Done.')
             self.runtimes.clear()
+
+    def test_another_runtime_does_not_satisfy_steam(self):
+        self.driver = 'default'
+        self.ready()
+        self.platform = '26.08'
+        update = ['/usr/bin/flatpak', 'update', '--system', '-y', STEAM]
+        self.assertEqual(self.guide('y'), (0, [update]))
+        self.runtime_place = 'user'
+        self.assertEqual(self.guide('y'), (0, [update]))
+        self.assertEqual(self.guide(), (0, []))
 
     def test_steam_from_debian_or_valve_stays(self):
         for package in ('steam-installer', 'steam-launcher'):

@@ -10,6 +10,9 @@ mkdir -p "$tmp"/{home/Desktop,run,config,cache,data,state} "$share"/gnome-shell/
 chmod 700 "$tmp/run"
 cp -R packages/a5os-desktop/usr/share/gnome-shell/extensions/panel@a5os "$share/gnome-shell/extensions/"
 glib-compile-schemas --strict "$share/gnome-shell/extensions/panel@a5os/schemas"
+mkdir -p "$share/glib-2.0/schemas"
+cp packages/a5os-desktop/usr/share/glib-2.0/schemas/org.a5os.backdrop.gschema.xml "$share/glib-2.0/schemas/"
+glib-compile-schemas --strict "$share/glib-2.0/schemas"
 cat >"$tmp/clients" <<'SH'
 #!/bin/sh
 case "$1" in

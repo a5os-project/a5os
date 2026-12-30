@@ -17,7 +17,7 @@ mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
 bash ../desktop/switcher/stage.sh "$pkg" "$helpers/liba5os_switcher.so"
 bash ../desktop/tiling/stage.sh "$pkg" "$helpers/liba5os_tiling.so"
 lib="$pkg/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-for name in Settings Preview Editor Player Calculator Disks Monitor; do
+for name in Settings Software Preview Editor Player Calculator Disks Monitor; do
   app=${name,,}
   id="org.a5os.$name"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
@@ -25,11 +25,17 @@ for name in Settings Preview Editor Player Calculator Disks Monitor; do
   install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
   grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
 done
+install -Dm644 appearance/org.a5os.appearance.gschema.xml -t "$share/glib-2.0/schemas/"
+glib-compile-schemas --strict --dry-run "$share/glib-2.0/schemas/"
 install -Dm644 settings/data/org.a5os.Wallpaper.desktop -t "$share/applications/"
 units="$pkg/usr/lib/systemd/user"
 install -Dm644 settings/data/a5os-wallpaper.service -t "$units/"
 mkdir -p "$units/gnome-session.target.wants"
 ln -s ../a5os-wallpaper.service "$units/gnome-session.target.wants/"
+install -Dm644 software/data/org.a5os.Software.service -t "$share/dbus-1/services/"
+# The bus can start before login. Shell's fixed name is a fallback only.
+install -Dm644 software/data/org.gnome.Software.service -t "$share/a5os/software/dbus-1/services/"
+install -Dm644 software/data/org.a5os.Software.conf -t "$share/dbus-1/session.d/"
 install -Dm644 settings/data/org.a5os.Settings.service -t "$share/dbus-1/services/"
 install -Dm755 "$helpers/a5os-agent-mcp" "$pkg/usr/lib/a5os/agent-mcp"
 install -Dsm755 "$helpers/a5os-broker" "$pkg/usr/lib/a5os/actions"
@@ -58,9 +64,9 @@ Section: utils
 Priority: optional
 Provides: btop
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
+Depends: flatpak (>= 1.18), curl (>= 8.4), xdg-terminal-exec, libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
- Settings, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
+ Settings, Software, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
  Includes a5top, Starship, GitHub CLI and Hyperfine.
 CONTROL
 ../packages/notices.py Cargo.toml --also ../desktop/Cargo.toml "$pkg/usr/share/doc/a5os-apps"

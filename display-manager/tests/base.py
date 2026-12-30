@@ -9,7 +9,7 @@ import apt_pkg
 control, version = sys.argv[1:]
 base = runpy.run_path("packaging/base/base.py")
 excluded = base["REPLACED"] | base["OPTIONAL"]
-assert {"gdm3", "gnome-session", "nautilus"} <= base["REPLACED"]
+assert {"gdm3", "gnome-session", "nautilus", "gnome-software"} <= base["REPLACED"]
 data = apt_pkg.TagSection(Path(control).read_text())
 candidate = apt.Cache()["gnome-core"].candidate
 assert data["X-GNOME-Core-Version"] == candidate.version
@@ -25,7 +25,7 @@ for field in ("Depends", "Recommends"):
         assert entry in actual | depends or base["names"](entry) & excluded, entry
 # A gnome-core that no longer lists something we leave out needs a review.
 for field in ("Depends", "Recommends"):
-    for name in ("gdm3", "firefox-esr", "gnome-tour"):
+    for name in ("gdm3", "firefox-esr", "gnome-tour", "gnome-software", "gnome-software-plugin-fwupd"):
         entries = [e for e in candidate.record[field].split(",") if name not in base["names"](e)]
         if len(entries) == len(candidate.record[field].split(",")):
             continue
