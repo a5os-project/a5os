@@ -3,8 +3,10 @@
 """Look for the disk passphrase and the recovery key in the wizard's memory.
 
 Runs the preview, which knows no real disk, and types made-up details at the pace
-of fast fingers. The key has to be gone from the screen after its page, and both
-have to be gone from memory once the closing page appears.
+of fast fingers. The key has to be gone from the screen after its page, and no
+text with either one may be in memory once the closing page appears. The terminal
+library keeps recent key presses as events until the program ends. This does not
+look for those.
 """
 import fcntl
 import os
@@ -87,7 +89,7 @@ def main():
         sys.exit(f'Still in memory on the closing page: {", ".join(left)}')
     if b'Preview complete' not in later or key[:19] in later or key[20:] in later:
         sys.exit('The closing page is missing or shows the recovery key')
-    print('The key left the screen with its page. Nothing remains in memory on the closing page.')
+    print('The key left the screen with its page. No text with either secret remains on the closing page.')
 
 
 if __name__ == '__main__':

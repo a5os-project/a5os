@@ -322,7 +322,8 @@ are the assumptions I trust least. **Confirmed** means I checked the code.
     disk to a computer with much less memory is untested.
 12. **Memory hygiene is best effort.** Setup clears every block up to 64 KiB when it
     frees it, which covers the strength estimate and the screen. Copies in the
-    terminal, pipes and the kernel are not cleared.
+    terminal, pipes and the kernel are not cleared. The terminal library also keeps
+    the last key presses, with the passphrase, until the computer powers off.
 12a. **The recovery key exists once, on paper.** Setup checks two of its eight groups.
     A mistake in the others shows only when someone needs the key.
 

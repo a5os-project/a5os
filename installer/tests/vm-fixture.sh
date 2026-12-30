@@ -168,13 +168,12 @@ if test -e /encrypted; then
     test "$(cat /tmp/etc/crypttab)" = "a5os-root UUID=$id none luks,discard"
     grep -q "rd.luks.name=$id=a5os-root splash" /tmp/boot/grub/grub.cfg
     grep -q "^UUID=$(blkid -p -s UUID -o value "${disk}2") /boot ext4" /tmp/etc/fstab
-    # Neither secret in the log, in a process list or on the target.
+    # Neither secret in the log or in a process list. The target follows below.
     grep -qa "luksAddKey" /run/visible
     half=${recovery%-*-*-*-*}
     test "${#half}" = 19
     for secret in "vault-fixture" "$half" "${recovery#"$half-"}"; do
         if grep -qaF -e "$secret" /run/a5os-installer/install.log /run/visible; then exit 1; fi
-        if grep -rqaF -e "$secret" /tmp; then exit 1; fi
     done
     grep -qa "a5os-root" /run/memory
     for secret in "$half" "${recovery#"$half-"}"; do
@@ -207,6 +206,12 @@ grep " btrfs " /tmp/etc/fstab | cmp - /run/layout
 while read -r _ place _ options _; do
     test "$place" = / || mount -t btrfs -o "$options" $root "/tmp$place"
 done </run/layout
+if test -e /tmp/etc/crypttab; then
+    # Search every subvolume, so only now. The logs and home folders have their own.
+    for secret in "vault-fixture" "$half" "${recovery#"$half-"}"; do
+        if grep -rqaF -e "$secret" /tmp; then exit 1; fi
+    done
+fi
 test -d /tmp/home/mira && test -e /tmp/var/lib/flatpak/repo/config
 test "$(stat -c "%a %u %g" /tmp/.snapshots)" = "700 0 0" && test -z "$(ls -A /tmp/.snapshots)"
 btrfs subvolume list /tmp | cut -d" " -f5- | sort >/run/found
