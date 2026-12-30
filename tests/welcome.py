@@ -328,7 +328,8 @@ class FakeFlatpak:
 
     def acquire(self, _):
         if self.approve is not True:
-            raise GLib.Error('Not authorized', 'polkit-error-quark', 1)
+            # What polkit reports when someone closes its prompt.
+            raise GLib.Error('User dismissed authentication dialog', 'g-io-error-quark', Gio.IOErrorEnum.CANCELLED)
 
     def check_remote(self):
         if not self.remote:

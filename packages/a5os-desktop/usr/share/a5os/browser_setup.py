@@ -46,7 +46,7 @@ def explain(error, online):
     if isinstance(error, ValueError):
         return 'Flathub is missing, switched off or changed on this computer. An administrator has to review it.'
     domain, code = getattr(error, 'domain', ''), getattr(error, 'code', None)
-    if (domain == 'polkit-error-quark' or (domain == 'g-dbus-error-quark' and code == Gio.DBusError.ACCESS_DENIED)
+    if (isinstance(error, PermissionError) or (domain == 'g-dbus-error-quark' and code == Gio.DBusError.ACCESS_DENIED)
             or (domain == 'g-io-error-quark' and code == Gio.IOErrorEnum.PERMISSION_DENIED)
             or (domain == 'flatpak-error-quark' and code in (22, 24))):
         return ('Only an administrator can install apps for everyone on this computer. '
@@ -147,7 +147,11 @@ class Setup(GObject.Object):
                     # Ask before the download instead of after it.
                     permission = Polkit.Permission.new_sync(ACTION, None, running)
                     if not permission.get_allowed():
-                        permission.acquire(running)
+                        try:
+                            permission.acquire(running)
+                        except GLib.Error as refusal:
+                            # A dismissed prompt arrives as an ordinary I/O error.
+                            raise PermissionError from refusal
                     self.transact(Flatpak, running)
                     if not browser.installed():
                         raise RuntimeError('Flatpak did not add it.')
