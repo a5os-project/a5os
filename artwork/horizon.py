@@ -36,9 +36,10 @@ def greeter(directory):
 def render(name, frame, folder):
     if name in LANDSCAPES:
         return LANDSCAPES[name].run(frame, folder)
-    # Flat colour needs neither film grain nor darker corners.
+    # Flat colour needs neither film grain nor darker corners, and compresses
+    # to half the size before any difference shows.
     return variants(frame, folder, f'horizon-{name}', lambda theme: LETTERS[name](frame, theme['name'] == 'dusk'),
-                    {'day': {}, 'dusk': {}}, grain=0, vignette=0)
+                    {'day': {}, 'dusk': {}}, grain=0, vignette=0, quality=90)
 
 
 def main():

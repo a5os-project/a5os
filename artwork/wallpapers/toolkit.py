@@ -744,7 +744,7 @@ def bloom(canvas, amount, threshold=.72):
     canvas[:] = 1 - (1-canvas.clip(0, 1))*(1-np.clip(total*amount, 0, 1))
 
 
-def finish(canvas, frame, name, output, grain=.0018, vignette=.10):
+def finish(canvas, frame, name, output, grain=.0018, vignette=.10, quality=97):
     x, y = (frame.x-ASPECT/2)/(frame.w/frame.h/2), frame.y*2-1
     canvas *= (1 - vignette*np.clip(x*x*.6+y*y*.5, 0, 1)**1.5)[..., None]
     rng = np.random.default_rng(2610)
@@ -757,5 +757,5 @@ def finish(canvas, frame, name, output, grain=.0018, vignette=.10):
     master = path.parent/'lossless'/path.with_suffix('.png').name
     master.parent.mkdir(exist_ok=True)
     image.save(master, compress_level=6)
-    image.save(path, quality=97, subsampling=0, optimize=True)
+    image.save(path, quality=quality, subsampling=0, optimize=True, progressive=quality < 95)
     return path
