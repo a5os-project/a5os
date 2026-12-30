@@ -98,7 +98,7 @@ The tests now recognize the Starship console, a truncated notification
 title and variable spacing in a prompt. The double interruption passed
 with fewer VMs running. An encrypted recovery restart timed out once at
 the splash screen and passed on a fresh VM with the same timeout. The
-intermittent restart delay below remains open. These are VM results.
+restart delay below may explain it. These are VM results.
 Recheck the offline NVIDIA tools on the release image and complete the
 hardware and distribution checks before publishing.
 
@@ -117,10 +117,22 @@ Second candidate:
   that or with an X11 program open. A third candidate follows because of it. The
   natural checks `early-off`, `early-reboot` and `early-logout` pass here too, so only
   `early-slow-off` and `early-slow-logout`, which force it, prove the guard.
-- **Open: some restarts take 90 seconds longer.** 2 of 18 from the desktop, at 95 and
-  about 90 seconds, one more at 13. All services had stopped after about a second. It
-  is not known whether the last phase waits for a program or the virtual firmware
-  hangs.
+- **Some restarts took 90 seconds longer.** 2 of 18 from the desktop, at 95 and about
+  90 seconds, one more at 13. On Build 3.3 one of 33 took 92 seconds, and the console
+  named the cause: `systemd-shutdown` waited for `brltty`, the braille service.
+  Debian's unit is never stopped at shutdown, and brltty can miss its own wake-up
+  while it ends. A5OS now stops it like other services, with a limit of 3 seconds.
+  `tests/shutdown.sh` and `tests/restart-vm.py` force the fault. In 69 random
+  restarts with the fix brltty never ran until the end. The 13 seconds are not
+  explained.
+- **Open: `systemd-hostnamed` can cost 90 seconds too.** Seen once in 102 restarts,
+  after the host had frozen the virtual machine for a minute. The service was ending
+  because nobody used it, and waited for D-Bus without a limit when the restart
+  began. The fault is in systemd. Virtual machines on an overloaded computer can also
+  need minutes by themselves, so read the journal before blaming a restart on A5OS.
+- **A restart in the first seconds after sign-in can wait 60 seconds.** GNOME gives
+  every part of the session one second to answer. If its power service is still
+  starting, a dialog counts down from 60, with a button to restart at once.
 - `a5os-shell-check` checked the lock's files while the repair after a power cut
   was replacing them, failed and stayed off until the next start. Two of five power
   cut checks. The updates themselves finished in all five.
