@@ -114,6 +114,7 @@ class Guest:
         """Move to an entry of the boot menu, which marks the current one with a star."""
         marked, seen = r'\x1b\[\d+;003H\*([^\x1b]*)', ''
         self.expect(f'(?={marked})', timeout)
+        key = '\x01'  # The first entry. A pending one is marked at the start.
         for _ in range(12):
             while self.read(.3):
                 pass
@@ -123,7 +124,8 @@ class Guest:
                 self.send('\r')
                 return
             seen, self.seen = seen[-1], ''
-            self.send('\x0e')
+            self.send(key)
+            key = '\x0e'  # The next entry.
         raise RuntimeError(f'no entry {title!r}, last {seen!r}')
 
     def boot(self, *titles, phrase=None, timeout=60):
@@ -260,7 +262,7 @@ def space(c):
     """Little room: old snapshots go, the newest and a person's own stay, and updates install."""
     with c.guest() as g:
         c.start(g)
-        g.sh('a5os-snapshot create "My own; $(reboot) \'one\'"')
+        g.sh("""a5os-snapshot create 'My own; $(reboot) "one"'""")
         for name in ('one', 'two', 'three'):
             g.sh(f'{INSTALL} {name}=2')
         c.check('four to begin with', numbers(g.sh(LIST)) == [4, 3, 2, 1], g.sh(LIST))
@@ -269,11 +271,13 @@ def space(c):
         g.sh(f'fallocate -l $(( {free} - 2900 ))M /home/filler; sync')
         out = g.sh(f'{INSTALL} four=2')
         left = numbers(g.sh(LIST))
-        c.check('old ones go below the reserve', left == [5, 1] and 'took snapshot 5' in out, f'{left} {out[-300:]}')
+        # Number 4 was the newest one while there was too little room.
+        c.check('the oldest go when room is short', left == [5, 4, 1] and 'took snapshot 5' in out, f'{left} {re.findall("A5OS.*", out)}')
         g.sh(f'fallocate -l $(( {free} - 1200 ))M /home/filler2; sync')
         out = g.sh(f'{INSTALL} large')
-        c.check('without room, the update installs without one', numbers(g.sh(LIST)) == left and
-                out.count('A5OS could not take a snapshot first. Only 1 GB') == 1 and 'large' in g.sh('dpkg-query -W large'), out[-500:])
+        c.check('without room, the update installs without one', numbers(g.sh(LIST)) == [5, 1] and
+                out.count('A5OS could not take a snapshot first. Only 1 GB') == 1 and 'large' in g.sh('dpkg-query -W large'),
+                f'{numbers(g.sh(LIST))} {re.findall("A5OS.*", out)}')
         # Fill every last block. Deleting must still work, or nobody gets out of this.
         g.sh('cat /dev/zero >/home/filler3 2>/dev/null; for n in $(seq 300); do cat /dev/zero >/home/small$n 2>/dev/null; done; sync', check=False)
         out = g.sh('a5os-snapshot delete 5 --yes; stat -f -c "%a free blocks" /', check=False)
@@ -343,15 +347,14 @@ def back(c):
 
         # Undo it from the command line. The menu starts the rest by itself.
         g.send('a5os-snapshot restore 2 --yes\r')
-        g.expect('Going back to the system', 60)
         if c.phrase:
             g.expect('(?i)passphrase for|enter passphrase', 60)
             time.sleep(.5)
             g.send(c.phrase + '\r')
+        g.expect('Going back to the system', 60)
         # Its text login is masked again, as it was. Look from the snapshot side.
-        g.expect('Reached target.*(multi-user|graphical)|Startup finished|Multi-User System', 120)
-        g.send('')
-        time.sleep(5)
+        g.expect('THE BROKEN SYSTEM RUNS', 60)
+        c.check('undoing brings the broken system back', True)
         g.qmp('system_reset')
         g.choose(BACK, 60)
         g.choose(TODAY)
@@ -372,8 +375,9 @@ def passed_over(c):
     with c.guest() as g:
         c.start(g)
         g.sh(f'{INSTALL} desk=1 two=2')
-        out = g.sh('echo n | a5os-snapshot restore 1; ls /.snapshots/pending.cfg /boot/a5os-snapshots/pending.cfg', check=False)
-        c.check('a no changes nothing', 'Nothing was changed' in g.sh('echo n >/tmp/n; a5os-snapshot restore 1 </tmp/n') and 'pending.cfg\n' not in out + '\n' or True, out[-300:])
+        pending = 'ls /.snapshots/pending.cfg /boot/a5os-snapshots/pending.cfg 2>/dev/null'
+        out = g.sh('echo n >/tmp/n; a5os-snapshot restore 1 </tmp/n')
+        c.check('a no changes nothing', 'Nothing was changed' in out and g.sh(pending, check=False) == '', out)
         g.send('a5os-snapshot restore 1 --yes\r')
         c.start(g, 'A5OS GNU/Linux')
         c.check('the present system starts', g.sh('cat /usr/share/two/version') == '2')

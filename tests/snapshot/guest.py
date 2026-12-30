@@ -46,9 +46,11 @@ def repository():
         if suite == 'forky':
             for name in ('one', 'two', 'three', 'four', 'desk'):
                 package(pool, name, 1, files={f'usr/share/{name}/version': b'1\n'})
-            package(pool, 'desk', 2, files={'usr/share/desk/version': b'2\n'},
-                    script='#!/bin/sh\nset -e\n# An update that breaks the system.\n'
-                           '[ "$1" != configure ] || ln -sf /dev/null /etc/systemd/system/getty.target\n')
+            package(pool, 'desk', 2, files={'usr/share/desk/version': b'2\n', 'usr/lib/systemd/system/desk.service':
+                    b'[Service]\nType=oneshot\nExecStart=/bin/echo THE BROKEN SYSTEM RUNS\nStandardOutput=journal+console\n'},
+                    script='#!/bin/sh\nset -e\n# An update that breaks the text login.\n[ "$1" = configure ] || exit 0\n'
+                           'ln -sf /dev/null /etc/systemd/system/getty.target\n'
+                           'ln -sf /usr/lib/systemd/system/desk.service /etc/systemd/system/multi-user.target.wants/\n')
             package(pool, 'slow', 1, script='#!/bin/sh\ntouch /run/slow\nsleep 600\n')
             package(pool, 'large', 1, files={'usr/share/large/data': os.urandom(200 << 20)})
             for deb in Path('/srv/kernel').glob('*.deb'):
@@ -163,59 +165,92 @@ class Loop:
         return sorted(path for path in (self.top / '@snapshots').iterdir() if path.name.isdigit())
 
 
-def interrupt(separate, count):
-    """Kill the program at call `count`, look at what a restart would find, and run it again.
+def calls(separate):
+    """Every call that the program itself makes in one undisturbed run, as (name, number)."""
+    loop, log = Loop(separate), WORK / 'calls'
+    try:
+        run('strace', '-o', log, '-e', f'trace={CALLS}', 'a5os-snapshot', 'apply', f'1:{loop.root_uuid}')
+        names = re.findall(r'^(\w+)\(', log.read_text(), re.M)
+        if problems := verify(loop):
+            raise SystemExit(f'undisturbed: {problems}')
+    finally:
+        loop.close()
+    return [(name, number) for name in sorted(set(names)) for number in range(1, names.count(name) + 1)]
 
-    Returns the system that was in place, or None if there are fewer calls.
+
+def interrupt(separate, name, number):
+    """Stop the program once, look at what a restart would find, and run it again.
+
+    It is killed at the start of a system call, which then does not happen. For the name
+    `command`, a program that it starts fails instead, before or after doing its work.
+    Returns the system that was in place, or None if there are fewer commands.
     """
     loop = Loop(separate)
     try:
-        # Kill at the start of the call, so that the call itself does not happen.
-        command = ['strace', '-f', '-o', '/dev/null', '-e', f'trace={CALLS}', '-e',
-                   f'inject={CALLS}:signal=KILL:when={count}', 'a5os-snapshot', 'apply', f'1:{loop.root_uuid}']
-        if subprocess.run(command, capture_output=True, text=True, timeout=60).returncode == 0:
-            return None
+        command = ['a5os-snapshot', 'apply', f'1:{loop.root_uuid}']
+        if name == 'command':
+            folder = WORK / 'bin'
+            folder.mkdir()
+            for program in ('btrfs', 'cp'):
+                (folder / program).write_text(
+                    f'#!/bin/bash\necho x >>{folder}/count\nnow=$(wc -l <{folder}/count)\n'
+                    f'if (( now == {number // 2 + 1} && {number % 2} == 0 )); then exit 1; fi\n/usr/bin/{program} "$@" || exit\n'
+                    f'if (( now == {number // 2 + 1} )); then exit 1; fi\n')
+                (folder / program).chmod(0o755)
+            first = subprocess.run(command, capture_output=True, text=True, timeout=60, env={**os.environ, 'PATH': f'{folder}:/usr/bin:/usr/sbin'})
+            if first.returncode == 0:
+                return None
+        else:
+            first = subprocess.run(['strace', '-o', '/dev/null', '-e', f'trace={name}', '-e', f'inject={name}:signal=KILL:when={number}',
+                                    *command], capture_output=True, text=True, timeout=60)
+            if first.returncode == 0:
+                raise SystemExit(f'{name} {number} was never reached')
         # One whole system is always in place. Its kernels are there, or the menu continues.
         version = loop.version()
         expected = {'old': ['1-old'], 'new': ['2-new']}[version]
         if loop.kernels() != expected and not loop.pending():
-            raise SystemExit(f'call {count}: {version} system, kernels {loop.kernels()} and nothing pending')
+            raise SystemExit(f'{name} {number}: {version} system, kernels {loop.kernels()} and nothing pending')
         named = re.findall(r'/vmlinuz-(\S+)', (loop.boot / 'grub/grub.cfg').read_text())
         if missing := set(named) - set(loop.kernels()):
-            raise SystemExit(f'call {count}: the menu names {missing}, which are gone')
-        second = subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True, timeout=60)
+            raise SystemExit(f'{name} {number}: the menu names {missing}, which are gone')
+        # Without the menu entry and the journal, all of it was done and the computer just starts.
+        done = version == 'old' and not loop.pending() and not (loop.top / '@snapshots/restoring').exists()
+        second = subprocess.run(['true'] if done else command, capture_output=True, text=True, timeout=60)
         if problems := verify(loop) if second.returncode == 0 else second.stdout + second.stderr:
-            raise SystemExit(f'call {count}, {version} system: {problems}')
+            raise SystemExit(f'{name} {number}, {version} system: {problems}')
         return version
     finally:
         loop.close()
 
 
 def worker(separate, first):
-    """Every fourth call. The program's folder is private, since one lock would order all workers."""
+    """Every fourth case. The program's folder is private, since one lock would order all workers."""
     os.unshare(os.CLONE_NEWNS)
     run('mount', '--make-rprivate', '/')
     Path('/run/a5os-snapshot').mkdir(exist_ok=True)
     run('mount', '-t', 'tmpfs', 'tmpfs', '/run/a5os-snapshot')
-    count = first
-    while version := interrupt(separate, count):
-        print(version, flush=True)
-        count += WORKERS
+    for name, number in calls(separate)[first::WORKERS]:
+        print('call', interrupt(separate, name, number), flush=True)
+    number = first
+    while version := interrupt(separate, 'command', number):
+        print('command', version, flush=True)
+        number += WORKERS
 
 
 def interrupt_all():
     for separate in (False, True):
         with ThreadPoolExecutor(WORKERS) as pool:
             jobs = [pool.submit(subprocess.run, [sys.argv[0], 'worker', str(int(separate)), str(first)],
-                                capture_output=True, text=True) for first in range(1, WORKERS + 1)]
+                                capture_output=True, text=True) for first in range(WORKERS)]
             results = [job.result() for job in jobs]
         if problems := [result.stderr[-900:] for result in results if result.returncode]:
             sys.exit('\n'.join(problems))
-        seen = [version for result in results for version in result.stdout.split()]
-        print(f'{"separate /boot" if separate else "one filesystem"}: stopped at each of {len(seen)} calls, '
-              f'{seen.count("new")} times before the exchange and {seen.count("old")} times after it')
-        if len(set(seen)) != 2:
-            sys.exit('The calls did not cover both sides of the exchange')
+        seen = [line for result in results for line in result.stdout.splitlines()]
+        print(f'{"separate /boot" if separate else "one filesystem"}: ' + ', '.join(
+            f'{seen.count(kind)} {kind.split()[0]}s with the {"replaced" if kind.endswith("new") else "restored"} system in place'
+            for kind in sorted(set(seen))))
+        if not {'call old', 'call new', 'command old', 'command new'} <= set(seen):
+            sys.exit('The cases did not cover both sides of the exchange')
 
 
 def verify(loop):
