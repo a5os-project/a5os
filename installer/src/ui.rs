@@ -708,7 +708,7 @@ impl Frame {
                 if w.us_keys {
                     "Type with US keys. At least 8 characters."
                 } else {
-                    "At least 8 characters. Several words work well."
+                    "At least 8 characters. Three words work well."
                 },
                 TEXT,
             );

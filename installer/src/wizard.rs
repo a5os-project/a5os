@@ -451,10 +451,10 @@ impl Wizard {
                 Some("Passwords did not match. Repeat or press Up to edit.")
             }
             Passphrase if value.trim().chars().count() < MIN_PASSPHRASE => {
-                Some("Use at least 8 characters. Several words work well.")
+                Some("Use at least 8 characters. Three words work well.")
             }
             Passphrase if self.easy_passphrase() => {
-                Some("Easy to guess for anyone with the disk. Use several words.")
+                Some("Easy to guess for anyone with the disk. Try three words.")
             }
             Confirm if value != self.answer(Passphrase) => {
                 Some("Passphrases did not match. Repeat or press Up to edit.")
@@ -881,7 +881,13 @@ mod tests {
     }
 
     fn encrypted_review(w: &mut Wizard) {
-        for answer in ["", "", " ", "correct horse", "correct horse"] {
+        for answer in [
+            "",
+            "",
+            " ",
+            "correct horse battery",
+            "correct horse battery",
+        ] {
             type_text(w, answer);
             press(w, KeyCode::Enter);
         }
@@ -1324,7 +1330,13 @@ mod tests {
     #[test]
     fn nobody_gets_past_the_recovery_key_without_reading_it_back() {
         let mut w = Wizard::new(false, vec![Disk::demo()]);
-        for answer in ["", "", " ", "correct horse", "correct horse"] {
+        for answer in [
+            "",
+            "",
+            " ",
+            "correct horse battery",
+            "correct horse battery",
+        ] {
             type_text(&mut w, answer);
             press(&mut w, KeyCode::Enter);
         }
@@ -1370,7 +1382,7 @@ mod tests {
         press(&mut w, KeyCode::Esc);
         assert_eq!((w.page, w.focus), (Page::Encrypt, 0));
         assert!(w.recovery.is_none() && w.answer(Passphrase).is_empty());
-        for answer in ["", "correct horse", "correct horse"] {
+        for answer in ["", "correct horse battery", "correct horse battery"] {
             type_text(&mut w, answer);
             press(&mut w, KeyCode::Enter);
         }
@@ -1434,7 +1446,7 @@ mod tests {
         press(&mut w, KeyCode::Esc);
         assert_eq!(w.page, Page::Account);
         assert!(w.answer(Password).is_empty());
-        assert_eq!(w.answer(Passphrase), "correct horse");
+        assert_eq!(w.answer(Passphrase), "correct horse battery");
         press(&mut w, KeyCode::Esc);
         assert_eq!((w.page, w.focus), (Page::Encrypt, 0));
         assert!(w.encrypt && w.answer(Passphrase).is_empty());
@@ -1457,7 +1469,7 @@ mod tests {
         assert!(matches!(press(&mut w, KeyCode::F(10)), Action::Stay));
         assert_eq!((w.page, w.focus), (Page::Encrypt, 1));
         // Turning encryption off discards the passphrase.
-        w.answers[Passphrase as usize].push_str("correct horse");
+        w.answers[Passphrase as usize].push_str("correct horse battery");
         w.recovery = Recovery::new();
         w.encryption(0);
         type_text(&mut w, " ");

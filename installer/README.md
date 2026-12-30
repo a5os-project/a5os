@@ -163,9 +163,9 @@ or stolen computer, not one that someone tampers with and returns.
   data is gone.**
 - Someone who has the disk can try passphrases without limit. Setup refuses what
   is guessed first: common passwords, single words, names and dates, also with
-  digits or symbols added, keyboard patterns, and your login, name and computer
-  name. `Summer2026` and `password1!` are refused. Three or more words normally
-  pass, such as `my cat likes milk`. The estimate comes from
+  digits or symbols added, keyboard patterns, two common words, and your login,
+  name and computer name. `Summer2026`, `password1!` and `correct horse` are
+  refused. Three or more words normally pass, such as `my cat likes milk`. The estimate comes from
   [zxcvbn](https://github.com/shssoichiro/zxcvbn-rs), which knows English words
   and names. Of other languages setup recognizes only that something is a single
   word.

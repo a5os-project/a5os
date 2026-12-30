@@ -91,9 +91,16 @@ pub fn guessable(passphrase: &str, known: &[&str]) -> bool {
     let guesses = |text: &str| zxcvbn::zxcvbn(text, &names).guesses();
     let mut joined = Zeroizing::new(String::with_capacity(passphrase.len()));
     joined.extend(passphrase.chars().filter(|c| !separates(*c)));
+    // Two common words are among the first million pairs, with or without a
+    // number behind them. A third one makes up for words that are common.
+    let words = passphrase
+        .split(separates)
+        .filter(|word| word.chars().any(char::is_alphabetic))
+        .count();
+    let enough = if words > 2 { 100_000 } else { 10_000_000 };
     // The estimator suggests 10^8 for a slow key derivation. It counts every
     // space or hyphen as a surprise, so look at the text without them, too.
-    guesses(passphrase) < 100_000_000 || guesses(&joined) < 100_000 || single_word(passphrase)
+    guesses(passphrase) < 100_000_000 || guesses(&joined) < enough || single_word(passphrase)
 }
 
 fn separates(c: char) -> bool {
@@ -187,6 +194,11 @@ mod tests {
             "MiraWest1987",
             "testbox2026!",
             "testbox 2026",
+            // Two common words.
+            "correct horse",
+            "happy birthday",
+            "monkey-dragon",
+            "good morning 7",
             // Words that the estimator does not know.
             "Fodbold2026",
             "bl\u{e5}b\u{e6}rgr\u{f8}d",
@@ -200,7 +212,7 @@ mod tests {
     #[test]
     fn several_words_in_any_language_are_accepted() {
         for good in [
-            "correct horse",
+            "correct horse battery",
             "correct horse 7&",
             "correct horse 7-&",
             "vault-word-one",
