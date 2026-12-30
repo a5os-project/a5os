@@ -338,7 +338,7 @@ case "$action" in
         [[ -S $dir/view ]] || die 'Local screen sharing timed out.'
         # A program in the workspace can take the server's place. The viewer shows its
         # pictures and nothing else: no dialogs, clipboard, log text, huge screens or crash reports.
-        # apps/sandbox/src/desktop.rs explains each option.
+        # desktop/sandbox/src/desktop.rs explains each option.
         # Only core limit 1 keeps systemd-coredump away. Zero does not. An account whose
         # highest limit is 0 cannot use 1.
         limits=(--as=1073741824)

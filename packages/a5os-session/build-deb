@@ -5,12 +5,12 @@ umask 022
 out=$(realpath "$1")
 version=$2
 cd "$(dirname "$(realpath "$0")")"
-cargo build --locked --release --manifest-path ../../apps/session/Cargo.toml
+cargo build --locked --release --manifest-path ../../desktop/session/Cargo.toml
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 pkg=$tmp/a5os-session
 mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
-install -Dsm755 "${CARGO_TARGET_DIR:-../../apps/target}/release/a5os-session" "$pkg/usr/lib/a5os/session"
+install -Dsm755 "${CARGO_TARGET_DIR:-../../desktop/target}/release/a5os-session" "$pkg/usr/lib/a5os/session"
 install -Dm644 a5os.desktop "$pkg/usr/share/wayland-sessions/a5os.desktop"
 install -Dm644 a5os.session "$pkg/usr/share/gnome-session/sessions/a5os.session"
 install -Dm644 50-a5os.conf "$pkg/usr/lib/systemd/user/gnome-session@a5os.target.d/50-a5os.conf"
@@ -37,6 +37,6 @@ Description: A5OS Wayland session for GNOME Shell 51
  Supplies the session definition, sign-in entry, systemd user target,
  GNOME Shell mode and portal preferences for the A5OS desktop.
 CONTROL
-../notices.py ../../apps/session/Cargo.toml "$pkg/usr/share/doc/a5os-session" a5os-session
+../notices.py ../../desktop/session/Cargo.toml "$pkg/usr/share/doc/a5os-session" a5os-session
 (cd "$pkg" && find usr etc -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum >DEBIAN/md5sums)
 SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

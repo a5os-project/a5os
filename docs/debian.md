@@ -38,9 +38,9 @@ unblocks you and list it in your report, or ask for it there.
 | Area | Owns |
 | --- | --- |
 | Sign-in | `display-manager/`, `tests/lock/`, `a5os-session-base` |
-| Platform | `a5os`, `check-defaults.py`, `packages/a5os-session/`, `apps/session/`, and in `packages/a5os-desktop/`: `control.in`, maintainer scripts, `dock.py`, `browser.py`, `terminal.py`, `user-dirs.py`, GSettings, MIME defaults, os-release |
-| Hardware and apps | `nvidia.py`, `boot-label.py`, `crash-dialog.py`, Welcome, Plymouth, dracut, `apps/` except `apps/session/` and `apps/agent/`, `harbor/`, `lumen/`, `screen-capture/`, Shell extensions |
-| Agents | `packages/a5os-desktop/usr/bin/a5os-agent`, `usr/lib/a5os/agent-*`, `agent-limits.py`, the installed agent guide, `apps/agent/`, `tests/agent-*`. |
+| Platform | `a5os`, `check-defaults.py`, `packages/a5os-session/`, `desktop/session/`, and in `packages/a5os-desktop/`: `control.in`, maintainer scripts, `dock.py`, `browser.py`, `terminal.py`, `user-dirs.py`, GSettings, MIME defaults, os-release |
+| Hardware and apps | `nvidia.py`, `boot-label.py`, `crash-dialog.py`, Welcome, Plymouth, dracut, `desktop/`, `packages/`, [application pins](repositories.md), Shell extensions |
+| Agents | `packages/a5os-desktop/usr/bin/a5os-agent`, `usr/lib/a5os/agent-*`, `agent-limits.py`, the installed agent guide, `desktop/agent/`, `tests/agent-*`. |
 | Installer | `installer/`, image builder, `tests/release-downloads.sh` |
 | Packages and release | `packages/{xdg-desktop-portal-gnome,flow-torrent,sculta,ghostty}/`, `release.py`, `updates.py`, `apt-source.py`, `builder/`, `.github/`, `tests/repository.sh`, `docs/updates.md` |
 | Release verification | `tests/release/`, `tests/health.py`, `.github/workflows/health.yml`, `docs/first-release.md`. |

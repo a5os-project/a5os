@@ -33,7 +33,7 @@ session() {
     local name=$1 tmp="$work/$1"
     mkdir "$tmp"
     mkdir -m 700 "$tmp"/{home,run,config,cache,data,state,bin}
-    cp "$target/a5os-settings" "$target/a5os-broker" "$tmp/bin/"
+    cp "$target/a5os-settings" "${CARGO_TARGET_DIR:-desktop/target}/${PROFILE:-debug}/a5os-broker" "$tmp/bin/"
     local extensions="$tmp/data/gnome-shell/extensions"
     mkdir -p "$extensions"/{system@a5os,agents@a5os,agents-test@local} "$tmp/share/gnome-shell/modes"
     # The rest of agents@a5os has its own checks.

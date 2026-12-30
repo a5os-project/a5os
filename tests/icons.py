@@ -34,7 +34,7 @@ def references():
              'org.gnome.Calculator', 'org.gnome.DiskUtility', 'folder', 'folder-download',
              'user-home', 'battery-level-60-charging-symbolic', 'network-wireless-disabled-symbolic'}
     sources = [share / 'gnome-shell/extensions', share / 'a5os', Path('harbor/src'),
-               Path('lumen/crates'), Path('screen-capture/src'), *Path('apps').glob('*/src')]
+               Path('lumen/crates'), Path('a5snap/src'), *Path('apps').glob('*/src'), *Path('desktop').glob('*/src')]
     for source in sources:
         for path in source.rglob('*'):
             if path.suffix in ('.rs', '.js', '.py', '.ui'):
@@ -140,7 +140,7 @@ def check_file_icons(theme, root):
 
 def check_accents(theme, root):
     palette = json.loads((share / 'a5os/accents.json').read_text())
-    source = Path('apps/ui/src/palette.rs').read_text()
+    source = Path('a5os-ui/accent/src/palette.rs').read_text()
     pairs = re.findall(r'\("(\w+)", "(#[0-9a-f]{6})", "(#[0-9a-f]{6})"\)', source)
     assert palette == {key: [day, dusk] for key, day, dusk in pairs}, 'Run artwork/boot.py'
     assert {p.name for p in (root / 'accents').iterdir()} == set(palette) - {'orange'}

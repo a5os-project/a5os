@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+packaging=$(dirname "$(realpath "$0")")
+cd "$packaging/../../apps"
+out=${1:-"$PWD/../dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+cargo build --locked --release --workspace
+cargo build --locked --release --workspace --manifest-path ../desktop/Cargo.toml
+helpers=${CARGO_TARGET_DIR:-../desktop/target}/release
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg="$tmp/a5os-apps"
+share="$pkg/usr/share"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+bash ../desktop/switcher/stage.sh "$pkg" "$helpers/liba5os_switcher.so"
+bash ../desktop/tiling/stage.sh "$pkg" "$helpers/liba5os_tiling.so"
+lib="$pkg/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+for name in Settings Preview Editor Player Calculator Disks Monitor; do
+  app=${name,,}
+  id="org.a5os.$name"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
+  install -Dm644 "$app/data/$id.desktop" -t "$share/applications/"
+  install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
+  grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
+done
+install -Dm644 settings/data/org.a5os.Wallpaper.desktop -t "$share/applications/"
+units="$pkg/usr/lib/systemd/user"
+install -Dm644 settings/data/a5os-wallpaper.service -t "$units/"
+mkdir -p "$units/gnome-session.target.wants"
+ln -s ../a5os-wallpaper.service "$units/gnome-session.target.wants/"
+install -Dm644 settings/data/org.a5os.Settings.service -t "$share/dbus-1/services/"
+install -Dm755 "$helpers/a5os-agent-mcp" "$pkg/usr/lib/a5os/agent-mcp"
+install -Dsm755 "$helpers/a5os-broker" "$pkg/usr/lib/a5os/actions"
+install -Dm644 ../desktop/broker/data/org.a5os.Actions.service -t "$share/dbus-1/services/"
+install -Dm644 ../desktop/broker/data/a5os-actions.service -t "$units/"
+install -Dsm755 "$helpers/agent-actions" "$pkg/usr/lib/a5os/agent-actions"
+install -Dsm755 "${CARGO_TARGET_DIR:-target}/release/a5os-recognize" "$pkg/usr/lib/a5os/recognize"
+install -Dsm755 "$helpers/a5os-agent-state" "$pkg/usr/lib/a5os/agent-state"
+install -Dsm755 "$helpers/agent-sandbox" "$pkg/usr/lib/a5os/agent-sandbox"
+install -Dsm755 "$helpers/a5os-tray" "$pkg/usr/lib/a5os/tray"
+install -Dsm755 "$helpers/a5os-dictation" "$pkg/usr/lib/a5os/dictation"
+install -Dsm755 "${CARGO_TARGET_DIR:-target}/release/a5top" -t "$pkg/usr/bin/"
+../packages/starship/stage "$pkg"
+../packages/cli-tools/stage "$pkg"
+install -m755 "$packaging/postinst" "$packaging/postrm" "$pkg/DEBIAN/"
+printf 'interest-noawait /usr/bin/%s\n' btop gh hyperfine > "$pkg/DEBIAN/triggers"
+desktop-file-validate "$share"/applications/*.desktop
+echo 'Source: a5os-apps' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O "$pkg"/usr/bin/* "$pkg"/usr/lib/a5os/* "$lib/liba5os_tiling.so" "$lib/liba5os_switcher.so")
+# libmpv is loaded dynamically. Preview runs the document and OCR tools in Bubblewrap.
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-apps
+Version: $version
+Architecture: $arch
+Section: utils
+Priority: optional
+Provides: btop
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
+Description: A5OS desktop applications
+ Settings, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
+ Includes a5top, Starship, GitHub CLI and Hyperfine.
+CONTROL
+../packages/notices.py Cargo.toml --also ../desktop/Cargo.toml "$pkg/usr/share/doc/a5os-apps"
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

@@ -1,6 +1,6 @@
 # A5OS desktop to-do
 
-Track the [desktop shell](README.md#a5os-shell) and [native applications](apps/).
+Track the [desktop shell](README.md#a5os-shell) and [native applications](https://github.com/a5os-project/a5os-apps).
 Keep the existing session available while each replacement is tested.
 
 ## Installation and updates
@@ -27,15 +27,15 @@ Keep the existing session available while each replacement is tested.
 - [x] **[Lock screen](tests/lock/README.md)** — Use the A5OS wordmark and keep GNOME’s clock, notification privacy and unlock dialog.
 - [x] **Display manager and authentication** — Package the [Rust sign-in screen and GNOME unlock adapter](display-manager/README.md) with greetd. Conversion removes GDM after the first A5OS sign-in.
 - [ ] **Sign-in validation** — Repeat [desktop trials](display-manager/TESTING.md) on the combined build, including keyring access and recovery.
-- [x] **Clean desktop** — Remove Nautilus and Desktop Icons. Use Harbor portal dialogs and keep existing Desktop files accessible in [Files](harbor/README.md).
-- [x] **Native utilities** — Ship [Calculator](apps/calculator/README.md) and [Disks](apps/disks/README.md) with the other A5OS apps.
+- [x] **Clean desktop** — Remove Nautilus and Desktop Icons. Use Harbor portal dialogs and keep existing Desktop files accessible in [Files](https://github.com/a5os-project/harbor/blob/main/README.md).
+- [x] **Native utilities** — Ship [Calculator](https://github.com/a5os-project/a5os-apps/blob/main/calculator/README.md) and [Disks](https://github.com/a5os-project/a5os-apps/blob/main/disks/README.md) with the other A5OS apps.
 - [x] **[System overlays](tests/osd/README.md)** — Show volume, microphone and brightness levels on the existing indicators.
 - [x] **[Power menu](tests/power/README.md)** — Open with Super+Escape, focus Cancel and send actions through GNOME.
 - [ ] **Power and resume** — Verify real inhibitors, suspend, resume and unlock in a disposable full desktop session.
 
 ## Desktop integration
 
-- [x] **[System Monitor](apps/monitor/README.md)** — Inspect grouped processes and threads, sort resource columns, pin Mini Monitor and review Resource Insights.
+- [x] **[System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md)** — Inspect grouped processes and threads, sort resource columns, pin Mini Monitor and review Resource Insights.
 - [x] **File dialogs** — Use Harbor for portal-based Open, Save and Attach requests.
 - [x] **Desktop menu** — Open wallpaper, display settings, Terminal or Settings from the background.
 - [x] **Permission and error dialogs** — Style native authorization, unresponsive-window and user crash dialogs.
@@ -46,7 +46,7 @@ Keep the existing session available while each replacement is tested.
 
 ## Lumen commands
 
-Follow [Lumen’s interaction model](lumen/README.md#quick-actions). Keep the selected result stable as background searches finish.
+Follow [Lumen’s interaction model](https://github.com/a5os-project/lumen/blob/main/README.md#quick-actions). Keep the selected result stable as background searches finish.
 
 - [x] Browse dock pins, All Apps, configured folders and optional history from Start.
 - [x] Offer result actions by keyboard, right-click and long press, including Pin and Unpin.

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 022
+packaging=$(dirname "$(realpath "$0")")
+cd "$packaging/../../a5snap"
+out=${1:-"$PWD/../dist"}
+version=${2:-$(<../VERSION)}
+arch=$(dpkg --print-architecture)
+multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+mutter="/usr/lib/$multiarch/mutter-51"
+cargo build --locked --release --bin a5snap
+cargo rustc --locked --release --lib -- -L "native=$mutter" -l dylib:+verbatim=libmutter-clutter-51.so.0
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+pkg="$tmp/a5os-screen-capture"
+share="$pkg/usr/share"
+mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
+lib="$pkg/usr/lib/$multiarch"
+install -Dm644 "${CARGO_TARGET_DIR:-target}/release/liba5os_capture.so" "$lib/liba5os_capture.so"
+mkdir -p "$lib/girepository-1.0"
+gi-compile-repository extension/A5Capture-1.0.gir -o "$lib/girepository-1.0/A5Capture-1.0.typelib"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5snap" "$pkg/usr/bin/a5snap"
+ln -s a5snap "$pkg/usr/bin/a5os-screen-capture"
+install -Dm644 extension/{metadata.json,extension.js,scroll.js} -t "$share/gnome-shell/extensions/screen-capture@a5os/"
+install -Dm644 data/a5snap.svg -t "$share/icons/hicolor/scalable/apps/"
+install -Dm644 data/a5os-screen-capture.desktop -t "$share/applications/"
+desktop-file-validate "$share/applications/a5os-screen-capture.desktop"
+echo 'Source: a5os-screen-capture' > "$tmp/debian/control"
+deps=$(cd "$tmp" && dpkg-shlibdeps -O -l"$mutter" -e"$pkg/usr/bin/a5snap" "$lib/liba5os_capture.so")
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: a5os-screen-capture
+Version: $version
+Architecture: $arch
+Section: graphics
+Priority: optional
+Maintainer: A5OS <maintainers@a5os.invalid>
+Depends: gnome-shell (>= 51), gnome-shell (<< 52), ${deps#shlibs:Depends=}
+Description: a5snap and annotation tools for A5OS
+ A native Rust and GTK 4 screenshot tool for GNOME Wayland.
+CONTROL
+../packages/notices.py Cargo.toml "$pkg/usr/share/doc/a5os-screen-capture"
+(cd "$pkg" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+SOURCE_DATE_EPOCH=1792022400 dpkg-deb --root-owner-group --build "$pkg" "$out/"

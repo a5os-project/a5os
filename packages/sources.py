@@ -22,6 +22,7 @@ next to the files for as long as they are offered.
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -32,7 +33,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKSPACES = ('apps', 'harbor', 'lumen', 'screen-capture', 'display-manager', 'installer')
+components = runpy.run_path(str(ROOT / 'packages/components.py'))
+WORKSPACES = (*components['PROJECTS'].values(), 'desktop', 'display-manager', 'installer')
 KEYRING = '/usr/share/keyrings/debian-archive-keyring.gpg'
 notices = runpy.run_path(str(ROOT / 'packages/notices.py'))
 release = runpy.run_path(str(ROOT / 'release.py'))
@@ -53,10 +55,17 @@ def pinned(path, pattern):
     return match[1]
 
 
-def archive(source, commit, prefix, target):
+def archive(source, commit, prefix, target, folders=()):
     """Write a reproducible archive of one commit."""
     tar = target / f'{prefix}.tar'
     run('git', '-C', source, 'archive', f'--prefix={prefix}/', '-o', tar, commit)
+    if folders:
+        # git archive omits the verified component exports. Include them at
+        # their build paths so the corresponding source also works offline.
+        run('tar', '--append', '--file', tar, '--sort=name', '--owner=0', '--group=0',
+            '--numeric-owner', '--mode=u+rwX,go+rX,go-w', '--mtime=@0', '--exclude=target',
+            '--exclude=dist', '--exclude=__pycache__', f'--transform=s,^,{prefix}/,',
+            '-C', source, *folders)
     run('gzip', '-n', tar)
 
 
@@ -199,6 +208,7 @@ def main():
         parser.error('Run as an ordinary user')
     if output('git', '-C', ROOT, 'status', '--porcelain'):
         raise ValueError('Commit or remove local changes. The source has to match the build.')
+    components['prepare'](json.loads(components['LOCK'].read_text()))
     value = release['VERSION'].read_text().strip()
     wanted = {release['package_filename'](name, revision, release['PACKAGES'][name])
               for name, revision in release['package_versions'](value).items()}
@@ -212,7 +222,7 @@ def main():
     name = output(ROOT / 'a5os', 'filename', 'source').strip().removesuffix('.tar.gz')
     found = {}
     (out / 'a5os').mkdir()
-    archive(ROOT, 'HEAD', name, out / 'a5os')
+    archive(ROOT, 'HEAD', name, out / 'a5os', components['PROJECTS'].values())
     for workspace in WORKSPACES:
         crates(ROOT / workspace / 'Cargo.toml', workspace, out / 'a5os', found)
     for project, url, commit, programs in (

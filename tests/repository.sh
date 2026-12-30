@@ -52,8 +52,8 @@ reject repo publish
 mv backup.deb "$deb"
 cp first dist/SHA256SUMS
 mkdir next
-cp -R a5os release.py VERSION LICENSE packages check-defaults.py tests next/
-ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" "$PWD/apps" "$PWD/display-manager" next/
+cp -R a5os release.py VERSION components.lock LICENSE packages check-defaults.py tests next/
+ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/a5snap" "$PWD/a5os-ui" "$PWD/desktop" "$PWD/apps" "$PWD/display-manager" next/
 (
   cd next
   ./a5os version "$version.1"
@@ -61,7 +61,7 @@ ln -s "$PWD/harbor" "$PWD/lumen" "$PWD/screen-capture" "$PWD/apps" "$PWD/display
     packages/a5os-desktop/usr/share/glib-2.0/schemas/90_a5os.gschema.override
   ./a5os build
   repo publish
-  rm harbor lumen screen-capture apps display-manager
+  rm harbor lumen a5snap a5os-ui desktop apps display-manager
 )
 reject repo publish
 reject repo promote "$version"

@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# A nested Harbor checkout can otherwise hide a missing public source tree.
-git ls-files --error-unmatch -- harbor/Cargo.toml harbor/src/main.rs harbor/scripts/build-deb >/dev/null
-for builder in a5os {apps,display-manager,harbor,lumen,screen-capture}/scripts/build-deb \
+packages/components.py
+/usr/bin/python3 -I tests/components.py
+for builder in a5os display-manager/scripts/build-deb packages/a5os-{apps,harbor,lumen,screen-capture}/build-deb \
     display-manager/scripts/build-base packages/{starship,cli-tools}/{fetch,stage} packages/{a5os-session,flow-torrent,sculta,xdg-desktop-portal-gnome,ghostty}/build-deb; do
     [[ -x $builder ]] || { echo "Missing or non-executable builder: $builder" >&2; exit 1; }
     bash -n "$builder"
@@ -16,7 +16,7 @@ bash -n builder/run
 bash -n builder/serve
 /usr/bin/python3 -I tests/hosted-archive.py
 
-for root in apps display-manager harbor installer lumen screen-capture tests/launch; do
+for root in apps desktop a5os-ui display-manager harbor installer lumen a5snap tests/launch; do
     echo "Checking $root/Cargo.lock"
     cargo metadata --manifest-path "$root/Cargo.toml" --locked --format-version 1 \
         --filter-platform x86_64-unknown-linux-gnu >/dev/null

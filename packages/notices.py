@@ -69,8 +69,12 @@ def main():
     parser.add_argument('directory', type=Path, help='usr/share/doc/PACKAGE in the staged package')
     parser.add_argument('programs', nargs='*', help='Workspace members in the package, all by default')
     parser.add_argument('--license', type=Path, default=ROOT / 'LICENSE', help="The program's own license")
+    parser.add_argument('--also', type=Path, help='Additional workspace staged in the same package')
     args = parser.parse_args()
-    text = render(crates(args.manifest, args.programs)).encode()
+    found = crates(args.manifest, args.programs)
+    if args.also:
+        found.update(crates(args.also))
+    text = render(found).encode()
     args.directory.mkdir(parents=True, exist_ok=True)
     (args.directory / 'copyright').write_bytes(args.license.read_bytes())
     with (args.directory / 'third-party-licenses.gz').open('wb') as raw, \

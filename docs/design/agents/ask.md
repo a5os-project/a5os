@@ -21,19 +21,19 @@ ordinary file results. The full example needs both later actions.
 
 ## What existed before
 
-- `search()` in [ui.rs](../../../lumen/crates/launcher/src/ui.rs) handles `/`, `>`
-  and `clip:`. [Window search](../../../lumen/crates/search/src/windows.rs) handles
+- `search()` in [ui.rs](https://github.com/a5os-project/lumen/blob/main/crates/launcher/src/ui.rs) handles `/`, `>`
+  and `clip:`. [Window search](https://github.com/a5os-project/lumen/blob/main/crates/search/src/windows.rs) handles
   `@`. `?` had no handler and fell through to app and window search.
 - Logout, suspend and `>` open a review with Cancel selected. Down, Enter confirms.
 - While `run_task` has a pending future, `activate` ignores Enter. Ask needs its
   own task slot so its Cancel row works.
-- The [extension](../../../lumen/extension/extension.js) hands early text and Enter
+- The [extension](https://github.com/a5os-project/lumen/blob/main/extension/extension.js) hands early text and Enter
   to GTK. `submit_ready` refuses a forwarded Enter for power and clipboard rows.
   Both text fields stopped at 256 characters.
 - Losing focus dismisses Lumen and clears its text and window list. The process
   exits after two minutes hidden, unless it holds snippets or the clipboard.
-- [File search](../../../lumen/crates/launcher/src/files.rs) shows six results.
-  [Harbor](../../../harbor/src/desktop.rs) keeps at most 24 matches from a 450 ms
+- [File search](https://github.com/a5os-project/lumen/blob/main/crates/launcher/src/files.rs) shows six results.
+  [Harbor](https://github.com/a5os-project/harbor/blob/main/src/desktop.rs) keeps at most 24 matches from a 450 ms
   walk and returns no modification time.
 
 ## The `?` prefix
@@ -149,7 +149,7 @@ Nothing is attached by default, and an attachment lasts for one request.
 
 The current window is the first entry in the list the extension already sends. The
 clipboard is read only when its row is activated, through
-[`clips::read`](../../../lumen/crates/launcher/src/clips.rs), which rejects known
+[`clips::read`](https://github.com/a5os-project/lumen/blob/main/crates/launcher/src/clips.rs), which rejects known
 private markers. Added text appears in a scrollable preview before sending. Lumen drops
 invisible and direction-changing characters from it, so the preview shows exactly what is sent.
 Selected text, screenshots, file contents, installed apps and the window list are
@@ -329,21 +329,21 @@ Lumen's own window list.
 
 ## Tests
 
-- **Crate tests** in [`lumen/crates/ask`](../../../lumen/crates/ask) cover limits, literal paths,
+- **Crate tests** in [`lumen/crates/ask`](https://github.com/a5os-project/lumen/blob/main/crates/ask) cover limits, literal paths,
   unknown and excluded actions, extra steps, hidden characters and cut-off JSON. `tests/run.rs`
   runs a mock sandbox helper through a recording `systemd-run` and checks that Cancel ends every child
   process. It also breaks the sandbox in every way above, beside working clients that are signed in as
   the person, and checks that no unit starts, nothing is sent and neither client runs. An ignored test
   uses real transient units.
-- **[`lumen/tests/ask.sh`](../../../lumen/tests/ask.sh)** drives every state with real keys on a
+- **[`lumen/tests/ask.sh`](https://github.com/a5os-project/lumen/blob/main/tests/ask.sh)** drives every state with real keys on a
   private display, against a fake broker, Harbor and Shell. Its parts run at the same time, each
   in a bubblewrap sandbox without a network where only a scratch folder is writable. It checks
   that typing starts nothing, that standard input matches the **Sends** line, that arguments omit
   the request, that early, double and held Enter never send or approve, that focus loss and
   quitting stop the unit, and that the test home gains no files. It reads the accessible names
   and announcements, and captures dark, high contrast, large text and 360 × 480.
-- **[`lumen/tests/gnome/ask.sh`](../../../lumen/tests/gnome/ask.sh)** uses the
-  [private Wayland session](../../../lumen/tests/gnome/README.md) with the real extension, broker
+- **[`lumen/tests/gnome/ask.sh`](https://github.com/a5os-project/lumen/blob/main/tests/gnome/ask.sh)** uses the
+  [private Wayland session](https://github.com/a5os-project/lumen/blob/main/tests/gnome/README.md) with the real extension, broker
   and Shell bridge for a forwarded Enter, `IsFocused`, a setting, and a step that takes focus.
 - `ask.sh idle` takes two minutes and checks that the idle exit waits for an approved run.
   `search_bench.py` compares ordinary search before and after.

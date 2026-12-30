@@ -1,7 +1,7 @@
 # 1. Desktop actions
 
 Status: **implemented** under the [shared contracts](README.md). Items marked
-**assumption** still need a test. The [broker's README](../../../apps/broker/README.md)
+**assumption** still need a test. The [broker's README](../../../desktop/broker/README.md)
 lists the checks.
 
 ## What a person gets
@@ -26,27 +26,24 @@ Nothing is on by default, and nothing runs until an agent asks.
 
 | Today | Consequence |
 | --- | --- |
-| Lumen's private [`Action` enum](../../../lumen/crates/launcher/src/actions.rs) includes power and terminal text | Agents get a separate, smaller catalog |
-| Lumen shares the [panel table](../../../apps/actions/src/panels.rs) by `#[path]`. Settings opens Appearance for an [unknown route](../../../apps/settings/src/activation.rs) | The table moves to the new crate, and the broker rejects unknown panels |
-| Harbor's [search provider](../../../harbor/src/desktop.rs) has one active search for all callers, and matches **contents** if the user enables that | An agent could cancel the person's Lumen search, or probe contents with a file name permission |
-| Lumen's [window bridge](../../../lumen/extension/extension.js) serves only the focused Lumen window. GNOME's `Introspect` serves only two portal backends | Agents need another bridge |
+| Lumen's private [`Action` enum](https://github.com/a5os-project/lumen/blob/main/crates/launcher/src/actions.rs) includes power and terminal text | Agents get a separate, smaller catalog |
+| Lumen shares the [panel table](https://github.com/a5os-project/a5os-apps/blob/main/actions/src/panels.rs) through `a5os-actions`. Settings opens Appearance for an [unknown route](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/activation.rs) | The broker rejects unknown panels |
+| Harbor's [search provider](https://github.com/a5os-project/harbor/blob/main/src/desktop.rs) has one active search for all callers, and matches **contents** if the user enables that | An agent could cancel the person's Lumen search, or probe contents with a file name permission |
+| Lumen's [window bridge](https://github.com/a5os-project/lumen/blob/main/extension/extension.js) serves only the focused Lumen window. GNOME's `Introspect` serves only two portal backends | Agents need another bridge |
 | [`agent-start`](../../../packages/a5os-desktop/usr/bin/a5os-agent) runs workspaces under `dbus-run-session` | A plain D-Bus service file would start a second broker on the private bus |
-| [`agent-mcp`](../../../apps/agent/src/main.rs) blocks while a tool runs | It cannot see a cancellation, so the new server needs its own loop |
+| [`agent-mcp`](../../../desktop/agent/src/main.rs) blocks while a tool runs | It cannot see a cancellation, so the new server needs its own loop |
 
 ## Components
 
 | Path | Contents |
 | --- | --- |
 | `apps/actions` | Library `a5os-actions`: panel table, catalog, types, validation and descriptions. Depends on `serde` and `serde_json` only |
-| `apps/broker` | `/usr/lib/a5os/actions` and `/usr/lib/a5os/agent-actions`. Adds `gio`, `libc` and two `futures` crates, no GTK. Separate because Cargo dependencies apply to a whole package, including the library Lumen uses |
+| `desktop/broker` | `/usr/lib/a5os/actions` and `/usr/lib/a5os/agent-actions`. Adds `gio`, `libc` and two `futures` crates, no GTK. Separate because Cargo dependencies apply to a whole package, including the library Lumen uses |
 | `agents@a5os/desktop.js` | Shell bridge to windows and Settings |
 
-**Both workspaces.** `apps/Cargo.toml` lists the two new members. Lumen's
-launcher adds `a5os-actions = { path = "../../../apps/actions" }`. Tested on a
-scratch copy with Cargo 1.97.1: both workspaces resolve with `--locked`, Lumen
-does not adopt the crate as a member, `workspace = true` dependencies resolve
-against `apps/Cargo.toml`, and Lumen and Settings compile with the moved table.
-Lumen's lockfile gains `serde`, `serde_json`, `itoa` and `zmij`.
+Settings and Lumen use the same `a5os-actions` library. Settings builds in
+the apps workspace and Lumen pins that Git revision. The broker builds from
+the desktop workspace against the verified apps export.
 
 **Activation.** The D-Bus file has `Exec=/bin/false` and
 `SystemdService=a5os-actions.service`, a user unit with `Type=dbus`. Tested on
@@ -272,10 +269,10 @@ page's text. The broker passes an open descriptor, so the file cannot be swapped
 check. A page without text returns an empty string. A grant covers one folder without subfolders.
 
 Anyone can have written the file, so each decoder runs in
-[a sandbox of its own](../../../apps/preview/src/sandbox.rs), for Preview's windows as well. It has the
+[a sandbox of its own](https://github.com/a5os-project/a5os-apps/blob/main/preview/src/sandbox.rs), for Preview's windows as well. It has the
 read-only system, the open file as `/input` and its output. It has no home, network, session bus, `/proc`
 or place to write, and it cannot start another program or open a socket. It gets 1.5 GiB, 16 threads and
-30 seconds. The [unit](../../../apps/broker/data/a5os-actions.service) limits all requests together to 3 GiB.
+30 seconds. The [unit](../../../desktop/broker/data/a5os-actions.service) limits all requests together to 3 GiB.
 If Bubblewrap cannot start, nothing is decoded.
 
 **The file that was reviewed.** `Describe` and the question for an agent name one exact file. Its identity is the real
@@ -289,7 +286,7 @@ identity also holds the SHA-256 of its content. At the end the broker copies it 
 `~/.cache/a5os/opened`, compares the copy, and gives the app the copy, which is read-only. The review and the dialog say so.
 Copies go after a day. A file over 256 MiB is refused, because copying it could take too long.
 
-[`copies.rs`](../../../apps/broker/src/copies.rs) decides which files those are: everything below `~/Agents/sandboxes`
+[`copies.rs`](../../../desktop/broker/src/copies.rs) decides which files those are: everything below `~/Agents/sandboxes`
 and the `write` folders of every policy there. While any workspace exists, also a file with a second name, and one that some
 program has open or mapped for writing, because the person may have moved it out of a shared folder. The kernel tells
 that by refusing a read lease. A policy that cannot be read counts as sharing everything. All other files
@@ -343,19 +340,19 @@ acts, so a late click cannot run something already reported as failed.
 | Key | Values | Backing |
 | --- | --- | --- |
 | `appearance.style` | `light`, `dark`, `system` | `org.gnome.desktop.interface color-scheme` |
-| `appearance.accent` | Ten [accent names](../../../apps/ui/src/palette.rs) | `… accent-color` |
+| `appearance.accent` | Ten [accent names](https://github.com/a5os-project/a5os-ui/blob/main/accent/src/palette.rs) | `… accent-color` |
 | `appearance.animations`, `clock.seconds`, `clock.weekday`, `battery.percentage` | Boolean | `… enable-animations`, `clock-show-seconds`, `clock-show-weekday`, `show-battery-percentage` |
 | `text.size` | 75–200 % | `… text-scaling-factor` |
 | `dock.position` | `left`, `right`, `top`, `bottom` | `org.a5os.dock dock-position` |
 | `dock.icon_size`, `dock.opacity` | 16–44, 0–100 % | `… dash-max-icon-size`, `background-opacity` |
-| `dock.hide` | `never`, `smart`, `always` | `… dock-fixed`, `autohide`, `intellihide` in one delayed write, like [Settings](../../../apps/settings/src/desktop.rs) |
+| `dock.hide` | `never`, `smart`, `always` | `… dock-fixed`, `autohide`, `intellihide` in one delayed write, like [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/desktop.rs) |
 | `windows.gaps`, `windows.gap_size` | Boolean, 0–48 | `org.a5os.tiling gaps-enabled`, `gap-size` |
 | `windows.center_new` | Boolean | `org.gnome.mutter center-new-windows` |
 | `notifications.banners` | Boolean | `org.gnome.desktop.notifications show-banners` |
 | `accessibility.high_contrast`, `accessibility.reduce_motion` | Boolean | `org.gnome.desktop.a11y.interface high-contrast`, and `reduced-motion` as `reduce` or `no-preference` |
 | `touchpad.natural_scroll`, `mouse.natural_scroll` | Boolean | `org.gnome.desktop.peripherals.touchpad` and `.mouse natural-scroll` |
-| `bluetooth.enabled` | Boolean | BlueZ `org.bluez.Adapter1` property `Powered` on the default adapter, like [Settings](../../../apps/settings/src/connections.rs) |
-| `sound.volume`, `sound.muted` | 0–100 %, Boolean | `wpctl` on the default output, like [Settings](../../../apps/settings/src/hardware/sound.rs) |
+| `bluetooth.enabled` | Boolean | BlueZ `org.bluez.Adapter1` property `Powered` on the default adapter, like [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/connections.rs) |
+| `sound.volume`, `sound.muted` | 0–100 %, Boolean | `wpctl` on the default output, like [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/hardware/sound.rs) |
 
 The range for text size is narrower than in Settings, so Undo stays on screen.
 Turning Bluetooth off carries a warning that names any connected keyboard or
@@ -390,20 +387,20 @@ undo.
 | Check | Harness |
 | --- | --- |
 | Validation, descriptions, who may use what and a golden `tools/list` | `cargo test -p a5os-actions`, in `make quick` |
-| Grants, corrupt files, refusals, a blocked workspace, limits, cancel, disconnect, links, agents' own files, file types, files that change during a review, undo after a newer edit, idle exit | [`apps/broker/tests/session.sh`](../../../apps/broker/tests/session.sh), with the real broker and fake Shell, Harbor, BlueZ, `wpctl` and systemd on a bus that cannot start services |
+| Grants, corrupt files, refusals, a blocked workspace, limits, cancel, disconnect, links, agents' own files, file types, files that change during a review, undo after a newer edit, idle exit | [`desktop/broker/tests/session.sh`](../../../desktop/broker/tests/session.sh), with the real broker and fake Shell, Harbor, BlueZ, `wpctl` and systemd on a bus that cannot start services |
 | MCP handshake, cancel during a prompt, workspace identity, the socket out of a sandbox | `mcp.py` in the same script |
 | Other callers refused, stale IDs, attention, lock, extension off, focus for plans | [`tests/agents/desktop.sh bridge`](../../../tests/agents/desktop.sh), in private headless Shell with the built Settings |
 | Real keys while an agent uses every action, through the real broker. All text must arrive in the person's window | [`tests/agents/desktop.sh typing`](../../../tests/agents/desktop.sh) |
 | What a decoder can reach, and no decoding without a sandbox | `cargo test -p a5os-preview`, and `files.py` in the script above |
-| `IsFocused` refuses an unrelated client | [Lumen's policy test](../../../lumen/tests/gnome/policy.py) |
-| Agent and user searches at once, contents never matched | Harbor unit test, [`integration.sh`](../../../harbor/tests/integration.sh) and [`harbor-default.sh`](../../../tests/harbor-default.sh) |
+| `IsFocused` refuses an unrelated client | [Lumen's policy test](https://github.com/a5os-project/lumen/blob/main/tests/gnome/policy.py) |
+| Agent and user searches at once, contents never matched | Harbor unit test, [`integration.sh`](https://github.com/a5os-project/harbor/blob/main/tests/integration.sh) and [`harbor-default.sh`](../../../tests/harbor-default.sh) |
 | Installed files and removal | [`check.sh`](../../../tests/check.sh), [`agent-defaults.sh`](../../../tests/agent-defaults.sh) |
 
 ## Packaging and upgrades
 
 `a5os-apps` ships both binaries, `recognize`, the D-Bus file and the unit, and depends on
 Bubblewrap. The
-[builder](../../../apps/scripts/build-deb) lists binaries by name for dependency
+[builder](../../../packages/a5os-apps/build-deb) lists binaries by name for dependency
 scanning, so add both there. `a5os-desktop` ships the extension and an
 `agent-actions` link to the dispatcher. No new Debian package is needed. If
 Lumen, Harbor and the broker differ in version, a missing method is

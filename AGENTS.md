@@ -22,7 +22,7 @@ session, applications, identity, defaults and signed update channels.
 | 3. First run | A5OS Welcome | Per-user progress, appearance, optional driver review and sign-in through the relevant app |
 | 4. Updates | [`release.py`](release.py) and signed APT channels | Immutable package versions and promotion of the exact tested artifacts |
 | 5. Installation media | [Rust console installer](installer/README.md) | Boot directly into the wizard and validate the installed desktop separately |
-| 6. Applications | [Shared Rust GTK workspace](apps/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
+| 6. Applications | [Shared Rust GTK workspace](https://github.com/a5os-project/a5os-apps/blob/main/Cargo.toml) and Harbor archive handling | Desktop IDs, per-user handlers, file integrity and explicit extraction |
 | 7. Desktop shell | [Top bar, Control Center and notification calendar](docs/development.md#shell-integration) | Keyboard access, individual opt-outs, tray privacy and restoration |
 | 8. Windows and session controls | [Shortcuts](docs/shortcuts.md), overview, tiling, Alt+Tab, system overlays, power and lock | Workspace isolation, safe cancellation, device policy and native authentication |
 | 9. Desktop integration | System Monitor, file and system dialogs, Bluetooth, Wi-Fi, removable media and Updates | Portal grants, system authorization, device policy and explicit confirmation |
@@ -64,12 +64,12 @@ rebuild is unnecessary for normal desktop iteration.
 1. Inspect the working directory, branch and existing edits. Use
    `git status --short --branch` and `git diff` where available. Inspect the
    relevant package manifests and tests before deciding where to edit.
-2. The public checkout includes Harbor source under `harbor/`. A development
-   workspace can have a separate Git checkout there. Compare
-   `git rev-parse --show-toplevel` and `git -C harbor rev-parse --show-toplevel`.
-   Inspect and commit changes within the repository that owns each file.
-   Preserve that boundary when preparing a public source snapshot. A gitlink
-   pointing to a private or unavailable repository breaks fresh builds.
+2. Run `make sources` to prepare [the five pinned application repositories](docs/repositories.md).
+   The ignored directories `apps/`, `a5os-ui/`, `harbor/`, `lumen/` and
+   `a5snap/` are verified build inputs. Work on apps in separate clones,
+   commit there and update `components.lock` with `packages/components.py --pin`.
+   Keep the desktop helpers in `desktop/` and Debian builders in `packages/`.
+   Preserve existing worktrees and modified exports.
 3. For concurrent work, use a dedicated worktree when the repository supports
    it. On a workstation with `agent-worktree`, use a unique short name and
    the path it prints. A new worktree starts at HEAD and excludes uncommitted
@@ -134,7 +134,7 @@ Keep the Chromium sandbox enabled. A screenshot alone cannot verify an
 interaction. Exercise the affected controls, then inspect the output. Use
 the native GNOME tests for GTK and Shell behavior.
 
-The [MCP bridge](apps/agent/README.md) allocates one disposable desktop per
+The [MCP bridge](desktop/agent/README.md) allocates one disposable desktop per
 stdio connection on first use. Check two connections and teardown when
 changing it. The human can use `agent-view NAME` locally. Keep input opt-in
 and the viewer on a private Unix socket with clipboard transfer disabled.
@@ -154,18 +154,18 @@ telemetry.
 | --- | --- |
 | Build and verification | [`a5os`](a5os) dispatches commands, assembles the packages and verifies an installed system |
 | Desktop and development tools | [`packages/a5os-desktop/control.in`](packages/a5os-desktop/control.in) declares the desktop, compilers, runtimes, CLI tools and rootless container dependencies. Its adjacent `usr/` tree mirrors installed system paths |
-| Harbor | [`harbor/`](harbor/README.md) contains the file manager, search provider and desktop integration. Its Debian builder is `harbor/scripts/build-deb` |
-| Lumen | [`lumen/`](lumen/README.md) contains the Rust launcher and GNOME extension. `lumen/scripts/build-deb` supplies the launcher, service, extension and enablement default |
-| A5OS Session | [Session package](packages/a5os-session/) with the Shell mode, sign-in entry and portal preferences, and its [verifier](apps/session/README.md) |
-| A5OS Dock | [Rust GTK4 client](lumen/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
+| Harbor | [`harbor/`](https://github.com/a5os-project/harbor/blob/main/README.md) contains the file manager, search provider and desktop integration. Its Debian builder is `packages/a5os-harbor/build-deb` |
+| Lumen | [`lumen/`](https://github.com/a5os-project/lumen/blob/main/README.md) contains the Rust launcher and GNOME extension. `packages/a5os-lumen/build-deb` supplies the launcher, service, extension and enablement default |
+| A5OS Session | [Session package](packages/a5os-session/) with the Shell mode, sign-in entry and portal preferences, and its [verifier](desktop/session/README.md) |
+| A5OS Dock | [Rust GTK4 client](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) in `a5os-lumen` and [Wayland bridge](packages/a5os-desktop/usr/share/gnome-shell/extensions/dock@a5os/) in `a5os-desktop` |
 | Flow | [Debian builder](packages/flow-torrent/build-deb), [upstream packaging version](packages/flow-torrent/VERSION) and [default handler check](packages/a5os-desktop/usr/share/a5os/flow.py) |
-| Desktop apps | [Shared controls](apps/ui/README.md), [Settings](apps/settings/README.md), [Preview](apps/preview/README.md), [Editor](apps/editor/README.md), [Player](apps/player/README.md), [Calculator](apps/calculator/README.md), [Disks](apps/disks/README.md) and [System Monitor](apps/monitor/README.md) ship through [one builder](apps/scripts/build-deb) |
-| Screen Capture | [Capture and editor](screen-capture/README.md) include the Rust app and GNOME Shell extension for the A5OS session |
+| Desktop apps | [Shared controls](https://github.com/a5os-project/a5os-ui/blob/main/README.md), [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md), [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md), [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md), [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md), [Calculator](https://github.com/a5os-project/a5os-apps/blob/main/calculator/README.md), [Disks](https://github.com/a5os-project/a5os-apps/blob/main/disks/README.md) and [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) ship through [one builder](packages/a5os-apps/build-deb) |
+| a5snap | [Capture and editor](https://github.com/a5os-project/a5snap/blob/main/README.md) include the Rust app and GNOME Shell extension for the A5OS session |
 | Ghostty | [Source builder](packages/ghostty/build-deb), [pinned inputs](packages/ghostty/sources) and [update steps](docs/updates.md#ghostty-maintenance). Only `fetch` uses the network |
 | Sculta | [CLI and MCP builder](packages/sculta/build-deb), [independent Debian version](packages/sculta/VERSION), [copyright and source information](packages/sculta/copyright) and [offline test](tests/sculta-default.sh) |
 | Agent workspaces | [Dispatcher](packages/a5os-desktop/usr/bin/a5os-agent), [boot limits](packages/a5os-desktop/usr/share/a5os/agent-limits.py) and [installed guide](packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) |
-| Agent status and prompts | [Extension](packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os/), [state helper](apps/agent-state/), [design](docs/design/agents/presence.md) and [checks](tests/agents/README.md). The prompt is a safety control. Test it with real input after every change |
-| Desktop actions for agents | [Catalog and argument checks](apps/actions), [broker and MCP server](apps/broker/README.md) and the Shell bridge `desktop.js` in `agents@a5os`. Run `bash apps/broker/tests/session.sh` and `bash tests/agents/desktop.sh` |
+| Agent status and prompts | [Extension](packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os/), [state helper](desktop/agent-state/), [design](docs/design/agents/presence.md) and [checks](tests/agents/README.md). The prompt is a safety control. Test it with real input after every change |
+| Desktop actions for agents | [Catalog and argument checks](https://github.com/a5os-project/a5os-apps/blob/main/actions), [broker and MCP server](desktop/broker/README.md) and the Shell bridge `desktop.js` in `agents@a5os`. Run `bash desktop/broker/tests/session.sh` and `bash tests/agents/desktop.sh` |
 | First run | [`welcome.py`](packages/a5os-desktop/usr/share/a5os/welcome/welcome.py), adjacent `style.css`, `org.a5os.Welcome.desktop` and the [systemd user unit](packages/a5os-desktop/usr/lib/systemd/user/a5os-welcome.service) |
 | Console installer | [Rust wizard, media guards and offline UEFI deployment](installer/README.md) |
 | Sign-in | [Rust greeter, greetd configuration and isolated tests](display-manager/README.md) |
@@ -220,7 +220,7 @@ Leave internal artwork filenames alone unless all references move together.
   4K paths in the GNOME catalog and GSettings. The [Shell selector](display-manager/packaging/wallpaper.js)
   chooses the matching texture. Horizon at dusk is the default.
 - [`artwork/boot.py`](artwork/boot.py) uses the [wordmark SVG](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg)
-  and [accent palette](apps/ui/src/palette.rs) to generate the Start icon,
+  and [accent palette](https://github.com/a5os-project/a5os-ui/blob/main/accent/src/palette.rs) to generate the Start icon,
   account marks and Plymouth watermark. Center the watermark on pure black. Ordinary boot,
   reboot and shutdown have no dots or animation. Keep password entry, keyboard
   state, update progress and firmware warnings visible.
@@ -287,7 +287,7 @@ Leave internal artwork filenames alone unless all references move together.
 - The [session mode](packages/a5os-session/a5os.json) enables `panel@a5os`,
   `controls@a5os`, `calendar@a5os`, `tray@a5os` and `dictation@a5os`. Shell owns
   the status buttons, grabs, accessibility and lock policy. Rust handles
-  [tray protocols](apps/tray/README.md), [dictation activity](apps/dictation/README.md)
+  [tray protocols](desktop/tray/README.md), [dictation activity](desktop/dictation/README.md)
   and [tiling geometry](tests/tiling/README.md).
   Keep these components independent, including during a session mode
   change. Disconnect signals, destroy only added actors and restore native
@@ -310,7 +310,7 @@ Leave internal artwork filenames alone unless all references move together.
   Lumen and Super+K routed to Rust Settings. Update the schema, Settings,
   [conflict checks](tests/shell/bindings.py) and guide together. Physical
   resize keys use XKB codes. Resolve them through GDK in the editor.
-- [Appearance](apps/settings/src/desktop/shell.rs) uses per-account overrides.
+- [Appearance](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/desktop/shell.rs) uses per-account overrides.
   Never replace the user's entire extension list or enable these components
   on the login screen. Check the [combined menu test](tests/shell/session.py)
   after editing any of them, including the case where only one is disabled.
@@ -323,7 +323,7 @@ Leave internal artwork filenames alone unless all references move together.
   so anything A5OS does not set falls back to GNOME. Use `:A5OS` for GSettings
   and lower case for file names such as `a5os-mimeapps.list`. The session supplies
   its own mode and never edits GNOME's. No package may provide or depend on GDM.
-- Build the [Rust dock](lumen/crates/dock/README.md) alongside Lumen. Keep
+- Build the [Rust dock](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) alongside Lumen. Keep
   rendering, pinning, menus and launch in Rust. Mutter requires the GNOME
   bridge for window management and placement. Check the supervised client
   before assigning the dock window type. Validate senders of action requests.
@@ -348,7 +348,7 @@ Leave internal artwork filenames alone unless all references move together.
   Follow [portal maintenance](docs/updates.md#gnome-portal-maintenance)
   for Debian fixes. Run `bash tests/file-portal.sh` for native and sandboxed
   requests through Harbor's FileChooser backend. Run the focused
-  [portal tests](harbor/tests/portal.sh) for multi-selection, overwrite
+  [portal tests](https://github.com/a5os-project/harbor/blob/main/tests/portal.sh) for multi-selection, overwrite
   and cancellation. Keep GNOME's other portal interfaces available.
 - Omit Desktop Icons from the A5OS session. Test `user-dirs.py` before Debian's
   user folder update on new and existing accounts. Preserve personal paths,
@@ -357,7 +357,7 @@ Leave internal artwork filenames alone unless all references move together.
 ### Desktop application workspace
 
 - Run `cargo test --locked --workspace --manifest-path apps/Cargo.toml` and
-  each app’s isolated UI checks. Use `bash apps/ui/tests/gallery.sh` to see
+  each app’s isolated UI checks. Use `bash a5os-ui/tests/gallery.sh` to see
   shared light, dark, narrow and high-contrast layouts after a style change.
 - Keep the installed executable, GTK application ID, scalable icon and launcher
   aligned. The session override for GNOME Shell opens A5OS Settings. Keep the
@@ -372,10 +372,10 @@ Leave internal artwork filenames alone unless all references move together.
   systemd-coredump records only. Never send them or read the environment. Exercise
   [prompt](tests/prompts/README.md), [drive](tests/drives/README.md) and
   [error](tests/errors/README.md) fixtures on private buses.
-- Test Bluetooth and PackageKit through the [Settings service fixture](apps/settings/tests/services.sh).
-  The [Wi-Fi fixture](apps/settings/tests/wifi.sh) runs separately. Never
+- Test Bluetooth and PackageKit through the [Settings service fixture](https://github.com/a5os-project/a5os-apps/blob/main/settings/tests/services.sh).
+  The [Wi-Fi fixture](https://github.com/a5os-project/a5os-apps/blob/main/settings/tests/wifi.sh) runs separately. Never
   run a live update, pair devices or store real passwords in tests.
-- Run [System Monitor checks](apps/monitor/README.md) with disposable test
+- Run [System Monitor checks](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) with disposable test
   processes. Keep ownership checks, pidfd signaling and confirmation for
   process controls. Recheck thread membership before scheduling changes.
   Test CPU hotplug, thread identity, minimization and dialog closure.
@@ -385,7 +385,7 @@ Leave internal artwork filenames alone unless all references move together.
   probes off while hidden. Use the private systemd fixture and
   temporary autostart entries for management actions. Review captures
   for private process names before sharing.
-- [System Monitor](apps/monitor/README.md) shares Linux counters and process
+- [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) shares Linux counters and process
   identity checks with the Rust terminal companion. Keep a5top independent
   of a running desktop and use its private terminal test with a disposable
   child. The app package provides the btop command for older desktops.
@@ -528,8 +528,8 @@ dpkg-deb --contents "$deb"
 | `bash tests/sculta-default.sh` | Offline CLI and MCP exports and PNG preview from the package in `dist/` |
 | `bash tests/harbor-default.sh` | Packaged Harbor in a private Wayland session, folder association, D-Bus activation, file selection, properties, search, accessibility and user overrides |
 | `bash tests/lumen-default.sh` | Packaged Lumen and A5OS Dock in a private GNOME session, drag-to-pin, edge reveal, minimize and restore, app launch, window switching, workspace shortcuts, hidden launcher and grid, disable and re-enable |
-| `(cd harbor && dbus-run-session -- cargo test --locked)` | Harbor unit tests. One reads a remote address and needs GVfs on the bus. Use [the Harbor guide](harbor/README.md) for component-specific graphical and integration checks |
-| `(cd lumen && cargo test --workspace --locked --release)` | Launcher and search tests. See [the Lumen guide](lumen/README.md) for benchmarks and GNOME input tests |
+| `(cd harbor && dbus-run-session -- cargo test --locked)` | Harbor unit tests. One reads a remote address and needs GVfs on the bus. Use [the Harbor guide](https://github.com/a5os-project/harbor/blob/main/README.md) for component-specific graphical and integration checks |
+| `(cd lumen && cargo test --workspace --locked --release)` | Launcher and search tests. See [the Lumen guide](https://github.com/a5os-project/lumen/blob/main/README.md) for benchmarks and GNOME input tests |
 
 Build first for the packaged session tests. Run the tests relevant to the
 change, add coverage for failure paths and run the complete integration

@@ -2,7 +2,7 @@
 
 Status: **implemented**, steps 2 to 10 under [Delivery](#delivery). Part 4 of
 [agents on the A5OS desktop](README.md). No real client has signed in or sent a prompt inside yet.
-The code is in [`apps/sandbox`](../../../apps/sandbox).
+The code is in [`desktop/sandbox`](../../../desktop/sandbox).
 
 ## What a person gets
 
@@ -37,7 +37,7 @@ Created branch agent/fix-parser in ~/Projects/demo (2 commits). Review before me
 
 ## Mechanism: bubblewrap
 
-A new Rust helper, `/usr/lib/a5os/agent-sandbox` (crate `a5os-sandbox` in `apps/sandbox`),
+A new Rust helper, `/usr/lib/a5os/agent-sandbox` (crate `a5os-sandbox` in `desktop/sandbox`),
 runs one `bwrap` per workspace. The dispatcher keeps the commands and the unit.
 
 | Tested here | bubblewrap 0.12.0 | Rootless Podman 5.8.6 |

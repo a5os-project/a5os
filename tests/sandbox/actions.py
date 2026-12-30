@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 STAGE = Path(os.environ['A5OS_STAGE'])
-BROKER = Path(__file__).resolve().parents[2] / 'apps/broker/tests'
+BROKER = Path(__file__).resolve().parents[2] / 'desktop/broker/tests'
 RUNTIME = f'/run/user/{os.getuid()}'
 
 if 'BROKER_TEST' not in os.environ:

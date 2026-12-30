@@ -136,7 +136,7 @@ These do not depend on the design. Milestone 0 covers the first three.
 | Agent browsers can read the personal Chromium profile directory | Tested, [Design 4](sandbox.md#what-exists) |
 | Apps on private desktops never register for accessibility | Tested, [Design 5](perception.md#problems-found-in-todays-workspaces) |
 | `bubblewrap` is used by tests but not declared in [`control.in`](../../../packages/a5os-desktop/control.in) | Read from the manifest |
-| **Reduce Motion** in [Settings](../../../apps/settings/src/system.rs) binds a switch to `reduced-motion`, which is an enumeration. It probably does nothing | The same binding failed in an isolated test |
+| **Reduce Motion** in [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/system.rs) binds a switch to `reduced-motion`, which is an enumeration. It probably does nothing | The same binding failed in an isolated test |
 
 ## Test before building on it
 

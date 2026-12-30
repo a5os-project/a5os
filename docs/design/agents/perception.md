@@ -25,13 +25,13 @@ The screenshot of the same desktop took **75,784 bytes** as base64.
 
 ## What exists
 
-- [`agent-mcp`](../../../apps/agent/src/main.rs) offers ten tools. Each call
+- [`agent-mcp`](../../../desktop/agent/src/main.rs) offers ten tools. Each call
   runs [`a5os-agent screen NAME …`](../../../packages/a5os-desktop/usr/bin/a5os-agent).
   Every declared field is required, including `button` on `click`, although the
   dispatcher already defaults it to 1. The loop handles one request at a time and
   ignores notifications, so a call cannot be cancelled.
 - There is no launch tool. Agents run `agent-screen NAME launch PROGRAM` in their own
-  shell. By [design](../../../apps/agent/README.md), a client cannot supply a shell
+  shell. By [design](../../../desktop/agent/README.md), a client cannot supply a shell
   command through the protocol.
 - A desktop workspace runs Xvfb, then `dbus-run-session`, then Openbox and tmux.
   The tmux server environment holds the private bus address and `A5OS_SCREEN`.
@@ -112,9 +112,9 @@ desktop, every screen tool says so.
 ### Implementation choice
 
 Add a `ui` module to `agent-mcp` using **`gio`** and plain D-Bus calls.
-`gio` 0.22 is already in [`apps/Cargo.lock`](../../../apps/Cargo.lock) and used by
-the [tray](../../../apps/tray/Cargo.toml) and
-[dictation](../../../apps/dictation/Cargo.toml) helpers. About a dozen AT-SPI
+`gio` 0.22 is already in [`apps/Cargo.lock`](https://github.com/a5os-project/a5os-apps/blob/main/Cargo.lock) and used by
+the [tray](../../../desktop/tray/Cargo.toml) and
+[dictation](../../../desktop/dictation/Cargo.toml) helpers. About a dozen AT-SPI
 methods are needed. The Python prototype used the same plain calls.
 
 The `atspi` crate would add zbus and its async stack to a small synchronous helper.
@@ -366,7 +366,7 @@ uses AT-SPI. Keep X11 calls in one module to allow it.
 ## Packaging and upgrades
 
 - `agent-mcp` stays in `a5os-apps` and newly links GLib. The
-  [builder](../../../apps/scripts/build-deb) already scans it for library dependencies.
+  [builder](../../../packages/a5os-apps/build-deb) already scans it for library dependencies.
 - `a5os-desktop` should depend on `at-spi2-core` directly, not through `python3-pyatspi`.
 - With an older dispatcher the ten tools still work. New ones say `Update a5os-desktop to
   use this tool`. A running workspace keeps its old environment until restarted.

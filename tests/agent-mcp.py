@@ -338,7 +338,7 @@ def apps(commands):
 
 
 def main():
-    target = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'apps/target'))
+    target = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'desktop/target'))
     with tempfile.TemporaryDirectory() as tmp:
         usr = Path(tmp) / 'usr'
         commands = usr / 'bin'

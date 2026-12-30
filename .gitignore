@@ -14,3 +14,10 @@
 .env
 .env.*
 !.env.example
+
+# Verified exports from components.lock
+/apps/
+/a5os-ui/
+/a5snap/
+/lumen/
+/harbor/

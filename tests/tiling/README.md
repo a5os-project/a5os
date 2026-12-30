@@ -52,7 +52,7 @@ default true). For example, to set 16 logical pixels for your account, run
 `gsettings set org.a5os.tiling gap-size 16`. These settings persist. Tile
 geometry and the per-workspace layout selection live in the Shell process.
 
-The [Rust library](../../apps/tiling/src/lib.rs) computes layouts, split
+The [Rust library](../../desktop/tiling/src/lib.rs) computes layouts, split
 rotation, divider moves, focus, snapping and floating frame geometry.
 Shell handles grabs, window eligibility, client minimum sizes and the
 preview. The [GJS bridge](../../packages/a5os-desktop/usr/share/gnome-shell/extensions/tiling@a5os/layout.js)
@@ -61,17 +61,17 @@ motion checks the snap zone without collecting other windows. Split and
 resize results identify only the clients whose frames need updating.
 
 The architecture-specific `a5os-apps` package supplies `liba5os_tiling.so`
-and `A5Tiling-1.0.typelib`. The [staging helper](../../apps/tiling/stage.sh)
+and `A5Tiling-1.0.typelib`. The [staging helper](../../desktop/tiling/stage.sh)
 uses `gi-compile-repository` from `libglib2.0-dev-bin` at build time.
-Keep the [introspection declarations](../../apps/tiling/A5Tiling-1.0.gir)
-and [Rust ABI](../../apps/tiling/src/ffi.rs) in sync.
+Keep the [introspection declarations](../../desktop/tiling/A5Tiling-1.0.gir)
+and [Rust ABI](../../desktop/tiling/src/ffi.rs) in sync.
 
 ## Verification
 
 Run from the repository root on Debian 14 with GNOME.
 
 ```sh
-agent-job cargo test --locked --manifest-path apps/Cargo.toml -p a5os-tiling
+agent-job cargo test --locked --manifest-path desktop/Cargo.toml -p a5os-tiling
 agent-job bash tests/tiling/session.sh --geometry
 agent-job bash tests/tiling/session.sh
 ```

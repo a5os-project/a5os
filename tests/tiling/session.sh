@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -m 700 "$tmp"/{home,run,config,cache,data,state,schemas}
 (
-    cd apps
+    cd desktop
     cargo build --locked --release -p a5os-tiling
     bash tiling/stage.sh "$tmp" "${CARGO_TARGET_DIR:-target}/release/liba5os_tiling.so"
 )

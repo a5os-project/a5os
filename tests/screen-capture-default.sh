@@ -28,7 +28,7 @@ assert 'screen-capture@a5os' in mode['enabledExtensions']
 (share / 'gnome-shell/modes/a5os.json').write_text(json.dumps(mode))
 PY
 sed -i "s|/usr/bin/a5os-dock|$tmp/usr/bin/a5os-dock|g" "$share/gnome-shell/extensions/dock@a5os/extension.js"
-sed -i "s|/usr/bin/a5os-screen-capture|$tmp/usr/bin/a5os-screen-capture|g" "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
+sed -i "s|/usr/bin/a5snap|$tmp/usr/bin/a5snap|g" "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
 lib="$tmp/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 for component in tray dictation; do
   sed -i "s|/usr/lib/a5os/$component|$tmp/usr/lib/a5os/$component|g" "$share/gnome-shell/extensions/$component@a5os/extension.js"
@@ -69,4 +69,4 @@ fi
 if [[ -n ${A5OS_CAPTURE_DRAG_TEST:-} ]]; then
   grep '^Drag ' "$tmp/session.log"
 fi
-echo 'Screen Capture passed in a private A5OS Wayland session.'
+echo 'a5snap passed in a private A5OS Wayland session.'

@@ -32,7 +32,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
 Description: A5OS desktop and development tools for Debian 14
  Includes Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top,
- Lumen, Files, Screen Capture, Ghostty, Flow, Sculta, A5OS Dock, agent
+ Lumen, Files, a5snap, Ghostty, Flow, Sculta, A5OS Dock, agent
  workspaces, A5OS Welcome, Fastfetch, the boot theme, compilers, language runtimes, database clients,
  media utilities and rootless container tooling.
  Local preferences remain editable.

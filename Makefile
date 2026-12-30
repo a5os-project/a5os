@@ -2,13 +2,16 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 .NOTPARALLEL:
-.PHONY: help quick build remote-build desktop greeter windows check candidate release vm installer-preview
+.PHONY: help sources quick build remote-build desktop greeter windows check candidate release vm installer-preview
 
 help:
-	@echo 'quick  build  remote-build  greeter  desktop  windows  check  candidate  release MEDIA=...  vm BASE=...  installer-preview'
+	@echo 'sources  quick  build  remote-build  greeter  desktop  windows  check  candidate  release MEDIA=...  vm BASE=...  installer-preview'
 	@echo 'See docs/development.md for the test and promotion workflow.'
 
-quick:
+sources:
+	./packages/components.py
+
+quick: sources
 	/usr/bin/python3 -I tests/cursors.py
 	/usr/bin/python3 -I tests/updates.py
 	/usr/bin/python3 -I tests/release-packages.py
@@ -21,7 +24,12 @@ quick:
 	bash tests/dracut-nvidia.sh
 	/usr/bin/python3 -I tests/boot-label.py packages/a5os-desktop/usr/share/a5os/boot-label.py
 	/usr/bin/python3 -I tests/nvidia.py packages/a5os-desktop/usr/share/a5os/nvidia.py
+	cargo test --workspace --locked --manifest-path desktop/Cargo.toml
 	cargo test --workspace --locked --manifest-path apps/Cargo.toml
+	cargo test --locked --manifest-path apps/Cargo.toml -p a5os-clients searches_in_the_order_of_a_workspace -- --ignored
+	cargo test --workspace --locked --manifest-path a5os-ui/Cargo.toml
+	cargo test --locked --manifest-path a5snap/Cargo.toml
+	dbus-run-session -- cargo test --locked --manifest-path harbor/Cargo.toml
 	cargo test --locked --manifest-path installer/Cargo.toml
 	bash installer/tests/pack-session.sh
 	bash installer/tests/live-file.sh
@@ -40,16 +48,17 @@ greeter:
 	bash display-manager/tests/check.sh
 
 # Focused Wayland fixtures exercise the source without installing packages.
-windows:
-	cargo build --locked --release --manifest-path apps/tray/Cargo.toml
+windows: sources
+	cargo build --locked --release --manifest-path desktop/tray/Cargo.toml
 	bash tests/tray/check.sh
 	bash tests/dictation/check.sh
 	bash tests/controls/check.sh
 	bash tests/prompts/check.sh
 	bash tests/drives/check.sh
 	bash tests/errors/check.sh
-	cargo build --locked --manifest-path apps/Cargo.toml -p a5os-broker -p a5os-preview -p a5os-settings
-	bash apps/broker/tests/session.sh
+	cargo build --locked --manifest-path desktop/Cargo.toml -p a5os-broker
+	cargo build --locked --manifest-path apps/Cargo.toml -p a5os-preview -p a5os-settings
+	bash desktop/broker/tests/session.sh
 	bash tests/agents/desktop.sh
 	bash tests/agents/check.sh
 	/usr/bin/python3 -I tests/agents/state.py

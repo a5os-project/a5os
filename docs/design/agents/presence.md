@@ -60,7 +60,7 @@ as “Agents, 1 waiting, 3 running”.
 The menu reads `~/Agents/sandboxes/NAME/policy.json` in the background each time it opens. The row says
 “unknown” until the answer arrives. As in the [sandbox](sandbox.md) itself, another version or an unknown field
 makes the whole file unknown, so [`reach.js`](../../../packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os/reach.js)
-needs an update with every new field in [`policy.rs`](../../../apps/sandbox/src/policy.rs).
+needs an update with every new field in [`policy.rs`](../../../desktop/sandbox/src/policy.rs).
 
 An agent inside can influence neither the path nor the text. The name comes from systemd's unit and has only
 letters, digits, hyphens and underscores. The file lies beside the folders that the sandbox mounts, and
@@ -78,8 +78,8 @@ lists that folder at once.
   uses `ModalDialog` with focus on Cancel.
   [Keep Awake](../../../packages/a5os-desktop/usr/share/gnome-shell/extensions/controls@a5os/awake.js)
   opens a private bus connection whose closing releases everything it held.
-- The [session generator](../../../apps/session/src/main.rs) enables components, and
-  [Settings](../../../apps/settings/src/desktop/shell.rs) turns them off per account.
+- The [session generator](../../../desktop/session/src/main.rs) enables components, and
+  [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/desktop/shell.rs) turns them off per account.
 
 ## Workspace events
 
@@ -360,7 +360,7 @@ notification banner every 30 seconds, also while it is blocked. Do Not Disturb h
   Shell. Hooks should send fixed words, not prompts.
 - The dialog guards against mistakes. An unsandboxed process can press Allow by injecting input
   through `org.gnome.Mutter.RemoteDesktop`, the interface our own
-  [test helper](../../../lumen/tests/gnome/keys.py) uses. Only the [sandbox](sandbox.md) closes that.
+  [test helper](https://github.com/a5os-project/lumen/blob/main/tests/gnome/keys.py) uses. Only the [sandbox](sandbox.md) closes that.
 - An unsandboxed workspace can use `systemd/notify` to stop its own unit or extend its own stop
   timeout. Force Stop does not depend on that timeout.
 
@@ -408,11 +408,11 @@ Orca, a physical lock and a real coding client need a manual check.
 ## Packaging and upgrades
 
 - `a5os-desktop` gains the extension and the `agent-state` link. `a5os-apps` gains the helper from a
-  crate `apps/agent-state`. There is no new package, dependency, schema or service file.
+  crate `desktop/agent-state`. There is no new package, dependency, schema or service file.
 - Add `agents@a5os` to the session generator, the [session test](../../../tests/shell/session.py) and
   Settings as **Agents**, “Show running agents and confirm their requests”. The row must say that
   turning it off refuses those requests.
-- Add the helper to the [apps builder](../../../apps/scripts/build-deb), the `verify` list in
+- Add the helper to the [apps builder](../../../packages/a5os-apps/build-deb), the `verify` list in
   [`dock.py`](../../../packages/a5os-desktop/usr/share/a5os/dock.py) and
   [`tests/check.sh`](../../../tests/check.sh). Update the installed guide and `AGENTS.md`.
 - The extension appears at the next login. An existing `disabled-extensions` entry wins. Removal

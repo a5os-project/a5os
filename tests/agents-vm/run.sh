@@ -20,6 +20,7 @@ case "${1:-}" in
         # Unchanged files keep their times, so Cargo builds only what changed.
         rm -rf "$state/new" && mkdir -p "$state/new" "$state/src"
         git archive HEAD | tar -x -C "$state/new"
+        "$state/new/packages/components.py"
         rsync -rlpc --delete "$state/new/" "$state/src/"
         rm -rf "$state/new"
         git rev-parse HEAD > "$state/commit"
@@ -28,10 +29,14 @@ case "${1:-}" in
         container -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target -w /src "$image" bash -c '
             set -e
             apps=(--quiet --locked --manifest-path apps/Cargo.toml)
+            desktop=(--quiet --locked --manifest-path desktop/Cargo.toml)
             agent=(-p a5os-sandbox -p a5os-agent-mcp -p a5os-broker -p a5os-agent-state)
-            cargo build --release "${apps[@]}" "${agent[@]}" -p a5os-preview -p a5os-session
-            cargo build "${apps[@]}" "${agent[@]}" -p a5os-preview -p a5os-settings
-            cargo test --no-run "${apps[@]}" "${agent[@]}" -p a5os-actions -p a5os-clients -p a5os-session -p a5os-settings -p a5os-player
+            cargo build --release "${desktop[@]}" "${agent[@]}" -p a5os-session
+            cargo build --release "${apps[@]}" -p a5os-preview
+            cargo build "${desktop[@]}" "${agent[@]}"
+            cargo build "${apps[@]}" -p a5os-preview -p a5os-settings
+            cargo test --no-run "${desktop[@]}" "${agent[@]}" -p a5os-session
+            cargo test --no-run "${apps[@]}" -p a5os-actions -p a5os-clients -p a5os-settings -p a5os-player
             cargo build --release --quiet --locked --manifest-path lumen/Cargo.toml --workspace'
         box=$(podman create "$image")
         trap 'podman rm -f "$box" >/dev/null' EXIT

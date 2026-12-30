@@ -87,10 +87,10 @@ verify() {
     [[ -z $changed ]] || die "$name package files changed: $changed"
   done
   /usr/lib/a5os-greeter/session --health
-  [[ -x /usr/bin/a5os-screen-capture ]] || die "Screen Capture executable missing"
-  changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify Screen Capture package"
-  [[ -z $changed ]] || die "Screen Capture package files changed: $changed"
-  /usr/bin/a5os-screen-capture --version
+  [[ -x /usr/bin/a5snap ]] || die "a5snap executable missing"
+  changed=$(dpkg --verify a5os-screen-capture) || die "Cannot verify a5snap package"
+  [[ -z $changed ]] || die "a5snap package files changed: $changed"
+  /usr/bin/a5snap --version
   changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
   [[ -z $changed ]] || die "Application files changed: $changed"
   for name in calculator disks editor monitor player preview settings; do
@@ -134,6 +134,7 @@ if [[ $action == verify ]]; then
   /usr/lib/a5os-greeter/select --verify
   exit 0
 fi
+"$src/packages/components.py"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 build_desktop() {
@@ -193,7 +194,7 @@ for package in "${native_packages[@]}" "${!upstream[@]}"; do
   elif [[ -v upstream[$package] ]]; then
     "$src/packages/${package#a5os-}/build-deb" "$work"
   else
-    "$src/${package#a5os-}/scripts/build-deb" "$work" "$version"
+    "$src/packages/$package/build-deb" "$work" "$version"
   fi
 done
 build_desktop

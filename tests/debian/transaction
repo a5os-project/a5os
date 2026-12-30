@@ -72,6 +72,10 @@ PY
 gh --version
 hyperfine --version
 test -s /usr/share/doc/a5os-apps/gh/copyright
+test "$(readlink /usr/bin/a5os-screen-capture)" = a5snap
+/usr/bin/a5snap --version | grep -q '^a5snap '
+/usr/bin/a5os-screen-capture --version | grep -q '^a5snap '
+grep -Fxq 'Exec=/usr/bin/a5snap' /usr/share/applications/a5os-screen-capture.desktop
 test -s /usr/share/doc/a5os-apps/hyperfine/copyright
 
 echo '== Identity'

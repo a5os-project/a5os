@@ -19,8 +19,8 @@ shellcheck -x a5os packages/a5os-session/{build-deb,zz-a5os-session.sh} $desktop
     $desktop/usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf $desktop/usr/lib/a5os/{nvidia-module,shell-stopped,shell-stopping} \
     $desktop/usr/share/kernel/postinst.d/a5os-initrd packages/nvidia/{build-deb,fetch,root/usr/lib/a5os/nvidia-kernels,root/usr/share/kernel/postinst.d/a5os-nvidia,scripts/postinst,scripts/postrm} tests/{nvidia-install,nvidia-kernels,errors/check,overview/startup,shell/{exit,restore},session-stop}.sh \
     packages/{flow-torrent,sculta,xdg-desktop-portal-gnome,ghostty}/build-deb packages/ghostty/fetch packages/{starship,cli-tools}/{fetch,stage} builder/{run,serve} \
-    {apps,harbor,lumen,screen-capture}/scripts/build-deb apps/scripts/{postinst,postrm} lumen/scripts/postinst \
-    apps/{switcher,tiling}/stage.sh apps/{calculator,disks,monitor}/tests/ui.sh lumen/tests/actions.sh \
+    packages/a5os-{apps,harbor,lumen,screen-capture}/build-deb packages/a5os-apps/{postinst,postrm} packages/a5os-lumen/postinst \
+    desktop/{switcher,tiling}/stage.sh apps/{calculator,disks,monitor}/tests/ui.sh lumen/tests/actions.sh \
     tests/{check,console-keys,packages,repository,archive-fixture,archive-key,suites,security-updates,grub,splash,boot-preview,dracut-nvidia}.sh tests/session-vm.sh tests/debian/{run,images,target,static,build,transaction,guest-check} \
     tests/{panel,calendar,controls,tray,dictation}/check.sh tests/switcher/session.sh tests/shell/displays.sh \
     tests/{apps-compact,apps-default,apps-wayland,chromium-theme,file-portal,harbor-default,launch,lumen-default}.sh \
@@ -28,7 +28,7 @@ shellcheck -x a5os packages/a5os-session/{build-deb,zz-a5os-session.sh} $desktop
 bash tests/console-keys.sh
 # Agent support.
 shellcheck -x $desktop/usr/bin/a5os-agent $desktop/usr/lib/a5os/agent-clients tests/agent-{tools,sandbox}.sh \
-    tests/agents/{check,control,desktop}.sh tests/agents-vm/{run,guest}.sh apps/broker/tests/session.sh \
+    tests/agents/{check,control,desktop}.sh tests/agents-vm/{run,guest}.sh desktop/broker/tests/session.sh \
     apps/settings/tests/{ai,session}.sh lumen/tests/ask.sh lumen/tests/gnome/{ask,setup-ask}.sh
 bash tests/suites.sh
 bash tests/archive-key.sh
@@ -36,7 +36,7 @@ bash tests/dracut-nvidia.sh
 shellcheck -s sh $helpers/grub.cfg
 shellcheck -s bash $helpers/terminal/bashrc tests/debian/{target,guest}-setup
 desktop-file-validate $helpers/applications/*.desktop $desktop/usr/share/applications/*.desktop
-if grep -rIilE 'ubuntu|canonical|\bsnap(d|craft)?\b|yaru' packages/a5os-session apps/session \
+if grep -rIilE 'ubuntu|canonical|\bsnap(d|craft)?\b|yaru' packages/a5os-session desktop/session \
     $desktop/{control.in,postinst,prerm,postrm,triggers} $helpers/{browser,terminal,dock,identity,user-dirs}.py \
     $desktop/usr/share/{applications,glib-2.0}; then
     echo 'Unexpected Ubuntu references' >&2

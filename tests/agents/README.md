@@ -1,7 +1,7 @@
 # Agent presence and prompt checks
 
 ```sh
-cargo build --locked --manifest-path apps/Cargo.toml -p a5os-broker
+cargo build --locked --manifest-path desktop/Cargo.toml -p a5os-broker
 agent-job bash tests/agents/check.sh            # every case, at two sizes
 agent-job bash tests/agents/check.sh prompt     # one case
 AGENTS_SIZES=360x640 bash tests/agents/check.sh presence

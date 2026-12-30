@@ -25,7 +25,7 @@ panel = share / 'gnome-shell/extensions/panel@a5os'
 ''')
 
 # Shell loads the files asynchronously. No SVG parsing on the compositor thread.
-palette = (root / 'apps/ui/src/palette.rs').read_text()
+palette = (root / 'a5os-ui/accent/src/palette.rs').read_text()
 colors = re.findall(r'\("(\w+)", "(#[0-9a-f]{6})", "(#[0-9a-f]{6})"\)', palette)
 # Standalone GTK clients and the icon builder use the same pairs as Settings.
 pairs = {name: [day, dusk] for name, day, dusk in colors}

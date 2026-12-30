@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [[ -z ${A5OS_DICTATION_BINARY:-} ]]; then
-    cargo build --locked --manifest-path apps/Cargo.toml -p a5os-dictation
-    A5OS_DICTATION_BINARY="${CARGO_TARGET_DIR:-apps/target}/debug/a5os-dictation"
+    cargo build --locked --manifest-path desktop/Cargo.toml -p a5os-dictation
+    A5OS_DICTATION_BINARY="${CARGO_TARGET_DIR:-desktop/target}/debug/a5os-dictation"
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

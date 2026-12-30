@@ -24,7 +24,7 @@ skip card creation. The extension saves no screenshots.
 
 ## Integration
 
-The [Rust library](../../apps/switcher/src/lib.rs) runs inside GNOME Shell.
+The [Rust library](../../desktop/switcher/src/lib.rs) runs inside GNOME Shell.
 It orders windows by recent use, collapses duplicate parent windows, chooses
 the initial selection and handles cycling, keypad navigation, right-to-left
 arrows and paging. It also sizes the grid, fits live previews and chooses
@@ -39,10 +39,10 @@ close, Shell updates the selection immediately and rebuilds the visible
 rows once before the next frame.
 
 The `a5os-apps` package supplies `liba5os_switcher.so` and
-`A5Switcher-1.0.typelib`. The [staging helper](../../apps/switcher/stage.sh)
-compiles the [introspection declarations](../../apps/switcher/A5Switcher-1.0.gir)
+`A5Switcher-1.0.typelib`. The [staging helper](../../desktop/switcher/stage.sh)
+compiles the [introspection declarations](../../desktop/switcher/A5Switcher-1.0.gir)
 with `gi-compile-repository`. Keep them in sync with the
-[Rust exports](../../apps/switcher/src/ffi.rs).
+[Rust exports](../../desktop/switcher/src/ffi.rs).
 
 Enable `switcher@a5os` in the desktop session. On GNOME Shell 51 it
 handles `switch-windows` and `switch-windows-backward` in normal mode.
@@ -56,7 +56,7 @@ the account's GNOME window switcher preferences.
 Run from the root of the source tree on Debian 14 with GNOME.
 
 ```sh
-agent-job cargo test --locked --manifest-path apps/Cargo.toml -p a5os-switcher
+agent-job cargo test --locked --manifest-path desktop/Cargo.toml -p a5os-switcher
 agent-job bash tests/switcher/session.sh
 ```
 

@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 shellcheck packages/a5os-desktop/usr/bin/a5os-agent tests/agent-sandbox.sh
-cargo build --quiet --locked --release --manifest-path apps/Cargo.toml -p a5os-sandbox -p a5os-agent-mcp -p a5os-broker -p a5os-agent-state
-target=${CARGO_TARGET_DIR:-apps/target}
+cargo build --quiet --locked --release --manifest-path desktop/Cargo.toml -p a5os-sandbox -p a5os-agent-mcp -p a5os-broker -p a5os-agent-state
+target=${CARGO_TARGET_DIR:-desktop/target}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export A5OS_STAGE=$tmp/usr PYTHONDONTWRITEBYTECODE=1

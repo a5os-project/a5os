@@ -34,22 +34,22 @@ explains where to update apps, system packages and firmware.
 
 ## Apps and files
 
-| [Files](../../harbor/README.md) | [Preview](../../apps/preview/README.md) |
+| [Files](https://github.com/a5os-project/harbor/blob/main/README.md) | [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) |
 | --- | --- |
-| [![Files with the preview pane open](../../harbor/docs/preview.png)](../../harbor/docs/preview.png) | [![A PDF open in Preview](preview.png)](preview.png) |
+| [![Files with the preview pane open](https://github.com/a5os-project/harbor/blob/main/docs/preview.png)](https://github.com/a5os-project/harbor/blob/main/docs/preview.png) | [![A PDF open in Preview](preview.png)](preview.png) |
 | [Open](chooser.png) | [Save](save.png) |
 | [![Open a file in light mode](chooser.png)](chooser.png) | [![Save a file in dark mode](save.png)](save.png) |
-| [Editor](../../apps/editor/README.md) | [Player](../../apps/player/README.md) |
+| [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) |
 | [![Editing Markdown](editor.png)](editor.png) | [![Video timeline with a seek preview](player.png)](player.png) |
 
-- **Work with files** · [Grid](../../harbor/docs/grid.png) · [Thumbnails](../../harbor/docs/thumbnails.png) · [File types](../../harbor/docs/file-types.png) · [Properties](../../harbor/docs/properties.png)
+- **Work with files** · [Grid](https://github.com/a5os-project/harbor/blob/main/docs/grid.png) · [Thumbnails](https://github.com/a5os-project/harbor/blob/main/docs/thumbnails.png) · [File types](https://github.com/a5os-project/harbor/blob/main/docs/file-types.png) · [Properties](https://github.com/a5os-project/harbor/blob/main/docs/properties.png)
 - **Use the editor** · [Window](windows.png) · [Actions](actions.png) · [Context menu](context.png) · [Save confirmation](confirm.png)
-- **Manage the desktop** · [Settings](settings.png) · [Disks](disks.png) · [Calculator](calculator.png) · [Screen Capture](screen-capture.png) · [Flow](flow.png)
+- **Manage the desktop** · [Settings](settings.png) · [Disks](disks.png) · [Calculator](calculator.png) · [a5snap](screen-capture.png) · [Flow](flow.png)
 - **Respond to prompts** · [Permission](permission.png) · [Authorization](authorization.png) · [Unresponsive app](unresponsive.png) · [Error](error.png)
 
 ## System Monitor and terminal
 
-Open [System Monitor](../../apps/monitor/README.md) with **Super+Ctrl+T**.
+Open [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) with **Super+Ctrl+T**.
 The thread view follows a disposable worker process. These captures illustrate
 the interface and are independent of the [performance measurements](../../docs/performance.md).
 

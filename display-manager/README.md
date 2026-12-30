@@ -22,7 +22,7 @@ stay visible in the graphical interface.
 > needs an independent security review. Keep a recovery console available.
 
 The standard build ships `a5os-greeter`, `a5os-session-base` and
-[`a5os-session`](../apps/session/README.md) together. Debian's greetd package
+[`a5os-session`](../desktop/session/README.md) together. Debian's greetd package
 selects itself as the display manager. A5OS has no other one. `a5os-greeter`
 conflicts with `gdm3`, because GNOME Shell recommends it and APT would
 otherwise add it. GNOME Shell still needs the small library `gir1.2-gdm-1.0`.

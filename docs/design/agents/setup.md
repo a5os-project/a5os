@@ -53,14 +53,14 @@ AI
   checking signatures. Only workspaces and jobs have that directory on `PATH`.
 - The [agent guide](../../../packages/a5os-desktop/usr/share/doc/a5os-desktop/agents.md) asks people
   to paste JSON naming the server `a5os-screen`.
-- A Settings page is a [route](../../../apps/actions/src/panels.rs) shared with Lumen plus a
-  [section](../../../apps/settings/src/main.rs). [Updates](../../../apps/settings/src/system/updates.rs)
-  keeps its panel across navigation, and its [switches](../../../apps/settings/src/system/updates/subscription.rs)
+- A Settings page is a [route](https://github.com/a5os-project/a5os-apps/blob/main/actions/src/panels.rs) shared with Lumen plus a
+  [section](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/main.rs). [Updates](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/system/updates.rs)
+  keeps its panel across navigation, and its [switches](https://github.com/a5os-project/a5os-apps/blob/main/settings/src/system/updates/subscription.rs)
   confirm first and go back if a change fails. This page follows both patterns.
 - [Welcome](../../../packages/a5os-desktop/usr/share/a5os/welcome/welcome.py) lists AI apps under
   Accounts only when they are already installed.
-- The [dictation indicator](../../../apps/dictation/README.md) follows Myna's bus name.
-  [No engine is bundled](../../../apps/session/README.md).
+- The [dictation indicator](../../../desktop/dictation/README.md) follows Myna's bus name.
+  [No engine is bundled](../../../desktop/session/README.md).
 
 Tests with Claude Code 2.1.358 and Codex 0.180.0 in temporary homes shaped the design:
 
@@ -389,11 +389,11 @@ All automated tests use fake clients, a temporary home and a private bus.
   a registry on loopback that lies. It serves other files first, other files for one platform, two hashes, a
   stranger's signed package, an older program, foreign and missing signatures and false scripts. Name other
   copies of npm as arguments to compare versions.
-- [`ai.sh`](../../../apps/settings/tests/ai.sh), a runner of its own beside
-  [`services.sh`](../../../apps/settings/tests/services.sh): the real `agent-tools` with fake clients, npm,
+- [`ai.sh`](https://github.com/a5os-project/a5os-apps/blob/main/settings/tests/ai.sh), a runner of its own beside
+  [`services.sh`](https://github.com/a5os-project/a5os-apps/blob/main/settings/tests/services.sh): the real `agent-tools` with fake clients, npm,
   terminal and broker. Check every page state, that Cancel changes nothing and that a conflicting entry
   survives. Kill Settings during an install. Capture both widths in light, dark and high contrast.
-- [`search-v1.tsv`](../../../apps/settings/tests/search-v1.tsv): rows for `ai`, `assistant`, `claude` and `codex`.
+- [`search-v1.tsv`](https://github.com/a5os-project/a5os-apps/blob/main/actions/tests/search-v1.tsv): rows for `ai`, `assistant`, `claude` and `codex`.
 - [`agent-tools.sh`](../../../tests/agent-tools.sh) also runs every hook command against a fake `agent-state`,
   inside and outside a workspace, with a hanging reporter and after A5OS was removed.
 - [`check.sh`](../../../tests/check.sh): confirm that package installation and removal write nothing to a home.

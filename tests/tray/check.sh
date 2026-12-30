@@ -19,7 +19,7 @@ cp tests/panel/observer/window.js "$extensions/tray-test@local/"
 cp -R tests/shell/start@local "$extensions/"
 cp packages/a5os-desktop/usr/share/gnome-shell/extensions/overview@a5os/start.js "$extensions/start@local/"
 cp tests/tray/legacy.py "$extensions/tray-test@local/"
-install -m755 "${A5OS_TRAY:-${CARGO_TARGET_DIR:-apps/target}/release/a5os-tray}" "$tmp/tray"
+install -m755 "${A5OS_TRAY:-${CARGO_TARGET_DIR:-desktop/target}/release/a5os-tray}" "$tmp/tray"
 sed -i "s|/usr/lib/a5os/tray|$tmp/tray|" "$extensions/tray@a5os/extension.js"
 jq '.enabledExtensions = ["start@local", "panel@a5os", "controls@a5os", "tray@a5os"]' packages/a5os-session/a5os.json >"$share/gnome-shell/modes/a5os.json"
 failed=0

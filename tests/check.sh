@@ -9,6 +9,7 @@ staging=$(mktemp -d)
 trap 'rm -rf -- "$staging"' EXIT
 mkdir "$staging"/{build,logs}
 if [[ -n ${A5OS_TEST_MANIFEST:-} ]]; then cp "$A5OS_TEST_MANIFEST" "$staging/build/expected"; fi
+packages/components.py
 tests/debian/images check >/dev/null
 declare -A jobs=()
 start() { "${@:2}" >"$staging/logs/$1" 2>&1 & jobs[$1]=$!; }

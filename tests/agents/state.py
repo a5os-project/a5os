@@ -12,7 +12,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'apps/target'))
+TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'desktop/target'))
 EXTENSION = ROOT / 'packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os'
 
 
@@ -338,7 +338,7 @@ def check_sandbox(commands, tmp):
 
 
 def main():
-    subprocess.run(['cargo', 'build', '--quiet', '--locked', '--manifest-path', ROOT / 'apps/Cargo.toml',
+    subprocess.run(['cargo', 'build', '--quiet', '--locked', '--manifest-path', ROOT / 'desktop/Cargo.toml',
                     '-p', 'a5os-agent-state'], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         commands = stage(tmp)

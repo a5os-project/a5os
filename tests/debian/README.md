@@ -5,6 +5,7 @@ rootless Podman and an ordinary user. Any Linux distribution works, because
 nothing from the host's `/usr` or package database is used.
 
 ```sh
+make sources                              # fetch the pinned apps for individual tests
 bash tests/check.sh                         # everything
 tests/debian/run bash tests/debian/static   # lint and unit tests
 bash tests/grub.sh                          # one test on its own

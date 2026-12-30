@@ -1,0 +1,18 @@
+[package]
+name = "a5os-sandbox"
+description = "Sandboxed agent workspaces"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "agent-sandbox"
+path = "src/main.rs"
+
+[dependencies]
+a5os-clients = { path = "../../apps/clients" }
+base64 = "0.23"
+gio = "0.22"
+libc = "0.2"
+rustix = { version = "1.1", features = ["event", "fs", "mm", "net", "pipe", "process", "pty", "stdio", "system", "termios", "thread"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

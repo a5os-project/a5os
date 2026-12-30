@@ -1,0 +1,10 @@
+[workspace]
+members = ["agent", "agent-state", "broker", "dictation", "sandbox", "session", "switcher", "tiling", "tray"]
+exclude = ["target", "scripts", "tests", "data"]
+resolver = "3"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+codegen-units = 8

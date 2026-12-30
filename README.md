@@ -12,7 +12,7 @@
   <a href="artwork/previews/README.md">Screenshots</a> ·
   <a href="docs/shortcuts.md">Shortcuts</a> ·
   <a href="#everyday-apps">Apps</a> ·
-  <a href="#screen-capture">Screen Capture</a> ·
+  <a href="#a5snap">a5snap</a> ·
   <a href="#ai-agents-on-the-desktop">AI agents</a> ·
   <a href="#agent-tools">Agent tools</a> ·
   <a href="#updates">Updates</a> ·
@@ -38,7 +38,7 @@
 
 Press **Super** to find an app or file, **Super+3** to switch workspaces and **Super+J** to tile two windows. A5OS brings its own launcher, dock, native apps and sign-in screen to Debian. Debian supplies the kernel, drivers and base security updates.
 
-**Horizon** runs GNOME 51 on Wayland in its own [A5OS Session](apps/session/README.md). Rust handles the dock, tray protocols, window layouts and dictation status. GNOME Shell handles the panel, input and window management.
+**Horizon** runs GNOME 51 on Wayland in its own [A5OS Session](desktop/session/README.md). Rust handles the dock, tray protocols, window layouts and dictation status. GNOME Shell handles the panel, input and window management.
 
 A5OS uses [Flathub for desktop software](#software-and-flatpak), including Chromium. APT delivers the OS and native A5OS apps.
 
@@ -67,7 +67,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 | Area | Included by default |
 | --- | --- |
 | Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
-| Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, Screen Capture and Flow |
+| Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, a5snap and Flow |
 | Software and devices | Stable Chromium from Flathub, Flatpak, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
@@ -80,14 +80,15 @@ Build on Debian 14 as an ordinary user, or use the [disposable roots](tests/debi
 ```sh
 sudo apt-get update
 sudo apt-get install git curl ca-certificates build-essential dpkg-dev desktop-file-utils \
-  cargo rustc pkg-config libpam0g-dev libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
+  make cargo rustc pkg-config libpam0g-dev libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache libgtk-4-dev libadwaita-1-dev libegl-dev libgl-dev \
   python3-apt python3-gi plymouth-themes gnupg gpgv
 
 git clone --single-branch https://github.com/a5os-project/a5os.git
 cd a5os
+make sources
 ```
 
-This gets the default branch, including Files and the other native apps. The [signed APT archive](https://apt.a5os.dev/) and matching sources are hosted on the [A5OS release server](docs/repositories.md#archive-hosting).
+The [repository guide](docs/repositories.md) lists the five application repositories. `make sources` retrieves and verifies the exact revisions in [components.lock](components.lock). The build also runs this step automatically. The [signed APT archive](https://apt.a5os.dev/) and matching sources are hosted on the [A5OS release server](docs/repositories.md#archive-hosting).
 
 If you cloned the original repository, check `git remote -v`. For an HTTPS checkout with `origin` pointing to `andershfranzen/a5os`, run `git remote set-url origin https://github.com/a5os-project/a5os.git`.
 
@@ -196,7 +197,7 @@ Use the [update guide](docs/updates.md#choose-the-right-updater) to keep Flatpak
   <a href="artwork/previews/notifications.png"><img src="artwork/previews/notifications.png" width="48%" alt="Floating notification cards under the clock"></a>
 </p>
 
-Click the A5 symbol at the top left or tap **Super** to open the centered [Lumen Start menu](lumen/README.md#start-menu).
+Click the A5 symbol at the top left or tap **Super** to open the centered [Lumen Start menu](https://github.com/a5os-project/lumen/blob/main/README.md#start-menu).
 The focused app’s name appears beside the logo when there is room.
 Click it for **New Window**, **Minimize**, **Hide** and **Quit** when supported.
 **Hide** minimizes the app’s windows on the current workspace.
@@ -215,7 +216,7 @@ primary display to reveal the bar. Keyboard shortcuts still open its menus.
 Right-click or long-press the wallpaper for **Wallpaper**, **Display Settings**,
 **Terminal** and **Settings**. **Super+Ctrl+Space** opens the
 [wallpaper picker](artwork/previews/wallpaper.png).
-The [A5OS tray](apps/tray/README.md) gives each app its own
+The [A5OS tray](desktop/tray/README.md) gives each app its own
 button beside Control Center. Click for the app’s default action or
 right-click for its menu. In the Control Center header, use the bell to
 toggle Do Not Disturb, the clipboard to open history and the pulse icon
@@ -327,7 +328,7 @@ show a percentage or mute status. **Super+Mute** cycles audio outputs.
 
 ### Everyday apps
 
-Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator, Disks and System Monitor use [shared GTK controls](apps/ui/README.md) and ship together in [one Rust app package](apps/scripts/build-deb). The [app guide](apps/README.md) covers commands, tests and launch measurements.
+Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator, Disks and System Monitor use [shared GTK controls](https://github.com/a5os-project/a5os-ui/blob/main/README.md) and ship together in [one Rust app package](packages/a5os-apps/build-deb). The [app guide](https://github.com/a5os-project/a5os-apps/blob/main/README.md) covers commands, tests and launch measurements.
 
 <p align="center">
   <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Searchable keyboard shortcuts in Settings"></a>
@@ -341,15 +342,15 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 
 | App | Try it |
 | --- | --- |
-| [Settings](apps/settings/README.md) | Search 19 sections with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
-| [Preview](apps/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
-| [Editor](apps/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
-| [Player](apps/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
-| [Calculator](apps/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
-| [Disks](apps/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
-| [Terminal monitor](apps/monitor/README.md#terminal-monitor) | Run `a5top` or `btop` in Ghostty. Press **/** to filter by name or PID, then **Enter** to see individual threads. |
-| [System Monitor](apps/monitor/README.md) | Press **Ctrl+F** to find a process and [inspect its threads](artwork/previews/monitor-threads.png). Use **Ctrl+M** to open [Mini Monitor](artwork/previews/monitor-mini.png) or **Ctrl+I** to see what’s using memory or blocking sleep. |
-| [Files](harbor/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
+| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search 19 sections with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
+| [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
+| [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |
+| [Calculator](https://github.com/a5os-project/a5os-apps/blob/main/calculator/README.md) | Type `(125+75)*1.25` for a live result. Reuse an earlier calculation from history. |
+| [Disks](https://github.com/a5os-project/a5os-apps/blob/main/disks/README.md) | Select a drive to see its partitions, available space and reported health. Open a mounted volume in Files. |
+| [Terminal monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md#terminal-monitor) | Run `a5top` or `btop` in Ghostty. Press **/** to filter by name or PID, then **Enter** to see individual threads. |
+| [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) | Press **Ctrl+F** to find a process and [inspect its threads](artwork/previews/monitor-threads.png). Use **Ctrl+M** to open [Mini Monitor](artwork/previews/monitor-mini.png) or **Ctrl+I** to see what’s using memory or blocking sleep. |
+| [Files](https://github.com/a5os-project/harbor/blob/main/README.md) | Open a ZIP, 7z, RAR or tar archive from another app. Review its contents before choosing where to extract. |
 
 The session supplies [file associations](packages/a5os-desktop/usr/share/applications/a5os-mimeapps.list) for fresh accounts. Your explicit **Open With** choices and existing dock pins take precedence. Change individual handlers under **Settings → Default Apps**.
 
@@ -358,14 +359,14 @@ partition editing and unlocking to dedicated tools. A5OS keeps
 existing GNOME disk-image tools available and routes the previous Calculator,
 Disks and Resources launchers to the A5OS apps.
 
-GNOME Shell requires the `gnome-control-center` package. A5OS redirects its launcher, command and panel requests to the native Settings app. Removing the desktop package restores the original command. See the [Settings guide](apps/settings/README.md) for panel coverage.
+GNOME Shell requires the `gnome-control-center` package. A5OS redirects its launcher, command and panel requests to the native Settings app. Removing the desktop package restores the original command. See the [Settings guide](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) for panel coverage.
 
-### Screen Capture
+### a5snap
 
-Press <kbd>Print Screen</kbd> or search for **Screen Capture**. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
+Press <kbd>Print Screen</kbd> or search for **a5snap**. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
 
 <p align="center">
-  <img src="artwork/previews/screen-capture.png" width="82%" alt="Screen Capture editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
+  <img src="artwork/previews/screen-capture.png" width="82%" alt="a5snap editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
 </p>
 
 | In the picker | Action |
@@ -376,13 +377,13 @@ Press <kbd>Print Screen</kbd> or search for **Screen Capture**. A5OS freezes the
 | <kbd>S</kbd> then drag | Select a scrolling area, scroll down slowly and choose **Done** |
 | <kbd>Esc</kbd> | Cancel |
 
-By default, Screen Capture copies the image to the clipboard and saves a PNG in **Pictures → Screenshots**. **Edit** in the notification opens a copy and keeps the original. For sensitive content, hold **Shift** during selection and redact before exporting.
+By default, a5snap copies the image to the clipboard and saves a PNG in **Pictures → Screenshots**. **Edit** in the notification opens a copy and keeps the original. For sensitive content, hold **Shift** during selection and redact before exporting.
 
-The [Screen Capture guide](screen-capture/README.md) covers editor shortcuts, scrolling and how to restore the GNOME picker.
+The [a5snap guide](https://github.com/a5os-project/a5snap/blob/main/README.md) covers editor shortcuts, scrolling and how to restore the GNOME picker.
 
 ### Lumen and workspaces
 
-Click the **Start** button or tap **Super** to open [Lumen](lumen/README.md).
+Click the **Start** button or tap **Super** to open [Lumen](https://github.com/a5os-project/lumen/blob/main/README.md).
 The menu opens as a single list with **Apps** selected. Choose **Apps**
 for all applications, dock pins and frequently used apps. Choose **Windows**
 to switch windows, or **Files** for file search, recent documents and folders.
@@ -400,7 +401,7 @@ follow your privacy settings.
 | <kbd>Ctrl</kbd> + <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Browse All Apps, search Windows or search Files |
 | <kbd>Ctrl</kbd> + <kbd>G</kbd> · <kbd>Alt</kbd> + letter | Toggle the optional grid in All Apps or Pinned · Jump by initial in All Apps |
 | <kbd>Shift</kbd> + <kbd>F10</kbd> | Open the result’s action menu |
-| <kbd>Super</kbd> or <kbd>Super</kbd> + <kbd>Space</kbd> | Open or dismiss the [Lumen Start menu](lumen/README.md#start-menu) |
+| <kbd>Super</kbd> or <kbd>Super</kbd> + <kbd>Space</kbd> | Open or dismiss the [Lumen Start menu](https://github.com/a5os-project/lumen/blob/main/README.md#start-menu) |
 | <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>↑</kbd> | Open the workspace overview |
 | <kbd>@</kbd> · <kbd>Shift</kbd> + <kbd>Enter</kbd> | Search only open windows · Request a new window for the selected app |
 | <kbd>↑</kbd> / <kbd>↓</kbd> · <kbd>Enter</kbd> | Choose and launch a result |
@@ -408,7 +409,7 @@ follow your privacy settings.
 | <kbd>Super</kbd> + <kbd>Home</kbd> | Return to workspace one |
 | <kbd>Super</kbd> + <kbd>Ctrl</kbd> + <kbd>↑</kbd> | Open GNOME’s window picker |
 
-Try these [quick actions](lumen/README.md#quick-actions) after pressing **Super**.
+Try these [quick actions](https://github.com/a5os-project/lumen/blob/main/README.md#quick-actions) after pressing **Super**.
 
 <p align="center">
   <img src="artwork/previews/lumen-start.png" width="80%" alt="Lumen’s single-column Start menu with Apps selected and System at the bottom">
@@ -463,7 +464,7 @@ The [profile helper](packages/a5os-desktop/usr/share/a5os/terminal.py) runs once
 
 ### Files
 
-[Files](harbor/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Press **Space** for a quick preview or **F8** to toggle the preview pane. It starts hidden and remembers your choice. Choose **Properties** for details such as folder size.
+[Files](https://github.com/a5os-project/harbor/blob/main/README.md) opens folders, reveals items selected in other apps and supplies search results to GNOME Shell. New profiles start in List view. Open **View Options** to switch to Grid. Press **Space** for a quick preview or **F8** to toggle the preview pane. It starts hidden and remembers your choice. Choose **Properties** for details such as folder size.
 
 **Browse Network** lists local shares. Use its three-dot menu to connect to a server. Tailscale devices appear automatically when the local client is connected. Existing folder associations take precedence. Files handles **Show in Folder** and properties. Harbor provides Open, Save and Attach dialogs for apps that use the desktop portal. You can select local files and mounted folders. The document portal manages sandbox access. Apps with their own file pickers retain them. GNOME continues to provide screen sharing and the other GNOME portals.
 
@@ -560,7 +561,7 @@ Horizon pairs midnight windows and graphite menus in dark mode with porcelain
 and white in light mode. Choose one of ten accents in **Settings → Appearance**.
 A5OS apps use darker shades in light mode and pastel shades in dark mode.
 The color updates immediately in Files, the file chooser, Lumen, the dock,
-Welcome and Screen Capture. The A5OS icon theme also colors folders and the
+Welcome and a5snap. The A5OS icon theme also colors folders and the
 Files tile in Lumen and the dock. Custom folder icons keep their own artwork.
 The panel marker and Control Center sliders follow the same palette.
 Sunset orange is the default and the fallback for GTK controls without
@@ -587,7 +588,7 @@ Debian's signed GRUB looks for its configuration.
 
 In **Settings → Displays**, adjust resolution, refresh rate and scaling. For extended desktops, choose a primary display and arrange the screens side by side or stacked. Confirm the layout before the countdown ends or the previous layout returns. Mirrored layouts are read-only.
 
-[A5OS Dock](lumen/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
+[A5OS Dock](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) runs as a Rust and GTK4 app. It starts on the left of the primary display with icons up to 44 px and an 85% opaque background. It hides when a window overlaps it. Move the pointer to that edge to bring it back. Welcome can move it to any edge.
 
 Hover over a running app to see live previews of its windows. A number on the icon shows when there’s more than one. Click a preview to switch to that window, or use its controls to minimize, restore or close it. Scroll over the app icon to cycle through its windows.
 
@@ -764,7 +765,7 @@ make vm BASE=/absolute/path/to/debian-14.qcow2
 
 The last command needs an existing powered-off VM disk. It boots a disposable snapshot and exposes the tested packages read-only. Publishing and installation are separate operations.
 
-Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [`a5os` command](a5os) builds thirteen packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow, Sculta, Ghostty and the GNOME portal target amd64 and have independent versions. [Ghostty](docs/updates.md#ghostty-maintenance) is built from source and downloads about 125 MB of pinned inputs into `dist/ghostty` the first time. The [Files](harbor/scripts/build-deb), [Lumen](lumen/scripts/build-deb), [Screen Capture](screen-capture/scripts/build-deb) and [desktop apps](apps/scripts/build-deb) builders target the build machine’s architecture.
+Start with the [agent and contributor guide](AGENTS.md) for the architecture, workflows and release process. The [`a5os` command](a5os) builds thirteen packages into `dist/`. The `a5os-desktop` package is architecture-independent. Flow, Sculta, Ghostty and the GNOME portal target amd64 and have independent versions. [Ghostty](docs/updates.md#ghostty-maintenance) is built from source and downloads about 125 MB of pinned inputs into `dist/ghostty` the first time. The [Files](packages/a5os-harbor/build-deb), [Lumen](packages/a5os-lumen/build-deb), [a5snap](packages/a5os-screen-capture/build-deb) and [desktop apps](packages/a5os-apps/build-deb) builders target the build machine’s architecture.
 
 To reuse downloads, point `A5OS_FLOW_SOURCE` at Flow's source archive and `A5OS_SCULTA_DEB` and `A5OS_PORTAL_DEB` at the original packages. Every builder verifies pinned checksums. Follow the [GNOME portal update and source requirements](docs/updates.md#gnome-portal-maintenance). The signed APT archive authenticates releases. Before distributing any binaries, follow the [source and notices procedure](docs/updates.md#source-and-notices).
 
@@ -803,16 +804,16 @@ bash tests/apps-default.sh
 | [Windows and session controls](docs/development.md#shell-integration) | `make windows` covers tiling, live previews, overlays, power confirmation and the simulated lock screen on private displays |
 | [Integration](tests/check.sh) | Lint and unit tests, repeatable builds, Welcome navigation and saved progress under Xvfb, and an offline install, upgrade and removal that must leave the root as it was |
 | [Signed updates](tests/repository.sh) | Invoked by the integration suite with a disposable signing key. Checks promotion, channel metadata, version ordering and rejection of altered packages. |
-| [Agent tools](tests/agent-defaults.sh) and [MCP checks](apps/agent/README.md) | Private desktop input, local viewing, worktree isolation, resource limits and separate MCP screens |
+| [Agent tools](tests/agent-defaults.sh) and [MCP checks](desktop/agent/README.md) | Private desktop input, local viewing, worktree isolation, resource limits and separate MCP screens |
 | [Flow](tests/flow-default.sh) | Offline launcher startup and torrent and magnet associations in both fresh and customized profiles |
 | [Sculta](tests/sculta-default.sh) | Package contents, checksum rejection, offline CLI and MCP exports, mesh inspection and PNG rendering from `dist/` |
 | [File dialogs](tests/file-portal.sh) | Harbor file selection, GTK attachments, cancellation and document access in a private sandbox |
 | [Files](tests/harbor-default.sh) | Folder associations, file reveal, D-Bus activation, accessibility and search in a private Wayland session |
 | [Desktop apps](tests/apps-default.sh) | Packaged file associations, per-user choices, Settings activation, Editor saves, playback and logout on X11, plus [Wayland frame checks](tests/apps-wayland.sh) |
 | [Shell integration](docs/development.md#shell-integration) | The Wayland test exercises the three desktop controls, individual opt-outs, restoration and timed display rollback on two virtual outputs |
-| [Start](lumen/tests/home.sh) and [result actions](lumen/tests/interaction.sh) | Pins, keyboard and pointer access, privacy settings, configured folders, assistive technology and large-text review |
-| [Lumen actions](lumen/tests/actions.sh) | Calculations, clipboard, file search, Settings routes and confirmation with stand-ins for terminal, update and power commands |
-| [Screen Capture](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
+| [Start](https://github.com/a5os-project/lumen/blob/main/tests/home.sh) and [result actions](https://github.com/a5os-project/lumen/blob/main/tests/interaction.sh) | Pins, keyboard and pointer access, privacy settings, configured folders, assistive technology and large-text review |
+| [Lumen actions](https://github.com/a5os-project/lumen/blob/main/tests/actions.sh) | Calculations, clipboard, file search, Settings routes and confirmation with stand-ins for terminal, update and power commands |
+| [a5snap](tests/screen-capture-default.sh) | Print Screen, region, window and display capture, editing, clipboard, scrolling and disabling the integration in a private Wayland session |
 | [Lumen](tests/lumen-default.sh) | Pointer and keyboard access to Start, launcher activation, workspace shortcuts, drag-to-pin, all four dock positions, smart hiding, minimize and restore, disabled app grid and extension behavior in a private Wayland session |
 
 The first run downloads the desktop's dependencies and keeps them. The package test itself has no network and simulates Flatpak provisioning. Test reboot, sign-in and upgrades in a disposable VM before deployment. Check NVIDIA driver loading and Secure Boot on a test system with an NVIDIA GPU.
@@ -840,7 +841,7 @@ Track future shell replacements and Lumen commands in the [desktop to-do list](T
 | 6 · Desktop applications | [Shared UI, Settings, Preview, Editor, Player, Calculator and Disks](#everyday-apps), plus archive handling in Files |
 | 7 · Desktop shell | [Top bar, Control Center and notifications](#a5os-shell), Lumen actions and desktop customization |
 | 8 · Windows and session controls | [Workspace overview, tiling, Alt+Tab, system overlays, power and lock screen](#windows-and-workspaces) |
-| 9 · Desktop integration | [System Monitor and a5top](apps/monitor/README.md), Harbor file dialogs, desktop actions, system prompts, drive notifications, device pairing and native updates |
+| 9 · Desktop integration | [System Monitor and a5top](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md), Harbor file dialogs, desktop actions, system prompts, drive notifications, device pairing and native updates |
 
 ## Offline installer
 

@@ -1,7 +1,7 @@
 # A5OS desktop with greetd
 
 The standard A5OS build targets Debian 14 amd64 and the
-[A5OS GNOME 51 Wayland session](../apps/session/README.md). It is installed from
+[A5OS GNOME 51 Wayland session](../desktop/session/README.md). It is installed from
 the A5OS ISO. Test changes in a disposable guest with local accounts and
 ordinary passwords. The optional archive test signs a temporary fixture with a
 disposable key.

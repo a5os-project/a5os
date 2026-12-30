@@ -18,7 +18,7 @@ where the actions correspond. **Super** is the Windows or Command key.
 
 | Keys | Action |
 | --- | --- |
-| Super or Super+Space | Open the centered [Lumen Start menu](../lumen/README.md#start-menu) and type to search. The A5 symbol in the top bar opens the same menu. |
+| Super or Super+Space | Open the centered [Lumen Start menu](https://github.com/a5os-project/lumen/blob/main/README.md#start-menu) and type to search. The A5 symbol in the top bar opens the same menu. |
 | F6 / Shift+F6 in Start | Move between search and the controls in All Apps or Pinned. |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 in Start | Choose All Apps, Windows or Files with the search field empty. |
 | Ctrl+G · Alt+letter | Toggle the optional grid in All Apps or Pinned · Jump by initial in All Apps. |
@@ -75,7 +75,7 @@ area and respects the desktop panel.
 | Super+Shift+F | Open Files |
 | Super+Shift+B or Super+Shift+Enter | Open [Chromium from Flathub](../README.md#software-and-flatpak) |
 | Super+Shift+N | Open Editor |
-| Super+Ctrl+T | Open [System Monitor](../apps/monitor/README.md) |
+| Super+Ctrl+T | Open [System Monitor](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md) |
 | Calculator key | Open Calculator |
 | Super+Ctrl+A, Super+Ctrl+B or Super+Ctrl+W | Open sound, Bluetooth or Wi-Fi settings |
 | Super+Ctrl+Space | Open the [wallpaper picker](../artwork/previews/wallpaper.png). Use arrows to browse and hold Space for a full preview. Enter keeps, Shift+Enter applies the pair and Esc cancels. F10 opens options. |
@@ -83,7 +83,7 @@ area and respects the desktop panel.
 | Ctrl+F9 | Open clipboard history in Control Center |
 | Super+M | Show floating notifications |
 | Super+Escape | Open [Power](../tests/power/README.md) with Cancel focused |
-| Print Screen | Open Screen Capture |
+| Print Screen | Open a5snap |
 | Super+Mute | Switch audio outputs |
 | Alt+Brightness or Alt+Volume | Adjust brightness by one percentage point or volume by two |
 | Super+Shift+Space | Switch the keyboard input source |
@@ -99,7 +99,7 @@ area and respects the desktop panel.
 | Ctrl+I | Review memory use, throttling and sleep inhibitors in Resource Insights |
 | Ctrl+P | Pause or resume the main graphs, process list and Mini Monitor |
 
-See the [process inspector](../apps/monitor/README.md#inspect-a-busy-thread)
+See the [process inspector](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md#inspect-a-busy-thread)
 for an example. The inspector continues sampling while the main view is paused.
 
 ## Differences on GNOME

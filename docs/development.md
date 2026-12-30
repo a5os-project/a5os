@@ -5,6 +5,9 @@ session and then a disposable machine. Build installation media only when the
 installer or release needs it. Keep the workstation you're using to edit the
 project available throughout.
 
+Run `make sources` before using individual test scripts. See the
+[repository guide](repositories.md) for standalone app development and pin updates.
+
 ## Choose the shortest useful test
 
 Any Linux host with rootless Podman can run the checks in
@@ -22,7 +25,7 @@ OVMF and KVM support for VM tests. Run `make help` to see the targets. If the wo
 | `make remote-build` | Send committed HEAD to a [private builder](../builder/README.md) and verify the returned packages under `dist/remote/` |
 | `bash tests/launch.sh dist 3` | [Measure packaged app startup](performance.md) and collect memory, idle CPU and close times in a private display |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
-| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, Screen Capture, Flow, Shell menus, the seven desktop applications and display rollback |
+| `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, a5snap, Flow, Shell menus, the seven desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/$(./a5os version --public)/`. Rejects a different existing set |
 | `make release MEDIA=/path/to/prepared-media` | Assembles the [ISO](updates.md#standard-release-downloads) in `dist/releases/<public-version>/` |
@@ -58,12 +61,12 @@ separately. Exercise the [browser helpers](../packages/a5os-desktop/usr/share/do
 on a loopback page with a fresh profile. Test a second account with custom
 handlers before drawing conclusions about multi-user upgrades.
 
-For [dock](../lumen/crates/dock/README.md) or launcher changes, run
+For [dock](https://github.com/a5os-project/lumen/blob/main/crates/dock/README.md) or launcher changes, run
 `make build` followed by `bash tests/lumen-default.sh`. Inspect the private
 Wayland captures in `dist/dock/`. Check pinning from Super search, cancellation,
 focus, app launch, minimize and restore, every edge and intelligent hiding.
 The dock and Lumen share a Cargo workspace, favorite IDs and a native Debian
-package. Run [Lumen’s focused checks](../lumen/README.md#verification) for
+package. Run [Lumen’s focused checks](https://github.com/a5os-project/lumen/blob/main/README.md#verification) for
 Home, large text, history privacy, result actions, file providers and startup
 input. Use the private policy fixture for power requests. The packaged
 session saves Start captures in `dist/lumen/`. Inspect `start-home.png`
@@ -73,7 +76,7 @@ The mock desktop entries launch only recording fixtures.
 
 ### Shell integration
 
-[A5OS Session](../apps/session/README.md) ships its own login entry, session
+[A5OS Session](../desktop/session/README.md) ships its own login entry, session
 definition and Shell mode. Edit [the mode](../packages/a5os-session/a5os.json)
 to add or remove a component. Its verifier and the session tests read that file.
 
@@ -107,10 +110,10 @@ the PulseAudio plugin. The display test requires `gdctl` from
 ```sh
 python3 -I tests/identity.py packages/a5os-desktop/usr/share/a5os/dock.py
 bash tests/panel/check.sh dist/panel
-cargo build --locked --release --manifest-path apps/tray/Cargo.toml
+cargo build --locked --release --manifest-path desktop/tray/Cargo.toml
 bash tests/tray/check.sh
 bash tests/dictation/check.sh dist/dictation
-cargo build --locked --manifest-path apps/Cargo.toml -p a5os-broker
+cargo build --locked --manifest-path desktop/Cargo.toml -p a5os-broker
 bash tests/agents/check.sh
 make build
 CONTROLS_SETTINGS="$PWD/apps/target/release/a5os-settings" bash tests/controls/check.sh
@@ -121,10 +124,10 @@ bash tests/errors/check.sh dist/errors
 A5OS_SHELL_BENCH=1 bash tests/apps-wayland.sh
 ```
 
-The [tray test](../apps/tray/README.md) runs native Ayatana clients, a
+The [tray test](../desktop/tray/README.md) runs native Ayatana clients, a
 StatusNotifierItem fixture and an XEmbed client on a private display.
 It checks spacing, menu input, passive icons and recovery after disable.
-The [dictation test](../apps/dictation/README.md) simulates status changes
+The [dictation test](../desktop/dictation/README.md) simulates status changes
 without recording audio. The [agent checks](../tests/agents/README.md) use a
 mock systemd manager and a stand-in for the action broker. The Control Center check uses a private Wayland clipboard, a private audio
 server, silent streams and a simulated media player. Private D-Bus fixtures
@@ -183,15 +186,14 @@ about responsiveness.
 
 ### Desktop application checks
 
-Use the [Rust workspace](../apps/README.md) for the seven apps and the shared
-GTK library. Run the package tests from the project root. They use isolated
+Use the [Rust workspace](https://github.com/a5os-project/a5os-apps/blob/main/README.md) for the seven apps and [a5os-ui](https://github.com/a5os-project/a5os-ui) for shared GTK controls. Run the package tests from the project root. They use isolated
 displays, test files, private settings and temporary bus sessions.
 
 ```sh
 cargo fmt --manifest-path apps/Cargo.toml --all --check
 cargo clippy --manifest-path apps/Cargo.toml --locked --workspace --all-targets -- -D warnings
 cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
-bash apps/ui/tests/gallery.sh
+bash a5os-ui/tests/gallery.sh
 bash apps/calculator/tests/ui.sh
 bash apps/disks/tests/ui.sh
 bash apps/monitor/tests/ui.sh
@@ -202,13 +204,13 @@ bash tests/apps-default.sh
 
 The packaged run includes [compact layouts](../tests/apps-compact.sh) with
 real text, image and video fixtures. Inspect the 380 px captures under
-`dist/compact`. Exercise [Calculator](../apps/calculator/README.md) with a
-private clipboard and [Disks](../apps/disks/README.md) with a private UDisks
+`dist/compact`. Exercise [Calculator](https://github.com/a5os-project/a5os-apps/blob/main/calculator/README.md) with a
+private clipboard and [Disks](https://github.com/a5os-project/a5os-apps/blob/main/disks/README.md) with a private UDisks
 service. Keep physical devices out of automated tests.
 
-The [Settings](../apps/settings/README.md), [Editor](../apps/editor/README.md)
-and [Player](../apps/player/README.md) guides cover interactive tests for
-those binaries. Check [Preview](../apps/preview/README.md) with a large photo
+The [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md), [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md)
+and [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) guides cover interactive tests for
+those binaries. Check [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) with a large photo
 and a multi-page PDF. Test cancellation, file and clipboard integrity, and
 existing default handlers alongside successful actions. For hardware changes
 use mock services before testing a disposable desktop with physical devices.
@@ -229,7 +231,7 @@ of the captures. Use the same light and dark wallpapers as a new account.
 | Welcome | Follow the [isolated Welcome test](../tests/welcome.py). Capture all five pages after the wallpaper loads. Use the default launchers for Accounts. |
 | Files, Open and Save | Run `bash tests/harbor-default.sh` and `bash tests/file-portal.sh`. Check the private chooser outputs under `dist/portal/`. |
 | Software | In a disposable session, search for Chromium, open **Chromium Web Browser** and expand the source selector. Check that the source reads **Flathub**. |
-| System Monitor | Use `bash apps/monitor/tests/ui.sh` and the [Monitor checks](../apps/monitor/README.md). Use a disposable process for thread history. Review every row before publishing. |
+| System Monitor | Use `bash apps/monitor/tests/ui.sh` and the [Monitor checks](https://github.com/a5os-project/a5os-apps/blob/main/monitor/README.md). Use a disposable process for thread history. Review every row before publishing. |
 | Console installer | Boot the [diskless preview](../installer/README.md#diskless-uefi-preview) in QEMU. Capture each step with fictional details and empty password fields. Check for **PREVIEW** and **F10 Finish preview** on Review. |
 
 Review the full-size PNGs, remove metadata and check the relative links

@@ -75,10 +75,11 @@ if [[ -d /mnt/flatpak/app ]]; then
     check chromium /usr/bin/python3 -I tests/agent-mcp.py browser
 fi
 check clients bash tests/agent-tools.sh
-check units cargo test --no-fail-fast "${apps[@]}" -p a5os-actions -p a5os-broker -p a5os-clients -p a5os-sandbox -p a5os-agent-state -p a5os-agent-mcp -p a5os-session -p a5os-preview -p a5os-player
+check units cargo test --no-fail-fast --locked --manifest-path desktop/Cargo.toml -p a5os-broker -p a5os-sandbox -p a5os-agent-state -p a5os-agent-mcp -p a5os-session
+check units cargo test --no-fail-fast "${apps[@]}" -p a5os-actions -p a5os-clients -p a5os-preview -p a5os-player
 for name in prompt focus block reach pacing pauses presence events broker notices actions terminal; do check "shell-$name" bash tests/agents/check.sh "$name"; done
 check bridge bash tests/agents/desktop.sh
-check broker bash apps/broker/tests/session.sh
+check broker bash desktop/broker/tests/session.sh
 check settings cargo test "${apps[@]}" -p a5os-settings --config "$settings" ai_page -- --ignored
 for name in states plans approved small sandbox misses failures timeout; do check "ask-$name" bash lumen/tests/ask.sh "$name"; done
 check ask-gnome bash lumen/tests/gnome/ask.sh

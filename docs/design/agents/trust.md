@@ -37,8 +37,8 @@ they are a courtesy. The interface must never suggest more.
 ### 1. Sandbox and host
 
 The strongest boundary, and the only one that must hold against a hostile agent.
-[`bwrap.rs`](../../../apps/sandbox/src/bwrap.rs) builds an empty root and
-[`filter.rs`](../../../apps/sandbox/src/filter.rs) the system call filter.
+[`bwrap.rs`](../../../desktop/sandbox/src/bwrap.rs) builds an empty root and
+[`filter.rs`](../../../desktop/sandbox/src/filter.rs) the system call filter.
 `--disable-userns` blocks nested namespaces. Ubuntu's AppArmor restriction could have hidden
 a weakness there, so it was tested without that restriction as well.
 
@@ -58,26 +58,26 @@ Host code that reads bytes an agent controls:
 
 | Channel | Host side | Danger to look for |
 | --- | --- | --- |
-| The door, terminal and port streams | [`door.rs`](../../../apps/sandbox/src/door.rs) | Lengths, descriptors or paths accepted from inside |
-| `/run/a5os/host`: browser requests and state | [`host.rs`](../../../apps/sandbox/src/host.rs), [`browser.rs`](../../../apps/sandbox/src/browser.rs) | A third operation, or Chromium flags chosen inside |
+| The door, terminal and port streams | [`door.rs`](../../../desktop/sandbox/src/door.rs) | Lengths, descriptors or paths accepted from inside |
+| `/run/a5os/host`: browser requests and state | [`host.rs`](../../../desktop/sandbox/src/host.rs), [`browser.rs`](../../../desktop/sandbox/src/browser.rs) | A third operation, or Chromium flags chosen inside |
 | The browser's disk | `fuse2fs`, as the person and outside the sandbox | File names and data that an agent chose, through pages and downloads |
-| The copy of the sign-in | [`signin.rs`](../../../apps/sandbox/src/signin.rs) compares it with the saved one, and keeps nothing else | Bytes that become the saved sign-in |
-| Proxy | [`proxy.rs`](../../../apps/sandbox/src/proxy.rs), [`tls.rs`](../../../apps/sandbox/src/tls.rs) | Reaching loopback, the LAN or an unlisted host |
-| Git bundle, inbox and outbox | [`project.rs`](../../../apps/sandbox/src/project.rs), [`paths.rs`](../../../apps/sandbox/src/paths.rs) | Links, hooks, filters or configuration used on the host |
+| The copy of the sign-in | [`signin.rs`](../../../desktop/sandbox/src/signin.rs) compares it with the saved one, and keeps nothing else | Bytes that become the saved sign-in |
+| Proxy | [`proxy.rs`](../../../desktop/sandbox/src/proxy.rs), [`tls.rs`](../../../desktop/sandbox/src/tls.rs) | Reaching loopback, the LAN or an unlisted host |
+| Git bundle, inbox and outbox | [`project.rs`](../../../desktop/sandbox/src/project.rs), [`paths.rs`](../../../desktop/sandbox/src/paths.rs) | Links, hooks, filters or configuration used on the host |
 | Desktop actions | `agent-actions --workspace`, boundary 2 | Speaking for another workspace |
 | Pixels and terminal text | TigerVNC viewer, tmux | Escape sequences, decoder bugs, native dialogs and clipboard text that the server can cause |
-| PDFs and images, with `--actions` or in Preview | [`files.rs`](../../../apps/broker/src/files.rs) refuses agents everything in `~/Agents/sandboxes`. [`sandbox.rs`](../../../apps/preview/src/sandbox.rs) runs Poppler, ImageMagick and Tesseract without a home, network or bus | A file that gets past the first, or a decoder that runs without the second |
+| PDFs and images, with `--actions` or in Preview | [`files.rs`](../../../desktop/broker/src/files.rs) refuses agents everything in `~/Agents/sandboxes`. [`sandbox.rs`](https://github.com/a5os-project/a5os-apps/blob/main/preview/src/sandbox.rs) runs Poppler, ImageMagick and Tesseract without a home, network or bus | A file that gets past the first, or a decoder that runs without the second |
 | Files the person opens from the outbox, an exported branch or a `--write` folder | The default app, Git, build tools | Code that runs, addresses that are fetched, a file swapped after review |
 | Files under `~/Agents/sandboxes` | Harbor's name search, Lumen | A planted file that ranks first |
 | Reported state, its text and the unit name | [`presence.js`](../../../packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os/presence.js), [`reach.js`](../../../packages/a5os-desktop/usr/share/gnome-shell/extensions/agents@a5os/reach.js) | Text that looks like Shell's own, or a row that hides what a workspace can reach |
 
 ### 2. Callers and the action broker
 
-[`caller.rs`](../../../apps/broker/src/caller.rs) accepts `workspace:NAME` only from a
+[`caller.rs`](../../../desktop/broker/src/caller.rs) accepts `workspace:NAME` only from a
 process in `a5os-agent-NAME.service` whose command ends in `--sandbox`. `label:NAME`
 proves nothing. `ActionId::allowed` in
-[`catalog.rs`](../../../apps/actions/src/catalog.rs) is the single rule about who may
-ask for what. [`broker.rs`](../../../apps/broker/src/broker.rs) must check it, the
+[`catalog.rs`](https://github.com/a5os-project/a5os-apps/blob/main/actions/src/catalog.rs) is the single rule about who may
+ask for what. [`broker.rs`](../../../desktop/broker/src/broker.rs) must check it, the
 permission, the lock and cancellation again before each step.
 
 - **Enforced by** the socket only that sandbox can see, and by systemd's record of the unit.
@@ -94,7 +94,7 @@ permission, the lock and cancellation again before each step.
   folders, for project copies, for a file with a second name and for one that any program still
   has open for writing. Files over 256 MiB are refused then. Programs outside a sandbox can
   still swap a file in the moment before the app opens it.
-- **Tested by** `apps/broker/tests/session.sh`, by `tests/sandbox/actions.py` with real units, and
+- **Tested by** `desktop/broker/tests/session.sh`, by `tests/sandbox/actions.py` with real units, and
   by `tests/agents/desktop.sh typing` with real keys while an agent uses each action.
 - **Not tested:** activation by systemd in a login session, real Bluetooth and sound.
 
@@ -123,10 +123,10 @@ never produce it, and every argument must be visible exactly as it will be used.
 ### 4. Ask and the model
 
 Lumen shows what it sends, makes one request and never sends local search results
-back. The reply is data: [`plan.rs`](../../../lumen/crates/ask/src/plan.rs) checks it
+back. The reply is data: [`plan.rs`](https://github.com/a5os-project/lumen/blob/main/crates/ask/src/plan.rs) checks it
 against the catalog and refuses paths and addresses. One bad step rejects the plan. It
 runs only after the person picks **Run**. The broker accepts a plan only from the
-focused Lumen window. [`reply.rs`](../../../lumen/crates/ask/src/reply.rs) stops a
+focused Lumen window. [`reply.rs`](https://github.com/a5os-project/lumen/blob/main/crates/ask/src/reply.rs) stops a
 client that reports any tool. The client runs only in the sandbox. Without it, or without a
 sign-in there, Ask stops before it sends anything. When a step names a file, **Run** passes back
 the identity of the file that was on screen, and the broker opens that file or none.
@@ -215,12 +215,12 @@ programs that trusted what came out of it. Each fix has a test that fails on the
 | Finding | Now | Test |
 | --- | --- | --- |
 | One workspace could replace the Codex sign-in for all others and for Ask | Each run has a copy, and nothing comes back | `tests/sandbox/signin.py` |
-| PDFs and images from an agent were decoded with the person's rights | Decoders run in a sandbox, and agents get nothing from `~/Agents/sandboxes` | `apps/preview/src/sandbox.rs`, `apps/broker/tests/files.py` |
+| PDFs and images from an agent were decoded with the person's rights | Decoders run in a sandbox, and agents get nothing from `~/Agents/sandboxes` | `apps/preview/src/sandbox.rs`, `desktop/broker/tests/files.py` |
 | **View** could show a real password dialog | The viewer has no dialogs, clipboard or log | `tests/sandbox/viewer.py` |
 | An agent could focus its own window while a password was typed | Agents never move the focus | `tests/agents/desktop.sh typing` |
 | Dialogs could wear a person down | Growing pauses, and **Block This Workspace** | cases `pacing`, `pauses` and `block` |
 | A planted file could rank first in Ask | The search leaves out `~/Agents/sandboxes` | Harbor's unit tests |
-| A file could be swapped between review and **Run** | The exact file is bound to the plan. Of a file that an agent can change, the app gets a private copy | `apps/broker/tests/files.py`, `swap.py` |
+| A file could be swapped between review and **Run** | The exact file is bound to the plan. Of a file that an agent can change, the app gets a private copy | `desktop/broker/tests/files.py`, `swap.py` |
 | A text file named as a video made Player fetch an address | Player follows nothing, and agents cannot open playlists or torrents | `apps/player/src/mpv.rs` |
 | The sandbox sign-in could not be removed in Settings | It can, with advice on revoking it | `ai_page` |
 | The npm check did not cover the installed files | It does, with a shipped key | `tests/agent-registry.py` |
@@ -235,7 +235,7 @@ Found while the second review ran:
 | A sandboxed agent could crash its browser and so open the window “Chromium closed unexpectedly”, as often as it liked | Nothing in or beside a sandbox reaches the crash handler | `tests/sandbox/crash.py` |
 | The protections in `desktop.js` and `crash.js` could fight over the focus after an extension was switched off | Each respects what the other returned | `tests/agents/desktop.sh crash` |
 | An app that an agent opened just before the screen locked had the focus after unlocking | The protection stays while the screen is locked | the same |
-| An agent could change a reviewed file through memory it had mapped before, which leaves no trace | The review covers the whole content, and the app gets a copy | `apps/broker/tests/swap.py` |
+| An agent could change a reviewed file through memory it had mapped before, which leaves no trace | The review covers the whole content, and the app gets a copy | `desktop/broker/tests/swap.py` |
 
 ## Not yet proven
 

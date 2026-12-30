@@ -2,7 +2,7 @@
 
 A5OS installs from its ISO and updates through APT. Debian 14 supplies the base
 system and its security updates from Debian's own sources. A5OS adds one signed
-source with its own packages: the desktop, Files, Lumen, Screen Capture, the
+source with its own packages: the desktop, Files, Lumen, a5snap, the
 apps, sign-in, the session and its base, Flow, Sculta, the GNOME portal and
 Ghostty. The same source carries NVIDIA's driver for computers that need it.
 
@@ -350,7 +350,7 @@ version and run the portal and update tests. Publish promptly.
 
 ### Starship maintenance
 
-The [apps builder](../apps/scripts/build-deb) includes a private copy of Starship
+The [apps builder](../packages/a5os-apps/build-deb) includes a private copy of Starship
 at `/usr/lib/a5os/starship`. Debian 14 does not currently package it. Update the
 version and SHA-256 together in [fetch](../packages/starship/fetch) using the
 [crates.io index](https://index.crates.io/st/ar/starship). The same check applies
@@ -420,7 +420,7 @@ gpg --armor --local-user "$signer" --detach-sign "$root/source/$version/SHA256SU
 
 | Output | Contents |
 | --- | --- |
-| `a5os/` | The A5OS commit and the exact crates from each lockfile |
+| `a5os/` | The A5OS commit, the five verified component exports and the exact crates from each lockfile |
 | `ghostty/` | Every archive the package is built from, including the compiler |
 | `cli-tools/` | [Pinned sources](../packages/cli-tools/fetch) for GitHub CLI and Hyperfine, plus Hyperfine’s locked crates |
 | `starship/` | The verified Starship source archive and all crates from its lockfile |

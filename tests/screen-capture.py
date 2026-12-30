@@ -149,14 +149,14 @@ try:
     button(False)
     original = output(1, (320, 180))
     pump(.6)
-    # Hover the real GNOME banner to reveal Open and Edit, then choose Edit.
-    move(75, -300)
+    # Hover the top-right GNOME banner to reveal Open and Edit, then choose Edit.
+    move(535, -300)
     pump(1.1)
-    move(155, 76)
+    move(80, 80)
     click()
     pump(1.6)
     keys.tap(ord('x'))
-    move(-220, 184)
+    move(-605, 180)
     button(True)
     move(130, 75)
     button(False)
@@ -167,8 +167,8 @@ try:
     assert black_pixels(annotated) > black_pixels(original) + 1000
     pump(.6)
 
-    # A real focused client reads back the exported clipboard after Screen Capture exits.
-    window = Gtk.Window(title='Screen Capture test window', decorated=False)
+    # A real focused client reads back the exported clipboard after a5snap exits.
+    window = Gtk.Window(title='a5snap test window', decorated=False)
     window.set_default_size(448, 288)
     window.set_child(Gtk.Label(label='Frozen window'))
     window.present()
@@ -203,7 +203,7 @@ try:
     pump(1.1)
     keys.tap(PRINT)
     pump(.4)
-    subprocess.run(['a5os-screen-capture', 'region'], check=True)
+    subprocess.run(['a5snap', 'region'], check=True)
     pump(1.1)
     keys.tap(keys.ESC)
     pump(.5)
@@ -249,6 +249,6 @@ try:
     pump(.5)
     active = subprocess.check_output(['gnome-extensions', 'list', '--active'], text=True)
     assert 'screen-capture@a5os' not in active
-    assert subprocess.run(['a5os-screen-capture'], capture_output=True).returncode != 0
+    assert subprocess.run(['a5snap'], capture_output=True).returncode != 0
 finally:
     keys.stop()

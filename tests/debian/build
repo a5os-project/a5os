@@ -6,8 +6,8 @@ umask 022
 cd /staging
 export HOME=/tmp/home A5OS_GHOSTTY_CACHE=/cache/ghostty A5OS_NVIDIA_CACHE=/cache/nvidia
 mkdir -p "$HOME"
-cp -R /src/{a5os,release.py,VERSION,check-defaults.py,packages,tests,LICENSE} .
-components=(harbor lumen apps display-manager screen-capture)
+cp -R /src/{a5os,release.py,VERSION,components.lock,check-defaults.py,packages,tests,LICENSE} .
+components=(harbor lumen apps desktop display-manager a5snap a5os-ui)
 for name in "${components[@]}"; do ln -s "/src/$name" "$name"; done
 ./a5os build
 [[ $(wc -l <dist/SHA256SUMS) == $(./a5os filename | wc -l) ]]

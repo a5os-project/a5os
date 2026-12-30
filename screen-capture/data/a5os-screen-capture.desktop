@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Screen Capture
-GenericName=Screenshot
-Comment=Capture a region, window or display and annotate it
-Exec=/usr/bin/a5os-screen-capture
-Icon=a5os-screen-capture
-Categories=Graphics;
-Keywords=Screenshot;Print Screen;Capture;Snip;Annotate;

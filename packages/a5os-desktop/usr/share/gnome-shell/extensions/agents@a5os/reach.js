@@ -4,7 +4,7 @@ import GLib from 'gi://GLib';
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
 const VERSION = 1;
-// The same fields as in apps/sandbox/src/policy.rs. Any other one could give
+// The same fields as in desktop/sandbox/src/policy.rs. Any other one could give
 // access that this version cannot name.
 const FIELDS = ['version', 'name', 'client', 'read', 'write', 'caches', 'actions', 'project', 'network'];
 const NETWORK = ['mode', 'hosts', 'denied', 'local', 'publish'];

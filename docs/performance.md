@@ -208,13 +208,13 @@ across four vCPUs was 0.067%, 0.050% and 0.050% before, then 0.125%,
 
 ### Launcher tradeoff
 
-On the same host, the [quick action test](../lumen/tests/gnome/action_bench.py)
+On the same host, the [quick action test](https://github.com/a5os-project/lumen/blob/main/tests/gnome/action_bench.py)
 used a private GNOME 51 Wayland display at 1280 × 720, 60 Hz, scale 1, with
 software rendering and release binaries. One fresh process took 761 ms from
 Super to a focused GTK frame before the change and 87 ms afterwards. The
 previous session normally started that process at login. Median warm opens
 over 50 trials took 21.9 and 22.6 ms respectively. The Shell entry accepts
-typing during startup. The [idle test](../lumen/tests/gnome/idle.py) verified
+typing during startup. The [idle test](https://github.com/a5os-project/lumen/blob/main/tests/gnome/idle.py) verified
 immediate typing and submission both at login and after the two-minute
 timeout. These observations exclude physical input and scanout.
 
@@ -269,7 +269,7 @@ samples. Small changes can come from load and shared memory accounting.
 Initial and warm times below measure header drawing. Memory is the warm
 median proportional set size (PSS). Timings used `0.15.1+ubuntu26.10.2`.
 The final `0.15.1+ubuntu26.10.3` adds Rust greeter changes. Its apps, desktop,
-Files, Lumen and Screen Capture package payloads matched the measured build
+Files, Lumen and a5snap package payloads matched the measured build
 byte for byte.
 
 | App | Initial, previous → updated (ms) | Warm, previous → updated (ms) | PSS, previous → updated (MiB) | Updated idle CPU | Updated close (ms) |
@@ -304,8 +304,8 @@ the development machine with other jobs. Compare within each row only.
 | Files advances the preview selection | 4.60 ms | 0.14 ms | Same fixture, excludes rendering and decoding |
 | Settings opens saved network profiles | 1,039 ms | 129 ms | Median of eight warm paints, 50 simulated profiles, Cairo |
 | Editor searches for absent text | 124.1 ms | 12.2 ms | Median of five warm scans, 250,000 lines in 17.5 MB, excludes debounce and scheduling |
-| Screen Capture moves from picker to editor | 116 ms | 84 ms | Median of nine warm runs, 3840 × 2160, Cairo |
-| Screen Capture redraws a 50-step redaction drag | 1,320 ms | 120 ms | Median CPU time over five warm runs, same image |
+| a5snap moves from picker to editor | 116 ms | 84 ms | Median of nine warm runs, 3840 × 2160, Cairo |
+| a5snap redraws a 50-step redaction drag | 1,320 ms | 120 ms | Median CPU time over five warm runs, same image |
 | Preview converts a 3840 × 2160 RGBA frame | 53.8 ms | 35.3 ms | Warm median, pixel conversion only |
 | Calculator evaluates 1/3 | 3.91 µs | 1.50 µs | Median of seven warm measurements |
 | Welcome exits when setup is already complete | 47.7 ms | 16.4 ms | Median of 24 alternating warm runs |
@@ -316,7 +316,7 @@ with `(cd harbor && bash tests/cut.sh --release)`. Folder listing and filename
 search stayed close to 220 ms and 215 ms respectively. The archive numbers
 exclude extraction. Settings builds editors on expansion and retains unsaved
 changes. Its initial resident memory rose from 231 to 237 MiB in that test.
-Screen Capture retains one scaled image up to 16 MiB. Observed resident memory
+a5snap retains one scaled image up to 16 MiB. Observed resident memory
 rose from 191 to 194 MiB. Release verification's peak traced Python allocations
 fell from 33 MiB to 0.63 MiB.
 
@@ -350,7 +350,7 @@ time stayed near 24 ms. The 95th percentile for rapid `ed` input rose from
 before drawing conclusions about perceived launcher speed.
 
 A follow-up with the two themed package builds used the
-[Wayland search benchmark](../lumen/tests/gnome/search_bench.py). Each run
+[Wayland search benchmark](https://github.com/a5os-project/lumen/blob/main/tests/gnome/search_bench.py). Each run
 discarded four warm-ups per query, then kept 60 observations per query. A
 panel expansion is the first taller Lumen frame. It can occur before all
 keystrokes have been processed. The median time to show the empty bar moved
@@ -454,9 +454,9 @@ lifetimes.
 
 ## Lumen search and startup
 
-The [catalog benchmark](../lumen/tests/gnome/catalog_bench.py) adds 1,000
+The [catalog benchmark](https://github.com/a5os-project/lumen/blob/main/tests/gnome/catalog_bench.py) adds 1,000
 matching desktop entries to the selector fixture. Run it with the
-[standalone checks](../lumen/README.md#verification). The release builds used
+[standalone checks](https://github.com/a5os-project/lumen/blob/main/README.md#verification). The release builds used
 Rust 1.97.1 and GTK 4.24.1 on an Intel Core i7-14700 running Ubuntu 26.10.
 Each run used a private GNOME Shell 51.0 Wayland session, software rendering
 and one 1280 × 720 virtual display at 60 Hz and 100% scale on a shared host.
@@ -559,7 +559,7 @@ Shared pages make this figure sensitive to other processes. Anonymous PSS
 measured 16.4 and 10.9 MiB. A separate 100-cycle run with shorter pauses
 measured 16.3 and 10.8 MiB, stable from cycle 25 to cycle 100.
 
-The [Rust benchmark](../lumen/crates/search/benches/catalog.rs) times ranking
+The [Rust benchmark](https://github.com/a5os-project/lumen/blob/main/crates/search/benches/catalog.rs) times ranking
 separately. Seven alternating release runs pinned to logical CPU 10 used
 1,000 warm queries per case. The median of run medians for 1,000 synthetic
 apps plus 100 windows went from 165.60 to 6.78 µs. First-letter searches
