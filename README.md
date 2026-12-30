@@ -290,8 +290,8 @@ the updated session. Personal shortcuts can override the new defaults.
 ### Windows and workspaces
 
 <p align="center">
-  <a href="artwork/previews/overview.png"><img src="artwork/previews/overview.png" width="48%" alt="Five live workspace previews with a window selected in workspace four"></a>
-  <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab showing eleven windows in three rows with Meeting notes selected"></a>
+  <a href="artwork/previews/overview.png"><img src="artwork/previews/overview.png" width="48%" alt="Five live workspace previews with Settings selected in workspace three"></a>
+  <a href="artwork/previews/switcher.png"><img src="artwork/previews/switcher.png" width="48%" alt="Alt+Tab showing eight windows in two rows with System Monitor selected"></a>
 </p>
 
 Open two windows and press **Super+J** to split the screen. Press it
@@ -366,7 +366,7 @@ GNOME Shell requires the `gnome-control-center` package. A5OS redirects its laun
 Press <kbd>Print Screen</kbd> or search for **a5snap**. A5OS freezes the display under your pointer. Drag to capture an area, click a window to capture its visible portion, or click empty desktop space for the whole display.
 
 <p align="center">
-  <img src="artwork/previews/screen-capture.png" width="82%" alt="a5snap editor with a red arrow and rectangle marking the Apply button in A5OS Welcome">
+  <img src="artwork/previews/screen-capture.png" width="82%" alt="a5snap editor with a red arrow and rectangle marking the accent colors in Settings">
 </p>
 
 | In the picker | Action |
