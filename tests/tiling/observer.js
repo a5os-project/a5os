@@ -25,7 +25,7 @@ export default class TestObserver extends Extension {
         for (const actor of global.get_window_actors()) {
             const w = actor.meta_window;
             const {x, y, width, height} = w.get_frame_rect();
-            windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces()};
+            windows[w.title] = {x, y, width, height, monitor: w.get_monitor(), sticky: w.is_on_all_workspaces(), minimized: w.minimized};
             for (const child of actor.get_children()) {
                 if (child.style_class === 'a5os-focus-border' && child.visible) {
                     borders.push({title: w.title, reactive: child.reactive,

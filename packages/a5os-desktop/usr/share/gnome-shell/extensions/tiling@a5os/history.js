@@ -1,0 +1,94 @@
+import {fit} from './layout.js';
+import {active, fits, movable, move, windows} from './windows.js';
+
+// Keep snapshots per workspace. Store sequence numbers rather than references
+// to clients, so a closed window cannot be retained or resurrected by undo.
+export class History {
+    constructor(tiling) {
+        this._tiling = tiling;
+        this._stacks = new WeakMap();
+    }
+
+    checkpoint() {
+        const owner = this._tiling;
+        const workspace = active();
+        const items = new Map();
+        for (const w of windows(workspace, true)) {
+            const tile = owner._tiles.get(w);
+            if (!tile && (w.minimized || !movable(w)))
+                continue;
+            const {x, y, width, height} = w.get_frame_rect();
+            items.set(w.get_stable_sequence(), {
+                frame: {x, y, width, height}, monitor: w.get_monitor(),
+                maximized: w.is_maximized(), tile: tile ? {...tile} : null,
+            });
+        }
+        const snapshot = {workspace, items, mode: owner._groups.mode(workspace)};
+        const stack = this._stacks.get(workspace) ?? [];
+        stack.push(snapshot);
+        if (stack.length > 12)
+            stack.shift();
+        this._stacks.set(workspace, stack);
+        return snapshot;
+    }
+
+    undo() {
+        const stack = this._stacks.get(active());
+        while (stack?.length) {
+            if (this.restore(stack.pop()))
+                return;
+        }
+    }
+
+    restore({workspace, items, mode}) {
+        if (active() !== workspace)
+            return false;
+        const owner = this._tiling;
+        const changes = [];
+        for (const w of windows(workspace, true)) {
+            const saved = items.get(w.get_stable_sequence());
+            const tile = owner._tiles.get(w);
+            if (!saved || w.fullscreen || (!movable(w) && !w.is_maximized()))
+                continue;
+            const {tile: previous, monitor, frame, maximized} = saved;
+            if (monitor < 0 || !owner._displays.has(monitor))
+                return false;
+            const current = w.get_frame_rect();
+            const sameFrame = ['x', 'y', 'width', 'height'].every(k => frame[k] === current[k]);
+            if (monitor === w.get_monitor() && maximized === w.is_maximized() && sameFrame &&
+                !!tile === !!previous && tile?.cell === previous?.cell &&
+                tile?.pop === previous?.pop && tile?.pseudo === previous?.pseudo &&
+                tile?.parked === previous?.parked && tile?.order === previous?.order)
+                continue;
+            const area = w.get_work_area_for_monitor(monitor);
+            const rect = previous?.cell && !previous.pop && !previous.parked
+                ? owner._frame(previous.cell, area) : fit(frame, area);
+            if (!previous?.parked && !fits(w, rect))
+                return false;
+            changes.push({w, previous, rect, monitor, maximized});
+        }
+        if (!changes.length && owner._groups.mode(workspace) === mode)
+            return false;
+        owner._groups.modes.set(workspace, mode);
+        for (const {w, previous, rect, monitor, maximized} of changes) {
+            owner._forget(w);
+            if (monitor !== w.get_monitor())
+                w.move_to_monitor(monitor);
+            if (previous) {
+                const tile = owner._track(w, previous.saved, previous.monitor);
+                Object.assign(tile, previous);
+                if (previous.pinned)
+                    w.stick();
+                if (previous.parked) {
+                    w.minimize();
+                    continue;
+                }
+            }
+            move(w, previous?.pseudo && !previous.pop ? fit(previous.saved, rect, true) : rect);
+            if (maximized && w.can_maximize())
+                w.maximize();
+        }
+        owner._dividers.queue();
+        return true;
+    }
+}
