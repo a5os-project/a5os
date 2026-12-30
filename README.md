@@ -732,13 +732,18 @@ have no snapshots.
 
 | Goes back | Stays as it is now |
 | --- | --- |
-| Programs and updates | Your files in `/home` |
-| The kernel and drivers | Accounts, passwords and groups |
-| Settings for the whole computer in `/etc`, and data of services in `/var/lib`, such as databases | Saved networks and Bluetooth devices, logs and Flatpak apps |
+| Programs, updates, the kernel and drivers | Files in home folders |
+| Settings for the whole computer, **including sudo rules** | Accounts, with their passwords and groups |
+| **All files in `/srv`, `/opt`, `/root` and `/var`**, such as databases and the virtual machines in `/var/lib/libvirt` | Saved networks, Bluetooth devices, fingerprints and SSH keys |
+| Passwords that Samba, databases and other services keep themselves | Logs and Flatpak apps |
 
-**You can undo it.** The system that you left becomes a snapshot in the same menu. Automatic
-updates pause for seven days, so that the same update does not return at once. Look for a
-newer version in **Settings → Updates**.
+**You can undo it.** The system that you left stays in the same menu as a snapshot, with all
+its files. A5OS never deletes that one by itself. If you saved something outside your home
+folder since the snapshot, find it in `/.snapshots/NUMBER/root`, for example with
+`sudo ls /.snapshots/13/root/srv`. Delete the snapshot when you need nothing from it any more.
+
+Automatic updates pause for seven days, so that the same update does not return at once. Look
+for a newer version in **Settings → Updates**.
 
 In a terminal or in [recovery mode](#start-without-the-desktop), use the number from the list.
 
@@ -750,8 +755,9 @@ sudo a5os-snapshot keep 12
 sudo a5os-snapshot delete 12
 ```
 
-A5OS deletes old snapshots by itself, but never the newest one or one that you created or
-kept. **A snapshot is not a backup.** It is on the same disk and does not contain your files.
+A5OS deletes old snapshots by itself, but never the newest one, one that you created or kept,
+or a system that you left. When the disk is nearly full, `list` shows how much space those take.
+**A snapshot is not a backup.** It is on the same disk and does not contain home folders.
 The [snapshot guide](docs/snapshots.md) explains the limits.
 
 ### Start without the desktop

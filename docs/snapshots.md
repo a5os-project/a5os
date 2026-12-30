@@ -15,7 +15,7 @@ The installer creates five subvolumes below the top level, which stays the defau
 
 | Subvolume | Mounted at | Goes back |
 | --- | --- | --- |
-| `@` | `/` | Yes, with service data in `/var/lib` |
+| `@` | `/` | Yes, with all files in `/srv`, `/opt`, `/root` and `/var` |
 | `@home` | `/home` | No |
 | `@log` | `/var/log` | No |
 | `@flatpak` | `/var/lib/flatpak` | No |
@@ -32,10 +32,10 @@ into APT itself, so it covers `apt`, Settings through PackageKit, `unattended-up
 and `updates.py`. One run of APT gets one snapshot, however often it starts dpkg. All
 the small steps of one `unattended-upgrade` count as one run.
 
-- **An update never waits for a snapshot.** If it fails or space is short, APT prints one line and continues.
+- **An update waits at most 30 seconds.** The hook starts another process for the work and ends it when the time is over. If that happens, or something fails, APT prints one line and continues.
 - After an interrupted installation there is none. The snapshot from before it is the useful one.
 - It runs after the trial build of an NVIDIA driver, so a refused driver takes none.
-- `A5OS::Snapshots "false";` in a later APT configuration file turns them off.
+- `A5OS::Snapshots "false";` in a later APT configuration file turns them off. Without `a5os-desktop` there are none either, because nothing would offer them or clean up.
 
 ## How many are kept
 
@@ -46,9 +46,16 @@ the small steps of one `unattended-upgrade` count as one run.
 | Free space | A tenth of the disk, between 3 and 20 GiB, plus four times the size of the new packages | Btrfs gets slow and can fail when it is nearly full |
 | Separate `/boot` | Two and a half times its largest file | Room for the next kernel and its initramfs |
 
-The oldest go first. The newest one always stays, and so does each one that a person
-made or marked with `keep`. If less than 2 GiB would remain, the update runs without a
-snapshot. The daily check prunes too, because a disk also fills up without updates.
+The oldest go first. If less than 2 GiB would remain, the update runs without a snapshot.
+The daily check prunes too, because a disk also fills up without updates.
+
+**These are never deleted automatically:** the newest one, those that a person made or marked
+with `keep`, and every system that someone left by going back. The last can hold the only copy
+of a file in `/srv`. When the disk is short, `list` and the daily check say how much they take.
+
+The hook only counts. Age waits for the daily check, needs a clock that `systemd-timesyncd`
+has set, and takes one snapshot a day at most. A clock that jumps by years costs no more
+than that.
 
 ## Going back
 
@@ -57,39 +64,49 @@ initramfs that belong to the snapshot. A [dracut module](../packages/a5os-deskto
 does the work before the system is mounted.
 
 1. Make a writable copy of the snapshot and put today's accounts into it.
-2. Write `pending.cfg`, which makes the boot menu repeat this entry.
+2. Write `pending.cfg`, a boot menu that repeats this entry.
 3. Exchange the copy and `@` with one `renameat2` call. Btrfs does that in one transaction.
-4. Restore a separate `/boot`, and move nested subvolumes such as `/var/lib/machines`.
-5. Remove `pending.cfg`.
+4. Give a separate `/boot` the kernels that fit, and remove `pending.cfg`.
+5. Move nested subvolumes such as `/var/lib/machines`, as far as possible.
 
 **A power cut at any moment leaves a system that starts.** Before step 3 it is the old
-one. After it, the entry from step 2 starts the matching kernel and does the rest. If
-someone picks another entry, `a5os-snapshot.service` finishes or cancels before sign-in.
-The system that was left becomes a snapshot, so going back can be undone.
+one. After it, `pending.cfg` starts the matching kernel and continues. GRUB shows that menu
+instead of the usual one, because other entries may not fit until step 4 is done.
 
-`@snapshots`, or `/boot/a5os-snapshots` on an encrypted computer, holds the menu. An
+**Only step 4 has to succeed.** A subvolume that cannot move stays in the system that was left,
+for example when the snapshot has a folder with files in its place. `list` and the
+notification name it. A read-only one becomes writable for the moment of the move.
+
+- **A plan is not a promise.** `a5os-snapshot restore` writes `pending.cfg` too, and removes it when the restart is refused. It refuses while APT works. Deleting the snapshot drops the plan. If someone picks the present system in the boot menu, `a5os-snapshot.service` drops it before sign-in.
+- **The startup image has to know how.** A snapshot is only taken with a kernel whose image has the dracut module. The package builds older images again once. If the boot menu asked for a snapshot and nothing happened, the same service says so.
+- **Numbers in `GRUB_DEFAULT` keep their meaning.** `45_a5os-snapshots` comes after all other entries.
+- After `systemctl kexec` nothing goes back, although the kernel command line repeats the wish.
+
+`@snapshots`, or `/boot/a5os-snapshots` on an encrypted computer, holds the menus. An
 older `grub.cfg` therefore still shows the current list. The loader on the EFI partition
 is never replaced, because Secure Boot may have revoked an older one.
 
 ### Accounts
 
-`/etc` is part of the snapshot, but **going back never brings back an old password, a
-removed person or a lost group**. Rules in `/etc/sudoers.d` do go back, like all other
-settings. [`accounts.rs`](../desktop/snapshot/src/accounts.rs) combines both systems.
+`/etc` is part of the snapshot, but **going back never brings back an old login password, a
+removed person or a lost group**. [`accounts.rs`](../desktop/snapshot/src/accounts.rs) combines
+both systems.
 
 | From today | From the snapshot |
 | --- | --- |
 | People, their passwords, groups and subordinate IDs | Services with their user and group numbers |
-| The root password, fingerprints, root's SSH keys | The groups of services |
+| The root password, fingerprints, all SSH keys outside `/home` | The groups of services |
 | Saved networks, paired Bluetooth devices, account pictures | Everything else in `/etc`, also sudo rules and SSH server settings |
 
-A service that only the snapshot has returns without its password. If today's account
-files are damaged, the snapshot's own are used and a notification says that its
-passwords count again.
+- **Each line counts by itself.** A damaged line concerns one name. Only if today's files do not say what someone's password is does the old one count again, and a notification names that person.
+- **A service that was removed since the snapshot returns locked**, without a password and without SSH keys.
+- **A number that now belongs to someone's own group** does not put them into the old group with that number. Their group gets a new one.
+- A shell that does not exist in the restored system becomes `/bin/bash`, and returns with a system that has it.
+- Passwords that a service keeps itself, such as Samba or a database, go back with its files in `/var`.
 
 ### Afterwards
 
-- Automatic installation pauses for seven days. The same update would otherwise return the same night. Checks and notifications continue.
+- Automatic installation pauses for seven days. The same update would otherwise return the same night. Checks and notifications continue. The days count from the first check that works, because APT refuses sources when the clock is wrong and the initramfs only knows the firmware clock. `updates.py status` prints `paused` with the last day.
 - `a5os-updates-resume.service` finds a clean dpkg, since no snapshot is taken of an interrupted one. After undoing, it completes what the power cut left.
 - The NVIDIA module, its DKMS state and the choice of kernel in `nvidia-kernels` are all inside `@` and go back together.
 
@@ -150,4 +167,4 @@ tests/snapshot/run back:encrypted   # one check with one layout
 It needs KVM, QEMU, OVMF and rootless Podman. A small Debian guest starts through
 Debian's signed GRUB with Secure Boot, with and without encryption. `loops` stops the
 program at each of its system calls, and `power` cuts the power while a slow disk goes
-back. `tests/snapshot/desktop.py` repeats the main path with an installed A5OS.
+back. `make sources` has to run first. `tests/snapshot/desktop.py` repeats the main path with an installed A5OS.

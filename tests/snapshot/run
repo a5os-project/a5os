@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Take snapshots, break the system and go back, in a small Debian guest with the Btrfs
-# layout of A5OS, with and without encryption. Needs KVM, QEMU, OVMF and rootless Podman.
+# layout of A5OS, with and without encryption. Needs KVM, QEMU, OVMF, rootless Podman
+# and the pinned apps from `make sources`.
 # Usage: tests/snapshot/run [CHECK...]     See check.py for their names.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+packages/components.py --offline || { echo 'The build needs the pinned apps. Run make sources first.' >&2; exit 1; }
 [[ -r /dev/kvm && -w /dev/kvm ]] || { echo 'This test needs access to /dev/kvm.' >&2; exit 1; }
 work=${A5OS_TEST_VM:-$(mktemp -d "${TMPDIR:-/var/tmp}/a5os-snapshot.XXXXXX")}
 mkdir -p "$work"

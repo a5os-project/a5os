@@ -48,7 +48,7 @@ grep -Fq "menuentry 'A5OS GNU/Linux, with Linux 7.3-test (recovery mode)' " "$me
 grep -Fq 'set menu_color_normal=white/black' "$menu"
 grep -Fq 'set menu_color_highlight=black/light-gray' "$menu"
 # Snapshots only appear with the Btrfs layout of A5OS, which findmnt describes here.
-test -L /etc/grub.d/25_a5os-snapshots
+for number in 07 45; do test -L /etc/grub.d/${number}_a5os-snapshots; done
 if grep -F menu.cfg "$menu"; then exit 1; fi
 printf '#!/bin/sh\necho "btrfs /@"\n' >/usr/local/bin/findmnt
 chmod 755 /usr/local/bin/findmnt
@@ -58,7 +58,12 @@ mkdir /.snapshots
 update-grub
 grep -Fxq 'search --no-floppy --fs-uuid --set=a5os_snapshots fixture-uuid' "$menu"
 # shellcheck disable=SC2016
-grep -Fq 'source "($a5os_snapshots)/@snapshots/pending.cfg"' "$menu"
+grep -Fq 'configfile "($a5os_snapshots)/@snapshots/pending.cfg"' "$menu"
+# A plan comes before the first system. The list comes after the last one, so that a
+# number in GRUB_DEFAULT keeps its meaning.
+where() { grep -n -F -m1 "$1" "$menu" | cut -d: -f1; }
+(( $(where pending.cfg) < $(where 'menuentry ') ))
+(( $(where menu.cfg) > $(grep -n 'menuentry ' "$menu" | tail -1 | cut -d: -f1) ))
 rm -r /.snapshots /usr/local/bin/findmnt
 update-grub
 cmp /tmp/branded "$menu"
@@ -120,11 +125,11 @@ echo 'exit 1' > /etc/default/grub.d/broken.cfg
 if menu_defaults restore 2>/tmp/errors; then exit 1; fi
 test -s "$entry"
 test -x /etc/grub.d/06_a5os
-test -x /etc/grub.d/25_a5os-snapshots
+for number in 07 45; do test -x /etc/grub.d/${number}_a5os-snapshots; done
 rm /etc/default/grub.d/broken.cfg
 menu_defaults restore
 test ! -L "$entry"
-test ! -L /etc/grub.d/25_a5os-snapshots
+for number in 07 45; do test ! -L /etc/grub.d/${number}_a5os-snapshots; done
 cmp /tmp/original "$menu"
 # A disabled generator must not cause the installed kernels to disappear.
 mv /etc/grub.d/10_linux /tmp/

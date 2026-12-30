@@ -211,7 +211,7 @@ def interrupt(separate, name, number):
         if loop.kernels() != expected and not loop.pending():
             raise SystemExit(f'{name} {number}: {version} system, kernels {loop.kernels()} and nothing pending')
         named = re.findall(r'/vmlinuz-(\S+)', (loop.boot / 'grub/grub.cfg').read_text())
-        if missing := set(named) - set(loop.kernels()):
+        if missing := set() if loop.pending() else set(named) - set(loop.kernels()):
             raise SystemExit(f'{name} {number}: the menu names {missing}, which are gone')
         # Without the menu entry and the journal, all of it was done and the computer just starts.
         done = version == 'old' and not loop.pending() and not (loop.top / '@snapshots/restoring').exists()
@@ -223,12 +223,31 @@ def interrupt(separate, name, number):
         loop.close()
 
 
+def lost_mark(separate):
+    """After the exchange, the replaced system lies where the copy was. If the restored
+    system lost its mark, nothing says so any more. Then nothing may be deleted."""
+    loop = Loop(separate)
+    try:
+        run('a5os-snapshot', 'apply', f'1:{loop.root_uuid}')
+        mark = loop.top / '@/var/lib/a5os/went-back'
+        token = re.search('^token=(.*)$', mark.read_text(), re.M)[1]
+        mark.unlink()
+        (loop.top / '@snapshots/restoring').write_text(f'1 2 {token}\n')
+        subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True, timeout=60)
+        if (loop.top / '@snapshots/2/root/usr/version').read_text() != 'new' or not (loop.top / '@snapshots/2/info').exists():
+            raise SystemExit('The replaced system was deleted')
+    finally:
+        loop.close()
+
+
 def worker(separate, first):
     """Every fourth case. The program's folder is private, since one lock would order all workers."""
     os.unshare(os.CLONE_NEWNS)
     run('mount', '--make-rprivate', '/')
     Path('/run/a5os-snapshot').mkdir(exist_ok=True)
     run('mount', '-t', 'tmpfs', 'tmpfs', '/run/a5os-snapshot')
+    if first == 0:
+        lost_mark(separate)
     for name, number in calls(separate)[first::WORKERS]:
         print('call', interrupt(separate, name, number), flush=True)
     number = first

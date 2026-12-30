@@ -1,6 +1,8 @@
 [Unit]
 Description=Finish or cancel going back to a snapshot
-# The initramfs removes these. One that remains needs a look before anyone signs in.
+# The initramfs removes these files. One that remains needs a look before anyone signs
+# in. So does a wish from the boot menu that the initramfs did not even see.
+ConditionKernelCommandLine=|a5os.snapshot
 ConditionPathExists=|/.snapshots/pending.cfg
 ConditionPathExists=|/.snapshots/restoring
 ConditionPathExists=|/boot/a5os-snapshots/pending.cfg

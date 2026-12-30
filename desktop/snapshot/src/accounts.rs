@@ -1,95 +1,138 @@
-//! Going back must not bring back an old password, a removed person or a right
-//! that someone lost. People, their groups and every password come from the
-//! system that is left. Accounts of services come from the snapshot, because
-//! its files belong to those numbers.
+//! Going back must not bring back an old password, a removed person or a group that
+//! someone lost. People, their groups and every password come from the system that is
+//! left. Accounts of services come from the snapshot, because its files belong to
+//! those numbers. One that was removed since then returns without any way to sign in.
+//!
+//! Each line is judged by itself. An odd one never decides about other people.
+use crate::paths::inside;
 use crate::{Result, run};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, lchown};
 use std::path::Path;
 
 /// Other things that let someone in, or that a person set up. Copied whole.
-const CARRIED: [&str; 6] = [
+const CARRIED: [&str; 5] = [
     "etc/NetworkManager/system-connections",
     "etc/security/opasswd",
-    "root/.ssh",
     "var/lib/AccountsService",
     "var/lib/bluetooth",
     "var/lib/fprint",
 ];
 const FILES: [&str; 6] = ["passwd", "shadow", "group", "gshadow", "subuid", "subgid"];
+/// How many fields a line has, and which of them are numbers.
+const SHAPES: [(usize, &[usize]); 6] = [
+    (7, &[2, 3]),
+    (9, &[]),
+    (4, &[2]),
+    (4, &[]),
+    (3, &[]),
+    (3, &[]),
+];
+const LOCKED: &str = "!*";
 
 type Line = Vec<String>;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Tables([Vec<Line>; 6]);
+struct Table {
+    lines: Vec<Line>,
+    /// Names on lines that cannot be read.
+    broken: HashSet<String>,
+    /// Comments, and the `+` lines of a directory service.
+    other: Vec<String>,
+}
+
+impl Table {
+    /// These files can hold any bytes, such as a name in an old encoding. Every byte
+    /// becomes one character here and the same byte again in the new file.
+    fn parse(data: &[u8], (fields, numbers): (usize, &[usize])) -> Self {
+        let text: String = data.iter().map(|byte| char::from(*byte)).collect();
+        let mut table = Self::default();
+        for row in text.lines().filter(|row| !row.trim().is_empty()) {
+            if row.starts_with(['+', '-', '#']) {
+                table.other.push(row.to_owned());
+                continue;
+            }
+            let line: Line = row.split(':').map(str::to_owned).collect();
+            let name = line[0].clone();
+            let good = line.len() == fields
+                && !name.is_empty()
+                && !row.contains(|c| c < ' ' || c == '\x7f')
+                && numbers.iter().all(|at| line[*at].parse::<u32>().is_ok());
+            if !good {
+                table.broken.insert(name);
+            } else if table.get(&name).is_none() {
+                table.lines.push(line);
+            }
+        }
+        table
+    }
+
+    fn data(&self) -> Vec<u8> {
+        let rows = self.lines.iter().map(|line| line.join(":"));
+        let text: String = rows
+            .chain(self.other.iter().cloned())
+            .map(|row| row + "\n")
+            .collect();
+        text.chars()
+            .map(|c| u8::try_from(c).unwrap_or(b'?'))
+            .collect()
+    }
+
+    fn get(&self, name: &str) -> Option<&Line> {
+        self.lines.iter().find(|line| line[0] == name)
+    }
+
+    /// A file without root is cut off or empty. Then a missing name proves nothing.
+    fn whole(&self) -> bool {
+        self.get("root").is_some()
+    }
+
+    /// Whether today's file fails to say anything about this name.
+    fn silent(&self, name: &str) -> bool {
+        self.get(name).is_none() && (self.broken.contains(name) || !self.whole())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Tables([Table; 6]);
 
 impl Tables {
-    fn read(root: &Path) -> Result<Self> {
+    /// A file that cannot be read counts as empty.
+    fn read(root: &Path) -> Self {
         let mut tables = Self::default();
-        for (table, name) in tables.0.iter_mut().zip(FILES) {
-            *table = match fs::read_to_string(root.join("etc").join(name)) {
-                Ok(text) => parse(&text),
-                Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
-                Err(error) => return Err(format!("/etc/{name}: {error}")),
-            };
+        for ((table, name), shape) in tables.0.iter_mut().zip(FILES).zip(SHAPES) {
+            *table = Table::parse(
+                &fs::read(root.join("etc").join(name)).unwrap_or_default(),
+                shape,
+            );
         }
-        Ok(tables)
+        tables
     }
-
-    /// Whether these files are complete enough to sign in with.
-    fn usable(&self) -> bool {
-        let [users, shadow, groups, gshadow, ..] = &self.0;
-        let named = |table: &[Line], name| table.iter().any(|line| line[0] == name);
-        let shaped = |table: &[Line], fields| table.iter().all(|line| line.len() == fields);
-        shaped(users, 7)
-            && shaped(shadow, 9)
-            && shaped(groups, 4)
-            && shaped(gshadow, 4)
-            && [users, shadow, groups].iter().all(|t| named(t, "root"))
-            && users.iter().any(person)
-            && users
-                .iter()
-                .filter(|line| person(line))
-                .all(|line| named(shadow, &line[0]))
-    }
-}
-
-fn parse(text: &str) -> Vec<Line> {
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| line.split(':').map(str::to_owned).collect())
-        .collect()
-}
-
-fn text(table: &[Line]) -> String {
-    table.iter().map(|line| line.join(":") + "\n").collect()
 }
 
 /// Debian numbers people and their own groups from 1000 to 60000.
 fn person(line: &Line) -> bool {
-    line.get(2)
-        .and_then(|id| id.parse().ok())
-        .is_some_and(|id: u32| (1000..=60000).contains(&id))
+    line[2]
+        .parse()
+        .is_ok_and(|id: u32| (1000..=60000).contains(&id))
 }
 
-fn names(table: &[Line], people: bool) -> HashSet<&str> {
-    let wanted = table.iter().filter(|line| person(line) == people);
-    wanted.map(|line| line[0].as_str()).collect()
-}
-
-fn index(table: &[Line]) -> HashMap<&str, &Line> {
-    table.iter().map(|line| (line[0].as_str(), line)).collect()
+fn names(lines: &[Line], people: bool) -> HashSet<String> {
+    lines
+        .iter()
+        .filter(|line| person(line) == people)
+        .map(|line| line[0].clone())
+        .collect()
 }
 
 /// Services and their numbers from the snapshot, people from now. A service that
-/// is new since then stays if nothing else uses its number.
-fn combine(now: &[Line], then: &[Line]) -> Vec<Line> {
-    let people = names(now, true);
+/// is new since then stays if nothing else uses its name or number.
+fn combine(people: Vec<Line>, now: &[Line], then: &[Line]) -> Vec<Line> {
+    let known: HashSet<String> = people.iter().map(|line| line[0].clone()).collect();
     let mut lines: Vec<Line> = then
         .iter()
-        .filter(|line| !person(line) && !people.contains(line[0].as_str()))
+        .filter(|line| !person(line) && !known.contains(&line[0]))
         .cloned()
         .collect();
     let taken: HashSet<_> = lines
@@ -98,29 +141,26 @@ fn combine(now: &[Line], then: &[Line]) -> Vec<Line> {
         .collect();
     lines.extend(
         now.iter()
-            .filter(|line| person(line) || !(taken.contains(&line[0]) || taken.contains(&line[2])))
+            .filter(|line| !person(line) && !taken.contains(&line[0]) && !taken.contains(&line[2]))
             .cloned(),
     );
+    lines.extend(people);
     lines
 }
 
-/// Today's password, or none. A lock that keeps the old hash could be undone.
-fn secret(name: &str, now: &HashMap<&str, &Line>, then: &HashMap<&str, &Line>) -> Option<Line> {
-    if let Some(line) = now.get(name) {
-        return Some((*line).clone());
-    }
-    let mut line = (*then.get(name)?).clone();
-    if !line[1].is_empty() && !line[1].trim_start_matches(['!', '*']).is_empty() {
-        line[1] = "!*".into();
-    }
-    Some(line)
+fn locked(line: &Line) -> Line {
+    let mut line = line.clone();
+    line[1] = LOCKED.into();
+    line
 }
 
 fn members(list: &str) -> impl Iterator<Item = &str> {
     list.split(',').filter(|name| !name.is_empty())
 }
 
-fn merge(now: &Tables, then: &Tables) -> Tables {
+/// The new files, and the people whose password had to come from the snapshot because
+/// today's files do not say what it is.
+fn merge(now: &Tables, then: &Tables) -> (Tables, Vec<String>) {
     let [users, shadow, groups, gshadow, subuid, subgid] = &now.0;
     let [
         old_users,
@@ -130,77 +170,217 @@ fn merge(now: &Tables, then: &Tables) -> Tables {
         old_subuid,
         old_subgid,
     ] = &then.0;
-    let new_users = combine(users, old_users);
-    let people = names(&new_users, true);
-    let services = names(&new_users, false);
 
-    let (secrets, old_secrets) = (index(shadow), index(old_shadow));
-    let new_shadow = new_users
+    // Someone whose own line is unreadable is still there. If the whole file is damaged,
+    // the passwords of today tell who is.
+    let mut people: Vec<Line> = users
+        .lines
         .iter()
-        .filter_map(|line| secret(&line[0], &secrets, &old_secrets))
+        .filter(|line| person(line))
+        .cloned()
         .collect();
+    let missing = |line: &&Line| {
+        let name = &line[0];
+        let listed = shadow.get(name).is_some() || shadow.silent(name);
+        person(line) && users.silent(name) && (users.broken.contains(name) || listed)
+    };
+    people.extend(old_users.lines.iter().filter(missing).cloned());
+    let mut new_users = combine(people, &users.lines, &old_users.lines);
+    for user in new_users.iter_mut().filter(|line| !person(line)) {
+        // A password can also be in this file. Never take that from the snapshot.
+        user[1] = users
+            .get(&user[0])
+            .map_or_else(|| "x".into(), |line| line[1].clone());
+    }
+    let (people, services) = (names(&new_users, true), names(&new_users, false));
+
+    let mut unsure = Vec::new();
+    let mut new_shadow = Vec::new();
+    for name in new_users.iter().map(|line| &line[0]) {
+        let exists = people.contains(name) || name == "root" || users.get(name).is_some();
+        if let Some(line) = shadow.get(name) {
+            new_shadow.push(line.clone());
+        } else if let Some(old) = old_shadow.get(name) {
+            if !exists {
+                new_shadow.push(locked(old));
+            } else if shadow.silent(name) {
+                new_shadow.push(old.clone());
+                if people.contains(name) || name == "root" {
+                    unsure.push(name.clone());
+                }
+            }
+        }
+    }
 
     // Services keep the groups that the snapshot's packages gave them. A person is
     // only in the groups that they are in today.
-    let (today, before) = (index(groups), index(old_groups));
-    let mut new_groups = combine(groups, old_groups);
+    let mut own: Vec<Line> = groups
+        .lines
+        .iter()
+        .filter(|line| person(line))
+        .cloned()
+        .collect();
+    let used: HashSet<&String> = new_users
+        .iter()
+        .filter(|line| person(line))
+        .map(|line| &line[3])
+        .collect();
+    own.extend(
+        old_groups
+            .lines
+            .iter()
+            .filter(|line| person(line) && groups.silent(&line[0]) && used.contains(&line[2]))
+            .cloned(),
+    );
+    let mut new_groups = combine(own, &groups.lines, &old_groups.lines);
     for group in &mut new_groups {
-        let name = group[0].as_str();
-        let listed =
-            |table: &HashMap<&str, &Line>| table.get(name).map_or("", |line| &line[3]).to_owned();
-        let (current, old) = (listed(&today), listed(&before));
-        let source = if before.contains_key(name) {
-            &old
+        let (today, before) = (groups.get(&group[0]), old_groups.get(&group[0]));
+        let list = |line: Option<&Line>| line.map_or_else(String::new, |line| line[3].clone());
+        let from_people = if groups.silent(&group[0]) {
+            list(before)
         } else {
-            &current
+            list(today)
         };
-        let list: Vec<_> = members(source)
-            .filter(|member| services.contains(member))
-            .chain(members(&current).filter(|member| people.contains(member)))
+        let from_services = list(before.or(today));
+        let all: Vec<_> = members(&from_services)
+            .filter(|name| services.contains(*name))
+            .chain(members(&from_people).filter(|name| people.contains(*name)))
             .collect();
-        group[3] = list.join(",");
+        group[3] = all.join(",");
     }
+    let own_groups = keep_primary_groups(
+        &mut new_users,
+        &mut new_groups,
+        &groups.lines,
+        &old_groups.lines,
+    );
 
-    let (secrets, old_secrets) = (index(gshadow), index(old_gshadow));
     let new_gshadow = new_groups
         .iter()
         .filter_map(|group| {
-            let mut line = secret(&group[0], &secrets, &old_secrets)?;
-            if !secrets.contains_key(group[0].as_str()) {
-                line[2].clear();
-            }
+            let name = &group[0];
+            let mut line = match (gshadow.get(name), old_gshadow.get(name)) {
+                (Some(line), _) => line.clone(),
+                (None, Some(old)) => {
+                    let mut line = locked(old);
+                    line[2].clear();
+                    line
+                }
+                (None, None) if own_groups.contains(name) => {
+                    vec![name.clone(), LOCKED.into(), String::new(), String::new()]
+                }
+                (None, None) => return None,
+            };
             line[3].clone_from(&group[3]);
             Some(line)
         })
         .collect();
 
-    let ranges = |now: &[Line], then: &[Line]| {
-        let known: HashSet<_> = now.iter().map(|line| line[0].as_str()).collect();
-        let old = then.iter().filter(|line| {
-            services.contains(line[0].as_str()) && !known.contains(line[0].as_str())
+    let ranges = |now: &Table, then: &Table| {
+        let old = then.lines.iter().filter(|line| {
+            now.get(&line[0]).is_none()
+                && (services.contains(&line[0])
+                    || people.contains(&line[0]) && now.silent(&line[0]))
         });
-        now.iter().chain(old).cloned().collect()
+        now.lines.iter().chain(old).cloned().collect()
     };
-    let (new_subuid, new_subgid) = (ranges(subuid, old_subuid), ranges(subgid, old_subgid));
-    Tables([
+    let lines = [
         new_users,
         new_shadow,
         new_groups,
         new_gshadow,
-        new_subuid,
-        new_subgid,
-    ])
+        ranges(subuid, old_subuid),
+        ranges(subgid, old_subgid),
+    ];
+    let mut tables = now.clone();
+    for (table, lines) in tables.0.iter_mut().zip(lines) {
+        table.lines = lines;
+    }
+    (tables, unsure)
 }
 
-/// Bring today's accounts from `now` into the prepared system `then`. Returns false
-/// if today's files are damaged. Then the snapshot's accounts stay, and the person
-/// has to be told that its passwords count again.
-pub fn carry(now: &Path, then: &Path) -> Result<bool> {
-    let tables = Tables::read(now)?;
-    if !tables.usable() {
-        return Ok(false);
+/// A number can belong to another group in the snapshot. Someone whose own group has
+/// the number that was once docker's must not end up in docker. Returns new groups.
+fn keep_primary_groups(
+    users: &mut [Line],
+    groups: &mut Vec<Line>,
+    now: &[Line],
+    then: &[Line],
+) -> HashSet<String> {
+    let mut made = HashSet::new();
+    for user in users.iter_mut().filter(|line| person(line)) {
+        let today = now
+            .iter()
+            .find(|line| line[2] == user[3])
+            .map(|line| line[0].clone());
+        let there = groups
+            .iter()
+            .find(|line| line[2] == user[3])
+            .map(|line| line[0].clone());
+        if there == today {
+            continue;
+        }
+        let same_name = today
+            .as_ref()
+            .and_then(|name| groups.iter().find(|line| &line[0] == name));
+        if let Some(group) = same_name {
+            user[3] = group[2].clone();
+        } else if there.is_some() {
+            let used: HashSet<&String> = groups
+                .iter()
+                .chain(now)
+                .chain(then)
+                .map(|line| &line[2])
+                .collect();
+            let free = (1000..=60000)
+                .map(|id: u32| id.to_string())
+                .find(|id| !used.contains(id));
+            let name = today.unwrap_or_else(|| format!("{}-group", user[0]));
+            let Some(free) = free else { continue };
+            user[3].clone_from(&free);
+            made.insert(name.clone());
+            groups.push(vec![name, "x".into(), free, String::new()]);
+        }
     }
-    let merged = merge(&tables, &Tables::read(then)?);
+    made
+}
+
+/// What the person has to know afterwards.
+#[derive(Debug, Default, PartialEq)]
+pub struct Carried {
+    /// People whose password is the one from the snapshot.
+    pub unsure: Vec<String>,
+    /// People whose shell does not exist in the restored system, with that shell.
+    pub shells: Vec<(String, String)>,
+}
+
+/// Bring today's accounts from `now` into the prepared system `then`. `waiting` lists
+/// shells that an earlier return had to replace.
+pub fn carry(now: &Path, then: &Path, waiting: &[(String, String)]) -> Result<Carried> {
+    let (today, before) = (Tables::read(now), Tables::read(then));
+    let (mut merged, unsure) = merge(&today, &before);
+    let mut carried = Carried {
+        unsure,
+        shells: Vec::new(),
+    };
+    for user in merged.0[0].lines.iter_mut().filter(|line| person(line)) {
+        let bash = ["/bin/bash", "/bin/sh"]
+            .into_iter()
+            .find(|shell| inside(then, Path::new(shell)).is_some());
+        let wish = waiting
+            .iter()
+            .find(|(name, _)| *name == user[0])
+            .map(|(_, shell)| shell.clone());
+        let wish = wish
+            .filter(|_| Some(user[6].as_str()) == bash)
+            .unwrap_or_else(|| user[6].clone());
+        if inside(then, Path::new(&wish)).is_some() || wish.is_empty() {
+            user[6] = wish;
+        } else if let Some(bash) = bash {
+            carried.shells.push((user[0].clone(), wish));
+            user[6] = bash.into();
+        }
+    }
     for (table, name) in merged.0.iter().zip(FILES) {
         let path = then.join("etc").join(name);
         // The backup copies of passwd and its like hold old passwords too.
@@ -216,28 +396,65 @@ pub fn carry(now: &Path, then: &Path) -> Result<bool> {
         fs::set_permissions(&new, fs::Permissions::from_mode(like.mode() & 0o777))
             .map_err(failed)?;
         chown(&new, Some(like.uid()), Some(like.gid())).map_err(failed)?;
-        fs::write(&new, text(table)).map_err(failed)?;
+        fs::write(&new, table.data()).map_err(failed)?;
         fs::rename(&new, &path).map_err(failed)?;
     }
     for name in CARRIED {
-        let (from, to) = (now.join(name), then.join(name));
-        remove(&to)?;
-        if fs::symlink_metadata(&from).is_ok() {
-            if let Some(parent) = to.parent() {
-                fs::create_dir_all(parent).map_err(|error| format!("/{name}: {error}"))?;
-            }
-            run(
-                "cp",
-                &[
-                    "-a".as_ref(),
-                    "--reflink=auto".as_ref(),
-                    from.as_os_str(),
-                    to.as_os_str(),
-                ],
-            )?;
+        replace(&now.join(name), &then.join(name))?;
+    }
+    keys(now, then, &today.0[0], &merged.0[0])?;
+    Ok(carried)
+}
+
+/// SSH keys open a door without a password. Everyone whose home folder goes back gets
+/// the keys of today, and an account that was removed since then gets none.
+fn keys(now: &Path, then: &Path, today: &Table, users: &Table) -> Result<()> {
+    for user in &users.lines {
+        let Some(home) =
+            inside(then, Path::new(&user[5])).filter(|home| home != then && home.is_dir())
+        else {
+            continue;
+        };
+        let from = today
+            .get(&user[0])
+            .and_then(|line| inside(now, Path::new(&line[5])))
+            .map_or_else(|| now.join("nonexistent"), |home| home.join(".ssh"));
+        replace(&from, &home.join(".ssh"))?;
+        if let (Ok(uid), Ok(gid)) = (user[2].parse(), user[3].parse()) {
+            own(&home.join(".ssh"), uid, gid);
         }
     }
-    Ok(true)
+    Ok(())
+}
+
+/// A service can have another number in the snapshot.
+fn own(path: &Path, uid: u32, gid: u32) {
+    let _ = lchown(path, Some(uid), Some(gid));
+    if fs::symlink_metadata(path).is_ok_and(|data| data.is_dir()) {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            own(&entry.path(), uid, gid);
+        }
+    }
+}
+
+fn replace(from: &Path, to: &Path) -> Result<()> {
+    remove(to)?;
+    if fs::symlink_metadata(from).is_err() {
+        return Ok(());
+    }
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    run(
+        "cp",
+        &[
+            "-a".as_ref(),
+            "--reflink=auto".as_ref(),
+            from.as_os_str(),
+            to.as_os_str(),
+        ],
+    )
+    .map(drop)
 }
 
 fn remove(path: &Path) -> Result<()> {
@@ -253,8 +470,18 @@ fn remove(path: &Path) -> Result<()> {
 mod tests {
     use super::*;
 
+    impl Table {
+        fn data_text(&self) -> String {
+            String::from_utf8(self.data()).unwrap()
+        }
+    }
+
     fn tables(files: [&str; 6]) -> Tables {
-        Tables(files.map(parse))
+        let mut tables = Tables::default();
+        for ((table, text), shape) in tables.0.iter_mut().zip(files).zip(SHAPES) {
+            *table = Table::parse(text.as_bytes(), shape);
+        }
+        tables
     }
 
     fn then() -> Tables {
@@ -291,13 +518,13 @@ mod tests {
         ])
     }
 
-    fn line(table: &[Line], name: &str) -> Option<String> {
-        index(table).get(name).map(|line| line.join(":"))
+    fn line(table: &Table, name: &str) -> Option<String> {
+        table.get(name).map(|line| line.join(":"))
     }
 
     #[test]
     fn people_passwords_and_groups_stay_current() {
-        let Tables([users, shadow, groups, gshadow, subuid, _]) = merge(&now(), &then());
+        let Tables([users, shadow, groups, gshadow, subuid, _]) = merge(&now(), &then()).0;
         assert_eq!(line(&shadow, "mira").unwrap(), "mira:$y$NEW:2:0:99999:7:::");
         assert!(line(&users, "mira").unwrap().ends_with("/bin/zsh"));
         for table in [&users, &shadow, &groups, &gshadow, &subuid] {
@@ -311,12 +538,12 @@ mod tests {
         assert_eq!(line(&gshadow, "sudo").unwrap(), "sudo:*::noor");
         assert_eq!(line(&groups, "audio").unwrap(), "audio:x:29:colord,mira");
         assert_eq!(line(&shadow, "root").unwrap(), "root:$y$ROOT:2::::::");
-        assert!(!text(&shadow).contains("OLD") && !text(&gshadow).contains("GROUP"));
+        assert!(!shadow.data_text().contains("OLD") && !gshadow.data_text().contains("GROUP"));
     }
 
     #[test]
     fn services_keep_the_numbers_of_the_snapshot() {
-        let Tables([users, shadow, groups, ..]) = merge(&now(), &then());
+        let Tables([users, shadow, groups, ..]) = merge(&now(), &then()).0;
         assert!(
             line(&users, "colord")
                 .unwrap()
@@ -328,36 +555,318 @@ mod tests {
         assert_eq!(line(&groups, "newer").unwrap(), "newer:x:112:mira");
         // This one was removed since. Its password does not come back with it.
         assert_eq!(line(&shadow, "backup").unwrap(), "backup:!*:1::::::");
-        let numbers: Vec<_> = users.iter().map(|line| &line[2]).collect();
+        let numbers: Vec<_> = users.lines.iter().map(|line| &line[2]).collect();
         assert_eq!(numbers.len(), numbers.iter().collect::<HashSet<_>>().len());
     }
 
     #[test]
     fn going_back_and_forth_changes_nothing_for_people() {
-        let there = merge(&now(), &then());
-        let back = merge(&there, &now());
+        let there = merge(&now(), &then()).0;
+        let back = merge(&there, &now()).0;
         for (table, before) in back.0.iter().zip(&now().0) {
             for name in ["root", "mira", "noor", "sudo", "colord"] {
                 assert_eq!(line(table, name), line(before, name));
             }
         }
-        assert_eq!(merge(&there, &there), there);
+        assert_eq!(merge(&there, &there).0, there);
     }
 
     #[test]
-    fn damaged_files_are_not_used() {
-        assert!(now().usable() && then().usable());
-        for (table, damage) in [
-            (0, ""),
-            (0, "root:x:0:0:root:/root:/bin/bash\n"),
-            (0, "root:x:0"),
-            (1, ""),
-            (1, "root:!:1::::::\n"),
-            (2, "\0\0\0"),
-        ] {
-            let mut tables = now();
-            tables.0[table] = parse(damage);
-            assert!(!tables.usable(), "table {table} with {damage:?}");
+    fn damaged_files_only_count_for_what_they_do_not_say() {
+        // Without today's passwords, the old ones have to do, and the person is told.
+        let mut damaged = now();
+        damaged.0[1] = Table::parse(b"mira:$y$NEW:2:0:99999:7:::\n", SHAPES[1]);
+        let (tables, unsure) = merge(&damaged, &then());
+        assert_eq!(unsure, ["root"]);
+        assert!(tables.0[1].get("mira").unwrap()[1].contains("NEW"));
+        damaged.0[1] = Table::default();
+        let (tables, unsure) = merge(&damaged, &then());
+        assert_eq!(unsure, ["root", "mira"]);
+        assert!(
+            tables.0[0].get("olga").is_none(),
+            "today's people are known"
+        );
+        // An empty passwd. Today's passwords tell who is still there.
+        let mut damaged = now();
+        damaged.0[0] = Table::default();
+        let (tables, unsure) = merge(&damaged, &then());
+        assert!(unsure.is_empty() && tables.0[0].get("olga").is_none());
+        assert!(
+            tables.0[0].get("mira").is_some()
+                && tables.0[1].get("mira").unwrap()[1].contains("NEW")
+        );
+        // Nothing at all. Then everyone from the snapshot can sign in again.
+        let (tables, unsure) = merge(&Tables::default(), &then());
+        assert_eq!(unsure, ["root", "mira", "olga"]);
+        assert_eq!(tables.0[2].get("sudo").unwrap()[3], "mira,olga");
+        // One damaged group does not empty it, and does not touch the others.
+        let mut damaged = now();
+        damaged.0[2].lines.retain(|line| line[0] != "audio");
+        damaged.0[2].broken.insert("audio".into());
+        let (tables, _) = merge(&damaged, &then());
+        assert_eq!(tables.0[2].get("audio").unwrap()[3], "colord,mira");
+        assert_eq!(tables.0[2].get("sudo").unwrap()[3], "noor");
+    }
+}
+
+/// The same rules, through the files as they lie on a disk.
+#[cfg(test)]
+mod files {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    struct Systems(PathBuf);
+
+    impl Drop for Systems {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    const NAMES: [&str; 4] = ["passwd", "shadow", "group", "gshadow"];
+    const NOW: [&str; 4] = [
+        "root:x:0:0:root:/root:/bin/bash\nmira:x:1000:1000::/home/mira:/bin/bash\n",
+        "root:!:1::::::\nmira:$y$NEW:2:0:99999:7:::\n",
+        "root:x:0:\nsudo:x:27:mira\nmira:x:1000:\n",
+        "root:*::\nsudo:*::mira\nmira:!::\n",
+    ];
+    const THEN: [&str; 4] = [
+        "root:x:0:0:root:/root:/bin/bash\ngit:x:990:990::/var/lib/git:/bin/bash\n\
+         mira:x:1000:1000::/home/mira:/bin/bash\nolga:x:1001:1001::/home/olga:/bin/bash\n",
+        "root:!:1::::::\ngit::1::::::\nmira:$y$OLD:1:0:99999:7:::\nolga:$y$OLGA:1:0:99999:7:::\n",
+        "root:x:0:\nsudo:x:27:mira,olga\ndocker:x:995:olga\ngit:x:990:\nmira:x:1000:\nolga:x:1001:\n",
+        "root:*::\nsudo:*::mira,olga\ndocker:!::olga\ngit:::\nmira:!::\nolga:!::\n",
+    ];
+
+    impl Systems {
+        fn new(now: [&str; 4], then: [&str; 4]) -> Self {
+            static NUMBER: AtomicU32 = AtomicU32::new(0);
+            let name = format!(
+                "a5os-accounts-{}-{}",
+                std::process::id(),
+                NUMBER.fetch_add(1, Ordering::Relaxed)
+            );
+            let this = Self(std::env::temp_dir().join(name));
+            for (system, files) in [("now", now), ("then", then)] {
+                fs::create_dir_all(this.0.join(system).join("etc")).unwrap();
+                fs::create_dir_all(this.0.join(system).join("bin")).unwrap();
+                fs::write(this.0.join(system).join("bin/bash"), "").unwrap();
+                for (file, text) in NAMES.iter().zip(files) {
+                    fs::write(this.0.join(system).join("etc").join(file), text).unwrap();
+                }
+            }
+            this
+        }
+
+        fn put(&self, path: &str, text: &str) {
+            let path = self.0.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+
+        fn carry(&self) {
+            carry(&self.0.join("now"), &self.0.join("then"), &[]).unwrap();
+        }
+
+        fn line(&self, file: &str, name: &str) -> Option<String> {
+            let text = fs::read(self.0.join("then/etc").join(file)).unwrap();
+            let text = String::from_utf8_lossy(&text).into_owned();
+            text.lines()
+                .find(|line| line.starts_with(&format!("{name}:")))
+                .map(str::to_owned)
+        }
+    }
+
+    #[test]
+    fn an_odd_line_never_brings_old_passwords_back() {
+        for (file, odd) in [
+            (0, "+\n"),
+            (0, "# note\n"),
+            (0, "broken:x\n"),
+            (1, "daemon:*\n"),
+            (1, "+\n"),
+            (2, "# note\n"),
+            (3, "x\n"),
+        ] {
+            let mut now = NOW.map(str::to_owned);
+            now[file] = format!("{odd}{}", now[file]);
+            let systems = Systems::new([&now[0], &now[1], &now[2], &now[3]], THEN);
+            systems.carry();
+            assert!(
+                systems.line("shadow", "mira").unwrap().contains("$y$NEW"),
+                "{odd:?} in {}",
+                NAMES[file]
+            );
+            assert_eq!(
+                systems.line("passwd", "olga"),
+                None,
+                "{odd:?} in {}",
+                NAMES[file]
+            );
+            assert_eq!(
+                systems.line("group", "sudo").unwrap(),
+                "sudo:x:27:mira",
+                "{odd:?} in {}",
+                NAMES[file]
+            );
+        }
+    }
+
+    #[test]
+    fn a_short_line_in_the_snapshot_is_skipped() {
+        for file in 0..4 {
+            let mut then = THEN.map(str::to_owned);
+            then[file] = format!("short\n:\n{}", then[file]);
+            let systems = Systems::new(NOW, [&then[0], &then[1], &then[2], &then[3]]);
+            systems.carry();
+            assert!(systems.line("shadow", "mira").unwrap().contains("$y$NEW"));
+            assert!(systems.line("passwd", "git").is_some());
+        }
+    }
+
+    #[test]
+    fn a_name_in_another_encoding_survives() {
+        let mut passwd = NOW[0].as_bytes().to_vec();
+        passwd.extend(b"jo:x:1002:1002:J\xf8rgen:/home/jo:/bin/bash\n");
+        passwd.extend("asa:x:1003:1003:Åsa:/home/asa:/bin/bash\n".as_bytes());
+        let systems = Systems::new(NOW, THEN);
+        fs::write(systems.0.join("now/etc/passwd"), &passwd).unwrap();
+        systems.carry();
+        let text = fs::read(systems.0.join("then/etc/passwd")).unwrap();
+        assert!(text.windows(7).any(|part| part == b"J\xf8rgen:"));
+        assert!(systems.line("passwd", "asa").unwrap().contains(":Åsa:"));
+    }
+
+    #[test]
+    fn a_service_that_was_removed_returns_locked() {
+        let systems = Systems::new(NOW, THEN);
+        systems.put("then/var/lib/git/.ssh/authorized_keys", "ssh-ed25519 OLD");
+        systems.carry();
+        assert_eq!(
+            systems
+                .line("shadow", "git")
+                .unwrap()
+                .split(':')
+                .nth(1)
+                .unwrap(),
+            "!*"
+        );
+        assert_eq!(
+            systems
+                .line("gshadow", "git")
+                .unwrap()
+                .split(':')
+                .nth(1)
+                .unwrap(),
+            "!*"
+        );
+        assert!(!systems.0.join("then/var/lib/git/.ssh").exists());
+    }
+
+    #[test]
+    fn a_service_has_the_keys_of_today() {
+        let git = "git:x:990:990::/var/lib/git:/bin/bash\n";
+        let now = [
+            &format!("{}{git}", NOW[0]),
+            &format!("{}git:!:1::::::\n", NOW[1]),
+            NOW[2],
+            NOW[3],
+        ];
+        let systems = Systems::new(now, THEN);
+        systems.put(
+            "then/var/lib/git/.ssh/authorized_keys",
+            "ssh-ed25519 REVOKED",
+        );
+        systems.put("now/var/lib/git/.ssh/authorized_keys", "ssh-ed25519 TODAY");
+        systems.carry();
+        let keys =
+            fs::read_to_string(systems.0.join("then/var/lib/git/.ssh/authorized_keys")).unwrap();
+        assert_eq!(keys, "ssh-ed25519 TODAY");
+    }
+
+    #[test]
+    fn a_reused_group_number_gives_no_right() {
+        // The docker group is gone, and its number now belongs to Mira's own group.
+        let now = [
+            "root:x:0:0:root:/root:/bin/bash\nmira:x:1000:995::/home/mira:/bin/bash\n",
+            NOW[1],
+            "root:x:0:\nsudo:x:27:mira\nartists:x:995:\n",
+            "root:*::\nsudo:*::mira\nartists:!::\n",
+        ];
+        let systems = Systems::new(now, THEN);
+        systems.carry();
+        let number = systems
+            .line("passwd", "mira")
+            .unwrap()
+            .split(':')
+            .nth(3)
+            .unwrap()
+            .to_owned();
+        assert_eq!(systems.line("group", "docker").unwrap(), "docker:x:995:");
+        assert_ne!(number, "995");
+        assert_eq!(
+            systems.line("group", "artists").unwrap(),
+            format!("artists:x:{number}:")
+        );
+    }
+
+    #[test]
+    fn a_shell_that_does_not_exist_yet_becomes_bash_until_it_does() {
+        let now = [
+            &NOW[0].replace("/home/mira:/bin/bash", "/home/mira:/usr/bin/fish"),
+            NOW[1],
+            NOW[2],
+            NOW[3],
+        ];
+        let systems = Systems::new(now, THEN);
+        systems.carry();
+        assert!(
+            systems
+                .line("passwd", "mira")
+                .unwrap()
+                .ends_with(":/bin/bash")
+        );
+        // A shell behind an absolute link, as Debian's alternatives make them, does exist.
+        let systems = Systems::new(now, THEN);
+        systems.put("then/usr/bin/fish-real", "");
+        fs::create_dir_all(systems.0.join("then/etc/alternatives")).unwrap();
+        std::os::unix::fs::symlink(
+            "/usr/bin/fish-real",
+            systems.0.join("then/etc/alternatives/fish"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            "/etc/alternatives/fish",
+            systems.0.join("then/usr/bin/fish"),
+        )
+        .unwrap();
+        systems.carry();
+        assert!(
+            systems
+                .line("passwd", "mira")
+                .unwrap()
+                .ends_with(":/usr/bin/fish")
+        );
+    }
+
+    #[test]
+    fn the_own_shell_returns_with_the_system_that_has_it() {
+        // Mira went back earlier, which replaced fish. This system has it again.
+        let systems = Systems::new(NOW, THEN);
+        systems.put("then/usr/bin/fish", "");
+        let (now, then) = (systems.0.join("now"), systems.0.join("then"));
+        let waiting = [("mira".to_owned(), "/usr/bin/fish".to_owned())];
+        assert_eq!(carry(&now, &then, &waiting).unwrap(), Carried::default());
+        assert!(
+            systems
+                .line("passwd", "mira")
+                .unwrap()
+                .ends_with(":/usr/bin/fish")
+        );
+        // Going back once more without it keeps the wish.
+        let systems = Systems::new(NOW, THEN);
+        let (now, then) = (systems.0.join("now"), systems.0.join("then"));
+        assert_eq!(carry(&now, &then, &waiting).unwrap().shells, waiting);
     }
 }

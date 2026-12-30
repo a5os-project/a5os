@@ -40,6 +40,8 @@ REBOOT = Path('/run/reboot-required')
 JOURNAL = Path('/var/lib/dpkg/updates')
 # Arrives with an older system when someone goes back to a snapshot.
 WENT_BACK = Path('/var/lib/a5os/went-back')
+# Why the last wish to go back was not fulfilled.
+NOT_BACK = Path('/var/lib/a5os/snapshot-failed')
 DAY = 86400
 STALE = 3 * DAY
 PAUSE_DAYS = 7
@@ -298,15 +300,27 @@ def interrupted():
 
 
 def went_back():
-    """What the last return to a snapshot left behind, for as long as updates wait."""
+    """What the last return to a snapshot left behind, for as long as updates wait.
+
+    The initramfs wrote it, and its clock can be wrong by years. The days count from the
+    first check that worked, because APT refuses sources when the clock is wrong.
+    """
     try:
-        age = time.time() - WENT_BACK.stat().st_mtime
-        text = WENT_BACK.read_text()
+        text = WENT_BACK.read_text(errors='replace')
     except FileNotFoundError:
         return {}
-    if not 0 <= age < PAUSE_DAYS * DAY:
+    back = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    since = back.get('since', '')
+    if since.isdigit() and time.time() >= int(since) + PAUSE_DAYS * DAY:
         return {}
-    return dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    return back
+
+
+def start_pause():
+    if back := went_back():
+        if 'since' not in back:
+            text = WENT_BACK.read_text(errors='replace')
+            atomic(WENT_BACK, f'{text}since={int(time.time())}\n'.encode())
 
 
 def finish_interrupted(choice):
@@ -355,6 +369,8 @@ def daily():
         # Install what is known even if some other source could not be checked.
         if security_automatic() and not wait:
             done.append(attempt('security-install', install_security))
+        if wait and not (failing('debian') and (choice not in ACTIVE or failing('a5os'))):
+            start_pause()
     finally:
         # Wake logged-in sessions after dpkg exits, including after a failure.
         (STATE / 'checked').touch()
@@ -463,12 +479,22 @@ def notify_went_back(state):
     back = went_back()
     if not back:
         return
-    # The banner shows about 120 characters.
-    text = f"It is from {back.get('date')}. To undo: sudo a5os-snapshot restore {back.get('undo')}. "
-    if back.get('accounts') == 'old':
-        text = 'Passwords from that day count again, since the newer accounts were damaged. ' + text
-    text += f'Automatic updates wait {PAUSE_DAYS} days.'
+    # The banner shows about 125 characters. The list keeps the rest.
+    text = (f"/srv, /opt, /root and /var are also from {back.get('date')}. "
+            f"To undo: sudo a5os-snapshot restore {back.get('undo')}. Updates wait {PAUSE_DAYS} days.")
+    if names := back.get('accounts'):
+        text = f"The old password counts again for {names.replace(',', ', ')}. {text}"
+    if stayed := back.get('stayed'):
+        text += f" Newer files from {stayed.replace(chr(9), ', ')} are only in snapshot {back.get('undo')}."
     once(state / 'went-back', back.get('token', ''), 'Earlier system restored', text, 'went-back')
+
+
+def notify_not_back(state):
+    try:
+        text = NOT_BACK.read_text(errors='replace').strip()
+    except FileNotFoundError:
+        return
+    once(state / 'snapshot-failed', text, 'Going back did not happen', text.split(': ', 1)[-1], 'snapshot-failed')
 
 
 def notify_problems(state):
@@ -500,6 +526,7 @@ def notify():
         send('Get A5OS updates', 'Open Settings to subscribe to Stable and get daily update checks.', 'updates-offer')
         atomic(state / 'update-invitation', b'1\n')
     notify_went_back(state)
+    notify_not_back(state)
     notify_problems(state)
     notify_updates(state, choice)
 
@@ -512,6 +539,10 @@ def main(args):
         if kept:
             print('kept-back', *(package.split('=')[0] for package in kept))
         print('security', 'automatic' if security_automatic() else 'manual')
+        if back := went_back():
+            # The last day, once a check has shown that the clock is right.
+            end = int(back['since']) + PAUSE_DAYS * DAY if back.get('since', '').isdigit() else None
+            print('paused', *([time.strftime('%Y-%m-%d', time.localtime(end))] if end else []))
         old = [name for name in ('a5os', 'debian') if unchecked_since(name)]
         if old:
             print('unchecked', *old)

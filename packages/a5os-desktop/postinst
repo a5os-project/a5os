@@ -34,6 +34,12 @@ if [ "$1" = configure ]; then
     update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/a5os-ghostty 100 \
         --slave /usr/share/man/man1/x-terminal-emulator.1.gz x-terminal-emulator.1.gz /usr/share/man/man1/ghostty.1.gz
     dpkg-trigger --no-await update-initramfs
+    # That builds the startup image of the newest kernel only. An older kernel could be
+    # the one that runs, and its image from before snapshots cannot go back to one. This
+    # prints nothing without the Btrfs layout, and nothing the second time.
+    for kernel in $(/usr/bin/a5os-snapshot images 2>/dev/null || true); do
+        update-initramfs -u -k "$kernel" || true
+    done
 
     config=/etc/xdg/fastfetch/config.jsonc
     if [ ! -e "$config" ] && [ ! -L "$config" ]; then

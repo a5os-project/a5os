@@ -294,8 +294,13 @@ Leave internal artwork filenames alone unless all references move together.
 - Going back must never return an old password, a removed person or a lost group.
   Extend the account tests with any change to `accounts.rs`.
 - The exchange of `@` is the only step that decides. Everything before it can be
-  dropped, and everything after it can run again. After changing the order, run
-  `tests/snapshot/run loops` and `tests/snapshot/run power`.
+  dropped, and everything after it can run again. Only `/boot` has to succeed after
+  it. Everything else becomes a message. After changing the order, run
+  `tests/snapshot/run loops menus power`.
+- Never delete a system that someone left. It can hold the only copy of a file in
+  `/srv`, `/opt`, `/root` or `/var`. Say that these folders go back wherever a
+  person decides. Only home folders may be called safe.
+- APT waits 30 seconds at most. Never trust the clock of the initramfs.
 - Debian copies kernels over the existing file on a separate `/boot`. Never give a
   saved kernel a second name there.
 - `a5os-desktop` only suggests `btrfs-progs`, and the image lists it. Without it,

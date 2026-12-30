@@ -4,7 +4,7 @@ FROM docker.io/library/debian:forky
 RUN sed -i 's/^Components: .*/Components: main non-free-firmware/' /etc/apt/sources.list.d/debian.sources && \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     btrfs-progs cryptsetup-bin dbus dosfstools dpkg-dev dracut e2fsprogs efibootmgr fdisk gpg gpgv grub-efi-amd64 \
-    grub-efi-amd64-signed kmod linux-image-amd64 packagekit polkitd python3-apt shim-signed strace \
+    grub-efi-amd64-signed kexec-tools kmod linux-image-amd64 packagekit polkitd python3-apt shim-signed strace \
     systemd-cryptsetup systemd-sysv systemd-zram-generator udev unattended-upgrades && \
     apt-get clean && \
     apt-get install -y --no-install-recommends --download-only linux-image-rt-amd64 && \

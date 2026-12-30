@@ -8,6 +8,7 @@ mod apt;
 mod boot;
 mod clock;
 mod disk;
+mod paths;
 mod restore;
 mod store;
 
@@ -28,8 +29,8 @@ const USAGE: &str = "Usage: a5os-snapshot list               Show the snapshots 
        a5os-snapshot keep NUMBER        Never delete this one automatically
        a5os-snapshot delete NUMBER
 
-APT takes a snapshot before it changes packages. Your files in /home, logs and
-Flatpak apps are not part of it. Add --yes to skip the question.";
+APT takes a snapshot before it changes packages. Home folders, logs and Flatpak
+apps are not part of it. Add --yes to skip the question.";
 const NOWHERE: &str = "This computer has no snapshots. They need an A5OS installation on Btrfs.";
 
 fn main() -> ExitCode {
@@ -52,10 +53,17 @@ fn main() -> ExitCode {
             apt::before();
             Ok(())
         }
+        // APT starts the first one, which starts the second and limits its time.
+        ["take", name, needed] => {
+            apt::take(name, needed);
+            Ok(())
+        }
         ["apply"] => return apply(&asked()),
         ["apply", what] => return apply(what),
-        ["prune"] => quietly(|disk| disk.prune(0)),
-        ["settle"] => quietly(restore::settle),
+        ["prune"] => prune(),
+        ["settle"] => disk::running()
+            .and_then(|disk| disk.map_or(Ok(()), |disk| restore::settle(&disk, wanted()))),
+        ["images"] => images(),
         ["list"] => list(),
         ["create"] => create("made by hand"),
         ["create", name] => create(name),
@@ -97,11 +105,65 @@ fn open() -> Result<Disk> {
 }
 
 /// For services, which also run on computers without snapshots.
-fn quietly(action: fn(&Disk) -> Result<()>) -> Result<()> {
-    if !tools() {
+fn quietly() -> Result<Option<Disk>> {
+    if tools() { disk::running() } else { Ok(None) }
+}
+
+/// Once a day, before the check for updates.
+fn prune() -> Result<()> {
+    let Some(disk) = quietly()? else {
         return Ok(());
+    };
+    // systemd-timesyncd creates this file. Without it nobody vouches for the clock.
+    let right = Path::new("/run/systemd/timesync/synchronized").exists();
+    if right {
+        restore::correct_time(&disk);
     }
-    disk::running()?.as_ref().map_or(Ok(()), action)
+    let result = disk.prune(if right { now() } else { 0 });
+    if let Some(text) = large(&disk) {
+        println!("{text}");
+    }
+    result
+}
+
+/// Startup images that a5os-desktop has to build again when it is updated.
+fn images() -> Result<()> {
+    let Some(disk) = quietly()? else {
+        return Ok(());
+    };
+    for kernel in disk.old_images()? {
+        println!("{kernel}");
+    }
+    Ok(())
+}
+
+/// What only a person can delete, if the disk needs the space.
+fn large(disk: &Disk) -> Option<String> {
+    if !disk.short(0) {
+        return None;
+    }
+    let mut text = String::new();
+    for Snapshot { id, info } in disk.list() {
+        if info.kind == Kind::Update && !info.keep {
+            continue;
+        }
+        let size = disk.size(id).map_or_else(String::new, |size| {
+            format!(" It takes {}.", megabytes(size))
+        });
+        text += &format!(
+            "\nThe disk is nearly full.{size} Snapshot {id} is only deleted by you: sudo a5os-snapshot delete {id}"
+        );
+    }
+    (!text.is_empty()).then(|| text.trim_start().to_owned())
+}
+
+fn megabytes(size: u64) -> String {
+    let size = size >> 20;
+    if size < 1024 {
+        format!("{size} MB")
+    } else {
+        format!("{}.{} GB", size / 1024, size % 1024 * 10 / 1024)
+    }
 }
 
 fn find(disk: &Disk, id: &str) -> Result<Snapshot> {
@@ -131,22 +193,35 @@ fn list() -> Result<()> {
         println!("There are no snapshots yet. APT takes one before it changes packages.");
     }
     for Snapshot { id, info } in snapshots {
-        let kept = if info.kind == Kind::Made || info.keep {
-            " (kept)"
-        } else {
+        let kept = if info.kind == Kind::Update && !info.keep {
             ""
+        } else {
+            " (kept)"
         };
         println!("{id:>4}  {:<26} {}{kept}", info.date, info.text);
+        if !info.holds.is_empty() {
+            println!(
+                "      Newer files are only in this one: {}",
+                folders(id, &info.holds)
+            );
+        }
     }
-    let failed = disk.snapshots().join("failed");
-    if let Ok(reason) = fs::read_to_string(&failed) {
-        println!(
-            "\nGoing back did not work, and nothing was changed.\n{}",
-            reason.trim()
-        );
-        let _ = fs::remove_file(failed);
+    if let Some(text) = tools().then(|| large(&disk)).flatten() {
+        println!("\n{text}");
+    }
+    if let Some(reason) = restore::why_not(&disk) {
+        println!("\nGoing back did not happen.\n{}", reason.trim());
     }
     Ok(())
+}
+
+/// Where root finds the subvolumes inside a snapshot.
+fn folders(id: u32, holds: &str) -> String {
+    let paths: Vec<_> = holds
+        .split('\t')
+        .map(|path| format!("/.snapshots/{id}/root{path}"))
+        .collect();
+    paths.join(", ")
 }
 
 fn create(name: &str) -> Result<()> {
@@ -169,38 +244,65 @@ fn keep(id: &str) -> Result<()> {
 
 fn delete(id: &str, yes: bool) -> Result<()> {
     // Never hold the lock while waiting for an answer. APT needs it too.
-    let snapshot = find(&open_with_tools()?, id)?;
+    let Snapshot { info, .. } = find(&open_with_tools()?, id)?;
+    if info.kind == Kind::Left {
+        println!(
+            "This is the system that you left, with its files in {}.",
+            boot::FOLDERS
+        );
+    }
+    if !info.holds.is_empty() {
+        println!(
+            "It has the only copy of {}.",
+            info.holds.replace('\t', ", ")
+        );
+    }
     if !ask(
-        &format!(
-            "Delete snapshot {id} from {}, {}?",
-            snapshot.info.date, snapshot.info.text
-        ),
+        &format!("Delete snapshot {id} from {}, {}?", info.date, info.text),
         yes,
     ) {
         return Ok(());
     }
     let disk = open()?;
-    disk.remove(&[find(&disk, id)?.id])?;
+    disk.remove_with(&[find(&disk, id)?.id], true)?;
     println!("Snapshot {id} is deleted.");
     Ok(())
 }
 
 fn go_back(id: &str, yes: bool) -> Result<()> {
+    let working = || {
+        if apt::busy() {
+            Err("Packages are being installed. Try again when that is finished".to_owned())
+        } else {
+            Ok(())
+        }
+    };
     let disk = open()?;
     let snapshot = find(&disk, id)?;
     let menu = fs::read_to_string(disk.boot_path().join("grub/grub.cfg")).unwrap_or_default();
     if !menu.contains("a5os_snapshots") {
-        return Err("The boot menu does not know about snapshots. Run: sudo update-grub".into());
+        let advice = if apt::desktop() {
+            "Run: sudo update-grub"
+        } else {
+            "Install a5os-desktop first"
+        };
+        return Err(format!(
+            "The boot menu does not know about snapshots. {advice}"
+        ));
     }
     drop(disk);
+    working()?;
     println!(
         "Go back to the system from {}?\n\n  \
-         Programs, updates, settings for the whole computer and data of services,\n  \
-         such as databases, become what they were.\n  \
-         Your files in /home, logs and Flatpak apps stay as they are now.\n  \
-         So do accounts, passwords, saved networks and Bluetooth devices.\n  \
-         The present system is kept as a snapshot, so you can return to it.\n",
-        snapshot.info.date
+         These become what they were: programs, updates, settings for the whole\n  \
+         computer including sudo rules, and all files in {folders}.\n  \
+         Databases and virtual machines are usually there.\n\n  \
+         These stay as they are now: home folders, logs, Flatpak apps, accounts and\n  \
+         their passwords and groups, saved networks and Bluetooth devices.\n\n  \
+         The present system stays as a snapshot until you delete it. You can return to\n  \
+         it, and find newer files from {folders} in it.\n",
+        snapshot.info.date,
+        folders = boot::FOLDERS,
     );
     if !ask(
         "The computer restarts for this. Save your work first. Continue?",
@@ -209,12 +311,21 @@ fn go_back(id: &str, yes: bool) -> Result<()> {
         println!("Nothing was changed.");
         return Ok(());
     }
+    // Keep the lock until the restart is accepted, so that nothing else starts here.
     let disk = open()?;
+    working()?;
     let snapshot = find(&disk, id)?;
-    disk.write_pending(snapshot.id, &snapshot.info)?;
-    disk.flush()?;
-    drop(disk);
-    run("systemctl", &["reboot".as_ref()]).map(drop)
+    let restart = disk
+        .write_pending(snapshot.id, &snapshot.info, false)
+        .and_then(|()| disk.flush())
+        .and_then(|()| run("systemctl", &["reboot".as_ref()]));
+    if let Err(error) = restart {
+        restore::cancel(&disk)?;
+        return Err(format!(
+            "The computer could not restart, so nothing was changed. {error}"
+        ));
+    }
+    Ok(())
 }
 
 /// What the boot menu put on the kernel command line, as NUMBER:UUID.
@@ -226,10 +337,28 @@ fn asked() -> String {
     what.unwrap_or_default().to_owned()
 }
 
+fn wanted() -> Option<u32> {
+    if kexec() {
+        return None;
+    }
+    asked().split_once(':')?.0.parse().ok()
+}
+
+/// A restart without the firmware can repeat the command line of the one before. The
+/// boot menu was not there, so nobody asked for anything.
+fn kexec() -> bool {
+    let kind = fs::read_to_string("/proc/sys/kernel/bootloader_type").unwrap_or_default();
+    // The upper half names the loader, and 13 is the kernel itself.
+    kind.trim().parse::<u32>().is_ok_and(|kind| kind >> 4 == 13)
+}
+
 /// In the initramfs, before the system is mounted.
 fn apply(what: &str) -> ExitCode {
     // Tests run this on other disks. Only a starting computer waits or restarts.
     let starting = Path::new("/etc/initrd-release").exists();
+    if starting && kexec() {
+        return ExitCode::SUCCESS;
+    }
     let wait = |seconds| {
         if starting {
             std::thread::sleep(Duration::from_secs(seconds));
@@ -263,8 +392,15 @@ fn apply(what: &str) -> ExitCode {
             }
         })
     })();
+    if starting {
+        restore::report(
+            &result
+                .as_ref()
+                .map_or_else(|_| "failed".into(), |left| format!("left {left}")),
+        );
+    }
     match result {
-        Ok(()) => {
+        Ok(_) => {
             show("");
             ExitCode::SUCCESS
         }

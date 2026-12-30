@@ -30,7 +30,7 @@ class Updates(unittest.TestCase):
         parts.mkdir()
         self.manual, self.periodic, self.reboot = parts / '53', parts / '54', root / 'reboot-required'
         self.client.update(SOURCE=self.source, STATE=self.state, LOCK=root / 'lock', MANUAL=self.manual,
-                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal', WENT_BACK=root / 'went-back')
+                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal', WENT_BACK=root / 'went-back', NOT_BACK=root / 'snapshot-failed')
         self.debian = Mock(return_value=([], [], True))
         self.client['debian_updates'] = self.debian
         self.client['send'] = self.send = Mock()
@@ -103,26 +103,58 @@ class Updates(unittest.TestCase):
     def test_nothing_installs_itself_in_the_week_after_going_back(self):
         self.source.write_text(self.official('stable', True))
         mark = self.client['WENT_BACK']
-        mark.write_text('token=abc\ndate=30 December 2026, 14:05\nundo=7\naccounts=current\n')
+        mark.write_text('token=abc\ndate=30 December 2026, 14:05\nundo=7\naccounts=\n')
         self.assertEqual(self.run_daily(), ['a5os update', 'debian update'])
         self.client['notify_went_back'](self.user)
         self.client['notify_went_back'](self.user)
         self.send.assert_called_once()
         body = self.send.call_args.args[1]
-        self.assertEqual(body, 'It is from 30 December 2026, 14:05. To undo: sudo a5os-snapshot restore 7. '
-                               'Automatic updates wait 7 days.')
-        self.assertLessEqual(len(body), 120)
-        mark.write_text(mark.read_text().replace('abc', 'def').replace('current', 'old'))
+        self.assertEqual(body, '/srv, /opt, /root and /var are also from 30 December 2026, 14:05. '
+                               'To undo: sudo a5os-snapshot restore 7. Updates wait 7 days.')
+        self.assertLessEqual(len(body), 126)
+        mark.write_text(mark.read_text().replace('abc', 'def').replace('accounts=', 'accounts=mira,olga') +
+                        'stayed=/srv/data\t/srv/b c\n')
         self.client['notify_went_back'](self.user)
-        self.assertIn('Passwords from that day', self.send.call_args.args[1])
+        self.assertIn('old password counts again for mira, olga.', self.send.call_args.args[1])
+        self.assertIn('/srv/data, /srv/b c are only in snapshot 7', self.send.call_args.args[1])
         everything = ['a5os update', 'a5os upgrade', 'debian update', 'unattended-upgrade']
-        # A clock that was wrong while going back must not stop updates for years.
-        for age in (8 * 86400, -86400):
-            os.utime(mark, (time.time() - age,) * 2)
-            self.assertEqual(self.run_daily(), everything)
+        # The clock was wrong by years while going back. The week starts with the first
+        # check that works, and a wrong clock later does not end it early.
+        mark.write_text(mark.read_text().split('since=')[0])
+        for year in (0, 4e9):
+            os.utime(mark, (year, year))
+            self.assertTrue(self.client['went_back']())
+        self.run_daily(fail=['a5os update', 'debian update'])
+        self.assertNotIn('since=', mark.read_text())
+        self.run_daily(fail=['a5os update'])
+        since = int(mark.read_text().split('since=')[1])
+        self.assertAlmostEqual(since, time.time(), delta=60)
+        self.run_daily()
+        self.assertEqual(int(mark.read_text().split('since=')[1]), since)
+        printed = self.printed_status()
+        self.assertIn('paused ' + time.strftime('%Y-%m-%d', time.localtime(since + 7 * 86400)), printed)
+        for age, expected in ((-86400, 2), (6 * 86400, 2), (8 * 86400, 4)):
+            mark.write_text(f"{mark.read_text().split('since=')[0]}since={int(time.time() - age)}\n")
+            self.assertEqual(len(self.run_daily()), expected, age)
+        self.assertEqual(self.run_daily(), everything)
+        self.assertNotIn('paused', self.printed_status())
         self.send.reset_mock()
         self.client['notify_went_back'](self.user / 'new')
         self.send.assert_not_called()
+
+    def printed_status(self):
+        with patch('builtins.print') as out, patch('subprocess.run', return_value=Mock(stdout='true\n')):
+            self.client['main'](['status'])
+        return [' '.join(map(str, call.args)) for call in out.call_args_list]
+
+    def test_a_wish_that_was_not_fulfilled_is_told_once(self):
+        self.client['notify_not_back'](self.user)
+        self.send.assert_not_called()
+        self.client['NOT_BACK'].write_text('30 December 2026, 14:05: This image cannot go back.\n')
+        self.client['notify_not_back'](self.user)
+        self.client['notify_not_back'](self.user)
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[1], 'This image cannot go back.')
 
     def test_every_failure_is_recorded_and_the_rest_still_runs(self):
         self.source.write_text(self.official('stable', True))

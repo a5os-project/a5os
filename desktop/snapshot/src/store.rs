@@ -1,10 +1,11 @@
 //! The snapshots, and how many of them to keep.
 use crate::disk::{self, Disk, btrfs};
-use crate::{Result, now, write};
+use crate::{Result, now, restore, run, write};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The last few cover a mistake noticed at once. The first one of a day shows the
 /// system before that day's changes, however many followed. Together at most seven.
@@ -12,7 +13,7 @@ const RECENT: usize = 3;
 const DAYS: usize = 4;
 /// Going back further would undo a month of security fixes.
 const AGE: u64 = 30 * 86400;
-const GIB: u64 = 1 << 30;
+pub const GIB: u64 = 1 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -20,7 +21,8 @@ pub enum Kind {
     Update,
     /// Made by a person.
     Made,
-    /// The system that was left when someone went back.
+    /// The system that was left when someone went back. It can hold the only copy of
+    /// files in /srv or /root, so only a person deletes it.
     Left,
 }
 
@@ -36,6 +38,8 @@ pub struct Info {
     pub arguments: String,
     /// The UUID of a separate /boot.
     pub boot: Option<String>,
+    /// Subvolumes inside it that are not part of the running system, with a tab between.
+    pub holds: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,14 +57,15 @@ impl Info {
         };
         let line = |text: &str| text.replace(['\n', '\r'], " ");
         format!(
-            "kind={kind}\nkeep={}\ntime={}\ndate={}\ntext={}\nkernel={}\narguments={}\nboot={}\n",
+            "kind={kind}\nkeep={}\ntime={}\ndate={}\ntext={}\nkernel={}\narguments={}\nboot={}\nholds={}\n",
             self.keep,
             self.time,
             self.date,
             line(&self.text),
             self.kernel,
             self.arguments,
-            self.boot.as_deref().unwrap_or_default()
+            self.boot.as_deref().unwrap_or_default(),
+            line(&self.holds)
         )
     }
 
@@ -84,6 +89,7 @@ impl Info {
             kernel: get("kernel")?,
             arguments: get("arguments")?,
             boot: get("boot").filter(|uuid| !uuid.is_empty()),
+            holds: get("holds").unwrap_or_default(),
         })
     }
 
@@ -92,31 +98,50 @@ impl Info {
     }
 
     fn automatic(&self) -> bool {
-        self.kind != Kind::Made && !self.keep
+        self.kind == Kind::Update && !self.keep
     }
 }
 
-/// The snapshots that age and number no longer allow, from a list with the newest
-/// first. The newest one and those that a person made or kept always stay.
+/// Those that may go without asking, from a list with the newest first. The newest one
+/// always stays, and so do those that a person made, kept or left.
+fn expendable(snapshots: &[Snapshot]) -> Vec<&Snapshot> {
+    snapshots
+        .iter()
+        .filter(|s| s.info.automatic())
+        .skip(1)
+        .collect()
+}
+
+/// The snapshots that number and age no longer allow. A computer's clock can be wrong by
+/// years, so age takes at most one of them at a time, the oldest. The daily check asks
+/// for age only when the clock is known to be right. Otherwise `now` is 0.
 fn expired(snapshots: &[Snapshot], now: u64) -> Vec<u32> {
-    let automatic: Vec<_> = snapshots.iter().filter(|s| s.info.automatic()).collect();
     let mut first_of_day: Vec<(&str, u32)> = Vec::new();
-    for Snapshot { id, info } in &automatic {
+    for Snapshot { id, info } in snapshots.iter().filter(|s| s.info.automatic()) {
         let day = info.date.split(',').next().unwrap_or_default();
         match first_of_day.last_mut() {
             Some(last) if last.0 == day => last.1 = *id,
             _ => first_of_day.push((day, *id)),
         }
     }
-    let mut wanted: HashSet<u32> = automatic.iter().take(RECENT).map(|s| s.id).collect();
-    wanted.extend(first_of_day.iter().take(DAYS).map(|day| day.1));
-    let newest = snapshots.first().map(|s| s.id);
-    automatic
+    let recent = snapshots
+        .iter()
+        .filter(|s| s.info.automatic())
+        .take(RECENT)
+        .map(|s| s.id);
+    let wanted: HashSet<u32> = recent
+        .chain(first_of_day.iter().take(DAYS).map(|day| day.1))
+        .collect();
+    let mut gone: Vec<u32> = expendable(snapshots)
         .into_iter()
-        .filter(|s| Some(s.id) != newest)
-        .filter(|s| !wanted.contains(&s.id) || now.saturating_sub(s.info.time) > AGE)
         .map(|s| s.id)
-        .collect()
+        .filter(|id| !wanted.contains(id))
+        .collect();
+    let old = |s: &&Snapshot| now.saturating_sub(s.info.time) > AGE && !gone.contains(&s.id);
+    if let Some(oldest) = expendable(snapshots).into_iter().rfind(old) {
+        gone.push(oldest.id);
+    }
+    gone
 }
 
 /// Btrfs gets slow and can stop working when it is nearly full. Leave a tenth of the
@@ -174,11 +199,12 @@ impl Disk {
     /// `needed` is what the coming update writes. Without the snapshot, the files
     /// that it replaces would make room for that. With it, they stay.
     pub fn create(&self, kind: Kind, text: &str, needed: u64, running: &str) -> Result<u32> {
-        self.prune(needed)?;
+        // Whatever goes wrong with older ones, this one can still be taken.
+        self.make_room(needed, Duration::from_secs(10));
         let (_, free) = disk::space(self.top())?;
         if free < needed + 2 * GIB {
             return Err(format!(
-                "Only {} GB of the disk are free. This needs {} GB",
+                "Only {} GB of the disk are free. This needs {} GB. To see what can go: sudo a5os-snapshot list",
                 free / GIB,
                 (needed + 3 * GIB) / GIB
             ));
@@ -186,15 +212,16 @@ impl Disk {
         self.check_boot_space()?;
         let id = self.new_id()?;
         if let Err(error) = self.fill(id, kind, text, running) {
-            let _ = self.remove(&[id]);
+            self.sweep();
             return Err(error);
         }
-        self.remove(&expired(&self.list(), now()))?;
+        // Their number is known without a clock. Age waits for the daily check.
+        let _ = self.remove(&expired(&self.list(), 0));
         Ok(id)
     }
 
     fn fill(&self, id: u32, kind: Kind, text: &str, running: &str) -> Result<()> {
-        let (kernel, arguments) = crate::boot::kernel(&self.boot_path(), Some(running))?;
+        let (kernel, arguments) = self.kernel(Some(running))?;
         let folder = self.folder(id);
         fs::create_dir(&folder).map_err(|e| e.to_string())?;
         let root = folder.join("root");
@@ -227,6 +254,7 @@ impl Disk {
             kernel,
             arguments,
             boot: self.boot.as_ref().map(|boot| boot.uuid.clone()),
+            holds: String::new(),
         };
         // Only a snapshot with this file counts, so it comes last.
         self.flush()?;
@@ -235,31 +263,45 @@ impl Disk {
         self.flush()
     }
 
-    /// Remove what age, number and free space no longer allow.
-    pub fn prune(&self, needed: u64) -> Result<()> {
-        self.remove(&expired(&self.list(), now()))?;
-        loop {
-            let (total, free) = disk::space(self.top())?;
-            if free >= reserve(total) + needed && self.check_boot_space().is_ok() {
-                return Ok(());
-            }
+    /// The daily check, which has time. It also continues what the hook of APT left.
+    pub fn prune(&self, now: u64) -> Result<()> {
+        self.sweep();
+        let result = self.remove(&expired(&self.list(), now));
+        self.make_room(0, Duration::from_secs(600));
+        result
+    }
+
+    /// Whether old snapshots should make room.
+    pub fn short(&self, needed: u64) -> bool {
+        disk::space(self.top()).is_ok_and(|(total, free)| free < reserve(total) + needed)
+            || self.check_boot_space().is_err()
+    }
+
+    /// Remove the oldest ones until there is room, each at most once. Btrfs frees the
+    /// space in the background, so wait a moment before the next one goes.
+    fn make_room(&self, needed: u64, patience: Duration) {
+        let end = Instant::now() + patience;
+        let mut tried = HashSet::new();
+        while self.short(needed) && Instant::now() < end {
             let list = self.list();
-            let Some(oldest) = list.iter().skip(1).rfind(|s| s.info.automatic()) else {
-                return Ok(());
+            let Some(oldest) = expendable(&list)
+                .into_iter()
+                .rfind(|s| !tried.contains(&s.id))
+            else {
+                return;
             };
-            self.remove(&[oldest.id])?;
-            // Btrfs frees the space in the background. Do not remove more than needed.
-            let words = ["60", "btrfs", "subvolume", "sync"].map(OsStr::new);
-            let _ = crate::run(
-                "timeout",
-                &[
-                    words[0],
-                    words[1],
-                    words[2],
-                    words[3],
-                    self.top().as_os_str(),
-                ],
-            );
+            tried.insert(oldest.id);
+            if let Err(error) = self.remove(&[oldest.id]) {
+                eprintln!("{error}.");
+                continue;
+            }
+            let _ = self.flush();
+            let _ = self.unlocked(|| {
+                let next = Instant::now() + patience / 5;
+                while self.short(needed) && Instant::now() < next.min(end) {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            });
         }
     }
 
@@ -283,39 +325,134 @@ impl Disk {
         Ok(())
     }
 
-    /// Remove snapshots, and whatever an interrupted run left behind. They leave the
-    /// menu first, so that it does not offer one that is only partly there.
+    /// Remove snapshots, but not what is inside them and nowhere else. A failure concerns
+    /// that one only, which then stays in the list.
     pub fn remove(&self, ids: &[u32]) -> Result<()> {
-        let mut changed = false;
+        self.remove_with(ids, false)
+    }
+
+    /// `everything` includes subvolumes inside. Only a person can decide that.
+    pub fn remove_with(&self, ids: &[u32], everything: bool) -> Result<()> {
+        let journal = restore::journal(self);
+        let mut problems = Vec::new();
+        let mut leaving = Vec::new();
         for id in ids {
-            changed |= fs::remove_file(self.folder(*id).join("info")).is_ok();
+            if journal
+                .as_ref()
+                .is_some_and(|journal| [journal.id, journal.new].contains(id))
+            {
+                problems.push(format!(
+                    "Snapshot {id} is needed to finish going back. Restart the computer first"
+                ));
+                continue;
+            }
+            // A plan without its snapshot would leave the computer in the boot menu.
+            if self.planned() == Some(*id)
+                && let Err(error) = restore::cancel(self)
+            {
+                problems.push(error);
+                continue;
+            }
+            // Out of the menu first, so that it does not offer one that is partly there.
+            let (info, going) = self.names(*id, everything);
+            match fs::rename(&info, &going) {
+                Ok(()) => leaving.push(*id),
+                Err(error) if info.exists() => {
+                    problems.push(format!("{}: {error}", info.display()))
+                }
+                Err(_) => {}
+            }
         }
         // A full disk has no room for a new menu until the snapshots are gone.
         let menu = || self.write_menu(&self.list()).and_then(|()| self.flush());
-        let written = !changed || menu().is_ok();
-        let kept: HashSet<u32> = self.list().iter().map(|s| s.id).collect();
-        let busy = crate::restore::journal(self).map(|journal| journal.new);
-        for id in self
-            .ids()
-            .into_iter()
-            .filter(|id| !kept.contains(id) && Some(*id) != busy)
-        {
-            self.drop_boot(id)?;
-            self.drop_folder(id)?;
+        let mut written = leaving.is_empty() || menu().is_ok();
+        for id in leaving {
+            if let Err(error) = self.drop_folder(id, everything) {
+                problems.push(format!("Snapshot {id} is still there. {error}"));
+                let (info, going) = self.names(id, everything);
+                // Its kernels are untouched, so it is as good as before.
+                written &= fs::rename(going, info).is_err();
+            } else if let Err(error) = self.drop_boot(id) {
+                problems.push(error);
+            }
         }
-        if written { Ok(()) } else { menu() }
+        if !written {
+            menu()?;
+        }
+        problems.into_iter().next().map_or(Ok(()), Err)
     }
 
-    pub fn drop_folder(&self, id: u32) -> Result<()> {
+    /// The description, and its name while the snapshot is being deleted.
+    fn names(&self, id: u32, everything: bool) -> (PathBuf, PathBuf) {
+        let folder = self.folder(id);
+        (
+            folder.join("info"),
+            folder.join(if everything {
+                "deleting-all"
+            } else {
+                "deleting"
+            }),
+        )
+    }
+
+    /// Remove what an interrupted run left behind.
+    fn sweep(&self) {
+        let journal = restore::journal(self);
+        for id in self.ids() {
+            let busy = journal
+                .as_ref()
+                .is_some_and(|journal| [journal.id, journal.new].contains(&id));
+            if busy || self.folder(id).join("info").exists() {
+                continue;
+            }
+            let everything = self.folder(id).join("deleting-all").exists();
+            if let Err(error) = self.drop_folder(id, everything) {
+                eprintln!("{error}.");
+            }
+        }
+        // Kernels on a separate /boot go last, so they can be all that is left.
+        let entries = fs::read_dir(self.menu_folder())
+            .into_iter()
+            .flatten()
+            .flatten();
+        let ids = entries.filter_map(|entry| entry.file_name().to_str()?.parse().ok());
+        for id in ids.filter(|id| !self.folder(*id).exists()) {
+            let _ = self.drop_boot(id);
+        }
+    }
+
+    pub fn drop_folder(&self, id: u32, everything: bool) -> Result<()> {
         let folder = self.folder(id);
         let root = folder.join("root");
         if root.exists() {
-            btrfs(&["subvolume".as_ref(), "delete".as_ref(), root.as_os_str()])?;
+            let mut words = vec![OsStr::new("subvolume"), OsStr::new("delete")];
+            if everything {
+                words.push(OsStr::new("--recursive"));
+            }
+            words.push(root.as_os_str());
+            btrfs(&words)?;
         }
         if folder.exists() {
             fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
         Ok(())
+    }
+
+    /// How much space only this snapshot takes. Reading that can take long.
+    pub fn size(&self, id: u32) -> Option<u64> {
+        let root = self.folder(id).join("root");
+        let words = ["15", "btrfs", "filesystem", "du", "--summarize", "--raw"].map(OsStr::new);
+        let mut words = words.to_vec();
+        words.push(root.as_os_str());
+        // Total, exclusive and shared bytes under a line of headings.
+        run("timeout", &words)
+            .ok()?
+            .lines()
+            .last()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()
     }
 }
 
@@ -349,6 +486,7 @@ mod tests {
             kernel: "7.3-amd64".into(),
             arguments: "root=UUID=1 ro rootflags=subvol=@ x=y".into(),
             boot: None,
+            holds: String::new(),
         };
         Snapshot { id, info }
     }
@@ -390,16 +528,26 @@ mod tests {
     #[test]
     fn age_never_takes_the_newest_or_a_persons_own() {
         let mut list = vec![
-            snapshot(5, Kind::Update, 10),
-            snapshot(4, Kind::Left, 9),
+            snapshot(6, Kind::Update, 10),
+            snapshot(5, Kind::Left, 9),
+            snapshot(4, Kind::Update, 9),
             snapshot(3, Kind::Made, 8),
             snapshot(2, Kind::Update, 7),
             snapshot(1, Kind::Update, 6),
         ];
-        list[3].info.keep = true;
+        list[4].info.keep = true;
         assert_eq!(expired(&list, 11 * DAY), Vec::<u32>::new());
-        assert_eq!(expired(&list, 100 * DAY), [4, 1]);
-        // A clock that was set back deletes nothing.
+        // One at a time, the oldest first.
+        assert_eq!(expired(&list, 100 * DAY), [1]);
+        list.pop();
+        assert_eq!(expired(&list, 100 * DAY), [4]);
+        list.remove(2);
+        assert_eq!(expired(&list, 100 * DAY), Vec::<u32>::new());
+        // The newest one that APT made stays, also behind a system that someone left.
+        list.remove(0);
+        list.insert(1, snapshot(4, Kind::Update, 9));
+        assert_eq!(expired(&list, 100 * DAY), Vec::<u32>::new());
+        // Without a clock that is right, age says nothing.
         assert_eq!(expired(&list, 0), Vec::<u32>::new());
         assert_eq!(expired(&[], 0), Vec::<u32>::new());
     }
@@ -409,5 +557,45 @@ mod tests {
         assert_eq!(reserve(31 * GIB), 31 * GIB / 10);
         assert_eq!(reserve(16 * GIB), 3 * GIB);
         assert_eq!(reserve(2000 * GIB), 20 * GIB);
+    }
+}
+
+#[cfg(test)]
+mod keeping {
+    use super::*;
+
+    fn snapshot(id: u32, kind: Kind, day: u64) -> Snapshot {
+        let info = Info::parse(&format!(
+            "kind=update\nkeep=false\ntime={}\ndate=Day {day}, 10:00\ntext=x\nkernel=7\narguments=ro\nboot=\n",
+            day * 86400
+        ))
+        .unwrap();
+        Snapshot {
+            id,
+            info: Info { kind, ..info },
+        }
+    }
+
+    #[test]
+    fn the_replaced_system_is_never_expired() {
+        let mut list: Vec<_> = (3..30)
+            .rev()
+            .map(|id| snapshot(id, Kind::Update, 50))
+            .collect();
+        list.push(snapshot(2, Kind::Left, 50));
+        list.push(snapshot(1, Kind::Update, 50));
+        assert!(!expired(&list, 50 * 86400).contains(&2));
+        assert!(!expired(&list, 500 * 86400).contains(&2));
+    }
+
+    #[test]
+    fn one_wrong_clock_expires_at_most_one() {
+        let list: Vec<_> = (1..8)
+            .rev()
+            .map(|id| snapshot(id, Kind::Update, u64::from(id)))
+            .collect();
+        let normal = expired(&list, 8 * 86400);
+        let far = expired(&list, 40_000 * 86400);
+        assert!(far.len() <= normal.len() + 1, "{normal:?} {far:?}");
     }
 }

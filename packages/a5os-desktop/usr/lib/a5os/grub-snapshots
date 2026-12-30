@@ -1,13 +1,25 @@
 #!/bin/sh
-# Offer the snapshots of the system. a5os-snapshot writes their list next to them, so
-# this menu shows the current ones, even after going back to an older menu.
+# Offer the snapshots of the system. a5os-snapshot writes its menus next to them, so
+# this shows the current ones, even after going back to an older menu. It runs twice.
+#   07_a5os-snapshots  shows a plan to go back, or an unfinished one, before anything else
+#   45_a5os-snapshots  lists the snapshots after all other systems, whose numbers in
+#                      GRUB_DEFAULT must not change with the first snapshot
+# Escape leaves a menu. The plan comes back a few times, and a damaged one ends.
 [ "$(findmnt -nro FSTYPE,FSROOT / 2>/dev/null)" = 'btrfs /@' ] && [ -d /.snapshots ] || exit 0
 [ -n "${GRUB_DEVICE_BOOT_UUID-}" ] || exit 0
 if [ "${GRUB_DEVICE_BOOT-}" = "${GRUB_DEVICE-}" ]; then folder=/@snapshots; else folder=/a5os-snapshots; fi
-cat <<GRUB
+case "${0##*/}" in
+    07_*) cat <<GRUB ;;
 search --no-floppy --fs-uuid --set=a5os_snapshots $GRUB_DEVICE_BOOT_UUID
-if [ -n "\$a5os_snapshots" ]; then
-  if [ -s "(\$a5os_snapshots)$folder/menu.cfg" ]; then source "(\$a5os_snapshots)$folder/menu.cfg"; fi
-  if [ -s "(\$a5os_snapshots)$folder/pending.cfg" ]; then source "(\$a5os_snapshots)$folder/pending.cfg"; fi
+if [ -n "\$a5os_snapshots" -a -z "\$a5os_all" ]; then
+  for round in 1 2 3 4 5; do
+    if [ -s "(\$a5os_snapshots)$folder/pending.cfg" ]; then configfile "(\$a5os_snapshots)$folder/pending.cfg"; fi
+  done
 fi
 GRUB
+    *) cat <<GRUB ;;
+if [ -n "\$a5os_snapshots" ]; then
+  if [ -s "(\$a5os_snapshots)$folder/menu.cfg" ]; then source "(\$a5os_snapshots)$folder/menu.cfg"; fi
+fi
+GRUB
+esac

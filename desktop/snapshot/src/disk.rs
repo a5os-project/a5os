@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::null;
 use std::time::{Duration, Instant};
 
-const WORK: &str = "/run/a5os-snapshot";
+pub const WORK: &str = "/run/a5os-snapshot";
 // From linux/ext4.h.
 const EXT4_IOC_CHECKPOINT: libc::c_ulong = 0x4004_662B;
 
@@ -22,7 +22,7 @@ pub struct Disk {
     pub uuid: String,
     /// A separate /boot, which an encrypted computer has.
     pub boot: Option<Boot>,
-    _lock: File,
+    lock: File,
 }
 
 #[derive(Clone)]
@@ -34,6 +34,26 @@ pub struct Boot {
 /// The running system's own disk, or None wherever snapshots make no sense: other
 /// filesystems, other layouts, containers, chroots and image builds.
 pub fn running() -> Result<Option<Disk>> {
+    let Some((device, boot)) = devices()? else {
+        return Ok(None);
+    };
+    let uuid = uuid(&device)?;
+    let boot = match boot {
+        None => None,
+        Some(device) => Some(Boot {
+            uuid: self::uuid(&device)?,
+            path: "/boot".into(),
+        }),
+    };
+    Disk::open(Path::new(&device), uuid, boot).map(Some)
+}
+
+/// The same question without waiting for the disk.
+pub fn present() -> bool {
+    matches!(devices(), Ok(Some(_)))
+}
+
+fn devices() -> Result<Option<(String, Option<String>)>> {
     let same = |a: &str, b: &str| {
         let (Ok(a), Ok(b)) = (fs::metadata(a), fs::metadata(b)) else {
             return false;
@@ -47,18 +67,7 @@ pub fn running() -> Result<Option<Disk>> {
         return Ok(None);
     }
     let mounts = fs::read_to_string("/proc/self/mountinfo").map_err(|e| e.to_string())?;
-    let Some((device, boot)) = layout(&mounts) else {
-        return Ok(None);
-    };
-    let uuid = uuid(&device)?;
-    let boot = match boot {
-        None => None,
-        Some(device) => Some(Boot {
-            uuid: self::uuid(&device)?,
-            path: "/boot".into(),
-        }),
-    };
-    Disk::open(Path::new(&device), uuid, boot).map(Some)
+    Ok(layout(&mounts))
 }
 
 /// The devices of `/` and of a separate /boot, if `/` and /.snapshots are as A5OS
@@ -174,7 +183,7 @@ impl Disk {
             top,
             uuid,
             boot,
-            _lock: lock,
+            lock,
         };
         if !disk.system().is_dir() || !disk.snapshots().is_dir() {
             return Err("The disk does not have the A5OS layout".into());
@@ -183,6 +192,14 @@ impl Disk {
         fs::set_permissions(disk.snapshots(), fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
         Ok(disk)
+    }
+
+    /// Let others use the disk while this waits for something slow.
+    pub fn unlocked<T>(&self, wait: impl FnOnce() -> T) -> Result<T> {
+        self.lock.unlock().map_err(|e| e.to_string())?;
+        let result = wait();
+        self.lock.lock().map_err(|e| e.to_string())?;
+        Ok(result)
     }
 
     /// For the initramfs, which has nothing but the top level mounted.

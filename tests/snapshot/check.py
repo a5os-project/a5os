@@ -19,7 +19,7 @@ PHRASE = 'correct horse'
 LAYOUTS = ('plain', 'encrypted')
 FIRMWARE = [Path(folder) for folder in (os.environ.get('VMBASE', '/usr') + '/share/OVMF', '/usr/share/OVMF')]
 # The menus of the program, as GRUB shows them.
-BACK, TODAY = 'Go back to an earlier system', time.strftime('%Y')
+BACK, TODAY, GO = 'Go back to an earlier system', time.strftime('%Y'), 'Go back to '
 
 
 def firmware(name):
@@ -194,14 +194,14 @@ class Checks:
         (self.work / f'{self.layout}.done').touch()
         return disk
 
-    def guest(self, disk=None):
+    def guest(self, disk=None, options=()):
         if disk is None:
             self.count += 1
             disk = self.work / f'{self.layout}-{self.count}.qcow2'
             overlay(self.base(), disk)
             (self.work / f'{disk.stem}.fd').unlink(missing_ok=True)
         self.disk = disk
-        return Guest(self.work, disk)
+        return Guest(self.work, disk, options=options)
 
     def start(self, guest, *titles):
         return guest.boot(*titles, phrase=self.phrase)
@@ -214,6 +214,7 @@ def overlay(base, path):
 
 INSTALL = 'DEBIAN_FRONTEND=noninteractive apt-get install -y'
 LIST = "a5os-snapshot list | grep -E '^ +[0-9]+ ' || true"
+PENDING = 'ls /.snapshots/{pending.cfg,restoring} /boot/a5os-snapshots/pending.cfg 2>/dev/null'
 
 
 def numbers(text):
@@ -255,8 +256,8 @@ for name in dev proc run sys; do mount --rbind --make-rslave /$name /mnt/new/$na
         c.check('an installation in a chroot takes none', numbers(g.sh(LIST))[0] == first + 2 and 'A5OS' not in out and
                 g.sh('ls /mnt/new/.snapshots') == '' and 'btrfs /@' in g.sh('chroot /mnt/new findmnt -nro FSTYPE,FSROOT /'),
                 g.sh('chroot /mnt/new findmnt -nro FSTYPE,FSROOT /; ls /mnt/new/.snapshots'))
-        c.check('its boot menu can show snapshots', 'pending.cfg' in g.sh(
-            'chroot /mnt/new env GRUB_DEVICE=a GRUB_DEVICE_BOOT=a GRUB_DEVICE_BOOT_UUID=1 /etc/grub.d/25_a5os-snapshots'))
+        c.check('its boot menu can show snapshots', 'menu.cfg' in g.sh(
+            'chroot /mnt/new env GRUB_DEVICE=a GRUB_DEVICE_BOOT=a GRUB_DEVICE_BOOT_UUID=1 /etc/grub.d/45_a5os-snapshots'))
         g.sh('umount -R /mnt/new; rm /home/disk')
         # A program that is gone must not stop APT. Nor may a failing one.
         g.sh('mv /usr/bin/a5os-snapshot /root/; apt-get remove -y four; mv /root/a5os-snapshot /usr/bin/')
@@ -308,12 +309,16 @@ def space(c):
             'cat /.snapshots/menu.cfg /boot/a5os-snapshots/menu.cfg 2>/dev/null', check=False), out)
         g.sh('rm /home/filler* /home/small*; sync; a5os-snapshot create x; sed -i s/made/update/ /.snapshots/6/info')
         c.check('a number is never used again', numbers(g.sh(LIST)) == [6, 1], g.sh(LIST))
-        g.sh('sed -i "s/^time=.*/time=1/" /.snapshots/*/info; a5os-snapshot prune')
-        c.check('age spares the newest and a person’s own', numbers(g.sh(LIST)) == [6, 1], g.sh(LIST))
-        g.sh('a5os-snapshot create later; a5os-snapshot prune')
-        c.check('age takes the rest', numbers(g.sh(LIST)) == [7, 1], g.sh(LIST))
+        g.sh(f'{INSTALL} --reinstall one; {INSTALL} --reinstall two')
+        g.sh('sed -i "s/^time=.*/time=1/" /.snapshots/*/info; a5os-snapshot prune; a5os-snapshot prune')
+        c.check('age waits for a clock that is right', numbers(g.sh(LIST)) == [8, 7, 6, 1], g.sh(LIST))
+        g.sh('mkdir -p /run/systemd/timesync; touch /run/systemd/timesync/synchronized; a5os-snapshot prune')
+        first = numbers(g.sh(LIST))
+        g.sh('a5os-snapshot prune; a5os-snapshot prune; a5os-snapshot prune')
+        c.check('it takes one at a time, but not the newest or a person’s own', first == [8, 7, 1] and
+                numbers(g.sh(LIST)) == [8, 1], f'{first} {g.sh(LIST)}')
         g.sh('a5os-snapshot delete 1 --yes')
-        c.check('deleting works', numbers(g.sh(LIST)) == [7] and g.sh('ls -d /.snapshots/1', check=False).startswith('ls:'))
+        c.check('deleting works', numbers(g.sh(LIST)) == [8] and g.sh('ls -d /.snapshots/1', check=False).startswith('ls:'))
         g.off()
 
 
@@ -350,7 +355,7 @@ def back(c):
         # The update masked the text login, so there is no way in. The menu still works.
         g.choose(BACK, 120)
         g.choose(TODAY)
-        g.choose('Your files, logs and Flatpak apps stay')
+        g.choose(GO)
         c.start(g)
         c.check('the old system starts with its kernel', g.sh('uname -r') == old and g.sh('cat /usr/share/desk/version') == '1', g.sh('cat /proc/cmdline'))
         c.check('its modules load', g.sh('modprobe zram && modinfo -n dummy').startswith(f'/lib/modules/{old}'))
@@ -387,7 +392,7 @@ def back(c):
         g.choose(BACK, 60)
         # The newest entry is what `restore` left: the good system.
         g.choose('left for the system')
-        g.choose('Your files, logs and Flatpak apps stay')
+        g.choose(GO)
         c.start(g)
         c.check('undo and redo work', g.sh('uname -r') == old and accounts(g) == today and numbers(g.sh(LIST)) == [left + 2, left + 1, left, 1], g.sh(LIST))
         c.check('and leave no extra subvolumes', g.sh("btrfs subvolume list / | grep -c '@snapshots/.*/root$'") == str(len(numbers(g.sh(LIST)))),
@@ -404,7 +409,8 @@ def passed_over(c):
         out = g.sh('echo n >/tmp/n; a5os-snapshot restore 1 </tmp/n')
         c.check('a no changes nothing', 'Nothing was changed' in out and g.sh(pending, check=False) == '', out)
         g.send('a5os-snapshot restore 1 --yes\r')
-        c.start(g, 'A5OS GNU/Linux')
+        g.choose('Cancel, and start the present system', 90)
+        c.start(g)
         c.check('the present system starts', g.sh('cat /usr/share/two/version') == '2')
         c.check('the plan is dropped', not g.sh('ls /.snapshots/pending.cfg /boot/a5os-snapshots/pending.cfg 2>/dev/null', check=False) and
                 numbers(g.sh(LIST)) == [1], g.sh('systemctl status a5os-snapshot --no-pager | tail -3', check=False))
@@ -413,7 +419,7 @@ def passed_over(c):
         g.send('systemctl reboot\r')
         g.choose(BACK, 120)
         g.choose(TODAY)
-        g.choose('Your files, logs and Flatpak apps stay')
+        g.choose(GO)
         c.start(g)
         c.check('a damaged snapshot changes nothing', g.sh('cat /usr/share/two/version') == '2', g.sh('a5os-snapshot list'))
         g.off()
@@ -427,7 +433,7 @@ def interrupted_update(c):
         g.sh('until [ -e /run/slow ]; do sleep .2; done; sync', 60)
         g.kill()
     with c.guest(c.disk) as g:
-        c.start(g, BACK, TODAY, 'Your files, logs and Flatpak apps stay')
+        c.start(g, BACK, TODAY, GO)
         c.check('dpkg is clean in the restored system', g.sh('dpkg --audit; ls /var/lib/dpkg/updates; dpkg-query -W slow', check=False).endswith('slow'))
         looked = g.sh('systemctl show a5os-updates-resume -p ConditionResult -p ConditionTimestampMonotonic')
         c.check('the resume service looks and has nothing to do', 'ConditionResult=no' in looked and
@@ -465,7 +471,7 @@ def power(c):
         subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'qcow2', '-b', ready, disk], check=True)
         shutil.copyfile(c.work / f'{ready.stem}.fd', c.work / f'{disk.stem}.fd')
         with c.guest(disk) as g:
-            for title in (BACK, TODAY, 'Your files, logs and Flatpak apps stay'):
+            for title in (BACK, TODAY, GO):
                 g.choose(title)
             if c.phrase:
                 g.expect('(?i)passphrase for|enter passphrase', 60)
@@ -520,7 +526,7 @@ def ext4(c):
         out = g.sh(f'{INSTALL} one=2; unattended-upgrade -v; pkgcli -y update desk; apt-get remove -y four', 200)
         c.check('APT works and says nothing', g.sh('findmnt -no FSTYPE /') == 'ext4' and
                 g.sh('cat /usr/share/{one,two,desk}/version') == '2\n2\n2' and not re.search('A5OS|snapshot', out, re.I), re.findall('.*napshot.*', out))
-        c.check('there is no folder and no menu', g.sh('ls -d /.snapshots /boot/a5os-snapshots 2>/dev/null; /etc/grub.d/25_a5os-snapshots', check=False) == '')
+        c.check('there is no folder and no menu', g.sh('ls -d /.snapshots /boot/a5os-snapshots 2>/dev/null; /etc/grub.d/45_a5os-snapshots', check=False) == '')
         c.check('services stay quiet', g.sh('a5os-snapshot prune; a5os-snapshot settle') == '' and
                 g.sh('systemctl --failed --no-legend --plain') == '')
         c.check('a person gets the reason', 'need an A5OS installation on Btrfs' in g.sh('a5os-snapshot list', check=False))
@@ -533,11 +539,258 @@ def ext4(c):
         g.off()
 
 
+def go_back(c, g, *titles):
+    """From a running guest through the boot menu. Returns with a shell."""
+    g.send('sync; systemctl reboot\r')
+    for title in titles or (BACK, TODAY, GO):
+        g.choose(title, 90)
+    return c.start(g)
+
+
+def leftovers(c):
+    """What the exchange cannot take along, and how long the replaced system stays."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh('mkdir -p /srv/work /srv/backup /srv/data; echo old >/srv/data/file; btrfs -q subvolume create /srv/backup/live; echo 1 >/srv/backup/live/file')
+        g.sh(f'{INSTALL} two=2')
+        g.sh('echo mine >/srv/work/file; btrfs -q subvolume snapshot -r /srv/backup/live /srv/backup/monday; mv /srv/data /srv/data.old; '
+             'btrfs -q subvolume create /srv/data; echo new >/srv/data/file; cp /bin/bash /usr/local/bin/newshell; '
+             'useradd -m -s /usr/local/bin/newshell fiona; echo fiona:secret-1 | chpasswd')
+        go_back(c, g)
+        c.check('a read-only subvolume does not stop it', g.sh('cat /usr/share/two/version') == '1' and
+                g.sh(PENDING, check=False) == '', g.sh(PENDING, check=False))
+        c.check('it moves along and stays read-only', g.sh('cat /srv/backup/monday/file /srv/backup/live/file; btrfs property get -ts /srv/backup/monday ro',
+                                                            check=False).split() == ['1', '1', 'ro=true'], g.sh('ls -l /srv/backup'))
+        listed = g.sh('a5os-snapshot list')
+        c.check('a folder that became a subvolume goes back, and its newer content is named', g.sh('cat /srv/data/file') == 'old' and
+                g.sh('cat /.snapshots/2/root/srv/data/file') == 'new' and '/srv/data' in listed, listed)
+        c.check('a shell that does not exist yet stops nobody', g.sh('su - fiona -c id', check=False).startswith('uid='), g.sh('getent passwd fiona'))
+        # Undo it, and return again. What stayed in the replaced system has to be there.
+        g.send('a5os-snapshot restore 2 --yes\r')
+        c.start(g)
+        c.check('undoing brings that folder back too', g.sh('cat /srv/data/file /srv/work/file /srv/backup/monday/file', check=False).split() == ['new', 'mine', '1'],
+                g.sh('ls -la /srv/data; a5os-snapshot list'))
+        c.check('and the shell', g.sh('getent passwd fiona').endswith('newshell'), g.sh('getent passwd fiona'))
+        g.send('a5os-snapshot restore 1 --yes\r')
+        c.start(g)
+        for name in ('one', 'three', 'four'):
+            g.sh(f'{INSTALL} {name}=2')
+        c.check('the replaced system stays after three installations', 2 in numbers(g.sh(LIST)) and
+                g.sh('cat /.snapshots/2/root/srv/work/file', check=False) == 'mine', g.sh(LIST))
+        free = "$(( $(stat -f -c '%a*%S' /) / 1048576 ))"
+        g.sh(f'fallocate -l $(( {free} - 2300 ))M /home/filler; sync; a5os-snapshot prune')
+        listed = g.sh('a5os-snapshot list', 120)
+        c.check('and when the disk is nearly full, with its size', 2 in numbers(g.sh(LIST)) and re.search(r'2 .*GB|Snapshot 2 .*[GM]B', listed), listed)
+        g.sh('rm /home/filler; sync')
+        g.sh('a5os-snapshot delete 2 --yes', check=False)
+        out = g.sh(f'{INSTALL} two=2')
+        c.check('a person can delete it, also with a subvolume inside', 2 not in numbers(g.sh(LIST)) and
+                g.sh('ls -d /.snapshots/2', check=False).startswith('ls:') and 'A5OS took snapshot' in out, re.findall('A5OS.*', out))
+        g.off()
+
+
+def plans(c):
+    """A plan to go back that was refused or passed over must not happen later."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh(f'{INSTALL} two=2')
+        g.sh('systemd-run --quiet --unit=block systemd-inhibit --what=shutdown --mode=block sleep 900; sleep 1')
+        out = g.sh('a5os-snapshot restore 1 --yes; echo "exit $?"')
+        c.check('a refused restart leaves no plan', 'exit 1' in out and g.sh(PENDING, check=False) == '', out)
+        g.sh('systemctl stop block; systemd-run --quiet --unit=slow --setenv=DEBIAN_FRONTEND=noninteractive apt-get install -y slow; '
+             'until [ -e /run/slow ]; do sleep .2; done', 60)
+        # The restart itself would work. A stand-in shows whether it was asked for.
+        g.sh("mkdir -p /run/fake; printf '#!/bin/sh\\necho asked >>/run/asked\\n' >/run/fake/systemctl; chmod 755 /run/fake/systemctl")
+        out = g.sh('PATH=/run/fake:$PATH a5os-snapshot restore 1 --yes; echo "exit $?"')
+        c.check('there is no plan while APT works', 'exit 1' in out and g.sh(PENDING, check=False) == '' and
+                g.sh('ls /run/asked', check=False).startswith('ls:'), out)
+        g.sh('systemctl kill --signal=KILL slow; systemctl stop slow; dpkg --purge --force-all slow; dpkg --audit', 60, check=False)
+        g.sh('rm -f /.snapshots/pending.cfg /boot/a5os-snapshots/pending.cfg')
+        out = g.sh('PATH=/run/fake:$PATH a5os-snapshot restore 1 --yes; ls /run/asked')
+        c.check('a plan exists until the restart', g.sh(PENDING, check=False) != '', out)
+        out = g.sh('a5os-snapshot delete 1 --yes; echo "exit $?"')
+        c.check('it goes with its snapshot', g.sh(PENDING, check=False) == '', out)
+        g.send('sync; systemctl reboot\r')
+        c.start(g)
+        c.check('and the computer starts as usual', g.sh('cat /usr/share/two/version') == '2', g.sh('cat /proc/cmdline'))
+        g.off()
+
+
+def limits(c):
+    """The hook of APT has one time limit, and one failure does not stop later runs."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh(f'{INSTALL} two=2')
+        g.sh('systemd-run --quiet --unit=hold flock /run/a5os-snapshot/lock sleep 900; sleep 1')
+        g.send(f'time {INSTALL} one=2; echo do""ne\r')
+        began = time.monotonic()
+        try:
+            text = g.expect(r'(?s).*done\r', 55)[0]
+            took = time.monotonic() - began
+        except RuntimeError as error:
+            text, took = str(error), 99
+            g.sh('systemctl stop hold; sleep 5', 60)
+        c.check('a busy disk delays APT by at most 30 seconds', took < 45 and text.count('A5OS could not') == 1 and
+                g.sh('cat /usr/share/one/version') == '2', f'{took:.0f} s {re.findall("A5OS.*", text)}')
+        g.sh('systemctl stop hold; sleep 1', check=False)
+        # A file that cannot be removed, and too little space.
+        free = "$(( $(stat -f -c '%a*%S' /) / 1048576 ))"
+        g.sh(f'{INSTALL} three=2; chattr +i /.snapshots/1/info; fallocate -l $(( {free} - 2900 ))M /home/filler; sync')
+        out = g.sh(f'timeout 50 {INSTALL} four=2; echo "exit $?"', 80)
+        c.check('a snapshot that cannot be deleted does not stop APT', out.endswith('exit 0'), out[-300:])
+        g.sh('chattr -i /.snapshots/1/info; rm /home/filler; sync')
+        out = g.sh('timeout 60 a5os-snapshot prune; echo "exit $?"', 70)
+        c.check('nor the daily check', out.endswith('exit 0'), out)
+        g.off()
+
+
+SECOND = """cat >/etc/grub.d/40_custom <<'END'
+#!/bin/sh
+exec tail -n +3 $0
+menuentry 'Second system' {
+  search --no-floppy --fs-uuid --set=root BOOT
+  linux PATH/vmlinuz-KERNEL ARGUMENTS second=1
+  initrd PATH/initrd.img-KERNEL
+}
+END
+kernel=$(uname -r); line=$(grep -m1 vmlinuz-$kernel /boot/grub/grub.cfg)
+path=$(sed -E 's,.*linux[[:space:]]+(.*)/vmlinuz.*,\1,' <<<"$line"); arguments=$(sed -E 's,.*vmlinuz-[^ ]+ ,,' <<<"$line")
+boot=$(findmnt -no UUID -T /boot)
+sed -i "s,PATH,$path,g; s,KERNEL,$kernel,g; s|ARGUMENTS|$arguments|; s,BOOT,$boot," /etc/grub.d/40_custom
+chmod -x /etc/grub.d/30_uefi-firmware; echo GRUB_DEFAULT=2 >/etc/default/grub.d/98-test.cfg; update-grub 2>&1"""
+
+
+def menus(c):
+    """Numbered defaults, another choice in the middle of the work, and a clean screen."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh(SECOND)
+        g.sh(f'{INSTALL} two=2; sync')
+        g.send('systemctl reboot\r')
+        c.start(g)
+        c.check('a system chosen by number still starts', 'second=1' in g.sh('cat /proc/cmdline'), g.sh('cat /proc/cmdline'))
+        g.sh('rm /etc/default/grub.d/98-test.cfg; update-grub 2>&1')
+        g.off()
+    with c.guest() as g:
+        c.start(g)
+        old = g.sh('uname -r')
+        g.sh(f'{INSTALL} linux-image-rt-amd64 linux-image-amd64- linux-image-{old}-', 300)
+        what = g.sh("cat /.snapshots/menu.cfg /boot/a5os-snapshots/menu.cfg 2>/dev/null | sed -n 's/.*a5os.snapshot=\\(1:[^ ]*\\).*/\\1/p' | head -1")
+        # Which syncfs follows the exchange? The second run also drops what the first one
+        # began, as the third will. End that one after the exchange, and cut the power.
+        g.sh('cp /usr/bin/a5os-snapshot /run/program')
+        stop = 'strace -o /run/trace -e trace=renameat2,syncfs -e inject={}:signal=KILL:when={} /run/program apply ' + what
+        for _ in range(2):
+            g.sh(stop.format('renameat2', 1) + '; true')
+        g.sh(stop.format('syncfs', int(g.sh('grep -c syncfs /run/trace')) + 1) + '; sync')
+        c.check('the exchange happened and the rest did not', g.sh('ls /.snapshots/restoring') and g.sh(PENDING, check=False) != '', g.sh('tail -4 /run/trace'))
+        time.sleep(1)
+        g.kill()
+    with c.guest(c.disk) as g:
+        # A person presses keys, as people do, and looks for the usual entry.
+        try:
+            g.choose('A5OS GNU/Linux', 60)
+            usual = True
+        except RuntimeError:
+            usual = False
+        try:
+            if usual:
+                c.start(g)
+            else:
+                g.send('\x1b')
+                g.choose('Finish', 60)
+                c.start(g)
+            state = g.sh('uname -r; systemctl is-system-running; findmnt -no TARGET /boot/efi', check=False).split()
+        except RuntimeError as error:
+            state = [str(error)[-200:]]
+        c.check('another choice in between does no harm', state == [old, 'running', '/boot/efi'], state)
+        g.kill()
+    with c.guest() as g:
+        c.start(g)
+        g.sh(f'{INSTALL} two=2')
+        g.send('sync; systemctl reboot\r')
+        g.choose(BACK, 90)
+        g.choose(TODAY)
+        g.choose(GO)
+        began, screen = time.monotonic(), ''
+        while time.monotonic() - began < 40 and not re.search('Going back to the system|(?i:passphrase for)', g.seen):
+            g.read(.5)
+        took, screen = time.monotonic() - began, g.seen
+        c.check('the entry shows no error', 'error' not in screen, f'{took:.0f} s {re.findall("error.*", screen)}')
+        g.kill()
+
+
+def images(c):
+    """A computer that got this through an update still has startup images without it."""
+    with c.guest() as g:
+        c.start(g)
+        old = g.sh('uname -r')
+        g.sh(f'dracut --quiet --force --no-hostonly --omit a5os-snapshot /boot/initrd.img-{old} {old}', 200)
+        g.sh('apt-get update; rm -f /.snapshots/images')
+        out = g.sh(f'{INSTALL} two=2')
+        offered = g.sh('cat /.snapshots/menu.cfg /boot/a5os-snapshots/menu.cfg 2>/dev/null', check=False)
+        c.check('no snapshot is offered that cannot be used', 'a5os.snapshot=' not in offered and
+                'update-initramfs' in out, re.findall('A5OS.*', out))
+        # Someone asks for it all the same, with an entry from before.
+        g.sh(SECOND.replace('second=1', "a5os.snapshot=1:$(findmnt -no UUID /)").replace("<<'END'", '<<END').replace('$0', '\\$0'))
+        g.send('sync; systemctl reboot\r')
+        c.start(g)
+        told = g.sh('cat /proc/cmdline; a5os-snapshot list; cat /var/lib/a5os/snapshot-failed', check=False)
+        c.check('a wish that nothing could fulfil is not passed over in silence', 'a5os.snapshot=1' in told and
+                told.count('cannot go back') >= 1 and 'No such file' not in told, told)
+        g.sh('rm /etc/default/grub.d/98-test.cfg; for kernel in $(a5os-snapshot images); do update-initramfs -u -k $kernel; done', 200, check=False)
+        c.check('one rebuild is enough', g.sh('a5os-snapshot images', check=False) == '' and
+                'A5OS took snapshot' in g.sh(f'{INSTALL} one=2'))
+        g.off()
+
+
+def clocks(c):
+    """The firmware clock is years behind, as with an empty battery."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh(f'{INSTALL} two=2')
+        g.off()
+    with c.guest(c.disk, options=('-rtc', 'base=2020-02-01T00:00:00')) as g:
+        c.start(g, BACK, TODAY, GO)
+        updates = "python3 -Ic \"import runpy; u = runpy.run_path('/usr/share/a5os/updates.py'); print(bool(u['went_back']()))\""
+        c.check('the pause holds with a clock from the past', g.sh(updates) == 'True', g.sh('date; stat -c %y /var/lib/a5os/went-back'))
+        g.sh('date -s "2026-12-31 12:00"')
+        c.check('and once the clock is right', g.sh(updates) == 'True', g.sh('date'))
+        g.sh('mkdir -p /run/systemd/timesync; touch /run/systemd/timesync/synchronized; a5os-snapshot prune; rm /run/systemd/timesync/synchronized')
+        c.check('the replaced system then gets its real date', '31 December 2026' in g.sh('a5os-snapshot list | grep left'), g.sh('a5os-snapshot list'))
+        c.check('the status names the pause', 'paused' in g.sh('/usr/share/a5os/updates.py status', check=False),
+                g.sh('/usr/share/a5os/updates.py status', check=False))
+        g.sh(f'{INSTALL} one=2; {INSTALL} three=2')
+        before = numbers(g.sh(LIST))
+        # The worst case: someone even vouches for it.
+        g.sh('mkdir -p /run/systemd/timesync; touch /run/systemd/timesync/synchronized; date -s "2090-01-01 12:00"; a5os-snapshot prune')
+        after = numbers(g.sh(LIST))
+        c.check('one jump of the clock deletes no more than one snapshot', len(before) - len(after) <= 1 and 2 in after, f'{before} {after}')
+        g.off()
+
+
+def kexec(c):
+    """A restart without the firmware repeats the kernel command line."""
+    with c.guest() as g:
+        c.start(g)
+        g.sh(f'{INSTALL} two=2')
+        go_back(c, g)
+        g.sh('echo later >/srv/later; sync')
+        kernel = g.sh('uname -r')
+        out = g.sh(f'kexec -s -l /usr/lib/modules/{kernel}/vmlinuz --initrd=/boot/initrd.img-{kernel} --reuse-cmdline && echo loaded', check=False)
+        c.check('the kernel can be loaded', out.endswith('loaded'), out)
+        g.send('sync; systemctl kexec\r')
+        c.start(g)
+        c.check('it does not go back a second time', g.sh('cat /srv/later', check=False) == 'later' and numbers(g.sh(LIST)) == [2, 1], g.sh(LIST))
+        c.check('and nobody is told that something failed', 'did not' not in g.sh('a5os-snapshot list'))
+        g.off()
+
+
 def prepare(c):
     c.check('the disk is ready', c.base().exists())
 
 
-CHECKS = {f.__name__: f for f in (prepare, ext4, transactions, space, back, passed_over, interrupted_update, loops, power)}
+CHECKS = {f.__name__: f for f in (prepare, ext4, transactions, space, leftovers, plans, limits, menus, images, clocks, kexec, back, passed_over, interrupted_update, loops, power)}
 
 
 def main():

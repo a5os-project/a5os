@@ -6,8 +6,14 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Read;
 use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-const RUN: &str = "/run/a5os-snapshot/apt";
+const RUN: &str = "/run/a5os-snapshot-apt";
+/// For everything that happens before APT may go on.
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// What APT tells its hooks, in version 3 of that format.
 #[derive(Debug, Default, PartialEq)]
@@ -62,42 +68,75 @@ pub fn before() {
     if plan.off || plan.packages.is_empty() {
         return;
     }
-    match snapshot(&plan) {
+    // Without the desktop package there is no boot menu entry and nobody cleans up. The
+    // configuration file of this hook stays when that package is removed.
+    if !tools() || !desktop() || !disk::present() {
+        return;
+    }
+    // Also remember a failed attempt, so that its message appears once.
+    let run = this_run().unwrap_or_default();
+    if !run.is_empty() && fs::read_to_string(RUN).is_ok_and(|last| last == run) {
+        return;
+    }
+    let _ = fs::write(RUN, run);
+    if let Err(error) = limited(&plan) {
+        refused(&error);
+    }
+}
+
+/// Another process does the work, because a call into a busy disk cannot be ended. APT
+/// only waits for this one. Without its parent the other one must not finish later, or
+/// the snapshot would show a system that is half updated.
+fn limited(plan: &Plan) -> Result<()> {
+    let mut work = Command::new("/proc/self/exe");
+    work.args(["take", &plan.text(), &plan.needed().to_string()])
+        .stdin(Stdio::null())
+        .process_group(0);
+    let mut child = work.spawn().map_err(|e| e.to_string())?;
+    let end = Instant::now() + LIMIT;
+    while Instant::now() < end {
+        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if let Ok(group) = i32::try_from(child.id()) {
+        // SAFETY: a system call without memory arguments. The group is the child's own.
+        unsafe { libc::kill(-group, libc::SIGKILL) };
+    }
+    Err("The disk is too busy".into())
+}
+
+// Not on standard error, which the hook discards. See 65a5os-snapshot.
+fn refused(error: &str) {
+    println!("A5OS could not take a snapshot first. {error}. The change continues.");
+}
+
+pub fn take(text: &str, needed: &str) {
+    match snapshot(text, needed.parse().unwrap_or_default()) {
         Ok(None) => {}
         Ok(Some(id)) => println!(
             "A5OS took snapshot {id} of the system. To undo this change: sudo a5os-snapshot restore {id}"
         ),
-        // Not on standard error, which the hook discards. See 65a5os-snapshot.
-        Err(error) => {
-            println!("A5OS could not take a snapshot first. {error}. The change continues.")
-        }
+        Err(error) => refused(&error),
     }
 }
 
-fn snapshot(plan: &Plan) -> Result<Option<u32>> {
-    if !tools() {
-        return Ok(None);
-    }
+fn snapshot(text: &str, needed: u64) -> Result<Option<u32>> {
     let Some(disk) = disk::running()? else {
         return Ok(None);
     };
-    // Also remember a failed attempt, so that its message appears once.
-    let run = this_run().unwrap_or_default();
-    if !run.is_empty() && fs::read_to_string(RUN).is_ok_and(|last| last == run) {
-        return Ok(None);
-    }
-    fs::write(RUN, run).map_err(|e| e.to_string())?;
     if interrupted()? {
         // The snapshot from before the interrupted run is the one worth keeping.
         return Err("An earlier installation is unfinished".into());
     }
-    disk.create(
-        Kind::Update,
-        &plan.text(),
-        plan.needed(),
-        &running_kernel()?,
-    )
-    .map(Some)
+    disk.create(Kind::Update, text, needed, &running_kernel()?)
+        .map(Some)
+}
+
+/// Whether a5os-desktop is installed.
+pub fn desktop() -> bool {
+    Path::new("/usr/lib/a5os/grub-snapshots").exists()
 }
 
 /// APT calls dpkg, and this hook, as often as it needs to. The process above the
