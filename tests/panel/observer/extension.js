@@ -526,6 +526,12 @@ export default class TestObserver extends Extension {
             dateMenu.menu === calendar && quickSettings.menu === controls &&
             !quickSettings.has_style_class_name('a5os-status') && extra.mapped,
             'Native menus, styling or extra indicator not restored');
+        // Reparenting is synchronous, but the next layout moves the clock.
+        // A click at its old position can open Quick Settings instead.
+        const center = layoutManager.primaryMonitor.x + panel.width / 2;
+        await until(() => dateMenu.has_allocation() &&
+            Math.abs(dateMenu.get_transformed_position()[0] + dateMenu.width / 2 - center) <= 1,
+            'Native clock did not return to the center of the panel');
         await menu(dateMenu);
         await menu(quickSettings);
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), 480, 340);
