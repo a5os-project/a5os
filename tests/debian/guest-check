@@ -41,7 +41,25 @@ PY
 # Start what greetd starts after a password. It ends the greeter first and
 # gives its virtual terminal to the session.
 systemctl stop greetd
+# Match the greeter's sleep counters at sign-in (display-manager/src/sleeps.rs).
+# Without them the session locks before we can check the desktop extensions.
+sleeps=$(/usr/bin/python3 -I - <<'PY'
+from pathlib import Path
+import time
+
+def counter(name):
+    try:
+        return int((Path('/sys/power/suspend_stats') / name).read_text())
+    except OSError:
+        return 0
+
+start = time.monotonic_ns()
+asleep = time.clock_gettime_ns(time.CLOCK_BOOTTIME) - start
+print(counter('success'), counter('fail'), asleep // 1_000_000, sep=':')
+PY
+)
 systemd-run --quiet --unit=a5os-test-login --uid=mira --working-directory=/home/mira \
+    -E "A5OS_SLEEPS=$sleeps" \
     -p PAMName=a5os-greetd -p TTYPath=/dev/tty7 -p StandardInput=tty -p UtmpMode=user -p TTYReset=yes \
     -E XDG_SEAT=seat0 -E XDG_VTNR=7 -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=wayland \
     -E XDG_CURRENT_DESKTOP=A5OS:GNOME -E XDG_SESSION_DESKTOP=a5os -E DESKTOP_SESSION=a5os \
@@ -68,7 +86,7 @@ check 'overview at sign-in' "$overview" "$(user busctl --user get-property org.g
 if [[ $state == desktop ]]; then
     check 'launcher path' '/usr/share/a5os:*' "$(sed -n 's/^XDG_DATA_DIRS=//p' <<<"$environment")"
     active=$(user gnome-extensions list --active | sort | tr '\n' ' ')
-    for id in calendar controls dock overview panel power shortcuts switcher system terminal tiling tray; do
+    for id in backdrop calendar controls dock overview panel power shortcuts switcher system terminal tiling tray; do
         check "component $id" "*$id@a5os *" "$active"
     done
     check 'Lumen' '*lumen@local *' "$active"
