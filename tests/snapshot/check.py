@@ -245,7 +245,7 @@ def transactions(c):
         c.check('at most three on one day besides its first', len(numbers(g.sh(LIST))) == 4 and numbers(g.sh(LIST))[-1] == 1, g.sh(LIST))
         g.sh('echo "A5OS::Snapshots \\"false\\";" >/etc/apt/apt.conf.d/99local; apt-get install -y four; rm /etc/apt/apt.conf.d/99local')
         c.check('an administrator can turn them off', numbers(g.sh(LIST))[0] == first + 2)
-        g.sh('mkdir /run/other; mount --rbind / /run/other; chroot /run/other apt-get install -y --reinstall one; umount -l /run/other')
+        g.sh('mkdir /run/other; unshare --mount sh -c "mount --rbind / /run/other && chroot /run/other apt-get install -y --reinstall one"')
         c.check('a chroot takes none', numbers(g.sh(LIST))[0] == first + 2, g.sh(LIST))
         # A program that is gone must not stop APT. Nor may a failing one.
         g.sh('mv /usr/bin/a5os-snapshot /root/; apt-get remove -y four; mv /root/a5os-snapshot /usr/bin/')
@@ -401,7 +401,7 @@ def interrupted_update(c):
     """The power goes while dpkg works. The resume service and going back must not meet."""
     with c.guest() as g:
         c.start(g)
-        g.send(f'{INSTALL} slow >/dev/null 2>&1 & sleep 1\r')
+        g.sh('systemd-run --quiet --setenv=DEBIAN_FRONTEND=noninteractive apt-get install -y slow')
         g.sh('until [ -e /run/slow ]; do sleep .2; done; sync', 60)
         g.kill()
     with c.guest(c.disk) as g:
@@ -454,11 +454,15 @@ def power(c):
                   iops=0, iops_rd=0, iops_wr=40)
             began = time.monotonic()
             if length is None:
-                g.expect('Finished.*snapshot', 300)
-                length = time.monotonic() - began
+                # The console is quiet. The journal knows when it ended.
+                g.boot(timeout=300)
+                times = g.sh('journalctl -b -u a5os-snapshot-restore.service -o short-monotonic --no-pager').splitlines()
+                first, last = (float(re.search(r'\[ *([0-9.]+)\]', next(line for line in lines if word in line))[1])
+                               for word, lines in (('Going back', times), ('Finished', times)))
+                length = last - first
                 print(f'     {c.layout}: going back takes {length:.1f} s on this slow disk', flush=True)
                 continue
-            time.sleep(length * (step - .5) / steps)
+            time.sleep(max(0, began + length * (step - .5) / steps - time.monotonic()))
             g.kill()
         with c.guest(disk) as g:
             # Nobody touches the menu now.
