@@ -1,5 +1,6 @@
 """Exercise the packaged screenshot picker with private Mutter input."""
 from pathlib import Path
+import json
 import os
 import struct
 import subprocess
@@ -94,7 +95,6 @@ def click():
 
 
 def measure_drags():
-    import json
     from statistics import median, quantiles
 
     def receive(name):
@@ -149,14 +149,16 @@ try:
     button(False)
     original = output(1, (320, 180))
     pump(.6)
-    # Hover the top-right GNOME banner to reveal Open and Edit, then choose Edit.
-    move(535, -300)
+    # Hover the real GNOME banner to reveal Open and Edit, then choose Edit.
+    x, y = json.loads((Path.home() / 'banner').read_text())
+    move(x - 560, y - 380)
     pump(1.1)
-    move(80, 80)
+    edit_x, edit_y = json.loads((Path.home() / 'edit').read_text())
+    move(edit_x - x, edit_y - y)
     click()
     pump(1.6)
     keys.tap(ord('x'))
-    move(-605, 180)
+    move(570 - edit_x, 340 - edit_y)
     button(True)
     move(130, 75)
     button(False)

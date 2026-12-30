@@ -40,6 +40,9 @@ if [[ -n ${A5OS_CAPTURE_DRAG_TEST:-} ]]; then
   # The observer only runs in this temporary copy of the packaged extension.
   sed -i '/session.pid = Number(session.child.get_identifier());/r tests/screen-capture-frames.js' \
     "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
+else
+  sed -i '/source.addNotification(notice);/r tests/screen-capture-banner.js' \
+    "$share/gnome-shell/extensions/screen-capture@a5os/extension.js"
 fi
 if ! env -i MONITOR="$monitor" A5OS_CAPTURE_DRAG_TEST="${A5OS_CAPTURE_DRAG_TEST:-}" \
   GI_TYPELIB_PATH="$lib/girepository-1.0" LD_LIBRARY_PATH="$lib" \
@@ -57,8 +60,12 @@ gnome-shell --mode=a5os --headless --no-x11 --virtual-monitor "$MONITOR" \
 shellpid=$!
 trap 'kill "$shellpid" 2>/dev/null || true; wait "$shellpid" || true' EXIT
 gdbus wait --session --timeout 12 org.gnome.Shell
-sleep 2
-gnome-extensions list --active | grep -Fx screen-capture@a5os
+for attempt in {1..40}; do
+  if gnome-extensions list --active | grep -Fx screen-capture@a5os; then break; fi
+  if (( attempt == 40 )); then gnome-extensions info screen-capture@a5os; exit 1; fi
+  sleep .25
+done
+sleep 1
 /usr/bin/python3 tests/screen-capture.py "$shellpid"
 SESSION
 then
