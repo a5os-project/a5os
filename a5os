@@ -93,7 +93,7 @@ verify() {
   /usr/bin/a5snap --version
   changed=$(dpkg --verify a5os-apps) || die 'Cannot verify desktop applications'
   [[ -z $changed ]] || die "Application files changed: $changed"
-  for name in calculator disks editor monitor player preview settings; do
+  for name in calculator disks editor monitor player preview settings software; do
     [[ -x /usr/bin/a5os-$name ]] || die "Missing a5os-$name"
   done
   /usr/bin/a5top --version

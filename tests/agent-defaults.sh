@@ -88,6 +88,7 @@ for initial in (1, 2000000):
     for key, floor in limits['FLOORS'].items():
         assert int((root / key).read_text()) == max(initial, floor)
 PY
+grep -Fxq systemd-zram-generator installer/image/desktop.packages
 # systemd takes MemorySwapMax=N% of the memory, not of the swap. Both groups together
 # must leave the desktop a fifth of the memory's size on any computer.
 python3 -I - "$usr" <<'PY'

@@ -27,7 +27,7 @@ check([wide, scaled], 0);
 check([{...wide, geometry_scale: 1.25}], 0);
 check([{width: 2752, height: 1152, geometry_scale: 1.25}], '3440x1440');
 check([{width: 1720, height: 720, geometry_scale: 2}], '3440x1440');
-for (const scene of ['horizon', 'horizon-ascent', 'horizon-beacon']) {
+for (const scene of ['horizon', 'horizon-ascent', 'horizon-beacon', 'horizon-cobalt', 'horizon-comet']) {
     for (const style of ['day', 'dusk'])
         check([wide], '3440x1440', scene + '-' + style + '.jpg');
 }
@@ -37,6 +37,8 @@ check([], 0);
 check([hd], null, 'horizon-day.jpg', GDesktopEnums.BackgroundStyle.SPANNED);
 check([hd], null, 'custom.jpg');
 check([hd], null, '../horizon-day.jpg');
+check([hd], null, 'horizon-comet.jpg');
+check([hd], null, 'horizon-../comet-day.jpg');
 
 // Hold the second decode open across a switch and make cache invalidation
 // observable without a GPU, a user account or access to the actual catalog.

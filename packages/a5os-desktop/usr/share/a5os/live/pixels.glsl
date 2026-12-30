@@ -1,0 +1,10 @@
+float g = 0.034;
+vec2 cell = floor(p / g + 0.5), o = abs(p - cell * g);
+float h = hash(cell + 3.7);
+float w = drift(cell * 0.085 + vec2(t * 0.10, t * 0.03));
+float on = smoothstep(0.50, 0.80, w + 0.28 * (h - 0.5) + 0.10 * sin(t * (0.5 + h) + h * 40.0));
+float r = g * mix(0.10, 0.44, on);
+float d = max(o.x, o.y) - r;
+vec3 tone = mix(mix(A, B, 0.45), mix(B, C, h * 0.9), on);
+col = mix(A * 0.78, A, 0.5 - p.y);
+col = mix(col, tone, smoothstep(px, -px, d));

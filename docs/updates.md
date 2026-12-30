@@ -95,8 +95,8 @@ security updates and checks that are overdue.
 | Software | Update path |
 | --- | --- |
 | Debian and A5OS packages | **Settings → Updates** checks the configured APT sources with PackageKit. `./a5os updates` previews only installed A5OS packages. |
-| Chromium and other system Flatpaks | **Software → Updates** or `flatpak update --system`. |
-| Flatpaks installed for one account | `flatpak update --user` as that user. |
+| Chromium and other system Flatpaks | **A5OS Software → Updates** or `flatpak update --system`. |
+| Flatpaks installed for one account | **A5OS Software → Updates** or `flatpak update --user` as that user. |
 | Device firmware | **Firmware**, from Lumen or the Hardware page of Welcome. |
 
 APT channels leave Flathub unchanged. The system browser is

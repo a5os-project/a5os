@@ -1,0 +1,12 @@
+vec2 q = p * 1.55 + vec2(t * 0.020, t * 0.012);
+float e = 0.004;
+float z = t * 0.035;
+float a = drift(q + z) + 0.35 * noise(q * 0.8 - z);
+float bx = drift(q + vec2(e, 0.0) + z) + 0.35 * noise((q + vec2(e, 0.0)) * 0.8 - z);
+float by = drift(q + vec2(0.0, e) + z) + 0.35 * noise((q + vec2(0.0, e)) * 0.8 - z);
+float slope = length(vec2(bx - a, by - a)) / e * 1.55 * 15.0;
+float l = a * 15.0;
+float d = abs(fract(l) - 0.5) / max(slope, 0.3);
+float major = step(3.5, mod(floor(l), 5.0));
+col = mix(A * 0.85, mix(A, B, 0.42), smoothstep(0.35, 1.1, a));
+col = mix(col, mix(B, C, smoothstep(0.4, 1.0, a)), smoothstep(px * 1.4, 0.0, d - px * (0.35 + 0.5 * major)) * (0.55 + 0.45 * major));

@@ -1,0 +1,64 @@
+<schemalist>
+  <schema id="org.a5os.backdrop" path="/org/a5os/backdrop/">
+    <key name="enabled" type="b">
+      <default>false</default>
+      <summary>Show the live wallpaper instead of the picture</summary>
+    </key>
+    <key name="scene" type="s">
+      <choices>
+        <choice value="glow"/>
+        <choice value="silk"/>
+        <choice value="tide"/>
+        <choice value="aurora"/>
+        <choice value="ripple"/>
+        <choice value="dots"/>
+        <choice value="pixels"/>
+        <choice value="stream"/>
+        <choice value="contour"/>
+        <choice value="lava"/>
+        <choice value="beams"/>
+        <choice value="stars"/>
+      </choices>
+      <default>'silk'</default>
+      <summary>Animated background</summary>
+    </key>
+    <key name="palette" type="s">
+      <choices>
+        <choice value="scene"/>
+        <choice value="midnight"/>
+        <choice value="violet"/>
+        <choice value="lagoon"/>
+        <choice value="forest"/>
+        <choice value="crimson"/>
+        <choice value="ember"/>
+        <choice value="rose"/>
+        <choice value="graphite"/>
+        <choice value="custom"/>
+      </choices>
+      <default>'scene'</default>
+      <summary>Color set, scene for the background’s own or custom for yours</summary>
+    </key>
+    <key name="colors" type="as">
+      <default>['#070b22', '#2447c8', '#6fb4ff']</default>
+      <summary>Your own deep, main and bright colors</summary>
+    </key>
+    <key name="speed" type="d">
+      <range min="0" max="3"/>
+      <default>1</default>
+      <summary>Animation speed, where 0 holds a still picture</summary>
+    </key>
+    <key name="show-mark" type="b">
+      <default>true</default>
+      <summary>Show the A5 mark in the center</summary>
+    </key>
+    <key name="mark-size" type="d">
+      <range min="0.04" max="0.5"/>
+      <default>0.15</default>
+      <summary>Height of the mark as a share of the display</summary>
+    </key>
+    <key name="pause-on-battery" type="b">
+      <default>true</default>
+      <summary>Hold a still picture while on battery power</summary>
+    </key>
+  </schema>
+</schemalist>

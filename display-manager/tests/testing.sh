@@ -34,7 +34,8 @@ from gi.repository import GdkPixbuf
 
 share = Path(sys.argv[1])
 catalog = ET.parse(share / "gnome-background-properties/a5os.xml")
-assert len(catalog.findall("wallpaper")) == 3
+listed = {Path(w.findtext(tag)).name for w in catalog.findall("wallpaper") for tag in ("filename", "filename-dark")}
+assert listed == {p.name for p in (share / "backgrounds/a5os").glob("horizon-*.jpg")}
 for wallpaper in catalog.findall("wallpaper"):
     for tag in ("filename", "filename-dark"):
         original = share / Path(wallpaper.findtext(tag)).relative_to("/usr/share")
@@ -79,8 +80,8 @@ printf '%s\n' "Dir::State::status \"$tmp/status\";" 'Dir::Etc::preferences "/dev
 export APT_CONFIG="$tmp/apt.conf"
 for recommends in false true; do
     apt-get -s --no-remove -o APT::Install-Recommends=$recommends install "${packages[@]}" >"$tmp/plan"
-    if grep -E '^Inst (gdm3|lightdm|sddm|gnome-core|gnome|gnome-session|nautilus|gnome-sushi|firefox-esr|snapd|gnome-calculator|gnome-disk-utility|gnome-text-editor|loupe|papers|ptyxis|resources|showtime) ' "$tmp/plan"; then exit 1; fi
-    for name in flatpak gnome-software gnome-software-plugin-flatpak gnome-firmware a5os-apps a5os-session gnome-session-bin gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk greetd accountsservice polkitd libpam-systemd gnome-keyring libpam-gnome-keyring a5os-desktop; do
+    if grep -E '^Inst (gdm3|lightdm|sddm|gnome-core|gnome|gnome-session|nautilus|gnome-sushi|firefox-esr|snapd|gnome-calculator|gnome-disk-utility|gnome-text-editor|loupe|papers|ptyxis|resources|showtime|gnome-software(-[^ ]+)?) ' "$tmp/plan"; then exit 1; fi
+    for name in flatpak gnome-firmware a5os-apps a5os-session gnome-session-bin gnome-shell xdg-desktop-portal-gnome xdg-desktop-portal-gtk greetd accountsservice polkitd libpam-systemd gnome-keyring libpam-gnome-keyring a5os-desktop; do
         grep -q "^Inst $name " "$tmp/plan"
     done
 done

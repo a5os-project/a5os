@@ -104,7 +104,8 @@ get no new way to sign in. On an encrypted computer they need the passphrase fir
 ## Compressed swap
 
 Debian's `systemd-zram-generator` creates swap in memory with [our size](../packages/a5os-desktop/usr/share/a5os/zram.conf).
-There is no swap file, swap partition or hibernation.
+There is no swap file, swap partition or hibernation. The image includes the generator. An
+older installation gets swap after `sudo apt install systemd-zram-generator` and a restart.
 
 | Memory | Swap | Memory that it takes when full |
 | --- | --- | --- |

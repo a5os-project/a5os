@@ -9,6 +9,12 @@ gnome-initial-setup
 gnome-tour
 nautilus
 nautilus-extension-gnome-terminal
+# A5OS Software handles Flatpak. Firmware stays in GNOME Firmware.
+gnome-software
+gnome-software-common
+gnome-software-plugin-deb
+gnome-software-plugin-flatpak
+gnome-software-plugin-fwupd
 # A5OS Preview, Editor, Player and Ghostty
 eog
 evince

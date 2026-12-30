@@ -59,7 +59,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 | --- | --- |
 | Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
 | Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, a5snap and Flow |
-| Software and devices | Stable Chromium from Flathub, Flatpak, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
+| Software and devices | Stable Chromium from Flathub, Flatpak, A5OS Software, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -126,7 +126,7 @@ fastfetch
 - The [browser helper](packages/a5os-desktop/usr/share/a5os/browser.py) adds the system Flathub remote from the bundled repository definition and installs Chromium while the image is prepared. A conflicting or disabled remote needs administrator review.
 - The [system identity](packages/a5os-desktop/usr/share/a5os/identity.py) and boot splash replace Debian's through dpkg diversions. Removing the desktop package restores them.
 - The [agent tools](#agent-tools) include system-wide limits.
-- [Compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) keeps idle memory in RAM at about a third of its size. There is no swap file. Replace the link `/etc/systemd/zram-generator.conf` with your own file to change it, or with an empty one to turn it off.
+- New installations use [compressed swap](packages/a5os-desktop/usr/share/a5os/zram.conf) in RAM. On an older installation, run `sudo apt install systemd-zram-generator` and restart to enable it. A5OS preserves an existing `/etc/systemd/zram-generator.conf`. To customize the default, replace the link at that path with your own file. An empty file turns it off.
 
 </details>
 
@@ -161,10 +161,13 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 
 ### Software and Flatpak
 
-Choose **Start → Install** to open Software and search for an app. Open its details and select the source below the action button to check for **Flathub** and **Flatpak**. Choose **Install** to add it. Installed apps appear in Lumen and can be pinned to the dock.
+Choose **Start → Install** to open [A5OS Software](https://github.com/a5os-project/a5os-apps/blob/main/software/README.md).
+Search Flathub or compare saved apps. Open an app to review its source, access and installation scope before confirming.
+Use **Start → Remove** to manage installed apps and **Start → Update → App Updates** to check Flatpaks.
+**Update History** lists recent Flatpak changes. **Ctrl+5** opens the optional Labs collection.
 
 <p align="center">
-  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="GNOME Software showing the installed Chromium Web Browser and its Flathub Flatpak source"></a>
+  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="A5OS Software showing the Labs collection of Rust and Blood projects"></a>
 </p>
 
 **Super+Shift+B** opens Chromium. Its default GTK theme uses Horizon colors
@@ -547,15 +550,23 @@ To use Sculta with an MCP client, add a **stdio** server with `/usr/bin/sculta-m
 ### Appearance and system information
 
 Press **Super+Ctrl+Space** or choose **Style → Wallpaper** in Lumen.
-Use the arrow keys, scroll or click a side card to preview Horizon, Ascent
-and Beacon. Hold **Space** to hide the cards and see the full picture.
+Use the arrow keys, scroll or click a side card to preview the Horizon
+landscapes, the A5 letter designs and the live wallpapers. Hold **Space**
+to hide the cards and see the full picture.
 Press **Enter** or click the center card to keep it for the current style.
 **Esc** cancels. **Shift+Enter** applies the matching day and dusk pair.
 Type to filter by name, or press **Ctrl+O** to open a local image.
 Right-click or press **F10** for placement and style options.
 
-All six pictures ship at 3840 × 2160 and 3440 × 1440. With **Crop** selected,
-A5OS automatically uses the wider view on supported ultrawide displays.
+All eleven day and dusk pairs ship at 3840 × 2160 and 3440 × 1440. With **Crop**
+selected, A5OS automatically uses the wider view on supported ultrawide displays.
+
+**Live** wallpapers show the A5 logo in white on one of twelve moving backgrounds.
+Type **live** to see only these. Choose a color set or your own three colors below
+the cards, along with the speed and the size of the logo. Set the speed to zero for
+a still background. The motion pauses while windows cover the desktop, in Power
+Saver, on battery power and when animations are off or reduced. The lock
+screen keeps your chosen picture. Pick any picture to turn the live wallpaper off.
 
 The [split A5 mark](packages/a5os-desktop/usr/share/backgrounds/a5os/wordmark.svg) is white in the top bar. The 5 uses your accent color in Welcome, on the lock and unlock screens and in Settings. Before login, boot and sign-in use the default sunset orange. The system name stays **A5OS** in text and screen readers.
 

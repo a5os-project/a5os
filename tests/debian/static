@@ -17,7 +17,7 @@ bash tests/dracut-nvidia.sh
 shellcheck -x a5os packages/a5os-session/{build-deb,zz-a5os-session.sh} $desktop/{postinst,prerm,postrm} \
     $desktop/usr/bin/a5os-ghostty $desktop/usr/lib/{a5os/{settings,agent-chromium,console-keys,grub-colors,grub-snapshots},systemd/system-generators/a5os-issue} \
     $desktop/usr/lib/dracut/dracut.conf.d/90-a5os-nvidia.conf $desktop/usr/lib/dracut/modules.d/71a5os-snapshot/module-setup.sh tests/snapshot/{run,setup,layout} $desktop/usr/lib/a5os/{nvidia-module,shell-stopped,shell-stopping} \
-    $desktop/usr/share/kernel/postinst.d/a5os-initrd packages/nvidia/{build-deb,fetch,root/usr/lib/a5os/nvidia-kernels,root/usr/share/kernel/postinst.d/a5os-nvidia,scripts/postinst,scripts/postrm} tests/{nvidia-install,nvidia-kernels,errors/check,overview/startup,shell/{exit,restore},session-stop}.sh \
+    $desktop/usr/share/kernel/postinst.d/a5os-initrd packages/nvidia/{build-deb,fetch,root/usr/lib/a5os/nvidia-kernels,root/usr/share/kernel/postinst.d/a5os-nvidia,scripts/postinst,scripts/postrm} tests/{nvidia-install,nvidia-kernels,errors/check,overview/startup,shell/{exit,restore},session-stop,shutdown}.sh \
     packages/{flow-torrent,sculta,xdg-desktop-portal-gnome,ghostty}/build-deb packages/ghostty/fetch packages/{starship,cli-tools}/{fetch,stage} builder/{run,serve} \
     packages/a5os-{apps,harbor,lumen,screen-capture}/build-deb packages/a5os-apps/{postinst,postrm} packages/a5os-lumen/postinst \
     desktop/{switcher,tiling}/stage.sh apps/{calculator,disks,monitor}/tests/ui.sh lumen/tests/actions.sh \

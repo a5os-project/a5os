@@ -1,0 +1,9 @@
+vec2 q = p;
+q.x += 0.24 * sin(q.y * 2.4 + t * 0.22) + 0.10 * sin(q.y * 5.0 - t * 0.17);
+q.y += 0.16 * sin(q.x * 2.0 - t * 0.19);
+float f = q.x * 3.4 + q.y * 2.0 + 0.9 * sin(q.y * 2.2 + t * 0.13);
+float v = 0.5 + 0.5 * sin(f);
+float s = cos(f);
+col = mix(A, B, smoothstep(0.0, 1.0, v));
+col = mix(col, C, 0.75 * smoothstep(0.45, 1.0, v) * smoothstep(-0.9, 0.9, s));
+col *= 0.86 + 0.20 * s;
