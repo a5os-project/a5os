@@ -169,8 +169,8 @@ Choose **Start → Install** to open Software and search for an app. Open its de
 **A new installation has no web browser**, and installing one needs a network.
 Choose **Install** on the Accounts page of Welcome, or press **Super+Shift+B**,
 click a link or use **Web Browser** in the dock at any time. Each leads to the
-same offer. It shows the size, about 780 MB with its runtimes, and installs
-Chromium for every account. The download continues when you close the window. A
+same offer. It shows the size, about 770 MB with its runtimes and more with
+NVIDIA graphics, and installs Chromium for every account. That takes 2 GB on disk. The download continues when you close the window. A
 standard account needs an administrator's approval. If you install another
 browser from Software, A5OS uses that one and stops asking.
 
