@@ -54,7 +54,7 @@ mkdir -p "$out"
 cp "$tmp/session.log" "$out/"
 cp "$tmp/home/"*.png "$out/" 2>/dev/null || :
 if [[ $failed == 1 ]] || ! grep -q '^TRAY PASS' "$tmp/session.log" ||
-    grep -Eq 'JS ERROR|Gjs-CRITICAL|panicked at|A5OS Tray update failed' "$tmp/session.log"; then
+    grep -Eq 'JS ERROR|Gjs-CRITICAL|clutter_actor_event: runtime check failed|panicked at|A5OS Tray update failed' "$tmp/session.log"; then
     tail -65 "$tmp/session.log" >&2
     exit 1
 fi

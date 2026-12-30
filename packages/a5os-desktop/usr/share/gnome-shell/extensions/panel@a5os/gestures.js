@@ -80,6 +80,9 @@ export class Gestures {
         // Synthesized crossings between panel children can omit modifiers.
         // Keep the layout steady under a stationary Alt key.
         const crossing = type === EventType.ENTER || type === EventType.LEAVE;
+        // Clutter needs all enter/leave events to update hover during a grab.
+        if (crossing && this._press)
+            return EVENT_PROPAGATE;
         const alt = altOnly(crossing ? global.get_pointer()[2] : event.get_state());
         if (this._press) {
             if (type === EventType.MOTION)
