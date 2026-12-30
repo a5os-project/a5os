@@ -11,11 +11,13 @@ export class WallpaperTint {
         this._background = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
         this._background.connectObject('changed', () => this.update(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this.update(), this);
+        Main.panel.connectObject('notify::height', () => this._syncTint(), this);
         this.update();
     }
 
     update() {
         this._pending?.cancel();
+        this._thumbnail = null;
         Main.panel.remove_style_class_name('a5os-dim-wallpaper');
         const monitor = Main.layoutManager.primaryMonitor;
         const dark = Main.getStyleVariant() === 'dark';
@@ -45,26 +47,43 @@ export class WallpaperTint {
                 }
                 if (pending.is_cancelled() || image.has_alpha)
                     return;
-                const pixels = image.get_pixels();
-                const scaled = image.width * monitor.height / monitor.width;
-                const height = mode === 'zoom' ? Math.min(image.height, scaled) : image.height;
-                const top = Math.floor((image.height - height) / 2);
-                const bottom = Math.min(image.height, top + Math.ceil(height * Main.panel.height / monitor.height));
-                let peak = 0;
-                for (let y = top; y < bottom; y++) {
-                    for (let x = 0; x < image.width; x++) {
-                        const i = y * image.rowstride + x * image.n_channels;
-                        peak = Math.max(peak, .213 * pixels[i] + .715 * pixels[i + 1] + .072 * pixels[i + 2]);
-                    }
-                }
-                if (peak < 165)
-                    Main.panel.add_style_class_name('a5os-dim-wallpaper');
+                this._thumbnail = image;
+                this._syncTint();
             });
         });
     }
 
+    _syncTint() {
+        const image = this._thumbnail;
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!image || !monitor || !Main.panel.height)
+            return;
+        // Zoom crops the centered image horizontally or vertically. Sample
+        // just the visible band and reuse the thumbnail when text size changes.
+        const zoom = this._background.get_string('picture-options') === 'zoom';
+        const scale = Math.max(monitor.width / image.width, monitor.height / image.height);
+        const width = zoom ? monitor.width / scale : image.width;
+        const height = zoom ? monitor.height / scale : image.height;
+        const left = Math.max(0, Math.floor((image.width - width) / 2));
+        const top = Math.max(0, (image.height - height) / 2);
+        const bottom = Math.min(image.height, Math.ceil(top + height * Main.panel.height / monitor.height));
+        const pixels = image.get_pixels();
+        for (let y = Math.floor(top); y < bottom; y++) {
+            for (let x = left; x < image.width - left; x++) {
+                const i = y * image.rowstride + x * image.n_channels;
+                if (.213 * pixels[i] + .715 * pixels[i + 1] + .072 * pixels[i + 2] >= 165) {
+                    Main.panel.remove_style_class_name('a5os-dim-wallpaper');
+                    return;
+                }
+            }
+        }
+        Main.panel.add_style_class_name('a5os-dim-wallpaper');
+    }
+
     destroy() {
         this._pending?.cancel();
+        this._thumbnail = null;
+        Main.panel.disconnectObject(this);
         this._background.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
         Main.panel.remove_style_class_name('a5os-dim-wallpaper');

@@ -26,6 +26,15 @@ cp -R tests/shell/start@local "$share/gnome-shell/extensions/"
 cp packages/a5os-desktop/usr/share/gnome-shell/extensions/overview@a5os/start.js "$share/gnome-shell/extensions/start@local/"
 jq '.enabledExtensions = ["start@local", "panel@a5os"]' packages/a5os-session/a5os.json >"$share/gnome-shell/modes/a5os.json"
 cp packages/a5os-desktop/usr/share/backgrounds/a5os/horizon-dusk.jpg "$tmp/home/dusk.jpg"
+# Only the center 96 pixels of this wide image are visible at 1440x900.
+# The bright third row comes under the panel when text gets larger.
+python3 -I - "$tmp/home/wide.png" <<'PY'
+from PIL import Image
+import sys
+image = Image.new("RGB", (160, 60), "white")
+image.paste("black", (20, 0, 140, 2))
+image.save(sys.argv[1])
+PY
 failed=0
 env -i FONTCONFIG_FILE="$PWD/tests/fonts.conf" HOME="$tmp/home" USER="$(id -un)" PATH=/usr/bin:/bin LANG=C.UTF-8 \
     XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \

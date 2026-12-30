@@ -123,8 +123,7 @@ export class Gestures {
         if (press.button !== Clutter.BUTTON_PRIMARY)
             return;
         const panel = Main.panel;
-        const hiding = y >= panel.get_transformed_position()[1] + panel.height +
-            24 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const hiding = y >= panel.get_transformed_position()[1] + 2 * panel.height;
         if (hiding !== !!press.hiding) {
             press.hiding = hiding;
             press.item.actor.opacity = hiding ? 90 : press.opacity;

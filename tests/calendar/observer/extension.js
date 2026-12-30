@@ -93,6 +93,19 @@ export default class Probe extends Extension {
             check(x >= 0 && y >= Main.panel.height && x + width <= global.stage.width &&
                 y + height <= global.stage.height, 'menu inside display');
             check(list.mapped && !date._calendar.get_parent().visible, 'notification-only menu');
+            const {panel} = Main;
+            const strip = panel._leftBox.get_children().find(actor =>
+                actor.has_style_class_name('a5os-workspaces'));
+            const buttons = strip.get_last_child().get_children();
+            const last = buttons.filter(actor => actor.mapped).at(-1);
+            const firstStatus = panel._rightBox.get_children().find(actor => actor.mapped);
+            check(buttons[global.workspace_manager.get_active_workspace_index()].mapped,
+                'active workspace outside visible strip');
+            check(last.get_transformed_position()[0] + last.width <= firstStatus.get_transformed_position()[0],
+                'workspaces overlap status icons');
+            const clock = date._clockDisplay;
+            check(clock.get_transformed_position()[0] + clock.width <= panel.width,
+                'clock runs past the right edge');
             check(date._eventSource instanceof Calendar.EmptyEventSource, 'no hidden agenda service');
         };
         switch (step) {
@@ -103,6 +116,9 @@ export default class Probe extends Extension {
             this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
             this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             Main.overview.hide();
+            // The fifth button starts outside the strip on the narrow fixture.
+            if (Main.panel.width <= 360)
+                global.workspace_manager.get_workspace_by_index(4).activate(global.get_current_time());
             break;
         case 'seed':
             // The headless Shell reports the absence of logind on our private bus.
@@ -290,6 +306,15 @@ export default class Probe extends Extension {
             break;
         case 'open-empty':
             this._click(date);
+            break;
+        case 'empty-contrast':
+            this._a11y.set_boolean('high-contrast', true);
+            break;
+        case 'empty-normal':
+            checkLayout();
+            check(date.menu.box.get_theme_node().get_background_color().alpha === 255,
+                'high contrast needs an opaque backing behind the empty message');
+            this._a11y.set_boolean('high-contrast', false);
             break;
         case 'late':
             checkLayout();

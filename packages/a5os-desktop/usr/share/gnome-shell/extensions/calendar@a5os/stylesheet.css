@@ -2,6 +2,9 @@
    have a surface, so wallpaper and windows show through between them. */
 .popup-menu.panel-menu .a5os-date-layout.datemenu-popover.popup-menu-content {
     padding: 0;
+}
+/* Keep Shell's opaque backing for high-contrast labels and buttons. */
+.popup-menu.panel-menu .a5os-calendar.datemenu-popover.popup-menu-content {
     background-color: transparent;
     border: none;
     box-shadow: none;

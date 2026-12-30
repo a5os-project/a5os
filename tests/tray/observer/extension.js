@@ -79,7 +79,7 @@ export default class Test extends Extension {
             await delay(120);
         };
         const alt = down => key(Clutter.KEY_Alt_L, down ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
-        const drag = async (from, to, cancel = false) => {
+        const drag = async (from, to, cancel = false, dropY = 95) => {
             move(from);
             await delay(140);
             pointer.notify_button(GLib.get_monotonic_time(), 1, Clutter.ButtonState.PRESSED);
@@ -87,7 +87,7 @@ export default class Test extends Extension {
             if (to)
                 move(to);
             else
-                pointer.notify_absolute_motion(GLib.get_monotonic_time(), global.get_pointer()[0], 95);
+                pointer.notify_absolute_motion(GLib.get_monotonic_time(), global.get_pointer()[0], dropY);
             await delay(200);
             if (cancel) {
                 await key(Clutter.KEY_Escape, Clutter.KeyState.PRESSED);
@@ -106,8 +106,19 @@ export default class Test extends Extension {
         await alt(true);
         await drag(icons[1], null, true);
         check(icons[1].mapped && icons[1].opacity === 255, 'Escape left a hidden or dim icon');
-        await drag(icons[1], null);
+        const appearance = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        appearance.set_double('text-scaling-factor', 1.5);
+        await until(() => panel.height > 32, 'Panel did not follow text scale');
+        await delay(350);
+        await drag(icons[1], null, false, 2 * panel.height - 2);
         await alt(false);
+        check(icons[1].mapped, 'Short drag hid an icon on the taller panel');
+        move(panel);
+        await alt(true);
+        await drag(icons[1], null, false, 2 * panel.height + 2);
+        await alt(false);
+        appearance.reset('text-scaling-factor');
+        await until(() => panel.height === 24, 'Panel height did not reset');
         await until(() => !icons[1].mapped, 'Drag down did not hide');
         move(panel);
         await delay(100);

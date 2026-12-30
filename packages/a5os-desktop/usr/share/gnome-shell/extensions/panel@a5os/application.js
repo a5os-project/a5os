@@ -33,8 +33,12 @@ export function applicationMenu(activities, strip) {
         const current = tracker.focus_app;
         if (app !== current || window !== focused)
             button.menu.close({animate: false});
+        if (window !== focused) {
+            window?.disconnectObject(button);
+            focused?.connectObject('notify::skip-taskbar', sync, button);
+            window = focused;
+        }
         app = current;
-        window = focused;
         // Never put document or conversation titles on the bar.
         const name = window && !window.skip_taskbar && app &&
             !['org.a5os.Dock', 'io.github.lumen.Launcher'].includes(window.get_gtk_application_id())
@@ -45,8 +49,11 @@ export function applicationMenu(activities, strip) {
             Main.panel.width / 2 > activities.container.width + strip.width +
                 button.get_preferred_width(-1)[1];
         button.container.visible = button.visible;
-        if (!button.visible)
+        if (!button.visible) {
+            if (button.menu.isOpen)
+                button.menu.close({animate: false});
             return;
+        }
         create.visible = app.can_open_new_window();
         minimize.visible = window.can_minimize();
         hide.visible = windows().length > 0;

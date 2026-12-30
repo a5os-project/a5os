@@ -158,12 +158,23 @@ export default class TestObserver extends Extension {
             settings.reset(key);
         await until(() => clockMatches('%a %-d %b %H.%M'), 'Clock preferences did not reset');
         print(`PANEL clock, ticking and preferences verified: ${dateMenu._clockDisplay.text}`);
+        const wallpaper = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
+        const dusk = wallpaper.get_string('picture-uri-dark');
+        const dim = () => panel.has_style_class_name('a5os-dim-wallpaper');
+        wallpaper.set_string('picture-options', 'zoom');
+        wallpaper.set_string('picture-uri-dark', `file://${GLib.get_home_dir()}/wide.png`);
+        await until(dim, 'Cropped wallpaper edges changed the tint');
         settings.set_double('text-scaling-factor', 1.5);
+        await until(() => !dim(), 'Newly visible bright strip did not darken the panel');
+        wallpaper.set_string('picture-uri-dark', dusk);
+        await until(dim, 'Dusk tint did not return');
         await until(() => panel.height > 32 && buttons()[2].height === panel.height &&
             layoutManager.getWorkAreaForMonitor(layoutManager.primaryIndex).y === panel.height,
             'Panel did not follow larger text');
         await delay(350);
         await capture('large-text');
+        check(marker.width === buttons()[2].width && Math.abs(marker.get_transformed_position()[0] -
+            buttons()[2].get_transformed_position()[0]) <= 1, 'Large text marker misaligned');
         settings.reset('text-scaling-factor');
         await until(() => panel.height === 24, 'Panel did not return to compact height');
         const slate = () => Main.uiGroup.has_style_class_name('a5os-accent-slate');
@@ -228,6 +239,13 @@ export default class TestObserver extends Extension {
         await capture('near-panel');
         window.move_frame(false, 500, 300);
         const appButton = topBar()._application;
+        await click(appButton);
+        await until(() => appButton.menu.isOpen, 'Could not open focused app menu');
+        window.hide_from_window_list();
+        await until(() => !appButton.visible && !appButton.menu.isOpen,
+            'Hidden window kept its application menu');
+        window.show_in_window_list();
+        await until(() => appButton.mapped, 'Restored window lost its application menu');
         await click(appButton);
         await until(() => appButton.menu.isOpen, 'Application menu did not open');
         const action = text => appButton.menu._getMenuItems().find(item => item.label?.text === text);
@@ -311,6 +329,12 @@ export default class TestObserver extends Extension {
         await until(() => panel.has_style_class_name('a5os-solid') &&
             window.get_frame_rect().y === area.y, 'Maximized window or background failed');
         check(alpha() === 255, 'Maximized panel must be opaque');
+        window.hide_from_window_list();
+        await until(() => window.skip_taskbar && !occupied(2) &&
+            !panel.has_style_class_name('a5os-solid'), 'Hidden window kept the marker or solid tint');
+        window.show_in_window_list();
+        await until(() => occupied(2) && panel.has_style_class_name('a5os-solid'),
+            'Reappearing window did not restore marker and tint');
         window.minimize();
         await until(() => !panel.has_style_class_name('a5os-solid'), 'Stale background on minimize');
         check(occupied(2), 'Minimized window lost');
@@ -405,6 +429,18 @@ export default class TestObserver extends Extension {
         await until(() => panel.translation_y === 0, 'Top edge did not reveal bar');
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), 510, 300);
         await until(() => panel.translation_y < 0, 'Leaving the edge did not hide the bar');
+        settings.set_double('text-scaling-factor', 1.5);
+        await until(() => panel.height > 32, 'No large text');
+        await until(() => panel.translation_y === 1 - panel.height, 'Stale hidden height after text scaling');
+        settings.reset('text-scaling-factor');
+        await until(() => panel.height === 24 && panel.translation_y === 1 - panel.height,
+            'No reveal edge after restoring text scale');
+        panel.toggleCalendar();
+        await until(() => calendar.isOpen && panel.translation_y === 0, 'Clock shortcut did not reveal bar');
+        await delay(500);
+        check(calendar.actor.get_transformed_position()[1] >= panel.height, 'Clock menu covers revealed bar');
+        key(Clutter.KEY_Escape);
+        await until(() => !calendar.isOpen && panel.translation_y < 0, 'Panel stayed up after closing clock');
         Main.panel.toggleQuickSettings();
         await until(() => controls.isOpen && panel.translation_y === 0, 'Shortcut did not reveal bar');
         await delay(500);

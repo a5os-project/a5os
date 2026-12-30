@@ -86,13 +86,13 @@ sleep 1.2
 probe Capture center
 for step in light contrast dark group dismiss collapse fold expand action snooze quiet toggle silence critical dismiss-banner \
   reopen keys close shortcut focus first-message tab right back advance leave return reenter invoke \
-  stack open-stack close-stack clear empty open-empty late \
+  stack open-stack close-stack clear empty open-empty empty-contrast empty-normal late \
   arrived scroll bottom clear-all empty-quiet private lock unlock disable restore enable verify normal; do
     echo "$step"
     probe Run "$step"
     sleep 0.5
     case "$step" in
-        light|contrast|group|fold|expand|toggle|critical|right|clear|open-empty|arrived|bottom) probe Capture "$step" ;;
+        light|contrast|group|fold|expand|toggle|critical|right|clear|open-empty|empty-contrast|arrived|bottom) probe Capture "$step" ;;
     esac
 done
 probe Run launch

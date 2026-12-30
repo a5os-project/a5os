@@ -40,7 +40,7 @@ function countsForWorkspace(window) {
         !['org.a5os.Dock', 'io.github.lumen.Launcher'].includes(window.get_gtk_application_id());
 }
 
-function workspaceButton(workspace, preferences) {
+function workspaceButton(workspace, preferences, refreshBackground) {
     const i = workspace.index();
     const content = new St.Widget({
         layout_manager: new Clutter.BinLayout(),
@@ -82,7 +82,20 @@ function workspaceButton(workspace, preferences) {
         updateName();
     });
     const sync = () => Main.queueDeferredWork(work);
-    workspace.connectObject('window-added', sync, 'window-removed', sync, button);
+    // A window can leave the taskbar without moving or changing its size.
+    const watch = window => window.connectObject('notify::skip-taskbar', () => {
+        sync();
+        if (workspace === global.workspace_manager.get_active_workspace())
+            refreshBackground();
+    }, button);
+    workspace.list_windows().forEach(watch);
+    workspace.connectObject('window-added', (_, window) => {
+        watch(window);
+        sync();
+    }, 'window-removed', (_, window) => {
+        window.disconnectObject(button);
+        sync();
+    }, button);
     preferences.connectObject('changed::workspace-names', updateName, button);
     button.connect('clicked', () => Main.wm.actionMoveWorkspace(workspace));
     return button;
@@ -177,6 +190,10 @@ export default class Panel extends Extension {
         // monitor signals. Read the final state once before repaint.
         this._backgroundWork = Main.initializeDeferredWork(this._strip, () => this._syncBackground());
         this._rebuild();
+        // Shell assigns half the bar to each side. Recompute the number
+        // of targets when the display, text size or Start button changes.
+        for (const actor of [Main.panel, activities.container, this._marker])
+            actor.connectObject('notify::width', () => this._select(false), this._strip);
 
         global.workspace_manager.connectObject(
             'workspaces-reordered', () => this._rebuild(),
@@ -197,7 +214,9 @@ export default class Panel extends Extension {
         const text = dateMenu._clockDisplay.clutter_text;
         this._clockAttrs = text.get_attributes();
         const syncClock = () => {
-            const [prefix, time] = clockText(this._interface);
+            const [date, time] = clockText(this._interface);
+            // Reserve room for status and privacy indicators on narrow screens.
+            const prefix = Main.panel.width < 20 * Main.panel.height ? '' : date;
             dateMenu._clockDisplay.text = prefix + time;
             // Give the date a little breathing room without changing the
             // accessible string. Pango indexes UTF-8 bytes, including locales
@@ -212,6 +231,7 @@ export default class Panel extends Extension {
             text.set_attributes(attrs);
         };
         dateMenu._clock.connectObject('notify::clock', syncClock, this);
+        Main.panel.connectObject('notify::width', syncClock, 'notify::height', syncClock, this._strip);
         syncClock();
         const syncTheme = () => {
             this._setTheme(settings.high_contrast ? [] : [
@@ -249,7 +269,8 @@ export default class Panel extends Extension {
         this._buttons.destroy_all_children();
         for (let i = 0; i < global.workspace_manager.n_workspaces; i++) {
             const workspace = global.workspace_manager.get_workspace_by_index(i);
-            const button = workspaceButton(workspace, this._preferences);
+            const button = workspaceButton(workspace, this._preferences,
+                () => Main.queueDeferredWork(this._backgroundWork));
             button.connect('notify::allocation', () => {
                 if (button.checked)
                     this._moveMarker(button, false);
@@ -262,11 +283,13 @@ export default class Panel extends Extension {
     _select(animate) {
         const active = global.workspace_manager.get_active_workspace_index();
         const buttons = this._buttons.get_children();
-        // Keep five targets even with a large workspace count. Follow the
-        // selection without letting the strip overlap the status row.
-        const start = Math.max(0, Math.min(active - 2, buttons.length - 5));
+        const startWidth = Main.panel.statusArea.activities.container.get_preferred_width(-1)[1];
+        const available = Main.panel.width / 2 - startWidth;
+        const slot = this._marker.get_preferred_width(-1)[1];
+        const count = slot > 0 ? Math.max(1, Math.min(5, Math.floor(available / slot))) : 5;
+        const start = Math.max(0, Math.min(active - Math.floor(count / 2), buttons.length - count));
         buttons.forEach((button, i) => {
-            button.visible = i >= start && i < start + 5;
+            button.visible = i >= start && i < start + count;
             button.checked = i === active;
             if (button.checked)
                 this._moveMarker(button, animate);
