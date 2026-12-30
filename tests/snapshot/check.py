@@ -252,7 +252,7 @@ def transactions(c):
         out = g.sh('mv /usr/bin/btrfs /root/; apt-get install -y four; mv /root/btrfs /usr/bin/')
         c.check('a failure says so once and changes nothing else', out.count('could not take a snapshot') == 1 and
                 'four' in g.sh('dpkg-query -W four'), re.findall('A5OS could.*', out))
-        c.check('nothing is left behind', numbers(g.sh('ls /.snapshots | grep -E '^[0-9]+$' | sort -rn; true')) == numbers(g.sh(LIST)) and
+        c.check('nothing is left behind', numbers(g.sh("ls /.snapshots | grep -E '^[0-9]+$' | sort -rn; true")) == numbers(g.sh(LIST)) and
                 len(g.sh("btrfs subvolume list / | grep '@snapshots/'").splitlines()) == len(numbers(g.sh(LIST))),
                 g.sh('ls /.snapshots; btrfs subvolume list /'))
         c.check('only root can look inside', g.sh('runuser -u mira -- ls /.snapshots', check=False).endswith('Permission denied'))
