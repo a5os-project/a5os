@@ -125,3 +125,66 @@ class Pixels {
         this.rect(x, y, 1, 1, 0xfffce4);
     }
 }
+
+export function clamp(f) {
+    return min(1, max(0, f));
+}
+
+export function ease(f) {
+    const n = clamp(f);
+    return n * n * (3 - 2 * n);
+}
+
+export function beam(p, x, y, tx, ty, width, color) {
+    const length = Math.hypot(tx - x, ty - y) || 1;
+    const dx = (ty - y) * width / (2 * length);
+    const dy = (x - tx) * width / (2 * length);
+    p.polygon(color, [x + dx, y + dy, tx + dx, ty + dy, tx - dx, ty - dy, x - dx, y - dy]);
+}
+
+export function burst(p, x, y, age, color, radius = 22) {
+    if (age < 0 || age > 0.48)
+        return;
+    const f = age / 0.48;
+    for (let i = 0; i < 13; i++) {
+        const d = (0.45 + noise(i) * 0.75) * radius * (1 - (1 - f) ** 2);
+        const dx = x + d * Math.cos(i * 2.4);
+        const dy = y + d * sin(i * 2.4) + radius * f * f * 0.45;
+        const r = round((1 - f) * (2 + i % 4));
+        p.rect(dx - r, dy - r, 2 * r, 2 * r, i % 3 ? color : 0xfff8bb);
+    }
+    if (f < 0.4)
+        p.glint(x, y, 13 - f * 30, 0xfff6bb);
+}
+
+// Three-bit rows keep combat text on the same pixel grid as the sprites.
+const font = {
+    0: '75557', 1: '26227', 2: '71747', 3: '71717', 4: '55711',
+    5: '74717', 6: '74757', 7: '71122', 8: '75757', 9: '75717',
+    '+': '02720', '-': '00700', A: '25755',
+    D: '65556', E: '74647', L: '44447', O: '75557', P: '75744',
+    R: '75655', V: '55552', W: '55775', X: '55255',
+};
+
+export function caption(p, x, y, text, color, size = 1) {
+    const cr = p.cr;
+    const left = round(x - (text.length * 4 - 1) * size / 2);
+    for (const shadow of [true, false]) {
+        cr.setSourceRGB(...rgb(shadow ? 0x190f29 : color));
+        const pad = shadow ? 1 : 0;
+        for (let i = 0; i < text.length; i++) {
+            const glyph = font[text[i]];
+            if (!glyph)
+                continue;
+            for (let j = 0; j < 5; j++) {
+                for (let k = 0; k < 3; k++) {
+                    if (glyph[j] & (4 >> k))
+                        cr.rectangle(left + (4 * i + k) * size - pad, round(y) + j * size - pad,
+                            size + 2 * pad, size + 2 * pad);
+                }
+            }
+        }
+        cr.fill();
+    }
+    p.color = color;
+}

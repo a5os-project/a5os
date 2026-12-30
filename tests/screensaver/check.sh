@@ -7,6 +7,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 share=$PWD/packages/a5os-desktop/usr/share
 extensions=$tmp/data/gnome-shell/extensions
 umask 077
+env -u G_RESOURCE_OVERLAYS gjs -m tests/screensaver/scenes.js
 mkdir -p "$tmp"/{home,run,config,cache,data,state,schemas,share/gnome-shell/modes} "$extensions/saver-test@local"
 cp "$share/glib-2.0/schemas"/org.a5os.{power,screensaver}.gschema.xml "$tmp/schemas/"
 glib-compile-schemas --strict "$tmp/schemas"

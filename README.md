@@ -343,9 +343,10 @@ prompt for your account](tests/power/README.md#session-preference).
 
 Open **Super+Escape → [Screensavers](artwork/previews/screensavers.png)** or
 press **S** in the power menu. Switch scenes with **←** and **→**.
-In **Raid** (MMO), a party fights a dragon under the A5 guild banner.
-In **Outpost** (RTS), harvesters bring crystals back to the A5 command
-center. **Arena** (FPS) takes you through a neon city with an A5 blaster.
+In **Raid** (MMO), a party dodges dragon attacks and wins treasure under
+the A5 guild banner. In **Outpost** (RTS), harvesters bring crystals to
+the A5 command center to fund a turret and an airstrike. In **Arena** (FPS),
+an A5 blaster takes on drone squadrons and an armored carrier at dusk.
 Press **Enter** to start, then move the pointer or press a key to return.
 
 Automatic playback starts after two minutes of inactivity or halfway to

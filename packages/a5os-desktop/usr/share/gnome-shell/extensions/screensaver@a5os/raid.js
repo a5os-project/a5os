@@ -1,4 +1,4 @@
-import {game, logo, noise, TAU} from './pixels.js';
+import {beam, burst, caption, clamp, ease, game, logo, noise, TAU} from './pixels.js';
 
 const {sin, cos, floor, round, max, sqrt} = Math;
 
@@ -130,25 +130,25 @@ const dragon = [
 ];
 const scales = {k: 0x401638, b: 0x861d41, o: 0xff7947, r: 0xd4284b, y: 0xffb948, w: 0xffffce};
 
-function wyrm(p, x, y, t) {
+function wyrm(p, x, y, t, skin) {
     for (const dir of [-1, 1]) {
         const base = x + 47;
         const lift = sin(t * 5 + dir * 0.3) * 19;
         const tip = y - 16 + lift;
         const span = dir > 0 ? 1 : -0.75;
         const edge = n => base + n * span;
-        const membrane = dir > 0 ? 0x9c2050 : 0x641d48;
+        const membrane = dir > 0 ? skin.r : 0x641d48;
         p.polygon(0x401638, [base, y + 31, edge(23), tip, edge(22), tip - 7,
             edge(54), tip + 6, edge(65), tip + 20, edge(51), tip + 15,
             edge(55), tip + 36, edge(45), tip + 29, edge(42), tip + 47, edge(23), tip + 36, base, y + 49]);
         p.polygon(membrane, [base, y + 35, edge(25), tip, edge(52), tip + 9,
             edge(46), tip + 12, edge(52), tip + 30, edge(42), tip + 25,
             edge(40), tip + 42, edge(22), tip + 32, base, y + 45]);
-        p.polygon(0xf34546, [base, y + 32, edge(24), tip - 3, edge(54), tip + 8,
+        p.polygon(skin.o, [base, y + 32, edge(24), tip - 3, edge(54), tip + 8,
             edge(26), tip + 4, edge(41), tip + 39, edge(23), tip + 8, base, y + 41]);
         p.rect(edge(24), tip - 6, 3, 5, 0xffdf71);
     }
-    p.sprite(x, y, dragon, scales, 2);
+    p.sprite(x, y, dragon, skin, 2);
 }
 
 const heroes = [
@@ -190,60 +190,176 @@ function spell(p, x, y, r, angle, color) {
     }
 }
 
-export const raid = game((p, t) => {
+// End times are impact times. Poses, effects, and health all use the same
+// clock, including when a frame is skipped or the second monitor starts late.
+const sequence = [
+    [0.95, 'bolt', 84], [1.32, ['fire', 'rain', 'fire'], 41], [2.05, 'slash', 126],
+    [2.8, 'heal', 41], [3.3, 'bolt', 73], [3.58, 'bolt', 72], [3.86, 'bolt', 87],
+    [4.85, ['rain', 'fire', 'fire'], 53], [5.65, 'slash', 155], [6.13, 'heal', 53],
+    [7.28, 'storm', 240], [8.05, ['fire', 'fire', 'rain'], 34], [8.43, 'fire', 31],
+    [8.95, 'bolt', 82], [9.47, 'heal', 65], [10.22, ['rain', 'rain', 'fire'], 49],
+    [10.96, 'slash', 138], [11.4, 'bolt', 95], [12.26, 'storm', 328],
+];
+const bossHP = sequence.reduce((hp, [, kind, n]) => hp + (hitsBoss(kind) ? n : 0), 0);
+const finish = sequence.at(-1)[0];
+const elements = [
+    {skin: scales, fire: 0xff5124, core: 0xffd839},
+    {skin: {...scales, r: 0x246acd, o: 0x50cfea, y: 0x9defff}, fire: 0x2380ff, core: 0x9bffff},
+    {skin: {...scales, r: 0x6734b8, o: 0xd683ff, y: 0x8befb2}, fire: 0x9331dd, core: 0xc1ff62},
+];
+
+// Only the dragon's attacks vary by element. Each rain forces the casters to dodge.
+const patterns = elements.map((_, i) => sequence.map(([at, kind, n]) =>
+    [at, Array.isArray(kind) ? kind[i] : kind, n]));
+
+function hitsBoss(kind) {
+    return kind === 'slash' || kind === 'bolt' || kind === 'storm';
+}
+
+function loot(p, x, y, age) {
+    burst(p, x, y - 64, age, 0xffab2e, 54);
+    const top = y - 16 - 60 * (1 - clamp(age / 0.48) ** 2);
+    p.rect(x - 13, top, 26, 16, 0x361b39);
+    p.rect(x - 11, top + 2, 22, 12, 0xb95125);
+    for (const dir of [-1, 1])
+        p.rect(x + dir * 8 - 1, top + 1, 3, 14, 0xffbf36);
+    p.rect(x - 12, top + 5, 24, 2, 0xffcd39);
+    p.rect(x - 3, top + 4, 6, 6, 0xffee8c);
+    if (age < 0.55)
+        return;
+    caption(p, x, y - 78, '+500 XP', 0xffe26b, 2);
+    for (let i = 0; i < 13; i++) {
+        const f = (age - 0.55 - i * 0.054) / 1.15;
+        if (f < 0 || f > 1)
+            continue;
+        const dx = x - (10 + 91 * noise(i)) * f;
+        const dy = y - 13 - (28 + 26 * noise(i + 21)) * 4 * f * (1 - f);
+        p.rect(dx - 3, dy - 4, 7, 9, 0xbb561d);
+        p.rect(dx - 2, dy - 3, 5, 7, 0xffce23);
+        p.glint(dx, dy, 2 * cos(f * TAU * 3), 0xfffd9c);
+    }
+}
+
+export const raid = game((p, time) => {
     const mid = round(p.w / 2);
     const y = round(p.h * 0.56 + 44);
     const base = mid - 112;
-    const beat = t * TAU / 4;
-    clouds(p, t, y);
+    const t = (time + 0.56) % 15;
+    const roundIndex = floor((time + 0.56) / 15) % elements.length;
+    const element = elements[roundIndex];
+    const attacks = patterns[roundIndex];
+    clouds(p, time, y);
     island(p, base + 10, y, 0);
     island(p, base + 106, y, 1);
-    flag(p, base + 5, y, t);
+    flag(p, base + 5, y, time);
 
-    const x = mid + 23 + round(10 * sin(beat));
-    const top = y - 102 + round(8 * cos(beat * 2));
-    const impact = (t + 0.6) % 2;
-    wyrm(p, x, top, t);
-    if (impact < 0.45) {
-        const radius = 6 + impact * 45;
-        for (let i = 0; i < 7; i++) {
-            const a = i * TAU / 7;
-            p.glint(x + 14 + radius * cos(a), top + 22 + radius * sin(a), 4 - 9 * impact, 0xffc833);
+    let hp = bossHP;
+    let tank = 100;
+    let leap = 0;
+    let dodge = 0;
+    let recoil = 0;
+    for (const [at, kind, damage] of attacks) {
+        const age = t - at;
+        if (age >= 0) {
+            if (hitsBoss(kind)) {
+                hp -= damage;
+                recoil += 7 * clamp(1 - age * 5);
+            } else {
+                tank += kind === 'heal' ? damage : -damage;
+            }
         }
+        if (kind === 'slash')
+            leap += ease(1 - Math.abs(age) / 0.61);
+        if (kind === 'rain')
+            dodge += ease(1 - Math.abs(age) / 0.64);
     }
-    const wingtip = top - 44 + round(8 * sin(t * 5));
-    bar(p, x + 5, wingtip, 62, 1 - floor((t + 0.6) % 12 / 2) / 6, 0xff4155);
-    for (let i = 0; i < 3; i++) {
-        const left = base + 8 + 37 * i + round(5 * sin(beat + i));
-        const feet = y - round(max(0, sin(beat * 2 + i)) ** 6 * 11);
-        const head = feet - heroes[i].length;
-        p.sprite(left, head, heroes[i], party);
-        const health = i === 2 ? 0.5 + 0.46 * (t % 2 / 2) : 0.84 + 0.1 * cos(beat * 2 + i);
-        bar(p, left - 1, head - 8, 18, health, 0x64ed73);
+
+    const x = mid + 14 + round(11 * sin(t * 2) + recoil + mid * (1 - ease(t / 0.51)));
+    const top = y - 99 + round(9 * cos(t * 3 + roundIndex) + leap * 15);
+    if (hp > 0) {
+        wyrm(p, x, top, time, element.skin);
+        bar(p, x + 5, top - 48, 62, hp / bossHP, 0xff4155);
+    } else {
+        loot(p, mid + 14, y, t - finish);
+    }
+    const knight = base + 95 + (x - base - 98) * leap;
+    const feet = y - (y - top - 46) * leap;
+    const mage = base + 20 - 18 * dodge;
+    const priest = base + 56 - 19 * dodge;
+    for (const [i, cx] of [mage, priest, knight].entries()) {
+        const bottom = (i === 2 ? feet : y) - (hp ? 0 : 7 * max(0, sin(t * 12)));
+        const head = bottom - heroes[i].length;
+        p.sprite(cx - 8, head, heroes[i], party);
+        bar(p, cx - 9, head - 8, 18, i === 2 ? tank / 100 : 1, 0x64ed73);
         if (i === 2) {
-            p.polygon(0x29233e, [left + 12, feet - 7, left + 27, feet - 23,
-                left + 27, feet - 16, left + 17, feet - 5]);
-            p.polygon(0xfaffe9, [left + 15, feet - 8, left + 26, feet - 21,
-                left + 26, feet - 17, left + 17, feet - 7]);
-            p.rect(left + 12, feet - 9, 7, 3, 0xffb332);
+            const angle = -0.85 + 1.25 * leap;
+            const tx = cx + 7 + 22 * cos(angle);
+            const ty = bottom - 8 + 22 * sin(angle);
+            beam(p, cx + 7, bottom - 8, tx, ty, 6, 0x29233e);
+            beam(p, cx + 7, bottom - 8, tx, ty, 3, 0xfaffe9);
+            p.rect(cx + 4, bottom - 10, 7, 4, 0xffb332);
+            if (leap > 0.6)
+                p.polygon(0xfffcab, [cx + 9, bottom - 23, tx + 8, ty - 13, tx, ty, cx, bottom + 7]);
         } else {
-            p.rect(left + 16, feet - 17, 2, 17, 0x542a44);
-            p.glint(left + 17, feet - 18, 3, i ? 0x37ed90 : 0xa542ff);
+            p.rect(cx + 8, bottom - 17, 2, 17, 0x542a44);
+            p.glint(cx + 9, bottom - 18, 3, i ? 0x37ed90 : 0xa542ff);
         }
     }
 
-    // Incoming fire, a heal from the cleric, and a volley from the mage.
-    const phase = t % 2 / 2;
-    const hit = base + 96;
-    for (let i = 4; i >= 0; i--) {
-        const f = max(0, phase - i / 27);
-        const fx = x + 6 + (hit - x - 6) * f;
-        const fy = top + 32 + (y - top - 43) * f;
-        p.rect(fx - 5 + i, fy - 5 + i, 11 - 2 * i, 11 - 2 * i, 0xff4626);
-        p.rect(fx - 3 + i, fy - 3 + i, max(0, 7 - 2 * i), max(0, 7 - 2 * i), 0xffdc40);
+    for (const [at, kind, damage] of attacks) {
+        const age = t - at;
+        if (age < -1 || age > 0.76)
+            continue;
+        const heal = kind === 'heal';
+        const boss = hitsBoss(kind);
+        const color = heal ? 0x30ef95 : boss ? 0xffdc49 : element.fire;
+        const tx = boss ? x + 16 : knight;
+        const ty = boss ? top + 30 : feet - 12;
+        if (age >= 0) {
+            if (kind === 'rain') {
+                for (const dx of [20, 56, 95])
+                    burst(p, base + dx, y, age, color, 18);
+            } else {
+                burst(p, tx, ty, age, color, kind === 'storm' ? 39 : 17);
+            }
+            const label = (heal ? '+' : boss ? '' : '-') + damage;
+            caption(p, tx - (boss ? 16 : 0), ty - 22 - age * 27, label,
+                heal ? 0x80ff92 : boss ? 0xffe97a : 0xff8664, damage > 100 ? 2 : 1);
+        } else if (kind === 'storm') {
+            const charge = 1 + age;
+            spell(p, mage + 9, y - 20, 3 + charge * 6, t * 9, 0xac58ff);
+            if (age > -0.32) {
+                for (let i = 0; i < 8; i++) {
+                    const zig = j => tx + (j === 8 ? 0 : noise(j + floor(time * 16)) * 32 - 16);
+                    for (const w of [7, 3])
+                        beam(p, zig(i), ty * i / 8, zig(i + 1), ty * (i + 1) / 8, w,
+                            w === 7 ? 0x8634ff : 0xffffff);
+                }
+            }
+        } else if (kind === 'rain') {
+            for (const dx of [20, 56, 95]) {
+                const px = base + dx;
+                p.rect(px - 10, y - 2, 20, 3, element.fire);
+                const py = y - 9 - (y + 10) * clamp(-age * 1.8);
+                p.rect(px - 4, py - 22, 8, 24, element.fire);
+                p.glint(px, py, 7, element.core);
+            }
+        } else if (kind !== 'slash') {
+            const fire = kind === 'fire';
+            const sx = fire ? x + 6 : (heal ? priest : mage) + 9;
+            const sy = fire ? top + 32 : y - 18;
+            for (let i = 4; i >= 0; i--) {
+                const f = clamp(1 + age * 1.32 - i * 0.036);
+                const px = sx + (tx - sx) * f;
+                const py = sy + (ty - sy) * f - (fire ? 0 : heal ? 20 : 43) * sin(f * Math.PI);
+                if (fire) {
+                    p.rect(px - 5 + i, py - 5 + i, 11 - 2 * i, 11 - 2 * i, color);
+                    if (i === 0)
+                        p.glint(px, py, 4, element.core);
+                } else {
+                    spell(p, px, py, i ? 2 : 6, time * 6, heal ? color : 0x9742ff);
+                }
+            }
+        }
     }
-    const f = (phase + 0.3) % 1;
-    spell(p, base + 26 + (x - base - 12) * f, y - 18 + (top - y + 40) * f -
-        47 * sin(f * Math.PI), 7, t * 5, 0x9742ff);
-    spell(p, base + 64 + 31 * phase, y - 21 - 15 * sin(phase * Math.PI), 4, t * 3, 0x28df81);
 }, 296);
