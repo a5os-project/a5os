@@ -174,9 +174,10 @@ fn go_back(id: &str, yes: bool) -> Result<()> {
     drop(disk);
     println!(
         "Go back to the system from {}?\n\n  \
-         Programs, updates and settings for the whole computer become what they were.\n  \
+         Programs, updates, settings for the whole computer and data of services,\n  \
+         such as databases, become what they were.\n  \
          Your files in /home, logs and Flatpak apps stay as they are now.\n  \
-         So do accounts, passwords and saved networks.\n  \
+         So do accounts, passwords, saved networks and Bluetooth devices.\n  \
          The present system is kept as a snapshot, so you can return to it.\n",
         snapshot.info.date
     );

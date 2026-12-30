@@ -673,7 +673,7 @@ have no snapshots.
 | --- | --- |
 | Programs and updates | Your files in `/home` |
 | The kernel and drivers | Accounts, passwords and groups |
-| Settings for the whole computer in `/etc` | Saved networks, logs and Flatpak apps |
+| Settings for the whole computer in `/etc`, and data of services in `/var/lib`, such as databases | Saved networks and Bluetooth devices, logs and Flatpak apps |
 
 **You can undo it.** The system that you left becomes a snapshot in the same menu. Automatic
 updates pause for seven days, so that the same update does not return at once. Look for a

@@ -10,11 +10,12 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
 use std::path::Path;
 
 /// Other things that let someone in, or that a person set up. Copied whole.
-const CARRIED: [&str; 5] = [
+const CARRIED: [&str; 6] = [
     "etc/NetworkManager/system-connections",
     "etc/security/opasswd",
     "root/.ssh",
     "var/lib/AccountsService",
+    "var/lib/bluetooth",
     "var/lib/fprint",
 ];
 const FILES: [&str; 6] = ["passwd", "shadow", "group", "gshadow", "subuid", "subgid"];

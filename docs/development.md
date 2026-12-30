@@ -25,6 +25,7 @@ OVMF and KVM support for VM tests. Run `make help` to see the targets. If the wo
 | `make remote-build` | Send committed HEAD to a [private builder](../builder/README.md) and verify the returned packages under `dist/remote/` |
 | `bash tests/launch.sh dist 3` | [Measure packaged app startup](performance.md) and collect memory, idle CPU and close times in a private display |
 | `make windows` | Exercises overview, tiling, Alt+Tab, media overlays, power and lock in separate private Wayland sessions |
+| `make snapshots` | Takes snapshots, breaks and restores a small guest with and without encryption, and cuts its power. Needs KVM and QEMU |
 | `make desktop` | Builds and tests sign-in, Super search, quick actions, the dock, Files, a5snap, Flow, Shell menus, the seven desktop applications and display rollback |
 | `make check` | Adds repeatability checks, a disposable signing key, signed upgrades, offline installation and removal |
 | `make candidate` | Runs the checks and saves the matching package set to `dist/$(./a5os version --public)/`. Rejects a different existing set |

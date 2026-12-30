@@ -276,16 +276,15 @@ impl Disk {
     }
 
     /// Remove snapshots, and whatever an interrupted run left behind. They leave the
-    /// menu first, so that it never offers one that is only partly there.
+    /// menu first, so that it does not offer one that is only partly there.
     pub fn remove(&self, ids: &[u32]) -> Result<()> {
         let mut changed = false;
         for id in ids {
             changed |= fs::remove_file(self.folder(*id).join("info")).is_ok();
         }
-        if changed {
-            self.write_menu(&self.list())?;
-            self.flush()?;
-        }
+        // A full disk has no room for a new menu until the snapshots are gone.
+        let menu = || self.write_menu(&self.list()).and_then(|()| self.flush());
+        let written = !changed || menu().is_ok();
         let kept: HashSet<u32> = self.list().iter().map(|s| s.id).collect();
         let busy = crate::restore::journal(self).map(|journal| journal.new);
         for id in self
@@ -296,7 +295,7 @@ impl Disk {
             self.drop_boot(id)?;
             self.drop_folder(id)?;
         }
-        Ok(())
+        if written { Ok(()) } else { menu() }
     }
 
     pub fn drop_folder(&self, id: u32) -> Result<()> {

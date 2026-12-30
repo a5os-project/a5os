@@ -7,6 +7,8 @@ cd "$(dirname "$0")/../.."
 [[ -r /dev/kvm && -w /dev/kvm ]] || { echo 'This test needs access to /dev/kvm.' >&2; exit 1; }
 work=${A5OS_TEST_VM:-$(mktemp -d "${TMPDIR:-/var/tmp}/a5os-snapshot.XXXXXX")}
 mkdir -p "$work"
+exec 9>"$work/lock"
+flock -n 9 || { echo "Another run uses $work." >&2; exit 1; }
 guest=a5os-snapshot-$$
 cleanup() {
     podman rm --force "$guest" >/dev/null 2>&1 || true

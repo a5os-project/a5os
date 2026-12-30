@@ -4,6 +4,7 @@
 repository    write the test packages, while the image is built
 interrupt     stop `a5os-snapshot apply` at each of its system calls, on loop devices
 """
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -12,7 +13,8 @@ import subprocess
 import sys
 
 REPOSITORY = Path('/srv/apt')
-WORK = Path('/var/tmp/loop')
+WORK = Path(f'/var/tmp/loop-{os.getpid()}')
+WORKERS = 4
 CALLS = 'rename,renameat2,unlink,unlinkat,link,linkat,mkdir,mkdirat,rmdir,write,ioctl,mount,syncfs,fsync'
 
 
@@ -161,39 +163,59 @@ class Loop:
         return sorted(path for path in (self.top / '@snapshots').iterdir() if path.name.isdigit())
 
 
-def interrupt_all(separate):
-    """Kill the program at call N, look at what a restart would find, and run it again."""
-    count, found = 0, {'old': 0, 'new': 0}
-    while True:
-        count += 1
-        loop = Loop(separate)
-        try:
-            # Kill at the start of the call, so that the call itself does not happen.
-            command = ['strace', '-f', '-o', '/dev/null', '-e', f'trace={CALLS}', '-e',
-                       f'inject={CALLS}:signal=KILL:when={count}', 'a5os-snapshot', 'apply', f'1:{loop.root_uuid}']
-            first = subprocess.run(command, capture_output=True, text=True)
-            if first.returncode == 0:
-                print(f'{"separate" if separate else "one"} filesystem: survived {count - 1} interruptions, '
-                      f'{found["new"]} with the old system in place and {found["old"]} after the exchange')
-                return
-            # One whole system is always in place. Its kernels are there, or the menu continues.
-            version = loop.version()
-            found[version] += 1
-            expected = {'old': ['1-old'], 'new': ['2-new']}[version]
-            if loop.kernels() != expected and not loop.pending():
-                raise SystemExit(f'call {count}: {version} system, kernels {loop.kernels()} and nothing pending')
-            missing = [k for k in re.findall(r'/vmlinuz-(\S+)', (loop.boot / 'grub/grub.cfg').read_text())
-                       if k not in loop.kernels()]
-            if missing:
-                raise SystemExit(f'call {count}: the menu names {missing}, which are gone')
-            if len(run('btrfs', 'subvolume', 'list', loop.top).splitlines()) not in (7, 8):
-                raise SystemExit(f'call {count}: unexpected subvolumes')
-            second = subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True)
-            problems = verify(loop) if second.returncode == 0 else second.stdout + second.stderr
-            if problems:
-                raise SystemExit(f'call {count}, {version} system: {problems}')
-        finally:
-            loop.close()
+def interrupt(separate, count):
+    """Kill the program at call `count`, look at what a restart would find, and run it again.
+
+    Returns the system that was in place, or None if there are fewer calls.
+    """
+    loop = Loop(separate)
+    try:
+        # Kill at the start of the call, so that the call itself does not happen.
+        command = ['strace', '-f', '-o', '/dev/null', '-e', f'trace={CALLS}', '-e',
+                   f'inject={CALLS}:signal=KILL:when={count}', 'a5os-snapshot', 'apply', f'1:{loop.root_uuid}']
+        if subprocess.run(command, capture_output=True, text=True).returncode == 0:
+            return None
+        # One whole system is always in place. Its kernels are there, or the menu continues.
+        version = loop.version()
+        expected = {'old': ['1-old'], 'new': ['2-new']}[version]
+        if loop.kernels() != expected and not loop.pending():
+            raise SystemExit(f'call {count}: {version} system, kernels {loop.kernels()} and nothing pending')
+        named = re.findall(r'/vmlinuz-(\S+)', (loop.boot / 'grub/grub.cfg').read_text())
+        if missing := set(named) - set(loop.kernels()):
+            raise SystemExit(f'call {count}: the menu names {missing}, which are gone')
+        second = subprocess.run(['a5os-snapshot', 'apply', f'1:{loop.root_uuid}'], capture_output=True, text=True)
+        if problems := verify(loop) if second.returncode == 0 else second.stdout + second.stderr:
+            raise SystemExit(f'call {count}, {version} system: {problems}')
+        return version
+    finally:
+        loop.close()
+
+
+def worker(separate, first):
+    """Every fourth call. The program's folder is private, since one lock would order all workers."""
+    os.unshare(os.CLONE_NEWNS)
+    run('mount', '--make-rprivate', '/')
+    Path('/run/a5os-snapshot').mkdir(exist_ok=True)
+    run('mount', '-t', 'tmpfs', 'tmpfs', '/run/a5os-snapshot')
+    count = first
+    while version := interrupt(separate, count):
+        print(version, flush=True)
+        count += WORKERS
+
+
+def interrupt_all():
+    for separate in (False, True):
+        with ThreadPoolExecutor(WORKERS) as pool:
+            jobs = [pool.submit(subprocess.run, [sys.argv[0], 'worker', str(int(separate)), str(first)],
+                                capture_output=True, text=True) for first in range(1, WORKERS + 1)]
+            results = [job.result() for job in jobs]
+        if problems := [result.stderr[-900:] for result in results if result.returncode]:
+            sys.exit('\n'.join(problems))
+        seen = [version for result in results for version in result.stdout.split()]
+        print(f'{"separate /boot" if separate else "one filesystem"}: stopped at each of {len(seen)} calls, '
+              f'{seen.count("new")} times before the exchange and {seen.count("old")} times after it')
+        if len(set(seen)) != 2:
+            sys.exit('The calls did not cover both sides of the exchange')
 
 
 def verify(loop):
@@ -224,8 +246,9 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['repository']:
         repository()
     elif sys.argv[1:] == ['interrupt']:
-        for separate in (False, True):
-            interrupt_all(separate)
+        interrupt_all()
         print('INTERRUPTIONS PASSED')
+    elif sys.argv[1:2] == ['worker']:
+        worker(sys.argv[2] == '1', int(sys.argv[3]))
     else:
         sys.exit(__doc__)

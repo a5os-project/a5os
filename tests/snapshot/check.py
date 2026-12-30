@@ -3,11 +3,13 @@
 
 Usage: check.py WORK [prepare | CHECK[:LAYOUT]...]
 """
+import ctypes
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -42,11 +44,14 @@ class Guest:
             kind = 'qcow2' if path.suffix == '.qcow2' else 'raw'
             drives += ['-drive', f'if=none,id=d{index},format={kind},file={path},cache=writeback,discard=unmap',
                        '-device', f'virtio-blk-pci,drive=d{index},bootindex={index + 1}']
+        libc = ctypes.CDLL(None)
+        # A guest ends with its test, however that ends.
         self.process = subprocess.Popen(
-            ['qemu-system-x86_64', '-machine', 'q35,accel=kvm,smm=on', '-cpu', 'host', '-smp', '4', '-m', '2048',
+            ['qemu-system-x86_64', '-machine', 'q35,accel=kvm,smm=on', '-cpu', 'host', '-smp', '4', '-m', os.environ.get('A5OS_GUEST_MEMORY', '2048'),
              '-display', 'none', '-nic', 'none', *drives, *options, '-qmp', 'stdio',
              '-chardev', f'socket,id=s,path={self.path},server=on,wait=on', '-serial', 'chardev:s'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            preexec_fn=lambda: libc.prctl(1, signal.SIGKILL))  # PR_SET_PDEATHSIG
         self.socket = socket.socket(socket.AF_UNIX)
         for _ in range(100):
             try:
@@ -269,7 +274,12 @@ def space(c):
         out = g.sh(f'{INSTALL} large')
         c.check('without room, the update installs without one', numbers(g.sh(LIST)) == left and
                 out.count('A5OS could not take a snapshot first. Only 1 GB') == 1 and 'large' in g.sh('dpkg-query -W large'), out[-500:])
-        g.sh('rm /home/filler*; sync')
+        # Fill every last block. Deleting must still work, or nobody gets out of this.
+        g.sh('cat /dev/zero >/home/filler3 2>/dev/null; for n in $(seq 300); do cat /dev/zero >/home/small$n 2>/dev/null; done; sync', check=False)
+        out = g.sh('a5os-snapshot delete 5 --yes; stat -f -c "%a free blocks" /', check=False)
+        c.check('deleting works on a full disk', numbers(g.sh(LIST)) == [1] and 'submenu' in g.sh(
+            'cat /.snapshots/menu.cfg /boot/a5os-snapshots/menu.cfg 2>/dev/null', check=False), out)
+        g.sh('rm /home/filler* /home/small*; sync; a5os-snapshot create x; sed -i s/made/update/ /.snapshots/5/info')
         g.sh('sed -i "s/^time=.*/time=1/" /.snapshots/*/info; a5os-snapshot prune')
         c.check('age spares the newest and a person’s own', numbers(g.sh(LIST)) == [5, 1], g.sh(LIST))
         g.sh('a5os-snapshot create later; a5os-snapshot prune')

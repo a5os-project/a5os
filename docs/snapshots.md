@@ -15,7 +15,7 @@ The installer creates five subvolumes below the top level, which stays the defau
 
 | Subvolume | Mounted at | Goes back |
 | --- | --- | --- |
-| `@` | `/` | Yes |
+| `@` | `/` | Yes, with service data in `/var/lib` |
 | `@home` | `/home` | No |
 | `@log` | `/var/log` | No |
 | `@flatpak` | `/var/lib/flatpak` | No |
@@ -80,7 +80,7 @@ or a right**. [`accounts.rs`](../desktop/snapshot/src/accounts.rs) combines both
 | --- | --- |
 | People, their passwords, groups and subordinate IDs | Services with their user and group numbers |
 | The root password, fingerprints, root's SSH keys | The groups of services |
-| Saved networks, account pictures | Everything else in `/etc`, also sudo rules and SSH server settings |
+| Saved networks, paired Bluetooth devices, account pictures | Everything else in `/etc`, also sudo rules and SSH server settings |
 
 A service that only the snapshot has returns without its password. If today's account
 files are damaged, the snapshot's own are used and a notification says that its
