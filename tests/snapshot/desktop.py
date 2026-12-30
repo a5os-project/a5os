@@ -93,7 +93,7 @@ def main():
         vm.console('mira', PASSWORD)
         old = vm.sh('uname -r')
         check('compressed swap is on', 'zram0' in vm.sh('cat /proc/swaps'),
-              vm.sh('cat /proc/swaps /sys/block/zram0/comp_algorithm; sysctl vm.swappiness vm.page-cluster 2>&1 || cat /proc/sys/vm/swappiness'))
+              vm.sh('cat /proc/swaps /sys/block/zram0/comp_algorithm'))
         # Start something in both groups, then read what systemd made of their shares.
         groups = '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service'
         limits = vm.sh('for slice in a5osagents.slice user.slice; do runuser -u mira -- env XDG_RUNTIME_DIR=/run/user/1000 '

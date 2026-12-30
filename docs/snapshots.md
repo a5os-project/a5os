@@ -106,7 +106,26 @@ get no new way to sign in. On an encrypted computer they need the passphrase fir
 Debian's `systemd-zram-generator` creates swap in memory with [our size](../packages/a5os-desktop/usr/share/a5os/zram.conf).
 There is no swap file, swap partition or hibernation.
 
-ZRAM_TABLE
+| Memory | Swap | Memory that it takes when full |
+| --- | --- | --- |
+| 4 GB | 4 GB | About 1.4 GB |
+| 8 GB | 8 GB | About 2.8 GB |
+| 16 GB | 8 GB | About 2.8 GB |
+| 32 GB | 16 GB | About 5.5 GB |
+| 64 GB | 32 GB | About 11 GB |
+
+Small computers need it most, so they get the most for their size. `zstd` shrank a mix
+of text, numbers and random bytes to 34%, and `lz4` to 43%. Reading a page back took 8 µs
+instead of 4. This was one virtual machine with made-up program data, so expect other
+numbers on real work.
+
+The kernel keeps its own `vm.swappiness` and `vm.page-cluster`. With a disk as fast as a
+SATA SSD, higher or lower values made reading files no faster, and an idle program took
+0.2 seconds longer to return.
+
+Agents and containers may each move idle memory worth 15% of the computer's memory there.
+systemd takes that share from the memory, not from the swap. At least a fifth of the
+memory's size always stays free for the desktop.
 
 `/etc/systemd/zram-generator.conf` is a link to that file unless it already exists.
 Replace the link with your own file to change it, or with an empty one to turn it off.

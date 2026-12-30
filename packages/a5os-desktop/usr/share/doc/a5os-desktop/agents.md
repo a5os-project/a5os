@@ -423,9 +423,7 @@ or test failure. Avoid using personal accounts or secrets in this profile.
 
 At boot, `a5os-agent-limits.service` raises lower limits to 1,048,576 file
 watches, 1,024 inotify instances and 1,048,576 memory mappings. Larger host
-values are preserved. If all swap is compressed memory, it also raises
-`vm.swappiness` to 150 and sets `vm.page-cluster` to 0, unless you changed
-them. No kernel changes run during package installation in
+values are preserved. No kernel changes run during package installation in
 an image or container. To keep locally managed values, administrators can
 mask the service before boot. Jobs and workspace servers raise their own soft
 open-file limit up to 65,536 when the account hard limit permits it.
