@@ -8,7 +8,7 @@ import {CheckBox} from 'resource:///org/gnome/shell/ui/checkBox.js';
 import {ModalDialog} from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {scenes} from './scenes.js';
 
-const labels = {'rabbit-hole': 'Rabbit Hole', clockwork: 'Clockwork', horizon: 'Horizon'};
+const labels = {raid: 'Raid', outpost: 'Outpost', arena: 'Arena'};
 
 export function canvas(prefs, width, height) {
     // Limit the backing store even on large or high-density monitors.
@@ -18,7 +18,9 @@ export function canvas(prefs, width, height) {
     let start;
     let timer = 0;
     let draw;
+    let cache;
     function select() {
+        cache = {};
         draw = scenes[prefs.get_string('scene')];
         start = GLib.get_monotonic_time();
         area.queue_repaint();
@@ -29,7 +31,7 @@ export function canvas(prefs, width, height) {
         const cr = area.get_context();
         try {
             const [w, h] = area.get_surface_size();
-            draw(cr, w, h, (GLib.get_monotonic_time() - start) / 1e6);
+            draw(cr, w, h, (GLib.get_monotonic_time() - start) / 1e6, cache);
         } finally {
             cr.$dispose();
         }
