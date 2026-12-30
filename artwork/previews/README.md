@@ -70,7 +70,7 @@ The Accounts page shows additional sign-in shortcuts when those apps are install
 | [Hardware](hardware.png) | [Accounts](accounts.png) |
 | [![Display, network, driver, firmware and update tools](hardware.png)](hardware.png) | [![Online Accounts, My account and GitHub CLI](accounts.png)](accounts.png) |
 
-[Finish setup](finish.png) · [Volume overlay](osd.png) · [Power menu](power.png) · [Lock screen](lock.png) · [Desktop unlock](desktop-unlock.png)
+[Finish setup](finish.png) · [Volume overlay](osd.png) · [Power menu](power.png) · [Screensavers](screensavers.png) · [Lock screen](lock.png) · [Desktop unlock](desktop-unlock.png)
 
 The [boot splash](boot.png) and [disk unlock prompt](unlock.png) show Plymouth
 rendering in QEMU. The unlock prompt uses a simulated request. The desktop

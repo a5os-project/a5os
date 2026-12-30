@@ -325,6 +325,19 @@ This also applies to logout requests from other apps. Start and the power
 menu keep their own **Log Out** confirmation. You can [restore the GNOME
 prompt for your account](tests/power/README.md#session-preference).
 
+Open **Super+Escape → [Screensavers](artwork/previews/screensavers.png)** or
+press **S** in the power menu. Switch scenes with **←** and **→**. Rabbit Hole
+dives through the 5 into a smaller A5, Clockwork spins rings of marks in
+opposite directions, and Horizon doubles each row into the distance. Press
+**Enter** to start, then move the pointer or press a key to return.
+
+Automatic playback starts after two minutes of inactivity or halfway to
+screen blanking, whichever comes first. Clear the checkbox to keep manual
+playback only. **Keep Awake**, fullscreen apps and **Blank Screen After →
+Never** prevent automatic starts. Reduced motion shows a still frame.
+A screensaver leaves the normal lock schedule in place. Press **Super+Ctrl+L**
+to lock immediately.
+
 The [volume, microphone and brightness indicators](artwork/previews/osd.png)
 show a percentage or mute status. **Super+Mute** cycles audio outputs.
 

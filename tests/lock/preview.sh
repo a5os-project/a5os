@@ -17,14 +17,14 @@ shell=$share/gnome-shell
 mkdir -p "$tmp"/{home,run,config,cache,data,schemas} "$shell"/{extensions/lock-test@local,modes}
 chmod 700 "$tmp/run"
 cp /usr/share/glib-2.0/schemas/*.{xml,override} "$tmp/schemas/"
-cp "$src/glib-2.0/schemas/90_a5os.gschema.override" "$tmp/schemas/"
+cp "$src/glib-2.0/schemas/"{90_a5os.gschema.override,org.a5os.screensaver.gschema.xml} "$tmp/schemas/"
 sed -i "s|/usr/share/backgrounds/a5os/|$src/backgrounds/a5os/|g" "$tmp/schemas/90_a5os.gschema.override"
 glib-compile-schemas --strict "$tmp/schemas"
 ln -s "$src/backgrounds" "$share/backgrounds"
 cp -R "$src/icons" "$share/"
 /usr/bin/python3 -I packages/a5os-desktop/icons/build.py "$share/icons/A5OS"
 echo '{"parentMode": "user", "colorScheme": "prefer-light", "enabledExtensions": []}' > "$shell/modes/a5os.json"
-cp -R "$src/gnome-shell/extensions/lock@a5os" "$shell/extensions/"
+cp -R "$src/gnome-shell/extensions/"{lock,screensaver}@a5os "$shell/extensions/"
 cp tests/lock/fixture.js "$shell/extensions/lock-test@local/extension.js"
 cat > "$shell/extensions/lock-test@local/metadata.json" <<'JSON'
 {"uuid":"lock-test@local","name":"Lock test","description":"Private preview","shell-version":["51"],"session-modes":["user","unlock-dialog"]}
@@ -64,7 +64,7 @@ for size in "${sizes[@]}"; do
         GSETTINGS_SCHEMA_DIR="$tmp/schemas" LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY=lock-test \
         timeout "$limit" dbus-run-session -- bash -eu >"$out/session.log" 2>&1 <<'RUN'
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
-gsettings set org.gnome.shell enabled-extensions "['lock-test@local','lock@a5os']"
+gsettings set org.gnome.shell enabled-extensions "['lock-test@local','lock@a5os','screensaver@a5os']"
 gsettings set org.gnome.shell disabled-extensions '[]'
 gsettings set org.gnome.desktop.session idle-delay 0
 python3 -I tests/lock/mock.py &

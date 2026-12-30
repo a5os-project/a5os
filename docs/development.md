@@ -117,6 +117,9 @@ and [switcher](../tests/switcher/README.md) tests use real GTK windows and
 virtual monitors. [System overlays](../tests/osd/README.md) use simulated
 device levels. [Power](../tests/power/README.md) records menu actions and
 tests GNOME’s prompt policy in Bubblewrap with the null power backend.
+The [screensaver check](../tests/screensaver/check.sh) exercises preview,
+playback, reduced motion and idle inhibitors on landscape, portrait and dual
+virtual monitors. Review the captures under `dist/screensaver/`.
 [Lock](../tests/lock/README.md) uses a simulated
 verifier. Check the wordmark, prompt, stock restoration and high contrast
 under `dist/lock/`. Changing high contrast during the simulated lock can
