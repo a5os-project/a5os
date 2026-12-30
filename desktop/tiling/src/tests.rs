@@ -108,3 +108,31 @@ fn focus_prefers_shared_edge_then_mru() {
     assert_eq!(nearest(&rects, 0), None);
     assert_eq!(nearest(&[], 3), None);
 }
+
+#[test]
+fn focus_stops_at_the_first_facing_edge_in_each_direction() {
+    // The tall tile's center is farther off the line of travel than the
+    // small window behind it, but only the tall tile shares our divider.
+    let row = [
+        [-544., -200., 300., 200.],
+        [0., -200., 200., 200.],
+        [-232., -200., 220., 1800.],
+    ];
+    let column = row.map(|[x, y, w, h]| [y, x, h, w]);
+    for (axis, [a, b, middle]) in [row, column].into_iter().enumerate() {
+        assert_eq!(nearest(&[a, b, middle], axis as u32 + 2), Some(1));
+        assert_eq!(nearest(&[b, a, middle], axis as u32), Some(1));
+    }
+}
+
+#[test]
+fn focus_uses_centers_for_overlapping_and_diagonal_windows() {
+    let origin = [0., 0., 500., 400.];
+    let near = [40., 20., 500., 400.];
+    let far = [200., 100., 500., 400.];
+    assert_eq!(nearest(&[origin, far, near], 2), Some(1));
+    assert_eq!(nearest(&[origin, far, near], 0), None);
+    let below = [501., 1600., 200., 200.];
+    let corner = [550., 420., 200., 200.];
+    assert_eq!(nearest(&[origin, below, corner], 2), Some(1));
+}
