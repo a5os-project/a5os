@@ -47,7 +47,9 @@ podman exec "$guest" systemctl start brltty.service
 began=$SECONDS
 podman exec "$guest" systemctl poweroff --no-block
 if ! timeout "$limit" podman wait "$guest" >/dev/null; then
-    echo "FAIL  a hanging brltty still holds up the shutdown after $limit seconds" >&2
+    echo "FAIL  the shutdown still waits after $limit seconds. Stopping now:" >&2
+    podman exec "$guest" bash -c 'systemctl list-jobs --no-pager | grep running
+        journalctl -b -q --no-pager -o short-monotonic | tail -15 | cut -c1-160' >&2 || true
     exit 1
 fi
 echo "A hanging brltty held up the shutdown for $((SECONDS - began)) seconds at most."
