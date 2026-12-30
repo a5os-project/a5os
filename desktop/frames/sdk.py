@@ -26,7 +26,6 @@ def declarations(sdk):
 #include <uchar.h>
 #define CEF_API_VERSION 999999
 #define CEF_API_HASH_PLATFORM "95e5118d3fc65ae6c2645b6f381947d38586e669"
-#define CEF_COMMIT_HASH "82195616d8405e6081a0d90924707b82aa9e4141"
 #define cef_string_clear cef_string_utf16_clear
 #define cef_string_userfree_free cef_string_userfree_utf16_free
 typedef uint32_t cef_color_t;"""

@@ -2,6 +2,7 @@
 import configparser
 import hashlib
 from io import BytesIO
+import mmap
 import os
 from pathlib import Path
 import re
@@ -20,9 +21,9 @@ FLATPAK = '/usr/bin/flatpak'
 SCRIPT = '/usr/share/a5os/frames.py'
 APP_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]+')
 SYSTEM = Path('/var/lib/flatpak')
-# Match the shared CEF build, independent of the app ID, version or UI title.
-CEF_SIZE = 249576072
-CEF_BUILD = '561de648ea8fe8b6cf31ebed7d21253d7350800d6009ab0dad2e8ae6e650d1d6'
+# CEF embeds its supported platform API hashes as C strings. This is a
+# prefilter for the image fallback. The adapter checks the active API.
+CEF_API = b'95e5118d3fc65ae6c2645b6f381947d38586e669'
 BAR = Path(__file__).with_name('cef-bar.so')
 if not BAR.is_file():
     BAR = Path('/usr/lib/a5os/cef-bar.so')
@@ -195,8 +196,7 @@ def primary_launch(app, active, args):
 
 
 def native_bar(active, directory):
-    # Only a tested engine with both original frame packs is eligible. Keep
-    # the engine read-only and cache the check per immutable deployment.
+    # Never load an application library into the host Python process.
     data = BAR.read_bytes()
     target = directory / f'{active.name}-{hashlib.sha256(data).hexdigest()}'
     if not target.is_dir():
@@ -204,10 +204,10 @@ def native_bar(active, directory):
         if not folder or not resources(folder):
             return None
         engine = folder / 'libcef.so'
-        if engine.is_symlink() or engine.stat().st_size != CEF_SIZE:
+        if engine.is_symlink() or not engine.stat().st_size:
             return None
-        with engine.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() != CEF_BUILD:
+        with engine.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data_map:
+            if data_map.find(CEF_API + b'\0') < 0:
                 return None
         directory.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=directory) as tmp:

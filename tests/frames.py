@@ -6,6 +6,8 @@ from pathlib import Path
 import runpy
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -85,14 +87,54 @@ class Frames(unittest.TestCase):
             frames['launch'](APP, args, self.runtime)
             self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])
 
+    @unittest.skipUnless(os.uname().machine == 'x86_64', 'amd64 adapter')
+    def test_runtime_api(self):
+        src = ROOT / 'desktop/frames'
+        bar = self.root / 'cef-bar.so'
+        subprocess.run([sys.executable, '-I', src / 'build.py', bar], check=True)
+        cc = ['cc', '-Wall', '-Werror', '-I', src, ROOT / 'tests/frames-api.c']
+        api = frames['CEF_API'].decode()
+        for missing in (False, True):
+            flags = ['-DMISSING'] if missing else []
+            subprocess.run([*cc, *flags, '-shared', '-fPIC', '-o', 'libcef.so'], cwd=self.root, check=True)
+            subprocess.run([*cc, '-DCLIENT', '-L.', '-lcef', '-o', 'client'], cwd=self.root, check=True)
+            env = dict(LD_LIBRARY_PATH=str(self.root), LD_PRELOAD=str(bar), LD_BIND_NOW='1')
+            for case in ({'API': api}, {'API': 'changed'}, {}, {'API': api, 'SMALL': '1'},
+                         {'API': api, 'OTHER_VERSION': '1'}):
+                with self.subTest(missing=missing, case=case):
+                    if not missing and case == {'API': api}:
+                        case['ACCEPT'] = '1'
+                    subprocess.run(['./client'], cwd=self.root, env=env | case, check=True)
+
+    def test_flatpak_updates(self):
+        library = self.root / 'cef-bar.so'
+        library.write_bytes(b'controls')
+        module = frames['launch'].__globals__
+        (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
+        args = ['--branch=stable', '--command=music', APP]
+        api = frames['CEF_API'] + b'\0'
+        with (patch.dict(module, BAR=library, FRAMES={100: self.digest, 200: self.digest}),
+              patch.object(os, 'execv') as execute):
+            for i, engine in enumerate((b'original' + api, b'new' + api, b'changed', b'back' + api)):
+                active = self.active.parent / f'update-{i}'
+                shutil.copytree(self.active, active)
+                (active / 'files/extra/share/music/libcef.so').write_bytes(engine)
+                link = self.active.parent / 'active'
+                link.unlink()
+                link.symlink_to(active.name)
+                frames['launch'](APP, args, self.runtime)
+                command = execute.call_args.args[1]
+                self.assertIn(active.name, command[2])
+                self.assertEqual('--env=LD_PRELOAD=/app/a5os-bar.so' in command, api in engine)
+                self.assertEqual(command[-len(args):], args)
+
     def test_native_bar_matches_the_engine_across_apps(self):
         library = self.root / 'cef-bar.so'
         library.write_bytes(b'controls')
         module = frames['launch'].__globals__
         engine = self.folder / 'libcef.so'
-        engine.write_bytes(b'engine')
-        with (patch.dict(module, BAR=library, CEF_BUILD=sha256(b'engine').hexdigest(),
-                         CEF_SIZE=6, FRAMES={100: self.digest, 200: self.digest}),
+        engine.write_bytes(b'updated build' + frames['CEF_API'] + b'\0')
+        with (patch.dict(module, BAR=library, FRAMES={100: self.digest, 200: self.digest}),
               patch.object(os, 'execv') as execute):
             for app in (APP, 'org.example.Notes', 'com.spotify.Client'):
                 with self.subTest(app=app):
@@ -115,7 +157,7 @@ class Frames(unittest.TestCase):
                     view = Path(first[2].removeprefix('--app-path='))
                     self.assertEqual((view / 'a5os-bar.so').read_bytes(), b'controls')
                     self.assertEqual(str((view / 'extra').readlink()), '/run/parent/app/extra')
-                    with patch.object(module['hashlib'], 'file_digest', side_effect=AssertionError):
+                    with patch.object(module['mmap'], 'mmap', side_effect=AssertionError):
                         self.assertEqual(launch(), first)
                     with patch.dict(os.environ, WAYLAND_DISPLAY=''):
                         self.assertEqual(launch(), ['/usr/bin/flatpak', 'run', *args])
@@ -128,14 +170,13 @@ class Frames(unittest.TestCase):
         module = frames['launch'].__globals__
         (self.active / 'metadata').write_text(f'[Application]\nname={APP}\ncommand=music\n')
         args = ['--branch=stable', '--command=music', APP]
-        with (patch.dict(module, BAR=library, CEF_BUILD=sha256(b'engine').hexdigest(),
-                         CEF_SIZE=6, FRAMES={100: self.digest, 200: self.digest}),
+        with (patch.dict(module, BAR=library, FRAMES={100: self.digest, 200: self.digest}),
               patch.object(os, 'execv') as execute):
             (self.folder / 'libcef.so').write_bytes(b'other!')
             frames['launch'](APP, args, self.runtime)
             self.assertTrue(execute.call_args.args[1][2].startswith('--app-path='))
             self.assertEqual(execute.call_args.args[1][3:], args)
-            (self.folder / 'libcef.so').write_bytes(b'engine')
+            (self.folder / 'libcef.so').write_bytes(frames['CEF_API'] + b'\0')
             (self.folder / 'chrome_200_percent.pak').write_bytes(b'custom')
             frames['launch'](APP, args, self.root / 'next-session')
             self.assertEqual(execute.call_args.args[1], ['/usr/bin/flatpak', 'run', *args])

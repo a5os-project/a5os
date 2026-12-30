@@ -48,16 +48,16 @@ The A5OS session looks for Flatpaks with the Chromium Embedded Framework
 changes, `a5os-frames.service` generates launchers under
 `$XDG_RUNTIME_DIR/a5os-frames/applications`. Personal launchers take precedence.
 
-On Wayland, primary launches with the tested amd64 CEF library and matching
-legacy images get the [A5OS title bar](../desktop/frames/README.md). The
-helper checks the engine once per deployment and adapter build. The native
-controls run inside the application sandbox. Clients that supply their own
-frameless window keep it.
+On Wayland, primary launches with a compatible amd64 CEF interface and
+matching legacy images get the [A5OS title bar](../desktop/frames/README.md).
+The launcher checks each updated deployment for the platform API hash.
+The adapter verifies the active interface inside the application sandbox.
+Clients that supply their own frameless window keep it.
 
 Flatpak's `--app-path` mounts the session copy at `/app` and exposes the
-original deployment at `/run/parent/app`. For other CEF builds with the same
-images, the fallback copies the executable and styles both resource packs
-in the session directory. This uses about 59 MiB for Spotify 1.2.95.
+original deployment at `/run/parent/app`. When the platform hash is absent
+but the images still match, the fallback copies the executable and styles both
+resource packs in the session directory. This uses about 59 MiB for Spotify 1.2.95.
 Unknown artwork stays unchanged. Quit Spotify and run
 `flatpak run com.spotify.Client` to compare with the stock window.
 

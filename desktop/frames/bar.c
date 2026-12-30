@@ -244,16 +244,37 @@ static int frameless(cef_window_delegate_t *self, cef_window_t *window) {
     return 1;
 }
 
+// A Flatpak can start helper processes without CEF, or ship a new engine.
+// Missing symbols must not prevent the loader from starting either one.
+#pragma weak cef_api_version
+#pragma weak cef_api_hash
+#pragma weak cef_image_create
+#pragma weak cef_label_button_create
+#pragma weak cef_panel_create
+#pragma weak cef_post_task
+#pragma weak cef_string_utf8_to_utf16
+#pragma weak cef_string_utf16_clear
+#pragma weak cef_string_userfree_utf16_free
+
+static int compatible(void) {
+    // The client chooses its API at initialization. Never configure a
+    // different version here. Entry 0 describes the C ABI across builds.
+    if (!cef_api_version || !cef_api_hash || cef_api_version() != CEF_API_VERSION)
+        return 0;
+    const char *hash = cef_api_hash(CEF_API_VERSION, 0);
+    return hash && !strcmp(hash, CEF_API_HASH_PLATFORM) && cef_image_create &&
+           cef_label_button_create && cef_panel_create && cef_post_task &&
+           cef_string_utf8_to_utf16 && cef_string_utf16_clear && cef_string_userfree_utf16_free;
+}
+
 cef_window_t *cef_window_create_top_level(cef_window_delegate_t *delegate) {
     __typeof__(&cef_window_create_top_level) create = dlsym(RTLD_NEXT, "cef_window_create_top_level");
     static int started;
-    // Leave secondary windows, popups and unreviewed CEF builds alone.
+    // Leave secondary windows, popups and incompatible CEF interfaces alone.
     if (!create)
         return NULL;
     if (started || !delegate || delegate->base.base.base.size != sizeof(*delegate) ||
-        cef_api_version() != CEF_API_VERSION ||
-        strcmp(cef_api_hash(CEF_API_VERSION, 0), CEF_API_HASH_PLATFORM) ||
-        strcmp(cef_api_hash(CEF_API_VERSION, 2), CEF_COMMIT_HASH))
+        !compatible())
         return create(delegate);
     started = 1;
     const char *app = getenv("FLATPAK_ID");
