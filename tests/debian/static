@@ -29,7 +29,7 @@ bash tests/console-keys.sh
 # Agent support.
 shellcheck -x $desktop/usr/bin/a5os-agent $desktop/usr/lib/a5os/agent-clients tests/agent-{tools,sandbox}.sh \
     tests/agents/{check,control,desktop}.sh tests/agents-vm/{run,guest}.sh desktop/broker/tests/session.sh \
-    apps/settings/tests/{ai,session}.sh lumen/tests/ask.sh lumen/tests/gnome/{ask,setup-ask}.sh
+    apps/settings/tests/{ai,keyboard,session}.sh lumen/tests/ask.sh lumen/tests/gnome/{ask,setup-ask}.sh
 bash tests/suites.sh
 bash tests/archive-key.sh
 bash tests/dracut-nvidia.sh
