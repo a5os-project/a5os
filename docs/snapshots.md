@@ -73,8 +73,9 @@ is never replaced, because Secure Boot may have revoked an older one.
 
 ### Accounts
 
-`/etc` is part of the snapshot, but **going back never brings back a password, a person
-or a right**. [`accounts.rs`](../desktop/snapshot/src/accounts.rs) combines both systems.
+`/etc` is part of the snapshot, but **going back never brings back an old password, a
+removed person or a lost group**. Rules in `/etc/sudoers.d` do go back, like all other
+settings. [`accounts.rs`](../desktop/snapshot/src/accounts.rs) combines both systems.
 
 | From today | From the snapshot |
 | --- | --- |
