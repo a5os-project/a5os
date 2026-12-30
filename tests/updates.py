@@ -108,13 +108,13 @@ class Updates(unittest.TestCase):
         self.client['notify_went_back'](self.user)
         self.client['notify_went_back'](self.user)
         self.send.assert_called_once()
-        title, body = self.send.call_args.args[:2]
-        self.assertIn('30 December 2026, 14:05', title)
-        self.assertIn('a5os-snapshot restore 7', body)
-        self.assertNotIn('password', body)
+        body = self.send.call_args.args[1]
+        self.assertEqual(body, 'It is from 30 December 2026, 14:05. To undo: sudo a5os-snapshot restore 7. '
+                               'Automatic updates wait 7 days.')
+        self.assertLessEqual(len(body), 120)
         mark.write_text(mark.read_text().replace('abc', 'def').replace('current', 'old'))
         self.client['notify_went_back'](self.user)
-        self.assertIn('passwords from that day', self.send.call_args.args[1])
+        self.assertIn('Passwords from that day', self.send.call_args.args[1])
         everything = ['a5os update', 'a5os upgrade', 'debian update', 'unattended-upgrade']
         # A clock that was wrong while going back must not stop updates for years.
         for age in (8 * 86400, -86400):

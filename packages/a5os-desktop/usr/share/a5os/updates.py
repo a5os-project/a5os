@@ -463,11 +463,12 @@ def notify_went_back(state):
     back = went_back()
     if not back:
         return
-    text = f'Automatic updates wait for {PAUSE_DAYS} days, so that the same update does not return at once. '
+    # The banner shows about 120 characters.
+    text = f"It is from {back.get('date')}. To undo: sudo a5os-snapshot restore {back.get('undo')}. "
     if back.get('accounts') == 'old':
-        text += 'The newer accounts were damaged, so the passwords from that day count again. '
-    text += f"To return to the system that you left, run: sudo a5os-snapshot restore {back.get('undo')}"
-    once(state / 'went-back', back.get('token', ''), f"This is the system from {back.get('date')}", text, 'went-back')
+        text = 'Passwords from that day count again, since the newer accounts were damaged. ' + text
+    text += f'Automatic updates wait {PAUSE_DAYS} days.'
+    once(state / 'went-back', back.get('token', ''), 'Earlier system restored', text, 'went-back')
 
 
 def notify_problems(state):
