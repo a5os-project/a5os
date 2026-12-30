@@ -32,7 +32,8 @@ where the actions correspond. **Super** is the Windows or Command key.
 | Super+Ctrl+↑ | Open GNOME's window picker |
 | Alt+Tab or Alt+Shift+Tab | Cycle [windows on this workspace](../tests/switcher/README.md). Hold Alt and use arrows to navigate the grid or Page Up and Page Down to jump by a screenful |
 | Super+arrow | Focus the neighboring window |
-| Super+Shift+arrow | Swap tiles in that direction |
+| Super+Shift+arrow | Move a floating window 64 logical pixels or swap neighboring tiles |
+| Super+Ctrl+Shift+arrow | Move the focused window to the adjacent monitor |
 
 Five workspaces are available by default. If you add more in **Settings →
 Workspaces**, keys 6 through 9 and 0 address workspaces 6 through 10.
@@ -41,16 +42,29 @@ or use Tab to select a window and Shift+arrow to move it. Escape cancels.
 
 ## Arrange windows
 
-New windows open floating. Press **Super+J** with two windows open to
+New windows open floating by default. Press **Super+J** with two windows open to
 split the work area, or drag a title bar to an edge or corner to snap it.
-Press **Escape** before releasing to cancel. The [tiling guide](../tests/tiling/README.md)
+Drop a tile on the center of another to swap them. Drag the gap between
+tiles to resize both. Press **Escape** before releasing to cancel.
+The [tiling guide](../tests/tiling/README.md)
 covers pointer placement, minimum sizes and multiple monitors.
+
+Hold **Super+Shift+arrow** to keep moving a floating window up to the edge
+of its display. With one tile, the same shortcut places it in the chosen
+half of the work area. Use **Super+Ctrl+Shift+arrow** to cross displays.
+**Super+Ctrl+↑** opens the window picker.
 
 | Keys | Action |
 | --- | --- |
 | Super+J | Split with the most recent neighbor or rotate their split |
 | Super+T | Switch between tiled and floating |
 | Super+L | Switch the layout between splits and columns |
+| Super+Shift+L | Cycle through all layouts, including master and stack, centered master, three columns, monocle and scrolling columns |
+| Super+U | Undo a move, swap, resize or layout change on the current workspace |
+| Super+Z | Zoom the focused tile or restore its split |
+| Super+Shift+S | Assign the focused window to this workspace’s scratchpad and hide it, then show or hide it |
+| Super+Ctrl+S | Release this workspace’s scratchpad window |
+| Super+R | Resize with arrow keys. Press Enter to keep the size or Escape to cancel |
 | Super+P | Center a window at its floating size within the tile |
 | Super+O | Toggle a floating, pinned window |
 | Super+Shift+Backspace | Toggle gaps |
@@ -61,10 +75,21 @@ covers pointer placement, minimum sizes and multiple monitors.
 | Super+Alt+F | Toggle maximized |
 | Super+W or Alt+F4 | Ask the focused window to close |
 
-Choose **Settings → Workspaces → Window Tiling** to change the gap size.
-Resize uses the physical positions of minus and equals on a US keyboard.
-Columns fit the available monitor area. Maximizing uses Mutter's work
-area and respects the desktop panel.
+Choose **Settings → Workspaces → Window Tiling** to set gaps, preview a
+layout, turn on automatic tiling by workspace or choose apps to keep
+floating. The **Focus Border** controls are below it. Use **Super+K** to
+change the shortcuts.
+
+In resize mode, Left and Right adjust width and Up and Down adjust height
+in 25-pixel steps. Hold Shift for 5-pixel steps. The separate 100-pixel
+shortcuts use the physical positions of minus and equals on a US keyboard.
+
+While zoomed, press **Super+arrow** to zoom the neighboring tile. Switching
+focus another way restores the previous tile. Zoom leaves the panel visible.
+
+Each workspace has one scratchpad slot. **Super+Shift+S** brings its window
+to the front if another window has focus. Release the slot before choosing
+a different window. Pinned windows stay out of the scratchpad.
 
 ## Open tools
 
@@ -106,7 +131,7 @@ for an example. The inspector continues sampling while the main view is paused.
 
 A5OS uses **Super+Alt+↑** for the overview and **Super+S** for Control
 Center. It keeps **Super+Shift+Space** for input languages. Hyprland
-window groups, scratchpads and scrolling columns are unavailable here.
+window groups are unavailable here.
 You can open Lumen with bare Super and use F12 for the quick terminal.
 Alt+Volume uses GNOME’s two-point step. Shift+Brightness targets the
 current monitor. GNOME handles accessibility keys, session authentication,

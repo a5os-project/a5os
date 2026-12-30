@@ -3,25 +3,21 @@
     border-radius: 12px;
 }
 
-.a5os-focus-border:square {
-    border-radius: 0;
-}
-
 .a5os-focus-border:high-contrast {
     border-color: white;
     box-shadow: inset 0 0 0 2px black;
 }
 
 .a5os-snap {
-    border: 3px solid st-mix(-st-accent-color, white, 58%);
+    border: 2px solid st-mix(-st-accent-color, white, 58%);
     border-radius: 12px;
-    background-color: st-transparentize(-st-accent-color, 0.84);
+    background-color: st-transparentize(-st-accent-color, 0.90);
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 
 .a5os-snap-label {
     color: #faf9fc;
-    background-color: rgba(23, 23, 31, 0.97);
+    background-color: rgba(23, 23, 31, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.32);
     border-radius: 16px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
@@ -51,12 +47,19 @@
     box-shadow: inset 0 0 0 3px black;
 }
 
-.a5os-snap:high-contrast .a5os-snap-label {
+.a5os-snap:high-contrast .a5os-snap-label,
+.a5os-resize-mode:high-contrast .a5os-snap-label {
     color: white;
     background-color: black;
     border: 2px solid white;
 }
 
-.a5os-snap:high-contrast .a5os-snap-detail {
+.a5os-snap:high-contrast .a5os-snap-detail,
+.a5os-resize-mode:high-contrast .a5os-snap-detail {
     color: white;
+}
+
+.a5os-divider:hover, .a5os-divider:active {
+    background-color: st-transparentize(-st-accent-color, 0.30);
+    border-radius: 6px;
 }

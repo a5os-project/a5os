@@ -9,25 +9,36 @@ const SETFONT: &str = "/usr/bin/setfont";
 const LOADKEYS: &str = "/usr/bin/loadkeys";
 const KEYMAPS: &str = "/usr/lib/a5os-installer/keymaps";
 
-// console-setup-linux filenames put height before width. Start with the
-// largest font that fits the wizard. Fall back to smaller bitmaps if a
-// font is absent or fbcon rejects tall glyphs.
-const FONTS: &[(u16, u16, &str)] = &[
-    (64, 118, "DejaVu118x64"),
-    (48, 89, "DejaVu89x48"),
-    (40, 74, "DejaVu74x40"),
-    (32, 59, "DejaVu59x32"),
-    (28, 51, "DejaVu51x28"),
-    (24, 43, "DejaVu43x24"),
-    (20, 36, "DejaVu36x20"),
-    (16, 32, "TerminusBold32x16"),
-    (14, 28, "TerminusBold28x14"),
-    (12, 24, "TerminusBold24x12"),
-    (10, 20, "TerminusBold20x10"),
-    (8, 16, "TerminusBold16"),
-    (6, 12, "Terminus12x6"),
+const SIZES: &str = "/usr/lib/a5os-installer/fonts";
+
+// Cell sizes that fonts.py ships, largest first.
+const FONTS: &[(u16, u16)] = &[
+    (64, 118),
+    (48, 89),
+    (40, 74),
+    (32, 59),
+    (28, 51),
+    (24, 43),
+    (20, 36),
+    (16, 32),
+    (14, 28),
+    (12, 24),
+    (11, 22),
+    (10, 20),
+    (10, 18),
+    (8, 16),
+    (6, 12),
 ];
 
+// Text takes the same share of every screen, about as much as a desktop
+// would. The wizard sits in the middle with room around it. Only a low
+// resolution gives up that room, because smaller text is hard to read.
+fn comfortable(w: u16, h: u16, width: u16, height: u16) -> bool {
+    let (cols, rows) = if h > 16 { (100, 44) } else { (80, 25) };
+    width / w >= cols && height / h >= rows
+}
+
+// Try smaller fonts if one is absent or fbcon rejects tall glyphs.
 fn fit_framebuffer(size: &str, mut load: impl FnMut(&str) -> bool) {
     let Some((width, height)) = size.trim().split_once(',') else {
         return;
@@ -35,15 +46,18 @@ fn fit_framebuffer(size: &str, mut load: impl FnMut(&str) -> bool) {
     let (Ok(width), Ok(height)) = (width.parse::<u16>(), height.parse::<u16>()) else {
         return;
     };
-    for &(w, h, font) in FONTS {
-        // Leave room for the wide layout on larger screens. On a small
-        // display, keep the text readable even if it costs the margins.
-        let min_columns = if w <= 12 { 80 } else { 88 };
-        if width / w >= min_columns && height / h >= 25 && load(font) {
+    for &(w, h) in FONTS {
+        if comfortable(w, h, width, height) && load(&format!("{w}x{h}")) {
             break;
         }
     }
 }
+
+// tty1 has 16 colors, by default the harsh ones of a PC from 1987. Use the
+// warm white and the orange of the A5OS wordmark with matching greys. Tabs need
+// the low intensity slot 3 as well, since backgrounds have no bright colors.
+// Slots C, E, D and 1 are the lightning at the end and the metal it heats.
+const PALETTE: &str = "\x1b]P3ff9566\x1b]PBff9566\x1b]PFfff5ec\x1b]P7b8aea6\x1b]P85c544e\x1b]P9ff6b6b\x1b]PA8fd694\x1b]PC6f9bff\x1b]PEcfe0ff\x1b]PDffe680\x1b]P1a8431a";
 
 // A normal --preview in a terminal must leave the user's console alone.
 pub fn preview_boot() -> bool {
@@ -67,13 +81,9 @@ pub fn fit() {
     // On quiet boots fbcon may defer takeover until tty1 receives text.
     let mut out = io::stdout().lock();
     // Enable UTF-8 here as we mask the live image's console-setup rule.
-    // tty1 uses the 16-colour Linux palette. Set both yellow slots to
-    // A5OS orange, including the low intensity background used by tabs.
-    let _ = out
-        .write_all(b"A5OS\r\x1b%G\x1b]P3ff8855\x1b]PBff8855")
-        .and_then(|_| out.flush());
+    let _ = write!(out, "A5OS\r\x1b%G{PALETTE}").and_then(|_| out.flush());
     fit_framebuffer(&size, |font| {
-        let path = format!("/usr/share/consolefonts/Lat15-{font}.psf.gz");
+        let path = format!("{SIZES}/{font}.psf");
         Path::new(&path).is_file()
             && Command::new(SETFONT)
                 .args(["-C", TTY, &path])
@@ -124,19 +134,21 @@ mod tests {
     #[test]
     fn scale_to_common_framebuffers() {
         for (size, expected) in [
-            ("640,480", "TerminusBold16"),
-            ("800,600", "TerminusBold20x10"),
-            ("1024,768", "TerminusBold24x12"),
-            ("1280,720\n", "TerminusBold28x14"),
-            ("1280,800", "TerminusBold28x14"),
-            ("1600,900", "TerminusBold32x16"),
-            ("1920,1080", "DejaVu36x20"),
-            ("1080,1920", "TerminusBold24x12"),
-            ("2560,1440", "DejaVu51x28"),
-            ("3440,1440", "DejaVu51x28"),
-            ("3840,2160", "DejaVu74x40"),
-            ("5120,2880", "DejaVu89x48"),
-            ("7680,4320", "DejaVu118x64"),
+            ("640,480", "8x16"),
+            ("800,600", "8x16"),
+            ("1024,768", "8x16"),
+            ("1280,720\n", "8x16"),
+            ("1280,800", "10x18"),
+            ("1600,900", "10x20"),
+            ("1920,1080", "12x24"),
+            ("1080,1920", "10x20"),
+            ("2256,1504", "16x32"),
+            ("2560,1440", "16x32"),
+            ("3440,1440", "16x32"),
+            ("2880,1800", "20x36"),
+            ("3840,2160", "24x43"),
+            ("5120,2880", "32x59"),
+            ("7680,4320", "48x89"),
         ] {
             let mut selected = None;
             fit_framebuffer(size, |name| {
@@ -155,11 +167,16 @@ mod tests {
         let mut attempts = Vec::new();
         fit_framebuffer("1920,1080", |name| {
             attempts.push(name.to_string());
-            name == "TerminusBold28x14"
+            name == "8x16"
         });
-        assert_eq!(
-            attempts,
-            ["DejaVu36x20", "TerminusBold32x16", "TerminusBold28x14"]
-        );
+        assert_eq!(attempts, ["12x24", "11x22", "10x20", "10x18", "8x16"]);
+    }
+
+    #[test]
+    fn every_size_is_built_for_the_image() {
+        let source = include_str!("../fonts.py");
+        for (w, h) in FONTS {
+            assert!(source.contains(&format!("'{w}x{h}': '")), "{w}x{h}");
+        }
     }
 }

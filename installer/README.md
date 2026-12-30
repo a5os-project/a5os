@@ -52,10 +52,15 @@ Ctrl+U work in masked fields too. Ctrl+U clears the field. Esc goes back.
 Leaving Review to make changes clears both password entries, including
 when you use a number key. Ctrl+C cancels before confirmation.
 
-The installer sizes the console font to the framebuffer on tty1. Compact
-terminals get a shorter header. Below 60 × 18, setup pauses and retains your
-answers until the terminal is enlarged. Ctrl+C still cancels. Once disk
-writes start, resizing cannot interrupt installation.
+Setup asks for the full resolution of the screen and picks a font that takes the
+same share of every display, from 800 × 600 to 8K. From 35 rows it shows the
+A5OS logo, on smaller terminals a short mark. Below 60 × 18, setup pauses and
+retains your answers until the terminal is enlarged. Ctrl+C still cancels. Once
+disk writes start, resizing cannot interrupt installation.
+
+When everything is written and unmounted, lightning engraves the logo in under
+four seconds. The result is on screen from the start. Any key skips the rest.
+Finish the preview with F10 to see it, in a terminal with at least 35 rows.
 
 **Erase disk removes everything on the selected disk** and replaces all
 partitions. [Use free space](#use-free-space) keeps it. Back up files first in
@@ -211,7 +216,9 @@ Run `agent-job bash tests/preview-iso.sh "$OUT"` after the `tools`, `wizard` and
 `../dist/a5os-preview-amd64.iso`. Attach it as a CD to a disposable amd64
 UEFI VM without disks. The guest runs only `--preview` and powers off two
 seconds after completion or cancellation. The ISO contains no desktop
-payload. Do not distribute it as installation media. Test ordinary UEFI and
+payload. Setup keeps the display mode of a virtual machine. Add
+`-smbios type=1,manufacturer=PC,product=PC` to QEMU to see it choose the largest
+mode as on a real computer. Do not distribute it as installation media. Test ordinary UEFI and
 Secure Boot separately.
 
 ## Build the image
@@ -294,7 +301,12 @@ ordinary live system.
   in its own empty network namespace.
 
 Without native display drivers the console stays on the firmware's framebuffer
-and needs no graphics firmware. live-boot supports only initramfs-tools, so the
+and needs no graphics firmware. Firmware often starts at 800 × 600, which a wide
+monitor stretches. [`display.cfg`](image/display.cfg) therefore has the kernel
+switch to the largest mode that the firmware lists for the screen, before Linux
+takes over. Nothing can change the mode later. If a screen stays black, press **e**
+in the boot menu of a [disk entry](#start-without-a-usb-stick) and remove
+`$display`. live-boot supports only initramfs-tools, so the
 console uses it. The installed system uses dracut.
 
 The wizard requires UEFI, root privileges, the installer boot flags, an
@@ -308,7 +320,8 @@ untouched. Reboot to start over.
 [`stage.sh`](stage.sh) prepares the console root. It checks the language,
 keyboard and time zone catalogs and the device mapper rules that cryptsetup
 waits for, rejects Snap and Ubuntu files, builds a console map for each layout
-and starts the wizard on tty1.
+and starts the wizard on tty1. [`fonts.py`](fonts.py) adds the shapes for the logo
+and the progress bar to Debian's console fonts, which lack them.
 
 ### Desktop image
 

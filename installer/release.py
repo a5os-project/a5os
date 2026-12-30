@@ -91,10 +91,11 @@ def build_iso(media, image, work, output):
     (tree / 'a5os/install-sources.yaml').write_text(
         'version: 2\nsources:\n  - id: a5os\n    default: true\n    type: fsimage\n'
         f'    variant: desktop\n    path: {image}\n')
-    (tree / 'boot/grub/grub.cfg').write_text("""set timeout=0
+    display = (ROOT / 'installer/image/display.cfg').read_text()
+    (tree / 'boot/grub/grub.cfg').write_text(display + """set timeout=0
 set default=0
 menuentry 'Install A5OS' {
-    linux /live/vmlinuz boot=live nopersistence noresume a5os.install=1 systemd.unit=a5os-installer.target systemd.gpt_auto=0 systemd.swap=0 systemd.show_status=false quiet loglevel=3 logo.nologo plymouth.enable=0
+    linux /live/vmlinuz boot=live nopersistence noresume a5os.install=1 systemd.unit=a5os-installer.target systemd.gpt_auto=0 systemd.swap=0 systemd.show_status=false quiet loglevel=3 logo.nologo plymouth.enable=0 $display
     initrd /live/initrd
 }
 """)
