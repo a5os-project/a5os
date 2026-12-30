@@ -11,7 +11,7 @@ for package in "desktop_${version}_all" "apps_${version}_${arch}" "lumen_${versi
 done
 share="$tmp/usr/share"
 sed -i "s|/usr/bin/harbor|$tmp/usr/bin/harbor|" "$share/applications/io.github.andershfranzen.Harbor.desktop"
-desktop-file-validate "$share/a5os/applications/"org.gnome.{Settings,Calculator,DiskUtility,Resources}.desktop
+desktop-file-validate "$share/a5os/applications/"org.gnome.{Settings,Calculator,DiskUtility,Resources,Software}.desktop
 sed -i "s|/usr/bin/a5os-settings|$tmp/usr/bin/a5os-settings|" "$share/dbus-1/services/org.a5os.Settings.service"
 update-desktop-database "$share/applications"
 mkdir -m700 "$tmp"/{home,run,config,cache,data,state,media}
@@ -42,7 +42,7 @@ from pathlib import Path
 import runpy, subprocess, sys
 share = Path(sys.argv[1])
 runpy.run_path(str(share / "a5os/check-apps.py"))["verify"]()
-for name, legacy in (("Calculator", "Calculator"), ("Disks", "DiskUtility"), ("Monitor", "Resources")):
+for name, legacy in (("Calculator", "Calculator"), ("Disks", "DiskUtility"), ("Monitor", "Resources"), ("Software", "Software")):
     results = subprocess.check_output(["lumen", "search", "--why", name], text=True)
     ids = [row.split("\t", 1)[0] for row in results.splitlines()]
     assert ids and ids[0] == f"org.a5os.{name}.desktop", ids
@@ -90,22 +90,22 @@ a5os-settings applications
 gdbus call --session --dest org.gnome.Settings --object-path /org/gnome/Settings \
   --method org.gtk.Actions.Activate launch-panel "[<('dock', @av [])>]" '{}'
 [[ $(xdotool search --onlyvisible --name '^Settings$' | wc -l) == 1 ]]
-# Explicit per-user choices must survive installation of the Ubuntu defaults.
+# Explicit per-user choices must survive installation of the A5OS defaults.
 mkdir -p "$XDG_DATA_HOME/applications"
 cat > "$XDG_DATA_HOME/applications/local.desktop" <<'APP'
 [Desktop Entry]
 Type=Application
 Name=Personal choice
 Exec=/usr/bin/true %U
-MimeType=text/plain;application/pdf;video/mp4;application/zip;
+MimeType=text/plain;application/pdf;video/mp4;application/zip;x-scheme-handler/appstream;application/vnd.flatpak.ref;
 APP
 printf '[Default Applications]\n' > "$XDG_CONFIG_HOME/mimeapps.list"
-for mime in text/plain application/pdf video/mp4 application/zip; do
+for mime in text/plain application/pdf video/mp4 application/zip x-scheme-handler/appstream application/vnd.flatpak.ref; do
   echo "$mime=local.desktop;" >> "$XDG_CONFIG_HOME/mimeapps.list"
 done
 python3 -I - <<'PY'
 from gi.repository import Gio
-for mime in ("text/plain", "application/pdf", "video/mp4", "application/zip"):
+for mime in ("text/plain", "application/pdf", "video/mp4", "application/zip", "x-scheme-handler/appstream", "application/vnd.flatpak.ref"):
     assert Gio.AppInfo.get_default_for_type(mime, False).get_id() == "local.desktop", mime
 PY
 echo 'Application activation, editing and personal handler overrides passed.'
@@ -114,9 +114,14 @@ SESSION
 export LD_LIBRARY_PATH
 LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 bash tests/apps-compact.sh "$tmp/usr/bin"
-grep -Fxq 'Exec=a5os-software' "$share/applications/org.a5os.Software.desktop"
+grep -Fxq 'Exec=a5os-software %u' "$share/applications/org.a5os.Software.desktop"
 grep -Fxq 'Exec=a5os-software --mode=labs' "$share/applications/org.a5os.Software.desktop"
 test -s "$share/icons/hicolor/scalable/apps/org.a5os.Software.svg"
+for service in "$share/dbus-1/services/org.a5os.Software.service" "$share/a5os/software/dbus-1/services/org.gnome.Software.service"; do
+  grep -Fxq 'Exec=/usr/bin/a5os-software --gapplication-service' "$service"
+done
+cmp apps/software/data/org.a5os.Software.conf "$share/dbus-1/session.d/org.a5os.Software.conf"
+bash apps/software/tests/activation.sh "$tmp/usr/bin/a5os-software" "$PWD/dist/software"
 bash apps/software/tests/ui.sh "$PWD/dist/software" "$tmp/usr/bin/a5os-software"
 bash apps/calculator/tests/ui.sh "$PWD/dist/calculator" "$tmp/usr/bin/a5os-calculator"
 /usr/bin/python3 -I apps/monitor/tests/top.py "$tmp/usr/bin/a5top"

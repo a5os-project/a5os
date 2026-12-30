@@ -1,4 +1,9 @@
 [Default Applications]
+x-scheme-handler/appstream=org.a5os.Software.desktop;
+x-scheme-handler/flatpak+https=org.a5os.Software.desktop;
+application/vnd.flatpak.ref=org.a5os.Software.desktop;
+application/vnd.flatpak=org.a5os.Software.desktop;
+application/vnd.flatpak.repo=org.a5os.Software.desktop;
 inode/directory=io.github.andershfranzen.Harbor.desktop;
 x-scheme-handler/http=org.chromium.Chromium.desktop;
 x-scheme-handler/https=org.chromium.Chromium.desktop;

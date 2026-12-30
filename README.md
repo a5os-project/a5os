@@ -59,7 +59,7 @@ Every A5OS installation includes the desktop and development tools. The [desktop
 | --- | --- |
 | Desktop | A5OS Welcome, Files, Lumen, A5OS Dock, Ghostty, Fastfetch, wallpapers, icons, fonts, sign-in and boot artwork |
 | Apps | Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top, a5snap and Flow |
-| Software and devices | Stable Chromium from Flathub, Flatpak, A5OS Software, GNOME Software with its Flatpak plugin, GNOME Firmware and fwupd |
+| Software and devices | Stable Chromium from Flathub, Flatpak, A5OS Software, GNOME Firmware and fwupd |
 | Development | Git, Git LFS, Lazygit, C/C++ compilers, CMake, Clang, Python, Node.js, Go, Rust and Cargo |
 | Containers and automation | Rootless Podman tooling, Buildah, Podman Compose, ShellCheck, [Sculta for headless 3D modeling](#sculta) and [agent tools](#agent-tools) |
 | Data and media | SQLite, PostgreSQL and Redis clients, FFmpeg, ImageMagick, Poppler and Tesseract OCR |
@@ -160,14 +160,13 @@ A5OS Welcome is the first-run wizard for each desktop account. It skips system a
 
 ### Software and Flatpak
 
-Search for [A5OS Software](https://github.com/a5os-project/a5os-apps/blob/main/software/README.md)
-to browse Flathub, compare saved apps and manage installations and updates.
-Press **Ctrl+5** to explore the optional Labs collection of Rust and Blood projects.
-
-**Start → Install** opens GNOME Software. Search for an app there. Open its details and select the source below the action button to check for **Flathub** and **Flatpak**. Choose **Install** to add it. Installed apps appear in Lumen and can be pinned to the dock.
+Choose **Start → Install** to open [A5OS Software](https://github.com/a5os-project/a5os-apps/blob/main/software/README.md).
+Search Flathub or compare saved apps. Open an app to review its source, access and installation scope before confirming.
+Use **Start → Remove** to manage installed apps and **Start → Update → App Updates** to check Flatpaks.
+**Update History** lists recent Flatpak changes. **Ctrl+5** opens the optional Labs collection.
 
 <p align="center">
-  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="GNOME Software showing the installed Chromium Web Browser and its Flathub Flatpak source"></a>
+  <a href="artwork/previews/software.png"><img src="artwork/previews/software.png" width="82%" alt="A5OS Software showing the Labs collection of Rust and Blood projects"></a>
 </p>
 
 **Super+Shift+B** opens Chromium. Its default GTK theme uses Horizon colors

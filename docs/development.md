@@ -223,6 +223,7 @@ cargo clippy --manifest-path apps/Cargo.toml --locked --workspace --all-targets 
 cargo test --manifest-path apps/Cargo.toml --locked --release --workspace
 bash a5os-ui/tests/gallery.sh
 bash apps/calculator/tests/ui.sh
+bash apps/software/tests/activation.sh
 bash apps/software/tests/ui.sh
 bash apps/software/tests/wayland.sh
 bash apps/software/tests/repository.sh

@@ -14,8 +14,8 @@ for name in "${components[@]}"; do ln -s "/src/$name" "$name"; done
 deb=$(echo dist/a5os-desktop_*_all.deb)
 depends=$(dpkg-deb -f "$deb" Depends)
 [[ $(dpkg-deb -f "$deb" Provides) == x-terminal-emulator ]]
-for name in btop gdm3 gnome-core gnome task-gnome-desktop snapd uv; do [[ ", $depends, " != *", $name, "* ]]; done
-for name in dracut console-setup systemd-cryptsetup flatpak gnome-software-plugin-flatpak gnome-firmware ghostty fonts-jetbrains-mono \
+for name in btop gdm3 gnome-core gnome task-gnome-desktop gnome-software gnome-software-plugin-flatpak snapd uv; do [[ ", $depends, " != *", $name, "* ]]; done
+for name in dracut console-setup systemd-cryptsetup flatpak gnome-firmware ghostty fonts-jetbrains-mono \
     xdg-terminal-exec power-profiles-daemon upower iio-sensor-proxy build-essential clangd nodejs cargo git-lfs \
     postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
     [[ ", $depends, " == *", $name, "* ]] || { echo "Missing dependency $name" >&2; exit 1; }
