@@ -215,8 +215,13 @@ def install(args, base, output, secure):
         vm.wait('installation complete', timeout=240, name='complete')
         if 'still starts first' not in ' '.join(vm.text().lower().split()) or 'often f12' not in ' '.join(vm.text().lower().split()):
             raise RuntimeError('The closing advice is missing')
+        # The first key can end the closing animation. The next one powers off.
         vm.key('ret')
-        vm.p.wait(timeout=60)
+        try:
+            vm.p.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            vm.key('ret')
+            vm.p.wait(timeout=60)
     if args.from_disk:
         # The choice was for one start. Apart from it, every byte must be the same.
         with disk.open('r+b') as data:
