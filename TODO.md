@@ -62,6 +62,8 @@ Follow [Lumen’s interaction model](https://github.com/a5os-project/lumen/blob/
 ## Native Settings
 
 - [x] Add per-account desktop controls, shortcut editing, pairing, extended displays, saved networks, print queues, color profiles, user preferences and regional formats.
+- [x] Add, order, try and remove keyboard layouts and input methods. Keep the system keyboard for sign-in and disk unlock.
+- [ ] Offer a layout for sign-in, disk unlock and text consoles too. Test the passphrase on it before replacing the initramfs.
 - [ ] Edit mirrored layouts and validate mixed-scale monitor hotplug and rollback on physical displays.
 - [ ] Create VPN profiles, provision printers and calibrate displays.
 - [ ] Create and delete users safely, and install additional language packs.

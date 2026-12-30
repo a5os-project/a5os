@@ -338,7 +338,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 
 | App | Try it |
 | --- | --- |
-| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search 19 sections with **Ctrl+F**. Edit shortcuts, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search all sections with **Ctrl+F**. Edit shortcuts, add keyboard layouts and input methods, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
 | [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |

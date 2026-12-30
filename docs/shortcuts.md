@@ -86,7 +86,7 @@ area and respects the desktop panel.
 | Print Screen | Open a5snap |
 | Super+Mute | Switch audio outputs |
 | Alt+Brightness or Alt+Volume | Adjust brightness by one percentage point or volume by two |
-| Super+Shift+Space | Switch the keyboard input source |
+| Super+Shift+Space | Switch to the next keyboard layout or input method. Add them in **Settings → Keyboard**. |
 
 ## In System Monitor
 
