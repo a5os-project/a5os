@@ -119,7 +119,15 @@ fn single_word(passphrase: &str) -> bool {
     {
         return false;
     }
-    passphrase.chars().filter(|c| !separates(*c)).count() - letters <= 6
+    // What stands around it, for example 2026!!! or a whole date, has to be hard to
+    // guess by itself.
+    let mut rest = Zeroizing::new(String::with_capacity(passphrase.len()));
+    rest.extend(
+        passphrase
+            .chars()
+            .filter(|c| !separates(*c) && !c.is_alphabetic()),
+    );
+    rest.chars().count() <= 6 || zxcvbn::zxcvbn(&rest, &[]).guesses() < 100_000
 }
 
 #[cfg(test)]
@@ -203,6 +211,10 @@ mod tests {
             "Fodbold2026",
             "bl\u{e5}b\u{e6}rgr\u{f8}d",
             "Geburtstag1!",
+            "Password2026!!!",
+            "Fodbold2026!!!",
+            "Fodbold12345678",
+            "Geburtstag 24.12.1987",
             "\u{43f}\u{430}\u{440}\u{43e}\u{43b}\u{44c}123",
         ] {
             assert!(guessable(bad, &KNOWN), "{bad}");
@@ -232,6 +244,7 @@ mod tests {
             "correcthorsebattery",
             // From a password generator.
             "kT9#fq2L",
+            "Fodbold 7482915",
             "9f3c51d07ab2e864-",
             "}#;%&=?(!@[",
         ] {

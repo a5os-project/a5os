@@ -454,7 +454,7 @@ impl Wizard {
                 Some("Use at least 8 characters. Three words work well.")
             }
             Passphrase if self.easy_passphrase() => {
-                Some("Easy to guess for anyone with the disk. Try three words.")
+                Some("Easy to guess. Use three words with spaces between them.")
             }
             Confirm if value != self.answer(Passphrase) => {
                 Some("Passphrases did not match. Repeat or press Up to edit.")

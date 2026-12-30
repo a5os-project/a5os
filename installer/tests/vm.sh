@@ -285,6 +285,8 @@ SCAN
     fi
     echo 'Verified an encrypted root, wrong passphrase rejection and a separate /boot.'
     echo 'Verified that the passphrase and the recovery key each open the disk and leave no trace.'
-    echo 'Verified that the recovery key was gone from memory before the desktop was copied.'
+    # A packed desktop is copied before the first unmount, which takes this look.
+    if $packed; then when='setup ended'; else when='the desktop was copied'; fi
+    echo "Verified that no text with the recovery key was in memory before $when."
 fi
 echo 'Verified cancellation, corrupt media rejection, two-disk UEFI deployment and Secure Boot to GRUB.'
