@@ -164,7 +164,7 @@ class TestNvidia(unittest.TestCase):
             return nvidia['review'](self.pci), [command[1:] for command in self.commands]
 
     def test_guided_installation(self):
-        install = ['/usr/bin/apt-get', '--no-remove', 'install', 'a5os-nvidia']
+        install = ['/usr/bin/apt-get', '--no-remove', 'install', 'a5os-nvidia', 'nvidia-driver-cuda', 'nvidia-settings']
         enroll = ['/usr/bin/python3', '-I', str(nvidia['HELPER']), 'enroll']
         self.assertEqual(self.guide(), (0, []))
         self.said('no NVIDIA graphics')

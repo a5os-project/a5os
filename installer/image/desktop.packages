@@ -16,6 +16,9 @@ dracut
 e2fsprogs
 efibootmgr
 fwupd
+# Welcome installs Chromium directly on new systems.
+gir1.2-flatpak-1.0
+gir1.2-polkit-1.0
 grub-efi-amd64
 grub-efi-amd64-signed
 keyboard-configuration

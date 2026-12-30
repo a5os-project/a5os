@@ -30,7 +30,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  yq, iotop, nvtop, ffmpeg, poppler-utils,
  tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
-Suggests: systemd-zram-generator
+Suggests: systemd-zram-generator, gir1.2-flatpak-1.0, gir1.2-polkit-1.0
 Description: A5OS desktop and development tools for Debian 14
  Includes Settings, Software, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top,
  Lumen, Files, a5snap, Ghostty, Flow, Sculta, A5OS Dock, agent

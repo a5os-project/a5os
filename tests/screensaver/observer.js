@@ -31,6 +31,8 @@ async function capture(name) {
 
 async function run() {
     await until(() => !Main.layoutManager._startingUp && !Main.overview.visible, 'Startup');
+    await until(() => Extension.lookupByUUID('screensaver@a5os') &&
+        Extension.lookupByUUID('power@a5os'), 'Power and screensaver extensions');
     const saver = Extension.lookupByUUID('screensaver@a5os');
     const power = Extension.lookupByUUID('power@a5os');
     const prefs = new Gio.Settings({schema_id: 'org.a5os.screensaver'});
@@ -49,8 +51,11 @@ async function run() {
     const move = () => pointer.notify_absolute_motion(GLib.get_monotonic_time(), pos += 20, 120);
     const click = async actor => {
         const [x, y] = actor.get_transformed_position();
-        pointer.notify_absolute_motion(GLib.get_monotonic_time(), x + actor.width / 2, y + actor.height / 2);
-        await wait(100);
+        // The first motion can stop at a monitor edge on just one axis.
+        await until(() => {
+            pointer.notify_absolute_motion(GLib.get_monotonic_time(), x + actor.width / 2, y + actor.height / 2);
+            return actor.hover;
+        }, 'Pointer did not reach the control');
         for (const state of [Clutter.ButtonState.PRESSED, Clutter.ButtonState.RELEASED])
             pointer.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, state);
         await wait(140);

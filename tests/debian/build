@@ -23,6 +23,11 @@ for name in dracut console-setup systemd-cryptsetup flatpak gnome-firmware ghost
     postgresql-client ffmpeg wl-clipboard podman buildah just tig tokei tigervnc-viewer tigervnc-scraping-server; do
     [[ ", $depends, " == *", $name, "* ]] || { echo "Missing dependency $name" >&2; exit 1; }
 done
+# New dependencies (even recommendations) block automatic upgrades from 3.1.
+for name in gir1.2-flatpak-1.0 gir1.2-polkit-1.0; do
+    [[ ", $(dpkg-deb -f "$deb" Suggests), " == *", $name, "* ]]
+    grep -Fxq "$name" /src/installer/image/desktop.packages
+done
 bash tests/sculta-default.sh
 cp dist/SHA256SUMS first
 ./a5os build

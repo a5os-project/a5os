@@ -34,6 +34,7 @@ gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 gsettings set org.gnome.desktop.interface accent-color orange
 gsettings set org.gnome.desktop.interface font-name 'Geist 11'
 gsettings set org.gnome.desktop.notifications show-banners false
+gsettings set org.gnome.mutter.wayland.keybindings restore-shortcuts "['<Super><Control>Escape']"
 gsettings set org.gnome.desktop.background picture-uri-dark "file://$1/backgrounds/a5os/horizon-dusk.jpg"
 gsettings set org.gnome.shell disabled-extensions '[]'
 gsettings set org.gnome.shell enabled-extensions "['start@local','power@a5os','screensaver@a5os','saver-test@local']"

@@ -195,7 +195,7 @@ def review(pci=PCI):
         if not confirm('Install the NVIDIA driver now?'):
             return 0
         # APT shows its own summary and questions. Never remove other software.
-        if as_root('/usr/bin/apt-get', '--no-remove', 'install', *packages):
+        if as_root('/usr/bin/apt-get', '--no-remove', 'install', *packages, 'nvidia-driver-cuda', 'nvidia-settings'):
             say('The driver was not installed. Your current graphics driver stays in use.')
             return 1
         if not enrollment():

@@ -50,7 +50,18 @@ NOTICE
         tar -xO ./usr/share/doc/nvidia-kernel-open-dkms/copyright
 } >"$doc/copyright"
 depends="a5os-desktop, linux-headers-amd64, dkms, openssl, mokutil, firmware-nvidia-graphics"
-while read -r _ name exact _; do depends+=", $name (= $exact)"; done < <(grep '^[0-9a-f]' files)
+# The automatic updater cannot add packages. Keep the 3.1 driver upgradable
+# on its own. Setup and the guided review explicitly request the two utilities
+# and APT resolves their additional libraries from the same signed archive.
+tools=""
+while read -r _ name exact _; do
+    case "$name" in
+        nvidia-driver-cuda|nvidia-settings|nvidia-opencl-icd|nvidia-persistenced|libxnvctrl0|libcudadebugger1|\
+        libnvidia-nvvm4|libnvidia-nvvm704|libnvidia-opticalflow1|libnvidia-sandboxutils|libnvidia-tileiras)
+            tools+=", $name (= $exact)" ;;
+        *) depends+=", $name (= $exact)" ;;
+    esac
+done < <(grep '^[0-9a-f]' files)
 # du counts disk blocks, which vary between runs. Add up the file sizes in KiB.
 size=$(find "$pkg/usr" "$pkg/etc" -type f -printf '%s\n' | awk '{kib += int(($1 + 1023) / 1024)} END {print kib}')
 cat >"$pkg/DEBIAN/control" <<CONTROL
@@ -62,6 +73,7 @@ Priority: optional
 Maintainer: A5OS <maintainers@a5os.invalid>
 Installed-Size: $size
 Depends: $depends
+Suggests: ${tools:2}
 Description: NVIDIA graphics driver $upstream for A5OS
  Installs the NVIDIA packages that A5OS tested together and the open kernel
  modules built for Linux $kernel ($revision). DKMS signs
