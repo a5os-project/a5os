@@ -114,6 +114,10 @@ SESSION
 export LD_LIBRARY_PATH
 LD_LIBRARY_PATH="$tmp/media/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 bash tests/apps-compact.sh "$tmp/usr/bin"
+grep -Fxq 'Exec=a5os-software' "$share/applications/org.a5os.Software.desktop"
+grep -Fxq 'Exec=a5os-software --mode=labs' "$share/applications/org.a5os.Software.desktop"
+test -s "$share/icons/hicolor/scalable/apps/org.a5os.Software.svg"
+bash apps/software/tests/ui.sh "$PWD/dist/software" "$tmp/usr/bin/a5os-software"
 bash apps/calculator/tests/ui.sh "$PWD/dist/calculator" "$tmp/usr/bin/a5os-calculator"
 /usr/bin/python3 -I apps/monitor/tests/top.py "$tmp/usr/bin/a5top"
 bash apps/monitor/tests/ui.sh "$PWD/dist/monitor" "$tmp/usr/bin/a5os-monitor"

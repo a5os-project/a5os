@@ -17,7 +17,7 @@ mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
 bash ../desktop/switcher/stage.sh "$pkg" "$helpers/liba5os_switcher.so"
 bash ../desktop/tiling/stage.sh "$pkg" "$helpers/liba5os_tiling.so"
 lib="$pkg/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-for name in Settings Preview Editor Player Calculator Disks Monitor; do
+for name in Settings Software Preview Editor Player Calculator Disks Monitor; do
   app=${name,,}
   id="org.a5os.$name"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
@@ -25,6 +25,8 @@ for name in Settings Preview Editor Player Calculator Disks Monitor; do
   install -Dm644 "data/$id.svg" -t "$share/icons/hicolor/scalable/apps/"
   grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
 done
+install -Dm644 appearance/org.a5os.appearance.gschema.xml -t "$share/glib-2.0/schemas/"
+glib-compile-schemas --strict --dry-run "$share/glib-2.0/schemas/"
 install -Dm644 settings/data/org.a5os.Wallpaper.desktop -t "$share/applications/"
 units="$pkg/usr/lib/systemd/user"
 install -Dm644 settings/data/a5os-wallpaper.service -t "$units/"
@@ -58,9 +60,9 @@ Section: utils
 Priority: optional
 Provides: btop
 Maintainer: A5OS <maintainers@a5os.invalid>
-Depends: libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
+Depends: flatpak (>= 1.18), curl (>= 8.4), libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
- Settings, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
+ Settings, Software, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
  Includes a5top, Starship, GitHub CLI and Hyperfine.
 CONTROL
 ../packages/notices.py Cargo.toml --also ../desktop/Cargo.toml "$pkg/usr/share/doc/a5os-apps"
