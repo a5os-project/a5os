@@ -10,7 +10,7 @@ use super::{
     Contents, Disk, GIB, IMAGE, Outcome, PREFLIGHT, Phase, Place, Profile, RUNTIME, disks, inspect,
     output,
 };
-use crate::{image::Image, verify::Payload};
+use crate::{image::Image, keys::Keys, verify::Payload};
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -455,16 +455,16 @@ impl Engine {
         place: &Place,
         user: &Profile,
         image: Option<&Image>,
-        passphrase: Option<Zeroizing<String>>,
+        keys: Option<Keys>,
         status: &mut impl FnMut(Phase),
     ) -> Result<(Partitions, Vec<File>)> {
-        let encrypt = passphrase.is_some();
+        let encrypt = keys.is_some();
         let parts = match place {
             Place::WholeDisk { empty } => self.erase(disk, *empty, encrypt, image.is_some())?,
             Place::Beside { space, .. } => self.join(disk, space, encrypt)?,
         };
-        let root = match passphrase {
-            Some(passphrase) => self.encrypt(&parts.root, &passphrase)?,
+        let root = match keys {
+            Some(keys) => self.encrypt(&parts.root, &keys)?,
             None => parts.root.clone(),
         };
         let root_fs = if let Some(image) = image {
@@ -774,7 +774,7 @@ pub(super) fn deploy(
     place: &Place,
     user: &Profile,
     hash: &str,
-    passphrase: Option<Zeroizing<String>>,
+    keys: Option<Keys>,
     payload: Payload,
     status: impl FnMut(Phase),
 ) -> Result<Outcome> {
@@ -790,7 +790,7 @@ pub(super) fn deploy(
         driver: false,
         old_data: false,
     };
-    let result = engine.deploy(disk, place, user, hash, passphrase, payload, status);
+    let result = engine.deploy(disk, place, user, hash, keys, payload, status);
     if result.is_err() && engine.joined.is_some() {
         let undone = engine.unmount().and_then(|()| engine.withdraw());
         return result.context(if undone.is_ok() {
@@ -810,11 +810,11 @@ impl Engine {
         place: &Place,
         user: &Profile,
         hash: &str,
-        passphrase: Option<Zeroizing<String>>,
+        keys: Option<Keys>,
         payload: Payload,
         mut status: impl FnMut(Phase),
     ) -> Result<Outcome> {
-        let limit = capacity(disk, place, passphrase.is_some());
+        let limit = capacity(disk, place, keys.is_some());
         let (source, packed) = match &payload {
             Payload::Ext4(image) => {
                 ensure!(
@@ -832,8 +832,7 @@ impl Engine {
             }
         };
         status(Phase::Partition);
-        let (parts, filesystems) =
-            self.partition(disk, place, user, packed, passphrase, &mut status)?;
+        let (parts, filesystems) = self.partition(disk, place, user, packed, keys, &mut status)?;
         status(Phase::Configure);
         self.configure(user, packed.is_some())?;
         let code = self.graphics()?;

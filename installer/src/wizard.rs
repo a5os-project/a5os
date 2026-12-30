@@ -1,6 +1,6 @@
 use crate::{
     backend::{Contents, Disk, Held, Place, Profile, Space},
-    keys::guessable,
+    keys::{Keys, Recovery, guessable},
     region::{Kind, Region},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -18,6 +18,9 @@ pub enum Page {
     Region,
     Search(Kind),
     Encrypt,
+    // The recovery key, and then a part of it from the paper.
+    Recovery,
+    Written,
     Account,
     Review,
     License,
@@ -36,6 +39,7 @@ pub enum Field {
     Host,
     Passphrase,
     Confirm,
+    Part,
 }
 
 use Field::*;
@@ -60,6 +64,7 @@ impl Field {
             Host => "Computer",
             Passphrase => "Passphrase",
             Confirm => "Repeat",
+            Part => "From paper",
         }
     }
 }
@@ -114,7 +119,11 @@ pub struct Wizard {
     pub focus: usize,
     pub query: String,
     pub result: usize,
-    answers: [Zeroizing<String>; 7],
+    answers: [Zeroizing<String>; 8],
+    // From the Encryption page until the installation, never on a disk.
+    pub recovery: Option<Recovery>,
+    // Another key was on the screen before. Its paper opens nothing.
+    pub renewed: bool,
     pub cursor: usize,
     pub warning: &'static str,
     // Why a hidden field gave up. Only Ctrl+U or Esc end this.
@@ -152,6 +161,8 @@ impl Wizard {
             query: String::new(),
             result: 0,
             answers: std::array::from_fn(|_| Zeroizing::new(String::with_capacity(128))),
+            recovery: None,
+            renewed: false,
             cursor: 0,
             warning: "",
             refused: "",
@@ -235,9 +246,12 @@ impl Wizard {
         std::mem::take(&mut self.answers[Password as usize])
     }
 
-    pub fn take_passphrase(&mut self) -> Option<Zeroizing<String>> {
-        self.encrypt
-            .then(|| std::mem::take(&mut self.answers[Passphrase as usize]))
+    /// Both keys of an encrypted disk. The backend refuses an incomplete pair.
+    pub fn take_keys(&mut self) -> Option<Keys> {
+        self.encrypt.then(|| Keys {
+            passphrase: std::mem::take(&mut self.answers[Passphrase as usize]),
+            recovery: self.recovery.take().map(|r| r.key).unwrap_or_default(),
+        })
     }
 
     pub fn profile(&self) -> Profile {
@@ -263,9 +277,14 @@ impl Wizard {
     // the Encryption page leads forward again, so it always asks afresh.
     fn clear_all_secrets(&mut self) {
         self.clear_secrets();
-        for field in DISK_FIELDS {
+        self.clear_keys();
+    }
+
+    fn clear_keys(&mut self) {
+        for field in [Passphrase, Confirm, Part] {
             self.answers[field as usize].zeroize();
         }
+        self.renewed |= self.recovery.take().is_some();
     }
 
     fn account_field(&mut self, field: Field) {
@@ -290,9 +309,41 @@ impl Wizard {
 
     fn set_encrypt(&mut self, on: bool) {
         self.encrypt = on;
-        for field in DISK_FIELDS {
-            self.answers[field as usize].zeroize();
+        self.clear_keys();
+    }
+
+    fn show_recovery(&mut self) {
+        self.recovery = Recovery::new();
+        if self.recovery.is_some() {
+            self.page = Page::Recovery;
+            self.cursor = 0;
+        } else {
+            self.clear_all_secrets();
+            self.encryption(0);
+            self.warning = "No random numbers for a recovery key. Restart setup.";
         }
+    }
+
+    // Reading the key back proves that it is on paper and can be typed.
+    fn check_part(&mut self) {
+        let Some(recovery) = &mut self.recovery else {
+            return self.encryption(0);
+        };
+        let (typed, part) = (self.answers[Part as usize].as_str(), recovery.part());
+        if typed == part {
+            recovery.noted = true;
+            self.answers[Part as usize].zeroize();
+            return self.account_field(Login);
+        }
+        self.warning = if typed.is_empty() {
+            "Type the two missing groups, or press Esc to see the key."
+        } else if typed.eq_ignore_ascii_case(part) {
+            "Use small letters, here and at startup."
+        } else if typed.replace([' ', '-'], "") == part.replace('-', "") {
+            "Type the hyphen as well, here and at startup."
+        } else {
+            "That does not match. Check your paper or press Esc."
+        };
     }
 
     // Everything typed after this must match the keys at the first login.
@@ -310,6 +361,12 @@ impl Wizard {
             self.page = Page::Review;
             return Action::Stay;
         }
+        // Another look at the same key.
+        if self.page == Page::Written {
+            self.answers[Part as usize].zeroize();
+            self.page = Page::Recovery;
+            return Action::Stay;
+        }
         if self.page == Page::Review {
             self.clear_secrets();
         } else {
@@ -321,9 +378,9 @@ impl Wizard {
             Page::Space | Page::Held => self.page = Page::Disk,
             Page::Search(_) => self.page = Page::Region,
             Page::Encrypt => self.region(),
-            Page::Account => self.encryption(0),
+            Page::Recovery | Page::Account => self.encryption(0),
             Page::Review => self.account_field(Password),
-            Page::License => unreachable!(),
+            Page::Written | Page::License => unreachable!(),
         }
         Action::Stay
     }
@@ -430,7 +487,7 @@ impl Wizard {
             self.encryption(2);
         } else {
             self.answers[Confirm as usize].zeroize();
-            self.account_field(Login);
+            self.show_recovery();
         }
     }
 
@@ -466,7 +523,7 @@ impl Wizard {
                 Host if self.answer(Login).is_empty() => Login,
                 Host if !self.answer(Password).is_empty() => Repeat,
                 Host => Password,
-                Repeat | Passphrase | Confirm => unreachable!(),
+                Repeat | Passphrase | Confirm | Part => unreachable!(),
             };
             self.account_field(next);
         }
@@ -518,6 +575,11 @@ impl Wizard {
                 }
             }
             Page::Encrypt => self.advance_encryption(),
+            Page::Recovery => {
+                self.cursor = 0;
+                self.page = Page::Written;
+            }
+            Page::Written => self.check_part(),
             Page::Account => self.advance_account(),
             Page::Review => {} // A repeated Enter must never authorize a write.
             Page::License => self.page = Page::Review,
@@ -539,7 +601,7 @@ impl Wizard {
                 self.result = index(self.result, self.region.search(kind, &self.query).len())
             }
             Page::Encrypt if self.encrypt => self.encryption(cycle(DISK_FIELDS.len() + 1)),
-            Page::Encrypt => {}
+            Page::Encrypt | Page::Recovery | Page::Written => {}
             Page::Account => self.account_field(FIELDS[cycle(FIELDS.len())]),
             Page::Review => {}
             // The page itself stops at the last line.
@@ -569,8 +631,10 @@ impl Wizard {
                     self.warning = "Choose again what happens to this disk.";
                     return Action::Stay;
                 }
-                // Never fall back to an unencrypted or weakly protected disk.
-                if self.encrypt && self.check(Passphrase).is_some() {
+                // Never fall back to an unencrypted or weakly protected disk, or to
+                // one with a recovery key that nobody has.
+                let noted = self.recovery.as_ref().is_some_and(|r| r.noted);
+                if self.encrypt && (!noted || self.check(Passphrase).is_some()) {
                     self.clear_all_secrets();
                     self.encryption(1);
                     self.warning = "Enter the disk passphrase again.";
@@ -651,6 +715,7 @@ impl Wizard {
             Page::Search(_) => (&mut self.query, false),
             Page::Erase => (&mut self.word, false),
             Page::Account => (&mut self.answers[self.focus], FIELDS[self.focus].hidden()),
+            Page::Written => (&mut self.answers[Part as usize], false),
             Page::Encrypt if self.focus > 0 => (
                 &mut self.answers[DISK_FIELDS[self.focus - 1] as usize],
                 true,
@@ -803,11 +868,24 @@ mod tests {
         assert_eq!(w.cursor, 127);
     }
 
+    // Copy the key to paper and type the part that setup asks for.
+    fn note_key(w: &mut Wizard) {
+        assert_eq!(w.page, Page::Recovery);
+        press(w, KeyCode::Enter);
+        assert_eq!(w.page, Page::Written);
+        let part = w.recovery.as_ref().unwrap().part().to_owned();
+        type_text(w, &part);
+        press(w, KeyCode::Enter);
+        assert_eq!((w.page, w.focus), (Page::Account, Login as usize));
+        assert!(w.answer(Part).is_empty());
+    }
+
     fn encrypted_review(w: &mut Wizard) {
         for answer in ["", "", " ", "correct horse", "correct horse"] {
             type_text(w, answer);
             press(w, KeyCode::Enter);
         }
+        note_key(w);
         for answer in ["mira", "short", "short"] {
             type_text(w, answer);
             press(w, KeyCode::Enter);
@@ -1171,7 +1249,7 @@ mod tests {
             again(&mut w);
             type_text(&mut w, "horse-battery7");
             press(&mut w, KeyCode::Enter);
-            assert_eq!(w.page, Page::Account);
+            note_key(&mut w);
             for field in [Password, Repeat] {
                 w.account_field(field);
                 type_text(&mut w, typed);
@@ -1212,6 +1290,7 @@ mod tests {
                 type_text(&mut w, answer);
                 press(&mut w, KeyCode::Enter);
             }
+            note_key(&mut w);
             for answer in ["ab", "short", "short"] {
                 type_text(&mut w, answer);
                 if answer == "ab" && field == Login {
@@ -1233,7 +1312,7 @@ mod tests {
             assert_ne!(w.page, Page::Review, "{name}");
             press(&mut w, KeyCode::Esc);
             assert_eq!(w.page, Page::Encrypt);
-            assert!(w.answer(Passphrase).is_empty());
+            assert!(w.answer(Passphrase).is_empty() && w.recovery.is_none());
             // The names are known now, so the page itself refuses it.
             press(&mut w, KeyCode::Enter);
             type_text(&mut w, passphrase);
@@ -1243,12 +1322,73 @@ mod tests {
     }
 
     #[test]
+    fn nobody_gets_past_the_recovery_key_without_reading_it_back() {
+        let mut w = Wizard::new(false, vec![Disk::demo()]);
+        for answer in ["", "", " ", "correct horse", "correct horse"] {
+            type_text(&mut w, answer);
+            press(&mut w, KeyCode::Enter);
+        }
+        assert_eq!(w.page, Page::Recovery);
+        let key = w.recovery.as_ref().unwrap().key.clone();
+        // No other key leads on, and none changes what is on the screen.
+        for code in [
+            KeyCode::Tab,
+            KeyCode::Down,
+            KeyCode::F(10),
+            KeyCode::Char('3'),
+        ] {
+            press(&mut w, code);
+            assert_eq!(w.page, Page::Recovery);
+        }
+        for _ in 0..5 {
+            press(&mut w, KeyCode::Enter);
+            assert_eq!(w.page, Page::Written);
+        }
+        assert!(w.warning.contains("missing groups"));
+        let part = w.recovery.as_ref().unwrap().part().to_owned();
+        for (wrong, advice) in [
+            (part.to_uppercase(), "small letters"),
+            (part.replace('-', ""), "hyphen"),
+            (part.replace('-', " "), "hyphen"),
+            (part[..8].to_owned(), "does not match"),
+            (key.to_string(), "does not match"),
+        ] {
+            type_text(&mut w, &wrong);
+            press(&mut w, KeyCode::Enter);
+            assert_eq!(w.page, Page::Written);
+            assert!(w.warning.contains(advice), "{wrong} {}", w.warning);
+            assert!(!w.recovery.as_ref().unwrap().noted);
+            again(&mut w);
+        }
+        // Another look shows the same key and forgets what was typed.
+        type_text(&mut w, "abde");
+        press(&mut w, KeyCode::Esc);
+        assert_eq!(w.page, Page::Recovery);
+        assert!(w.answer(Part).is_empty() && !w.renewed);
+        assert_eq!(*w.recovery.as_ref().unwrap().key, *key);
+        // Going back forgets the key. The next one says that it is new.
+        press(&mut w, KeyCode::Esc);
+        assert_eq!((w.page, w.focus), (Page::Encrypt, 0));
+        assert!(w.recovery.is_none() && w.answer(Passphrase).is_empty());
+        for answer in ["", "correct horse", "correct horse"] {
+            type_text(&mut w, answer);
+            press(&mut w, KeyCode::Enter);
+        }
+        assert!(w.renewed);
+        assert_ne!(*w.recovery.as_ref().unwrap().key, *key);
+        note_key(&mut w);
+        let keys = w.take_keys().unwrap();
+        assert!(crate::keys::is_recovery(&keys.recovery));
+        assert!(w.recovery.is_none());
+    }
+
+    #[test]
     fn encryption_needs_a_matching_passphrase() {
         let mut w = Wizard::new(false, vec![Disk::demo()]);
         press(&mut w, KeyCode::Enter);
         press(&mut w, KeyCode::Enter);
         assert_eq!(w.page, Page::Encrypt);
-        assert!(!w.encrypt && w.take_passphrase().is_none());
+        assert!(!w.encrypt && w.take_keys().is_none());
         // Text keys on the switch must not collect a hidden passphrase.
         type_text(&mut w, "abc");
         assert!(DISK_FIELDS.iter().all(|&f| w.answer(f).is_empty()));
@@ -1277,9 +1417,12 @@ mod tests {
         assert!(w.answer(Confirm).is_empty());
         type_text(&mut w, "long enough words");
         press(&mut w, KeyCode::Enter);
-        assert_eq!(w.page, Page::Account);
         assert!(w.answer(Confirm).is_empty());
-        assert_eq!(w.take_passphrase().unwrap().as_str(), "long enough words");
+        note_key(&mut w);
+        assert_eq!(
+            w.take_keys().unwrap().passphrase.as_str(),
+            "long enough words"
+        );
     }
 
     #[test]
@@ -1301,15 +1444,25 @@ mod tests {
             type_text(&mut w, &shortcut.to_string());
             assert_ne!(w.page, Page::Review);
             assert!(w.answer(Passphrase).is_empty() && w.answer(Password).is_empty());
+            assert!(w.recovery.is_none());
         }
+        // A key that nobody read back never reaches the disk.
+        let mut w = Wizard::new(false, vec![Disk::demo()]);
+        encrypted_review(&mut w);
+        w.recovery.as_mut().unwrap().noted = false;
+        assert!(matches!(press(&mut w, KeyCode::F(10)), Action::Stay));
+        assert_eq!((w.page, w.focus), (Page::Encrypt, 1));
+        assert!(w.recovery.is_none() && w.answer(Passphrase).is_empty());
         w.page = Page::Review;
         assert!(matches!(press(&mut w, KeyCode::F(10)), Action::Stay));
         assert_eq!((w.page, w.focus), (Page::Encrypt, 1));
         // Turning encryption off discards the passphrase.
         w.answers[Passphrase as usize].push_str("correct horse");
+        w.recovery = Recovery::new();
         w.encryption(0);
         type_text(&mut w, " ");
         assert!(!w.encrypt && w.answer(Passphrase).is_empty());
+        assert!(w.recovery.is_none() && w.take_keys().is_none());
     }
 
     #[test]

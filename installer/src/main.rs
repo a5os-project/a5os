@@ -153,12 +153,12 @@ fn run(real: bool, dedicated: bool) -> Result<()> {
         let (send, receive) = mpsc::channel();
         let engine = scope.spawn(move || {
             let password = wizard.take_password();
-            let passphrase = wizard.take_passphrase();
+            let keys = wizard.take_keys();
             backend::install(
                 &confirmed,
                 &wizard.profile(),
                 password,
-                passphrase,
+                keys,
                 verification,
                 |phase| {
                     let _ = send.send(phase);

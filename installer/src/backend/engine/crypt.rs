@@ -1,13 +1,18 @@
 //! LUKS2 for everything except the kernel, initramfs and boot menu.
-//! The passphrase only ever travels over cryptsetup's standard input.
+//! Both keys only ever travel over cryptsetup's standard input.
 use super::{Engine, RUNTIME, TARGET};
+use crate::keys::{Keys, RECOVERY_LEN};
 use anyhow::{Context, Result, ensure};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use zeroize::Zeroizing;
 
 const NAME: &str = "a5os-root";
+// Tells systemd which slot is which. The startup prompt then asks for either
+// one, and systemd-cryptenroll can replace the recovery key.
+const TOKEN: &str = r#"{"type":"systemd-recovery","keyslots":["1"]}"#;
 
 // Kept on the kernel command line so that a prebuilt or rescue initramfs
 // without this machine's crypttab can still find and unlock the disk.
@@ -51,8 +56,11 @@ pub(super) fn configure(target: &Path, uuid: &str) -> Result<()> {
 impl Engine {
     /// Format and open the container. Returns the plain block device, since
     /// the image writer refuses to follow the /dev/mapper link.
-    pub(super) fn encrypt(&mut self, partition: &str, passphrase: &str) -> Result<String> {
+    pub(super) fn encrypt(&mut self, partition: &str, keys: &Keys) -> Result<String> {
         self.recheck()?;
+        // Start with the recovery key. Nobody can guess 128 random bits, so
+        // its slot needs no slow derivation, and adding the passphrase with it
+        // costs no time. That also proves that the recovery key works.
         self.run(
             "cryptsetup",
             &[
@@ -61,12 +69,40 @@ impl Engine {
                 "--type=luks2",
                 "--cipher=aes-xts-plain64",
                 "--key-size=512",
-                "--pbkdf=argon2id",
+                "--key-slot=1",
+                "--pbkdf=pbkdf2",
+                "--pbkdf-force-iterations=1000",
                 "--key-file=-",
                 partition,
             ],
-            Some(passphrase),
+            Some(&keys.recovery),
         )?;
+        // Both on one pipe. The size tells cryptsetup where the first one ends.
+        let mut both = Zeroizing::new(String::with_capacity(RECOVERY_LEN + keys.passphrase.len()));
+        both.push_str(&keys.recovery);
+        both.push_str(&keys.passphrase);
+        self.run(
+            "cryptsetup",
+            &[
+                "luksAddKey",
+                "--batch-mode",
+                "--new-key-slot=0",
+                "--pbkdf=argon2id",
+                "--key-file=-",
+                &format!("--keyfile-size={RECOVERY_LEN}"),
+                partition,
+                "-",
+            ],
+            Some(&both),
+        )
+        .context("The disk did not accept both the passphrase and the recovery key.")?;
+        self.run(
+            "cryptsetup",
+            &["token", "import", "--json-file=-", partition],
+            Some(TOKEN),
+        )
+        .context("The recovery key could not be marked on the disk.")?;
+        // Open it with the passphrase, which proves that this one works too.
         // SSDs need discards to stay fast. This reveals which blocks are
         // unused, never their contents. Store the choice in the header.
         self.run(
@@ -80,7 +116,7 @@ impl Engine {
                 partition,
                 NAME,
             ],
-            Some(passphrase),
+            Some(&keys.passphrase),
         )?;
         self.unlocked = true;
         let device = fs::canonicalize(format!("/dev/mapper/{NAME}"))?;

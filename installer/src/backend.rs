@@ -1,6 +1,7 @@
 //! Only the interactive wizard can enter the installation backend.
 mod engine;
 mod space;
+use crate::keys::Keys;
 use crate::verify::{self, Verification};
 use anyhow::{Result, anyhow, ensure};
 use serde::Deserialize;
@@ -402,24 +403,27 @@ pub fn install(
     confirmed: &crate::wizard::ConfirmedDisk,
     user: &Profile,
     password: zeroize::Zeroizing<String>,
-    passphrase: Option<zeroize::Zeroizing<String>>,
+    keys: Option<Keys>,
     verification: Verification,
     status: impl FnMut(Phase),
 ) -> Result<Outcome> {
     guard()?;
     ensure!(!password.trim().is_empty(), "Enter a password.");
-    ensure!(
-        passphrase
-            .as_ref()
-            .is_none_or(|p| p.trim().chars().count() >= crate::wizard::MIN_PASSPHRASE),
-        "Enter a longer disk passphrase."
-    );
-    ensure!(
-        passphrase
-            .as_ref()
-            .is_none_or(|p| !crate::keys::guessable(p, &[&user.login, &user.name, &user.host])),
-        "Enter a disk passphrase that is harder to guess."
-    );
+    if let Some(keys) = &keys {
+        let known = [&*user.login, &user.name, &user.host];
+        ensure!(
+            keys.passphrase.trim().chars().count() >= crate::wizard::MIN_PASSPHRASE,
+            "Enter a longer disk passphrase."
+        );
+        ensure!(
+            !crate::keys::guessable(&keys.passphrase, &known),
+            "Enter a disk passphrase that is harder to guess."
+        );
+        ensure!(
+            crate::keys::is_recovery(&keys.recovery),
+            "The recovery key is missing. Nothing was written."
+        );
+    }
     let payload = verification.finish()?;
     ensure!(
         matches!(payload, verify::Payload::Ext4(_)) == Path::new(PREFLIGHT).is_dir(),
@@ -435,7 +439,7 @@ pub fn install(
         confirmed.place(),
         user,
         hash.as_str(),
-        passphrase,
+        keys,
         payload,
         status,
     )
