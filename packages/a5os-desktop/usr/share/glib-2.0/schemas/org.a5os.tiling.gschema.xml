@@ -124,5 +124,45 @@
       <default>['&lt;Super&gt;&lt;Shift&gt;Down']</default>
       <summary>Swap Window Down</summary>
     </key>
+    <key name="a5os-resize-mode" type="as">
+      <default>['&lt;Super&gt;r']</default>
+      <summary>Resize with Arrow Keys</summary>
+    </key>
+    <key name="a5os-undo" type="as">
+      <default>['&lt;Super&gt;u']</default>
+      <summary>Undo Window Layout</summary>
+    </key>
+    <key name="a5os-cycle-layout" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;l']</default>
+      <summary>Cycle Window Layouts</summary>
+    </key>
+    <key name="a5os-zoom" type="as">
+      <default>['&lt;Super&gt;z']</default>
+      <summary>Zoom Focused Tile</summary>
+    </key>
+    <key name="a5os-scratchpad" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;s']</default>
+      <summary>Toggle Scratchpad</summary>
+    </key>
+    <key name="a5os-clear-scratchpad" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;s']</default>
+      <summary>Release Scratchpad Window</summary>
+    </key>
+    <key name="a5os-monitor-left" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Left']</default>
+      <summary>Move to Monitor Left</summary>
+    </key>
+    <key name="a5os-monitor-right" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Right']</default>
+      <summary>Move to Monitor Right</summary>
+    </key>
+    <key name="a5os-monitor-up" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Up']</default>
+      <summary>Move to Monitor Up</summary>
+    </key>
+    <key name="a5os-monitor-down" type="as">
+      <default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;Down']</default>
+      <summary>Move to Monitor Down</summary>
+    </key>
   </schema>
 </schemalist>
