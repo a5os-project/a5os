@@ -125,11 +125,13 @@ Second candidate:
   `tests/shutdown.sh` and `tests/restart-vm.py` force the fault. In 69 random
   restarts with the fix brltty never ran until the end. The 13 seconds are not
   explained.
-- **Open: `systemd-hostnamed` can cost 90 seconds too.** Seen once in 102 restarts,
+- **`systemd-hostnamed` could cost 90 seconds too.** Seen once in 102 restarts,
   after the host had frozen the virtual machine for a minute. The service was ending
   because nobody used it, and waited for D-Bus without a limit when the restart
-  began. The fault is in systemd. Virtual machines on an overloaded computer can also
-  need minutes by themselves, so read the journal before blaming a restart on A5OS.
+  began. The fault is in systemd. A5OS now stops it after 10 seconds, shown in a
+  container with a frozen D-Bus and not yet in a restart of the whole system. Virtual
+  machines on an overloaded computer can also need minutes by themselves, so read the
+  journal before blaming a restart on A5OS.
 - **A restart in the first seconds after sign-in can wait 60 seconds.** GNOME gives
   every part of the session one second to answer. If its power service is still
   starting, a dialog counts down from 60, with a button to restart at once.
