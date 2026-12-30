@@ -142,8 +142,16 @@ impl Disk {
         ids
     }
 
-    pub fn next_id(&self) -> u32 {
-        self.ids().first().map_or(1, |id| id + 1)
+    /// A number is never used twice. What someone wrote down or still sees in a terminal
+    /// must not lead to another snapshot.
+    pub fn new_id(&self) -> Result<u32> {
+        let file = self.snapshots().join("last");
+        let last = fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| text.trim().parse().ok());
+        let id = self.ids().first().copied().max(last).unwrap_or(0) + 1;
+        write(&file, format!("{id}\n").as_bytes())?;
+        Ok(id)
     }
 
     pub fn snapshot(&self, id: u32) -> Option<Snapshot> {
@@ -176,7 +184,7 @@ impl Disk {
             ));
         }
         self.check_boot_space()?;
-        let id = self.next_id();
+        let id = self.new_id()?;
         if let Err(error) = self.fill(id, kind, text, running) {
             let _ = self.remove(&[id]);
             return Err(error);

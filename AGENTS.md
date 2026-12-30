@@ -296,8 +296,6 @@ Leave internal artwork filenames alone unless all references move together.
   `tests/snapshot/run loops` and `tests/snapshot/run power`.
 - Debian copies kernels over the existing file on a separate `/boot`. Never give a
   saved kernel a second name there.
-- Suggest new Debian packages. Dependencies and recommendations both keep
-  automatic updates back. List them in `installer/image/desktop.packages`.
 
 ### GNOME, applications and input
 

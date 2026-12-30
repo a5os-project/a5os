@@ -12,7 +12,8 @@ install -Dm644 $desktop/usr/share/a5os/grub.cfg /etc/default/grub.d/00-a5os.cfg
 ln -s /usr/lib/a5os/grub-snapshots /etc/grub.d/25_a5os-snapshots
 units=$desktop/usr/lib/systemd/system
 install -Dm644 $units/a5os-{snapshot,updates-resume,updates}.service -t /usr/lib/systemd/system/
-systemctl enable a5os-snapshot.service a5os-updates-resume.service 2>/dev/null || ln -s /usr/lib/systemd/system/a5os-{snapshot,updates-resume}.service /etc/systemd/system/multi-user.target.wants/
+mkdir -p /usr/lib/systemd/system/multi-user.target.wants
+cp -P $units/multi-user.target.wants/a5os-{snapshot,updates-resume}.service /usr/lib/systemd/system/multi-user.target.wants/
 install -Dm755 $desktop/usr/share/a5os/updates.py -t /usr/share/a5os/
 install -m644 $desktop/usr/share/a5os/{stable.sources,unattended.conf,periodic.conf,zram.conf,agent-limits.py} -t /usr/share/a5os/
 ln -s /usr/share/a5os/zram.conf /etc/systemd/zram-generator.conf

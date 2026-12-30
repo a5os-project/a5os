@@ -22,7 +22,7 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  cups, cups-pk-helper, system-config-printer-udev, avahi-daemon, libnss-mdns,
  upower, power-profiles-daemon, iio-sensor-proxy, switcheroo-control, bolt, fwupd, fprintd, libpam-fprintd,
  libglib2.0-bin, polkitd, pkexec, fastfetch,
- openssl, mokutil, cryptsetup-bin, systemd-cryptsetup, flatpak, gnome-software, gnome-software-plugin-flatpak, gnome-firmware,
+ openssl, mokutil, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, systemd-zram-generator, flatpak, gnome-software, gnome-software-plugin-flatpak, gnome-firmware,
  build-essential, git-lfs, cmake, ninja-build, pkg-config, gdb, clang, clangd,
  python3-venv, python3-pip, pipx, nodejs, npm, golang-go, rustc, cargo,
  jq, shellcheck, fzf, zoxide, bat, eza, tree,
@@ -30,7 +30,6 @@ Depends: a5os-harbor (>= @VERSION@), a5os-lumen (>= @VERSION@), a5os-screen-capt
  yq, iotop, nvtop, ffmpeg, poppler-utils,
  tesseract-ocr, rsync, unzip, 7zip, parallel, curl, wl-clipboard,
  podman, buildah, podman-compose, uidmap, fuse-overlayfs, slirp4netns
-Suggests: btrfs-progs, systemd-zram-generator
 Description: A5OS desktop and development tools for Debian 14
  Includes Settings, Preview, Editor, Player, Calculator, Disks, System Monitor, a5top,
  Lumen, Files, a5snap, Ghostty, Flow, Sculta, A5OS Dock, agent

@@ -80,7 +80,7 @@ fn prepare(disk: &Disk, snapshot: &Snapshot) -> Result<Journal> {
     let token = fs::read_to_string("/proc/sys/kernel/random/uuid").map_err(|e| e.to_string())?;
     let journal = Journal {
         id: snapshot.id,
-        new: disk.next_id(),
+        new: disk.new_id()?,
         token: token.trim().to_owned(),
     };
     let text = format!("{} {} {}\n", journal.id, journal.new, journal.token);

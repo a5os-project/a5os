@@ -113,13 +113,7 @@ Replace the link with your own file to change it, or with an empty one to turn i
 
 ## Existing installations
 
-They keep ext4, which has no snapshots. `btrfs-progs` and `systemd-zram-generator` are
-only suggested packages, because the automatic updater keeps back an update that needs
-or recommends a new one. For compressed swap, install it and restart.
-
-```sh
-sudo apt install systemd-zram-generator
-```
+They keep ext4, which has no snapshots.
 
 ## Tests
 

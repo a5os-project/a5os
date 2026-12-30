@@ -5,7 +5,8 @@ DISK is an installed A5OS on ext4, from tests/release/verify.py. It is only read
 small guest of tests/snapshot/run copies it into the Btrfs layout and installs what is
 in PACKAGES/now, which needs a5os-desktop, a5os-apps, btrfs-progs and
 systemd-zram-generator. PACKAGES/broken holds the update that breaks the session.
-Usage: vm-slot -I tests/snapshot/desktop.py WORK DISK PACKAGES [encrypted]
+WORK is the folder that tests/snapshot/run used, given to it as A5OS_TEST_VM.
+Usage: tests/snapshot/desktop.py WORK DISK PACKAGES [encrypted]
 """
 from pathlib import Path
 import runpy
@@ -16,10 +17,12 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/release'))
-from vm import VM  # noqa: E402
+import vm as machine  # noqa: E402
 
 small = runpy.run_path(str(ROOT / 'tests/snapshot/check.py'))
-PASSWORD, PHRASE = 'fixture-1', small['PHRASE']
+machine.OVMF = small['firmware']('OVMF_CODE_4M.ms.fd').parent
+VM = machine.VM
+PASSWORD, CHANGED, PHRASE = 'fixture-1', 'changed-2', small['PHRASE']
 failed = 0
 
 
@@ -31,8 +34,9 @@ def check(name, passed, detail=''):
 
 def convert(work, source, packages, encrypted):
     """Let the small guest build the disk. The host has no right to mount one."""
-    disk = work / 'desktop.raw'
-    if (work / 'desktop.done').exists():
+    disk = work / f'desktop-{"encrypted" if encrypted else "plain"}.raw'
+    done = disk.with_suffix('.done')
+    if done.exists():
         return disk
     disk.unlink(missing_ok=True)
     with disk.open('wb') as stream:
@@ -49,7 +53,7 @@ def convert(work, source, packages, encrypted):
         phrase = repr(PHRASE) if encrypted else "''"
         guest.sh(f'layout /dev/vdb {phrase} /mnt/system /mnt/packages/now', 600)
         guest.off()
-    (work / 'desktop.done').touch()
+    done.touch()
     return disk
 
 
@@ -60,18 +64,24 @@ def unlock(vm, encrypted):
         vm.type(PHRASE + '\n')
 
 
-def sign_in(vm, name):
+def sign_in(vm, password, name):
+    """Type the password. Returns whether the desktop appears."""
     vm.wait('other account', 'password', timeout=90)
     time.sleep(1)
-    vm.type(PASSWORD + '\n')
-    vm.wait('welcome', timeout=90, name=name)
+    vm.type(password + '\n')
+    try:
+        vm.wait('welcome', timeout=45, name=name)
+    except RuntimeError:
+        vm.shot(name)
+        return False
+    return True
 
 
 def main():
     work, source, packages = (Path(value).resolve() for value in sys.argv[1:4])
     encrypted = sys.argv[4:] == ['encrypted']
     base = convert(work, source, packages, encrypted)
-    run = work / f'desktop-{"encrypted" if encrypted else "plain"}'
+    run = base.with_suffix('.run')
     shutil.rmtree(run, ignore_errors=True)
     run.mkdir()
     image = run / 'disk.qcow2'
@@ -79,7 +89,7 @@ def main():
     # The class writes no firmware entries. The loader in EFI/BOOT does.
     with VM(run, image, work / 'packages.ext4') as vm:
         unlock(vm, encrypted)
-        sign_in(vm, 'before')
+        check('the desktop starts', sign_in(vm, PASSWORD, 'before'))
         vm.console('mira', PASSWORD)
         old = vm.sh('uname -r')
         check('compressed swap is on', 'zram0' in vm.sh('cat /proc/swaps'),
@@ -97,21 +107,12 @@ def main():
         check('APT takes a snapshot before the update', 'A5OS took snapshot 1' in log, log[-600:])
         new = vm.sh("ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||'")
         check('the update replaces the kernel', new != old, new)
-        vm.sh('echo mira:changed-2 | chpasswd; echo mine >/home/mira/after; sync')
+        vm.sh(f'echo mira:{CHANGED} | chpasswd; echo mine >/home/mira/after; sync')
         vm.poweroff()
 
     with VM(run, image) as vm:
         unlock(vm, encrypted)
-        vm.wait('other account', 'password', timeout=90)
-        time.sleep(1)
-        vm.type('changed-2\n')
-        try:
-            vm.wait('welcome', timeout=25)
-            broken = False
-        except RuntimeError:
-            broken = True
-        vm.shot('broken')
-        check('the update breaks the desktop', broken)
+        check('the update breaks the desktop', not sign_in(vm, CHANGED, 'broken'))
         vm.qmp('system_reset')
         # The menu waits five seconds. An arrow key stops that.
         vm.wait('advanced options', timeout=60)
@@ -125,21 +126,15 @@ def main():
         vm.key('down')
         vm.key('ret')
         unlock(vm, encrypted)
-        vm.wait('other account', 'password', timeout=90)
-        time.sleep(1)
-        vm.type('changed-2\n')
-        vm.wait('welcome', timeout=90)
+        check('the desktop is back, with today’s password', sign_in(vm, CHANGED, 'after'))
         time.sleep(4)
-        vm.shot('after')
-        global PASSWORD
-        PASSWORD = 'changed-2'
-        vm.console('mira', PASSWORD)
-        check('the desktop is back with its kernel and today’s password', vm.sh('uname -r') == old, vm.sh('uname -r'))
+        vm.shot('notification')
+        vm.console('mira', CHANGED)
+        check('it has its own kernel', vm.sh('uname -r') == old, vm.sh('uname -r'))
         check('files stay', vm.sh('cat /home/mira/after') == 'mine')
         check('the system that was left can be undone', '2 ' in vm.sh('a5os-snapshot list'), vm.sh('a5os-snapshot list'))
-        time.sleep(5)
-        check('a notification explains it', vm.sh('cat ~mira/.local/state/a5os/went-back', check=False) != '' and
-              'No such' not in vm.sh('ls ~mira/.local/state/a5os/went-back', check=False))
+        token = "sed -n 's/^token=//p' /var/lib/a5os/went-back"
+        check('a notification explains it', vm.sh('cat ~mira/.local/state/a5os/went-back', check=False) == vm.sh(token) != '')
         check('no unit failed', not vm.sh('systemctl --failed --plain --no-legend'), vm.sh('systemctl --failed --plain --no-legend'))
         check('packages are complete', vm.sh('dpkg --audit; apt-get check >/dev/null && echo good').endswith('good'))
         vm.poweroff()

@@ -245,12 +245,14 @@ def transactions(c):
         c.check('at most three on one day besides its first', len(numbers(g.sh(LIST))) == 4 and numbers(g.sh(LIST))[-1] == 1, g.sh(LIST))
         g.sh('echo "A5OS::Snapshots \\"false\\";" >/etc/apt/apt.conf.d/99local; apt-get install -y four; rm /etc/apt/apt.conf.d/99local')
         c.check('an administrator can turn them off', numbers(g.sh(LIST))[0] == first + 2)
+        g.sh('mkdir /run/other; mount --rbind / /run/other; chroot /run/other apt-get install -y --reinstall one; umount -l /run/other')
+        c.check('a chroot takes none', numbers(g.sh(LIST))[0] == first + 2, g.sh(LIST))
         # A program that is gone must not stop APT. Nor may a failing one.
         g.sh('mv /usr/bin/a5os-snapshot /root/; apt-get remove -y four; mv /root/a5os-snapshot /usr/bin/')
         out = g.sh('mv /usr/bin/btrfs /root/; apt-get install -y four; mv /root/btrfs /usr/bin/')
         c.check('a failure says so once and changes nothing else', out.count('could not take a snapshot') == 1 and
                 'four' in g.sh('dpkg-query -W four'), re.findall('A5OS could.*', out))
-        c.check('nothing is left behind', numbers(g.sh('ls /.snapshots | grep -v cfg | sort -rn; true')) == numbers(g.sh(LIST)) and
+        c.check('nothing is left behind', numbers(g.sh('ls /.snapshots | grep -E '^[0-9]+$' | sort -rn; true')) == numbers(g.sh(LIST)) and
                 len(g.sh("btrfs subvolume list / | grep '@snapshots/'").splitlines()) == len(numbers(g.sh(LIST))),
                 g.sh('ls /.snapshots; btrfs subvolume list /'))
         c.check('only root can look inside', g.sh('runuser -u mira -- ls /.snapshots', check=False).endswith('Permission denied'))
@@ -283,13 +285,14 @@ def space(c):
         out = g.sh('a5os-snapshot delete 5 --yes; stat -f -c "%a free blocks" /', check=False)
         c.check('deleting works on a full disk', numbers(g.sh(LIST)) == [1] and 'submenu' in g.sh(
             'cat /.snapshots/menu.cfg /boot/a5os-snapshots/menu.cfg 2>/dev/null', check=False), out)
-        g.sh('rm /home/filler* /home/small*; sync; a5os-snapshot create x; sed -i s/made/update/ /.snapshots/5/info')
+        g.sh('rm /home/filler* /home/small*; sync; a5os-snapshot create x; sed -i s/made/update/ /.snapshots/6/info')
+        c.check('a number is never used again', numbers(g.sh(LIST)) == [6, 1], g.sh(LIST))
         g.sh('sed -i "s/^time=.*/time=1/" /.snapshots/*/info; a5os-snapshot prune')
-        c.check('age spares the newest and a person’s own', numbers(g.sh(LIST)) == [5, 1], g.sh(LIST))
+        c.check('age spares the newest and a person’s own', numbers(g.sh(LIST)) == [6, 1], g.sh(LIST))
         g.sh('a5os-snapshot create later; a5os-snapshot prune')
-        c.check('age takes the rest', numbers(g.sh(LIST)) == [6, 1], g.sh(LIST))
+        c.check('age takes the rest', numbers(g.sh(LIST)) == [7, 1], g.sh(LIST))
         g.sh('a5os-snapshot delete 1 --yes')
-        c.check('deleting works', numbers(g.sh(LIST)) == [6] and g.sh('ls -d /.snapshots/1', check=False).startswith('ls:'))
+        c.check('deleting works', numbers(g.sh(LIST)) == [7] and g.sh('ls -d /.snapshots/1', check=False).startswith('ls:'))
         g.off()
 
 
@@ -404,7 +407,9 @@ def interrupted_update(c):
     with c.guest(c.disk) as g:
         c.start(g, BACK, TODAY, 'Your files, logs and Flatpak apps stay')
         c.check('dpkg is clean in the restored system', g.sh('dpkg --audit; ls /var/lib/dpkg/updates; dpkg-query -W slow', check=False).endswith('slow'))
-        c.check('the resume service has nothing to do', 'ConditionResult=no' in g.sh('systemctl show a5os-updates-resume -p ConditionResult'))
+        looked = g.sh('systemctl show a5os-updates-resume -p ConditionResult -p ConditionTimestampMonotonic')
+        c.check('the resume service looks and has nothing to do', 'ConditionResult=no' in looked and
+                'ConditionTimestampMonotonic=0' not in looked, looked)
         c.check('and dpkg can install', 'took snapshot 3' in g.sh(f'{INSTALL} two=2'), g.sh(LIST))
         g.off()
 
@@ -470,11 +475,32 @@ def power(c):
     c.check('the cuts hit both sides of the exchange', all(seen.values()), seen)
 
 
+def ext4(c):
+    """Existing installations. Nothing happens there, and nothing is said about it."""
+    disk = c.work / 'first.qcow2'
+    overlay(c.work / 'first.raw', disk)
+    options = ['-kernel', c.work / 'vmlinuz', '-initrd', c.work / 'initrd', '-append', 'root=/dev/vda rw console=ttyS0']
+    with Guest(c.work, disk, options=list(map(str, options))) as g:
+        g.boot()
+        out = g.sh(f'{INSTALL} one=2; unattended-upgrade -v; pkgcli -y update desk; apt-get remove -y four', 200)
+        c.check('APT works and says nothing', g.sh('findmnt -no FSTYPE /') == 'ext4' and
+                g.sh('cat /usr/share/{one,two,desk}/version') == '2\n2\n2' and not re.search('A5OS|snapshot', out, re.I), re.findall('.*napshot.*', out))
+        c.check('there is no folder and no menu', g.sh('ls -d /.snapshots /boot/a5os-snapshots 2>/dev/null; /etc/grub.d/25_a5os-snapshots', check=False) == '')
+        c.check('services stay quiet', g.sh('a5os-snapshot prune; a5os-snapshot settle') == '' and
+                g.sh('systemctl --failed --no-legend --plain') == '')
+        c.check('a person gets the reason', 'need an A5OS installation on Btrfs' in g.sh('a5os-snapshot list', check=False))
+        kernel = g.sh('uname -r')
+        g.sh(f'dracut --quiet --hostonly --force /root/initrd {kernel}', 200)
+        c.check('the initramfs stays without it', g.sh('lsinitrd /root/initrd | grep -c a5os-snapshot', check=False) == '0')
+        c.check('compressed swap works here too', 'zram0' in g.sh('cat /proc/swaps'), g.sh('cat /proc/swaps'))
+        g.off()
+
+
 def prepare(c):
     c.check('the disk is ready', c.base().exists())
 
 
-CHECKS = {f.__name__: f for f in (prepare, transactions, space, back, passed_over, interrupted_update, loops, power)}
+CHECKS = {f.__name__: f for f in (prepare, ext4, transactions, space, back, passed_over, interrupted_update, loops, power)}
 
 
 def main():
@@ -484,7 +510,7 @@ def main():
     for layout in LAYOUTS:
         for name in names:
             name, _, only = name.partition(':')
-            if only and only != layout or name == 'loops' and layout != 'plain':
+            if only and only != layout or name in ('ext4', 'loops') and layout != 'plain':
                 continue
             c = Checks(work, layout)
             print(f'== {name}, {layout}', flush=True)
