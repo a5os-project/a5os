@@ -8,6 +8,6 @@ if [ "$1" = purge ]; then
     # State that only this package writes. Subscriptions live in /etc/apt.
     rm -rf /var/lib/a5os-updates
     rm -f /etc/apt/apt.conf.d/53a5os-security-updates
-    rm -f /var/lib/a5os/boot-label-done /var/lib/a5os/went-back /var/lib/a5os/snapshot-failed
+    rm -f /var/lib/a5os/boot-label-done /var/lib/a5os/went-back /var/lib/a5os/snapshot-failed /var/lib/a5os/snapshots-full
     if [ -d /var/lib/a5os ]; then rmdir --ignore-fail-on-non-empty /var/lib/a5os; fi
 fi

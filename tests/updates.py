@@ -30,7 +30,8 @@ class Updates(unittest.TestCase):
         parts.mkdir()
         self.manual, self.periodic, self.reboot = parts / '53', parts / '54', root / 'reboot-required'
         self.client.update(SOURCE=self.source, STATE=self.state, LOCK=root / 'lock', MANUAL=self.manual,
-                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal', WENT_BACK=root / 'went-back', NOT_BACK=root / 'snapshot-failed')
+                           PERIODIC=self.periodic, REBOOT=self.reboot, JOURNAL=root / 'journal', WENT_BACK=root / 'went-back', NOT_BACK=root / 'snapshot-failed',
+                           FULL=root / 'snapshots-full')
         self.debian = Mock(return_value=([], [], True))
         self.client['debian_updates'] = self.debian
         self.client['send'] = self.send = Mock()
@@ -155,6 +156,24 @@ class Updates(unittest.TestCase):
         self.client['notify_not_back'](self.user)
         self.send.assert_called_once()
         self.assertEqual(self.send.call_args.args[1], 'This image cannot go back.')
+
+    def test_kept_snapshots_that_fill_the_disk_are_told_once_until_there_is_room(self):
+        full, notify = self.client['FULL'], self.client['notify_full']
+        notify(self.user)
+        self.send.assert_not_called()
+        for size in ('2.1', '2.2'):
+            full.write_text(f'The disk is nearly full.\nOnly you can delete snapshot 2, which takes {size} GB: ...\n')
+            notify(self.user)
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[0], 'The disk is nearly full')
+        self.assertIn('sudo a5os-snapshot list', self.send.call_args.args[1])
+        self.assertLessEqual(len(self.send.call_args.args[1]), 126)
+        full.unlink()
+        notify(self.user)
+        full.write_text('/boot is nearly full.\n')
+        notify(self.user)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(self.send.call_args.args[0], '/boot is nearly full')
 
     def test_every_failure_is_recorded_and_the_rest_still_runs(self):
         self.source.write_text(self.official('stable', True))

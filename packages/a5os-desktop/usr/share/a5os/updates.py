@@ -43,6 +43,8 @@ JOURNAL = Path('/var/lib/dpkg/updates')
 WENT_BACK = Path('/var/lib/a5os/went-back')
 # Why the last wish to go back was not fulfilled.
 NOT_BACK = Path('/var/lib/a5os/snapshot-failed')
+# There while snapshots that only a person deletes fill the disk or /boot.
+FULL = Path('/var/lib/a5os/snapshots-full')
 DAY = 86400
 STALE = 3 * DAY
 PAUSE_DAYS = 7
@@ -540,6 +542,13 @@ def notify_not_back(state):
     once(state / 'snapshot-failed', text, 'Going back did not happen', text.split(': ', 1)[-1], 'snapshot-failed')
 
 
+def notify_full(state):
+    title = FULL.read_text(errors='replace').split('.')[0] if FULL.exists() else ''
+    # The same key every day, so it comes back only after there was room again.
+    once(state / 'snapshots-full', 'full' if title else '', title,
+         'Only you can delete the snapshots that you keep. To see their size: sudo a5os-snapshot list', 'snapshots-full')
+
+
 def notify_problems(state):
     old = {name: since for name in ('a5os', 'debian') if (since := unchecked_since(name))}
     if old:
@@ -570,6 +579,7 @@ def notify():
         atomic(state / 'update-invitation', b'1\n')
     notify_went_back(state)
     notify_not_back(state)
+    notify_full(state)
     notify_problems(state)
     notify_updates(state, choice)
 
