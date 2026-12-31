@@ -38,6 +38,8 @@ if [[ ${1-} != --stock ]]; then
     cp "$desktop/usr/lib/systemd/user/$shell.d/60-a5os-stop.conf" "$units/$shell.d/"
     cp -R "$desktop/usr/lib/systemd/user/org.gnome.Shell-disable-extensions.service.d" "$units/"
     install -m755 "$desktop/usr/lib/a5os/"shell-stop{ped,ping} /usr/lib/a5os/
+    # A private checkout has files that only its owner can read.
+    chmod -R a+rX "$units"
 fi
 cat >/usr/bin/gnome-shell <<'SH'
 #!/bin/bash
