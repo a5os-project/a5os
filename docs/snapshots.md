@@ -32,7 +32,7 @@ into APT itself, so it covers `apt`, Settings through PackageKit, `unattended-up
 and `updates.py`. One run of APT gets one snapshot, however often it starts dpkg. All
 the small steps of one `unattended-upgrade` count as one run.
 
-- **An update waits at most 30 seconds.** The hook starts another process for the work and ends it when the time is over. If that happens, or something fails, APT prints one line and continues.
+- **An update waits at most 30 seconds.** The hook starts another process for the work and ends it when the time is over or APT is gone. If something fails, APT prints one line and continues.
 - After an interrupted installation there is none. The snapshot from before it is the useful one.
 - It runs after the trial build of an NVIDIA driver, so a refused driver takes none.
 - `A5OS::Snapshots "false";` in a later APT configuration file turns them off. Without `a5os-desktop` there are none either, because nothing would offer them or clean up.

@@ -74,27 +74,40 @@ pub fn before() {
         return;
     }
     // Also remember a failed attempt, so that its message appears once.
-    let run = this_run().unwrap_or_default();
-    if !run.is_empty() && fs::read_to_string(RUN).is_ok_and(|last| last == run) {
+    let run = this_run();
+    if run.is_some() && fs::read_to_string(RUN).ok() == run {
         return;
     }
-    let _ = fs::write(RUN, run);
-    if let Err(error) = limited(&plan) {
+    let _ = fs::write(RUN, run.as_deref().unwrap_or_default());
+    if let Err(error) = limited(&plan, run.as_ref()) {
         refused(&error);
     }
 }
 
 /// Another process does the work, because a call into a busy disk cannot be ended. APT
 /// only waits for this one. Without its parent the other one must not finish later, or
-/// the snapshot would show a system that is half updated.
-fn limited(plan: &Plan) -> Result<()> {
+/// the snapshot would show a system that is half updated. It ends with this one, and
+/// this one ends it when APT is gone.
+fn limited(plan: &Plan, run: Option<&String>) -> Result<()> {
     let mut work = Command::new("/proc/self/exe");
     work.args(["take", &plan.text(), &plan.needed().to_string()])
         .stdin(Stdio::null())
         .process_group(0);
+    let parent = std::process::id();
+    // SAFETY: only two system calls without memory arguments happen before the start.
+    unsafe {
+        work.pre_exec(move || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            if std::os::unix::process::parent_id() == parent {
+                Ok(())
+            } else {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+        })
+    };
     let mut child = work.spawn().map_err(|e| e.to_string())?;
     let end = Instant::now() + LIMIT;
-    while Instant::now() < end {
+    while Instant::now() < end && this_run().as_ref() == run {
         if child.try_wait().map_err(|e| e.to_string())?.is_some() {
             return Ok(());
         }
@@ -146,7 +159,9 @@ fn this_run() -> Option<String> {
     let mut found = None;
     let mut next = std::os::unix::process::parent_id();
     while next > 1 {
-        let process = Process::read(next)?;
+        let Some(process) = Process::read(next) else {
+            break;
+        };
         if process.name.starts_with("unattended-upgr") {
             found = Some(process.identity(next));
         }

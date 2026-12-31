@@ -635,6 +635,13 @@ def limits(c):
             g.sh('systemctl stop hold; sleep 5', 60)
         c.check('a busy disk delays APT by at most 30 seconds', took < 45 and text.count('A5OS could not') == 1 and
                 g.sh('cat /usr/share/one/version') == '2', f'{took:.0f} s {re.findall("A5OS.*", text)}')
+        # Neither the end of APT nor that of the hook may leave the worker behind, which
+        # would wait for the lock and then show a system that is half updated.
+        for name in ('apt-get', 'a5os-snapshot'):
+            g.sh(f'setsid env {INSTALL} --reinstall one >/dev/null 2>&1 & until pgrep -f "exe take"; do sleep .1; done; '
+                 f'pkill -KILL -x {name}; sleep 1')
+            c.check(f'the work ends with {name}', g.sh('pgrep -fa "exe take"', check=False) == '', g.sh('ps -eo pid,ppid,args | grep -E "[a]pt|[e]xe"', check=False))
+            g.sh('while pgrep -x apt-get; do sleep .5; done')
         g.sh('systemctl stop hold; sleep 1', check=False)
         # A file that cannot be removed, and too little space.
         free = "$(( $(stat -f -c '%a*%S' /) / 1048576 ))"
