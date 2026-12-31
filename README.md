@@ -375,7 +375,7 @@ show a percentage or mute status. **Super+Mute** cycles audio outputs.
 
 ### Everyday apps
 
-Press **Super** and type the name of an app. Settings, Preview, Editor, Player, Calculator, Disks and System Monitor use [shared GTK controls](https://github.com/a5os-project/a5os-ui/blob/main/README.md) and ship together in [one Rust app package](packages/a5os-apps/build-deb). The [app guide](https://github.com/a5os-project/a5os-apps/blob/main/README.md) covers commands, tests and launch measurements.
+Press **Super** and type the name of an app. Settings, Mail, Preview, Editor, Player, Calculator, Disks and System Monitor use [shared GTK controls](https://github.com/a5os-project/a5os-ui/blob/main/README.md) and ship together in [one Rust app package](packages/a5os-apps/build-deb). The [app guide](https://github.com/a5os-project/a5os-apps/blob/main/README.md) covers commands, tests and launch measurements.
 
 <p align="center">
   <a href="artwork/previews/settings.png"><img src="artwork/previews/settings.png" width="48%" alt="Searchable keyboard shortcuts in Settings"></a>
@@ -390,6 +390,7 @@ Press **Super** and type the name of an app. Settings, Preview, Editor, Player, 
 | App | Try it |
 | --- | --- |
 | [Settings](https://github.com/a5os-project/a5os-apps/blob/main/settings/README.md) | Search all sections with **Ctrl+F**. Edit shortcuts, add keyboard layouts and input methods, pair devices, connect to saved VPNs, manage print jobs or arrange displays. |
+| [Mail](https://github.com/a5os-project/a5os-apps/blob/main/mail/README.md) | Read and answer mail from an account in Online Accounts, or open a saved `.eml` file without one. Email links start a draft, and nothing is sent before you confirm it. |
 | [Preview](https://github.com/a5os-project/a5os-apps/blob/main/preview/README.md) | Open a photo or PDF, press **Ctrl+C** and drag to copy an area without exporting a file. |
 | [Editor](https://github.com/a5os-project/a5os-apps/blob/main/editor/README.md) | Edit plain text, Markdown, code or JSON. Use **Ctrl+F** to find text and **Ctrl+Shift+J** to format JSON. |
 | [Player](https://github.com/a5os-project/a5os-apps/blob/main/player/README.md) | Play local video or audio with libmpv. Press **Space** to pause or resume and **P** for compact view. |

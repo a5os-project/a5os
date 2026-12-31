@@ -8,6 +8,7 @@ def verify():
     for desktop, types in {
         "org.a5os.Software": ("x-scheme-handler/appstream", "x-scheme-handler/flatpak+https",
                               "application/vnd.flatpak", "application/vnd.flatpak.ref", "application/vnd.flatpak.repo"),
+        "org.a5os.Mail": ("x-scheme-handler/mailto", "message/rfc822"),
         "org.a5os.Editor": ("text/plain", "text/markdown", "application/json"),
         "org.a5os.Preview": ("application/pdf", "image/png", "image/jpeg", "image/webp"),
         "org.a5os.Player": ("video/mp4", "video/x-matroska", "audio/mpeg", "audio/flac"),
@@ -24,7 +25,7 @@ def verify():
             app = GioUnix.DesktopAppInfo.new(desktop + ".desktop")
             if not app or app.get_executable() != "a5os-" + name.lower() or app.should_show() != visible:
                 raise SystemExit(f"Unexpected launcher or visibility for {desktop}")
-    print("New profiles use Settings, Software, Editor, Preview, Player, Calculator, Disks, System Monitor and Files.")
+    print("New profiles use Settings, Software, Mail, Editor, Preview, Player, Calculator, Disks, System Monitor and Files.")
 
 
 if __name__ == "__main__":

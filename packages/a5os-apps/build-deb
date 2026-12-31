@@ -17,7 +17,7 @@ mkdir -p "$pkg/DEBIAN" "$tmp/debian" "$out"
 bash ../desktop/switcher/stage.sh "$pkg" "$helpers/liba5os_switcher.so"
 bash ../desktop/tiling/stage.sh "$pkg" "$helpers/liba5os_tiling.so"
 lib="$pkg/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-for name in Settings Software Preview Editor Player Calculator Disks Monitor; do
+for name in Settings Software Mail Preview Editor Player Calculator Disks Monitor; do
   app=${name,,}
   id="org.a5os.$name"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/a5os-$app" -t "$pkg/usr/bin/"
@@ -67,7 +67,7 @@ Provides: btop
 Maintainer: A5OS <maintainers@a5os.invalid>
 Depends: flatpak (>= 1.18), curl (>= 8.4), xdg-terminal-exec, libmpv2, bubblewrap, poppler-utils, tesseract-ocr, tesseract-ocr-eng, imagemagick, util-linux, udisks2, packagekit, gnome-online-accounts-gtk, wireplumber, bluez, network-manager, cups-client, accountsservice, colord, iso-codes, xkb-data, ${deps#shlibs:Depends=}
 Description: A5OS desktop applications
- Settings, Software, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
+ Settings, Software, Mail, Preview, Editor, Player, Calculator, Disks and System Monitor built with Rust and GTK 4.
  Includes a5top, Starship, GitHub CLI and Hyperfine.
 CONTROL
 ../packages/notices.py Cargo.toml --also ../desktop/Cargo.toml "$pkg/usr/share/doc/a5os-apps"

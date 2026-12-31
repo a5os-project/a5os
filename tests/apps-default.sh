@@ -78,6 +78,12 @@ for i in {1..50}; do grep -q 'Saved by Editor' 'Notes for today.md' && break; sl
 grep -q 'Saved by Editor' 'Notes for today.md'
 gio open Horizon.jpg
 xdotool search --sync --onlyvisible --name 'Horizon.jpg.*Preview' >/dev/null
+# Without an account, an email link still starts a draft and a saved message opens.
+gio open 'mailto:ada@example.invalid?subject=Horizon'
+xdotool search --sync --onlyvisible --name '^New Message$' >/dev/null
+printf 'From: Ada <ada@example.invalid>\r\nTo: you@example.invalid\r\nSubject: Saved at dusk\r\n\r\nHello.\r\n' > Saved.eml
+gio open Saved.eml
+xdotool search --sync --onlyvisible --name '^Saved at dusk$' >/dev/null
 GSK_RENDERER=gl gio open Horizon.mp4
 xdotool search --sync --onlyvisible --name 'Player' >/dev/null
 # GNOME invokes this action from the notification, even with Settings closed.
@@ -97,15 +103,15 @@ cat > "$XDG_DATA_HOME/applications/local.desktop" <<'APP'
 Type=Application
 Name=Personal choice
 Exec=/usr/bin/true %U
-MimeType=text/plain;application/pdf;video/mp4;application/zip;x-scheme-handler/appstream;application/vnd.flatpak.ref;
+MimeType=text/plain;application/pdf;video/mp4;application/zip;x-scheme-handler/mailto;x-scheme-handler/appstream;application/vnd.flatpak.ref;
 APP
 printf '[Default Applications]\n' > "$XDG_CONFIG_HOME/mimeapps.list"
-for mime in text/plain application/pdf video/mp4 application/zip x-scheme-handler/appstream application/vnd.flatpak.ref; do
+for mime in text/plain application/pdf video/mp4 application/zip x-scheme-handler/mailto x-scheme-handler/appstream application/vnd.flatpak.ref; do
   echo "$mime=local.desktop;" >> "$XDG_CONFIG_HOME/mimeapps.list"
 done
 python3 -I - <<'PY'
 from gi.repository import Gio
-for mime in ("text/plain", "application/pdf", "video/mp4", "application/zip", "x-scheme-handler/appstream", "application/vnd.flatpak.ref"):
+for mime in ("text/plain", "application/pdf", "video/mp4", "application/zip", "x-scheme-handler/mailto", "x-scheme-handler/appstream", "application/vnd.flatpak.ref"):
     assert Gio.AppInfo.get_default_for_type(mime, False).get_id() == "local.desktop", mime
 PY
 echo 'Application activation, editing and personal handler overrides passed.'
@@ -117,6 +123,7 @@ bash tests/apps-compact.sh "$tmp/usr/bin"
 grep -Fxq 'Exec=a5os-software %u' "$share/applications/org.a5os.Software.desktop"
 grep -Fxq 'Exec=a5os-software --mode=labs' "$share/applications/org.a5os.Software.desktop"
 test -s "$share/icons/hicolor/scalable/apps/org.a5os.Software.svg"
+test -s "$share/icons/hicolor/scalable/apps/org.a5os.Mail.svg"
 for service in "$share/dbus-1/services/org.a5os.Software.service" "$share/a5os/software/dbus-1/services/org.gnome.Software.service"; do
   grep -Fxq 'Exec=/usr/bin/a5os-software --gapplication-service' "$service"
 done

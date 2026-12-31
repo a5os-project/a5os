@@ -103,7 +103,7 @@ def check_file_icons(theme, root):
              'x-office-document', 'x-office-presentation', 'x-office-spreadsheet',
              'x-office-drawing', 'text-calendar', 'text-vcard', 'application-certificate',
              'application-x-firmware', 'application-x-addon', 'application-x-appliance',
-             'application-rss+xml', 'inode-symlink')
+             'application-rss+xml', 'inode-symlink', 'message-rfc822')
 
     def pixels(name, size):
         icon = theme.lookup_icon(name, None, size, 1, Gtk.TextDirection.LTR, 0)

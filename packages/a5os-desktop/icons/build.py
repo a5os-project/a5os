@@ -333,6 +333,7 @@ def files(root, icons):
         ('document', '2c6ec7', 'x-office-document x-office-document-template application-msword application-vnd.oasis.opendocument.text application-vnd.openxmlformats-officedocument.wordprocessingml.document'),
         ('spreadsheet', '15835e', 'x-office-spreadsheet x-office-spreadsheet-template text-csv application-vnd.ms-excel application-vnd.oasis.opendocument.spreadsheet application-vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
         ('presentation', 'd06722', 'x-office-presentation x-office-presentation-template application-vnd.ms-powerpoint application-vnd.oasis.opendocument.presentation application-vnd.openxmlformats-officedocument.presentationml.presentation'),
+        ('mail-unread', '2f7fb8', 'message-rfc822'),
         ('font-x-generic', '7050b9', 'font-x-generic font-ttf font-otf'),
         ('security-high', '138369', 'application-certificate application-pgp-keys'),
         ('insert-link', '346baf', 'inode-symlink'),
