@@ -40,6 +40,8 @@ struct Table {
     broken: HashSet<String>,
     /// Comments, and the `+` lines of a directory service.
     other: Vec<String>,
+    /// The accounts with number 0. Every system has one, usually called root.
+    roots: HashSet<String>,
 }
 
 impl Table {
@@ -83,9 +85,9 @@ impl Table {
         self.lines.iter().find(|line| line[0] == name)
     }
 
-    /// A file without root is cut off or empty. Then a missing name proves nothing.
+    /// A file without any of them is cut off or empty. Then a missing name proves nothing.
     fn whole(&self) -> bool {
-        self.get("root").is_some()
+        self.roots.iter().any(|name| self.get(name).is_some())
     }
 
     /// Whether today's file fails to say anything about this name.
@@ -106,6 +108,28 @@ impl Tables {
                 &fs::read(root.join("etc").join(name)).unwrap_or_default(),
                 shape,
             );
+        }
+        tables
+    }
+
+    /// Learn who has number 0. If today's file names nobody, the snapshot's does.
+    fn with_roots(&self, then: &Self) -> Self {
+        let mut tables = self.clone();
+        for (names, files) in [(0, 0..2), (2, 2..4)] {
+            let roots = |from: &Self| -> HashSet<String> {
+                let lines = from.0[names].lines.iter();
+                lines
+                    .filter(|line| line[2] == "0")
+                    .map(|line| line[0].clone())
+                    .collect()
+            };
+            let mut known = roots(self);
+            if known.is_empty() {
+                known = roots(then);
+            }
+            for table in &mut tables.0[files] {
+                table.roots.clone_from(&known);
+            }
         }
         tables
     }
@@ -161,6 +185,7 @@ fn members(list: &str) -> impl Iterator<Item = &str> {
 /// The new files, and the people whose password had to come from the snapshot because
 /// today's files do not say what it is.
 fn merge(now: &Tables, then: &Tables) -> (Tables, Vec<String>) {
+    let now = &now.with_roots(then);
     let [users, shadow, groups, gshadow, subuid, subgid] = &now.0;
     let [
         old_users,
@@ -197,7 +222,8 @@ fn merge(now: &Tables, then: &Tables) -> (Tables, Vec<String>) {
     let mut unsure = Vec::new();
     let mut new_shadow = Vec::new();
     for name in new_users.iter().map(|line| &line[0]) {
-        let exists = people.contains(name) || name == "root" || users.get(name).is_some();
+        let root = shadow.roots.contains(name);
+        let exists = people.contains(name) || root || users.get(name).is_some();
         if let Some(line) = shadow.get(name) {
             new_shadow.push(line.clone());
         } else if let Some(old) = old_shadow.get(name) {
@@ -205,7 +231,7 @@ fn merge(now: &Tables, then: &Tables) -> (Tables, Vec<String>) {
                 new_shadow.push(locked(old));
             } else if shadow.silent(name) {
                 new_shadow.push(old.clone());
-                if people.contains(name) || name == "root" {
+                if people.contains(name) || root {
                     unsure.push(name.clone());
                 }
             }
@@ -569,6 +595,30 @@ mod tests {
             }
         }
         assert_eq!(merge(&there, &there).0, there);
+    }
+
+    /// Someone who left stays away, whatever the account with number 0 is called.
+    #[test]
+    fn root_can_have_another_name() {
+        let (mut today, mut before) = (now(), then());
+        for table in today.0.iter_mut().chain(&mut before.0) {
+            for line in table.lines.iter_mut().filter(|line| line[0] == "root") {
+                line[0] = "admin".into();
+            }
+        }
+        let (tables, unsure) = merge(&today, &before);
+        assert!(unsure.is_empty());
+        for table in &tables.0 {
+            assert_eq!(line(table, "olga"), None);
+        }
+        assert_eq!(tables.0[2].get("sudo").unwrap()[3], "noor");
+        assert!(line(&tables.0[1], "admin").unwrap().contains("ROOT"));
+        // Without today's names, the snapshot tells who that is.
+        today.0[0] = Table::default();
+        assert_eq!(line(&merge(&today, &before).0.0[1], "olga"), None);
+        today.0[1] = Table::default();
+        let unsure = merge(&today, &before).1;
+        assert_eq!(unsure, ["admin", "mira", "olga"]);
     }
 
     #[test]
