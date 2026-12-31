@@ -751,6 +751,10 @@ def images(c):
         g.sh('rm /etc/default/grub.d/98-test.cfg; for kernel in $(a5os-snapshot images); do update-initramfs -u -k $kernel; done', 200, check=False)
         c.check('one rebuild is enough', g.sh('a5os-snapshot images', check=False) == '' and
                 'A5OS took snapshot' in g.sh(f'{INSTALL} one=2'))
+        # What a full /boot leaves behind.
+        g.sh(f'rm /boot/initrd.img-{old}')
+        out = g.sh('a5os-snapshot images; for kernel in $(a5os-snapshot images); do update-initramfs -u -k $kernel >/dev/null 2>&1; done; a5os-snapshot images', 200)
+        c.check('a kernel without any image gets one', out == old and g.sh(f'test -s /boot/initrd.img-{old} && echo yes', check=False) == 'yes', out)
         g.off()
 
 

@@ -128,15 +128,18 @@ impl Disk {
         Some(answer)
     }
 
-    /// Kernels whose startup image was built before this program existed.
+    /// Kernels whose startup image was built before this program existed, or not at all.
     pub fn old_images(&self) -> Result<Vec<String>> {
         let names = kernel_files(&self.boot_path())?;
         let kernels = names
             .iter()
-            .filter_map(|name| name.strip_prefix("initrd.img-"));
+            .filter_map(|name| name.strip_prefix("vmlinuz-"));
         Ok(kernels
             .filter(|kernel| self.system().join("usr/lib/modules").join(kernel).is_dir())
-            .filter(|kernel| self.capable(kernel) == Some(false))
+            .filter(|kernel| {
+                !names.contains(&format!("initrd.img-{kernel}"))
+                    || self.capable(kernel) == Some(false)
+            })
             .map(str::to_owned)
             .collect())
     }

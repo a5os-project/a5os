@@ -78,7 +78,7 @@ for example when the snapshot has a folder with files in its place. `list` and t
 notification name it. A read-only one becomes writable for the moment of the move.
 
 - **A plan is not a promise.** `a5os-snapshot restore` writes `pending.cfg` too, and removes it when the restart is refused. It refuses while APT works. Deleting the snapshot drops the plan. If someone picks the present system in the boot menu, `a5os-snapshot.service` drops it before sign-in.
-- **The startup image has to know how.** A snapshot is only taken with a kernel whose image has the dracut module. The package builds older images again once. If the boot menu asked for a snapshot and nothing happened, the same service says so.
+- **The startup image has to know how.** A snapshot is only taken with a kernel whose image has the dracut module. The package builds older images again once, and missing ones. If the boot menu asked for a snapshot and nothing happened, the same service says so.
 - **Numbers in `GRUB_DEFAULT` keep their meaning.** `45_a5os-snapshots` comes after all other entries.
 - After `systemctl kexec` nothing goes back, although the kernel command line repeats the wish.
 
