@@ -1,0 +1,13 @@
+{
+  "highlights": [
+    "Go back to how the system was before an update, right from the startup menu. This works on computers installed with Build 3.5 or later.",
+    "Read and answer email in Mail. Email links and saved messages open there too."
+  ],
+  "fixes": [
+    "Setup without encryption no longer stops with an error on some computers.",
+    "New installations get compressed swap, which helps when memory runs low.",
+    "Browse wallpapers faster and preview Live scenes in your chosen colors.",
+    "Supported web apps such as X use A5OS icons.",
+    "Clicking a running app in Start restores its minimized window."
+  ]
+}
