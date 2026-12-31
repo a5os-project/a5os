@@ -214,7 +214,7 @@ class ReleaseNames(unittest.TestCase):
                     check(root, new, index(*invalid))
             for invalid in [value, value + '.0', value + '.2.1', '0.19.0+debian14.6']:
                 with self.assertRaises(ValueError):
-                    release['apps_revision'](value, invalid)
+                    release['point_revision'](value, invalid)
             first, rest = entries[0], entries[1:]
             portal = next(e for e in entries if 'Package: xdg-desktop-portal-gnome' in e)
             for lines, message in [

@@ -48,10 +48,12 @@ def export(name, commit, tmp):
     return source
 
 
-def prepare(lock, root=ROOT, offline=False):
+def prepare(lock, root=ROOT, offline=False, only=None):
     if set(lock) != set(PROJECTS):
         raise ValueError('Expected exactly the five application repositories in components.lock')
     for name, folder in PROJECTS.items():
+        if only and name != only:
+            continue
         dest = root / folder
         pin = lock[name]
         if not re.fullmatch('[a-f0-9]{40}', pin['commit']):
@@ -71,9 +73,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--offline', action='store_true', help='only check existing sources')
     mode.add_argument('--pin', choices=PROJECTS, help='record a published revision without replacing any checkout')
+    parser.add_argument('--only', choices=PROJECTS, help='prepare a single build input')
     parser.add_argument('commit', nargs='?')
     args = parser.parse_args()
-    if bool(args.pin) != bool(args.commit):
+    if bool(args.pin) != bool(args.commit) or (args.only and args.pin):
         parser.error('Use --pin REPOSITORY COMMIT')
     lock = json.loads(LOCK.read_text())
     if args.pin:
@@ -82,7 +85,7 @@ def main():
             lock[args.pin] = dict(commit=args.commit, sha256=digest(source))
         LOCK.write_text(json.dumps(lock, indent=2, sort_keys=True) + '\n')
     else:
-        prepare(lock, offline=args.offline)
+        prepare(lock, offline=args.offline, only=args.only)
 
 
 if __name__ == '__main__':

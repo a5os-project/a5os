@@ -273,21 +273,31 @@ def desktop_version(index):
     return versions[0]
 
 
-def apps_revision(base, value):
+def point_revision(base, value):
     require(re.fullmatch(re.escape(base) + r'\.[1-9][0-9]*', value),
-            'An apps-only update needs the desktop version plus a positive point revision')
+            'A single-package update needs the desktop version plus a positive point revision')
 
 
-def stage_build(root, previous=None):
+POINT_PACKAGES = ('apps', 'lumen')
+
+
+def point_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    for target in POINT_PACKAGES:
+        group.add_argument(f'--{target}-only', dest='target', action='store_const', const=target,
+                           help=f'Only update a5os-{target} on Testing')
+
+
+def stage_build(root, previous=None, target=None):
     value = validate_version(VERSION.read_text().strip())
     if previous is None:
         driver_files()  # Stop on an inconsistent list before copying anything.
         versions = package_versions(value)
         dist = DIST
     else:
-        apps_revision(desktop_version(previous), value)
-        versions = {'a5os-apps': value}
-        dist = DIST / 'apps-only'
+        point_revision(desktop_version(previous), value)
+        versions = {f'a5os-{target}': value}
+        dist = DIST / f'{target}-only'
     expected = {package_filename(name, revision, PACKAGES[name]): name
                 for name, revision in versions.items()}
     sums = {}
@@ -324,10 +334,11 @@ def stage_build(root, previous=None):
     if previous is not None:
         # Preserve every other signed paragraph, including old driver pins and pool paths.
         blocks = previous.split(b'\n\n')
-        apps = [i for i, block in enumerate(blocks) if block.startswith(b'Package: a5os-apps\n')]
-        require(len(apps) == 1 and len(index.strip().split(b'\n\n')) == 1,
+        header = f'Package: a5os-{target}\n'.encode()
+        matches = [i for i, block in enumerate(blocks) if block.startswith(header)]
+        require(len(matches) == 1 and len(index.strip().split(b'\n\n')) == 1,
                 'Expected exactly one application package')
-        blocks[apps[0]] = index.rstrip(b'\n')
+        blocks[matches[0]] = index.rstrip(b'\n')
         index = b'\n\n'.join(blocks)
     if driver:
         index = index.rstrip(b'\n') + b'\n\n' + driver
@@ -345,7 +356,8 @@ def check_index(root, value, index, pins=None):
     base = desktop_version(index)
     if base != value:
         require(value.startswith(base + '.'), 'Unexpected package index entry')
-        apps_revision(base, value)
+        point_revision(base, value)
+    points = set()
     versions, driver = {}, {}
     for paragraph in index.decode().strip().split('\n\n'):
         fields = apt_pkg.TagSection(paragraph + "\n")
@@ -357,7 +369,13 @@ def check_index(root, value, index, pins=None):
             require(name not in PACKAGES and arch in (ARCH, 'all'), 'Unexpected driver package')
             driver[name] = fields['SHA256'], version, arch, path
         else:
-            revision = value if name == 'a5os-apps' else base
+            revision = base
+            if name in {f'a5os-{target}' for target in POINT_PACKAGES} and version != base:
+                point_revision(base, version)
+                require(version not in points and apt_pkg.version_compare(version, value) <= 0,
+                        'Unexpected package index entry')
+                points.add(version)
+                revision = version
             public = public_version(revision)
             require(arch == (ARCH if name == MODULE else expected.pop(name, None)) and
                     (upstream_version(version) if name in UPSTREAM or name == MODULE else version == revision),
@@ -368,6 +386,7 @@ def check_index(root, value, index, pins=None):
         require(sha == fields['SHA256'] and size == int(fields['Size']),
                 f'Package integrity check failed for {path}')
     require(not expected, 'Missing package in index')
+    require(base == value or value in points, 'Missing point update in index')
     if driver or MODULE in versions:
         directory = f'pool/nvidia/{driver_version(versions)}'
         for name, (_, version, arch, path) in driver.items():
@@ -477,13 +496,13 @@ def repository(args):
         if args.operation == 'publish':
             channel = 'testing'
             previous = None
-            if args.apps_only:
+            if args.target:
                 entry = current[channel]
                 require(entry and entry[2] > datetime.now(timezone.utc), 'Need an unexpired Testing release')
                 require(apt_pkg.version_compare(VERSION.read_text().strip(), entry[0]) > 0,
-                        'Testing requires a newer apps version')
+                        'Testing requires a newer point version')
                 previous = entry[1]
-            value, index = stage_build(root, previous)
+            value, index = stage_build(root, previous, args.target)
         elif args.operation == 'promote':
             channel = 'stable'
             candidate = current['testing']
@@ -579,8 +598,7 @@ def main():
         command.add_argument('--trust', type=fingerprint, action='append', default=[],
                              help='Another key that clients accept during a change of keys')
         if name == 'publish':
-            command.add_argument('--apps-only', action='store_true',
-                                 help='Replace only a5os-apps in the verified Testing index')
+            point_options(command)
         if name == 'promote':
             command.add_argument('version')
         if name == 'refresh':

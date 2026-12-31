@@ -264,3 +264,40 @@ upload linked
 serve
 [[ $(served) != "$good" && $(find "$host/web/snapshots" -mindepth 1 -maxdepth 1 | wc -l) == 2 ]]
 echo 'Both lines stay apart and clients get exactly the pinned packages.'
+
+echo '== Independent point updates'
+index=main/binary-$arch/Packages
+snapshot "$root/dists/forky-stable" >stable.before
+reject 'not allowed' repo publish --apps-only --lumen-only
+revision=0
+for target in apps lumen apps; do
+  revision=$((revision + 1))
+  version=$debian.1.$revision
+  ./a5os version "$version"
+  out=dist/$target-only
+  name=a5os-$target
+  file=$(./a5os filename "$name")
+  make_deb "$out" "$file" "$name" "$version" "$arch" 'Depends: gdm3'
+  (cd "$out" && sha256sum "./$file" >SHA256SUMS)
+  reject 'asks for GDM' repo publish "--$target-only"
+  make_deb "$out" "$file" "$name" "$version" "$arch"
+  (cd "$out" && sha256sum "./$file" >SHA256SUMS)
+  cp "$root/dists/forky-testing/$index" before
+  repo publish "--$target-only"
+  reject 'newer point version' repo publish "--$target-only"
+  repo refresh testing
+  rest() { sed "/^Package: $name$/,/^$/d" "$1"; }
+  cmp <(rest before) <(rest "$root/dists/forky-testing/$index")
+  snapshot "$root/dists/forky-stable" | diff stable.before -
+  offer_source "$(./a5os version --public)"
+  upload linked
+  serve
+done
+./a5os channel testing "file://$root" --key "$key" --fingerprint "$signer" >point.sources
+client "$tmp/point" point.sources
+candidate() { APT_CONFIG="$tmp/point/apt.conf" apt-cache madison "$1" | awk '{print $3}'; }
+[[ $(candidate a5os-desktop) == "$debian.1" ]]
+[[ $(candidate a5os-lumen) == "$debian.1.2" ]]
+[[ $(candidate a5os-apps) == "$debian.1.3" ]]
+repo promote "$debian.1.3"
+cmp "$root/dists/forky-"{testing,stable}"/$index"
