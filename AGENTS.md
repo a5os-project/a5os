@@ -309,6 +309,8 @@ Leave internal artwork filenames alone unless all references move together.
 - APT waits 30 seconds at most. Never trust the clock of the initramfs.
 - Debian copies kernels over the existing file on a separate `/boot`. Never give a
   saved kernel a second name there.
+- Systems that a person keeps must never fill `/boot`, or kernel updates fail. Their
+  kernels move to the encrypted disk. Run `tests/snapshot/run kernels moves` after a change.
 - `a5os-desktop` only suggests `btrfs-progs`, and the image lists it. Without it,
   everything that runs by itself stays quiet, and an initramfs still builds.
 

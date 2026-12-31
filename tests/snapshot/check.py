@@ -584,7 +584,16 @@ def leftovers(c):
         g.sh(f'fallocate -l $(( {free} - 2300 ))M /home/filler; sync; a5os-snapshot prune')
         listed = g.sh('a5os-snapshot list', 120)
         c.check('and when the disk is nearly full, with its size', 2 in numbers(g.sh(LIST)) and re.search(r'delete snapshot 2, which takes [0-9.]+ [GM]B', listed), listed)
-        g.sh('rm /home/filler; sync')
+        full = '/var/lib/a5os/snapshots-full'
+        g.sh('for id in 3 4; do a5os-snapshot delete $id --yes; done; a5os-snapshot prune', 200)
+        c.check('but a single small one is no reason to tell anyone', g.sh(f'ls {full}', check=False).startswith('ls:') and 2 in numbers(g.sh(LIST)), g.sh(LIST))
+        g.sh(f'rm /home/filler; fallocate -l 1200M /srv/large; a5os-snapshot create large; rm /srv/large; sync; fallocate -l $(( {free} - 2300 ))M /home/filler; '
+             'sync; a5os-snapshot prune', 200)
+        large = numbers(g.sh(LIST))[0]
+        told = g.sh(f'runuser -u mira -- cat {full}', check=False)
+        c.check('a large one is, and everyone can read that', told.startswith('The disk is nearly full.') and f'delete snapshot {large}, which takes 1.1 GB' in told, told)
+        g.sh(f'a5os-snapshot delete {large} --yes; rm /home/filler; sync; btrfs subvolume sync /; a5os-snapshot prune', 200)
+        c.check('until there is room', g.sh(f'ls {full}', check=False).startswith('ls:'))
         deleted = g.sh('a5os-snapshot delete 2 --yes', check=False)
         out = g.sh(f'{INSTALL} two=2')
         c.check('a person can delete it, also with a subvolume inside', 2 not in numbers(g.sh(LIST)) and
@@ -809,11 +818,85 @@ def kexec(c):
         g.off()
 
 
+PLACES = """cd /.snapshots; for id in [0-9]*; do
+echo "$id $([ -e $id/boot ] && echo moved) $([ -e /boot/a5os-snapshots/$id ] && echo here) $(grep -q "a5os.snapshot=$id:" /boot/a5os-snapshots/menu.cfg && echo offered)"
+done"""
+
+
+def kernels(c):
+    """Kept systems fill the small /boot of an encrypted computer. A new kernel installs
+    all the same, and nobody loses a system."""
+    with c.guest() as g:
+        c.start(g)
+        old = g.sh('uname -r')
+        # As large as the startup image of a whole desktop, and another one after each build.
+        g.sh("echo 'install_items+=\" /usr/local/lib/large \"' >/etc/dracut.conf.d/large.conf")
+        build = f'head -c 250M /dev/urandom >/usr/local/lib/large; update-initramfs -u -k {old} 2>&1; sync'
+        free = "echo $(( $(stat -f -c '%a*%S' /boot) >> 20 ))"
+        for number in (1, 2, 3):
+            g.sh(build, 200)
+            g.sh(f'echo {number} >/srv/number; a5os-snapshot create "System {number}"')
+        saved = f'cd /boot; sha256sum vmlinuz-{old} initrd.img-{old}'
+        for number in (1, 2):
+            g.sh(build, 200)
+            g.send(f'a5os-snapshot restore {number} --yes\r')
+            c.start(g)
+            if number == 1:
+                first = g.sh(saved)
+        c.check('it took two returns to get here', g.sh('cat /srv/number') == '2' and
+                [i for i in numbers(g.sh(LIST)) if i <= 3] == [3, 2, 1], g.sh(PLACES))
+        g.sh(build, 200)
+        room, before = g.sh(free), g.sh(PLACES)
+        out = g.sh(f'{INSTALL} linux-image-rt-amd64; echo "exit $?"', 400)
+        new = g.sh("ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||' | grep rt", check=False)
+        c.check('a new kernel installs', 'exit 0' in out and g.sh(f'dpkg --audit; test -s /boot/initrd.img-{new} && echo complete', check=False) == 'complete',
+                f'{room} MB were free. {re.findall("(?i).*(?:no space|A5OS|error|exit).*", out)}')
+        after = [line.split() for line in g.sh(PLACES).splitlines()]
+        c.check('the hook made room and took its snapshot', 'A5OS took snapshot' in out and
+                sum('moved' in line for line in after) > before.count('moved'), f'{before} / {after}')
+        c.check('each kept system has its kernels in one place, and the menu knows', len(after) >= 6 and
+                all(line[1:] in (['moved'], ['here', 'offered']) for line in after), after)
+        listed = g.sh('a5os-snapshot list')
+        c.check('the list says how to start one', listed.count('sudo a5os-snapshot restore') == sum('moved' in line for line in after) > 0, listed)
+        g.send('sync; systemctl reboot\r')
+        g.choose('Advanced options', 90)
+        g.choose(f'with Linux {new}')
+        c.start(g)
+        c.check('the new kernel starts', g.sh('uname -r') == new and g.sh('systemctl --failed --no-legend --plain') == '', g.sh('uname -r'))
+        c.check('the oldest one was moved', ['1', 'moved'] in after, after)
+        g.send('a5os-snapshot restore 1 --yes\r')
+        c.start(g)
+        c.check('going back to a moved system works', g.sh('uname -r; cat /srv/number').split() == [old, '1'] and g.sh(saved) == first, g.sh(PLACES))
+        # The largest file decides how much has to be free.
+        c.check('there is room again right away', g.sh(
+            "echo $(( $(stat -f -c '%a*%S' /boot) * 2 >= $(stat -c %s /boot/initrd.img-* | sort -n | tail -1) * 5 ))") == '1', f'{g.sh(free)} MB / {g.sh(PLACES)}')
+        # Nothing helps when other files take the room.
+        moved = next(line.split()[0] for line in g.sh(PLACES).splitlines() if 'moved' in line)
+        fill = 'cat /dev/zero >/boot/filler$RANDOM 2>/dev/null; sync'
+        g.sh(f'{fill}; a5os-snapshot prune; {fill}', check=False)
+        c.check('kept systems are not the reason then', g.sh('ls /var/lib/a5os/snapshots-full', check=False).startswith('ls:'), g.sh(PLACES))
+        before = g.sh(f'cd /.snapshots/{moved}/boot && sha256sum *')
+        out = g.sh(f'a5os-snapshot restore {moved} --yes; echo "exit $?"')
+        c.check('without room it says what to delete and changes nothing', 'exit 1' in out and 'no room' in out and re.search('Run|sudo', out) and
+                g.sh(PENDING, check=False) == '' and g.sh(f'cd /.snapshots/{moved}/boot && sha256sum *') == before and
+                g.sh(PLACES).splitlines().count(f'{moved} moved  ') == 1, out)
+        g.off()
+
+
+def moves(c):
+    """Stop the program at each system call while it moves kernels."""
+    with c.guest() as g:
+        c.start(g)
+        out = g.sh('guest.py moves', 900, check=False)
+        c.check('interrupted at every step of a move', out.endswith('MOVES PASSED'), out[-1500:])
+        g.off()
+
+
 def prepare(c):
     c.check('the disk is ready', c.base().exists())
 
 
-CHECKS = {f.__name__: f for f in (prepare, ext4, transactions, space, leftovers, plans, limits, menus, images, clocks, kexec, back, passed_over, interrupted_update, loops, power)}
+CHECKS = {f.__name__: f for f in (prepare, ext4, transactions, space, leftovers, plans, limits, menus, images, clocks, kexec, back, passed_over, interrupted_update, kernels, moves, loops, power)}
 
 
 def main():
@@ -823,7 +906,8 @@ def main():
     for layout in LAYOUTS:
         for name in names:
             name, _, only = name.partition(':')
-            if only and only != layout or name in ('ext4', 'loops') and layout != 'plain':
+            wrong = {'ext4': 'encrypted', 'loops': 'encrypted', 'kernels': 'plain', 'moves': 'plain'}
+            if only and only != layout or wrong.get(name) == layout:
                 continue
             c = Checks(work, layout)
             print(f'== {name}, {layout}', flush=True)

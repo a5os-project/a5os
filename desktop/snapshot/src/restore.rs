@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 const MARK: &str = "var/lib/a5os/went-back";
 /// In the running system, for people to read: why it did not happen.
 const FAILED: &str = "var/lib/a5os/snapshot-failed";
+/// Also for people: the disk is short of room, and only they can delete what they keep.
+pub const FULL: &str = "var/lib/a5os/snapshots-full";
 /// From the initramfs to the system that it starts.
 const RESULT: &str = "/run/a5os-snapshot/result";
 
@@ -97,6 +99,7 @@ pub fn apply(disk: &Disk, id: u32) -> Result<u32> {
     let Some(snapshot) = disk.snapshot(id) else {
         return Err(format!("There is no snapshot {id}"));
     };
+    disk.move_in(id)?;
     let journal = prepare(disk, &snapshot)?;
     disk.write_pending(id, &snapshot.info, true)?;
     disk.flush()?;
@@ -133,7 +136,9 @@ fn prepare(disk: &Disk, snapshot: &Snapshot) -> Result<Journal> {
         .map(|(name, shell)| (name.to_owned(), shell.to_owned()))
         .collect();
     let carried = accounts::carry(&disk.system(), &copy, &shells)?;
-    let _ = fs::remove_file(copy.join(FAILED));
+    for old in [FAILED, FULL] {
+        let _ = fs::remove_file(copy.join(old));
+    }
 
     let mark = copy.join(MARK);
     fs::create_dir_all(mark.parent().unwrap_or(&copy)).map_err(|e| e.to_string())?;
@@ -218,7 +223,7 @@ fn note(result: Result<()>) {
 }
 
 /// Write a file that everyone can read.
-fn tell(path: &Path, text: &str) -> Result<()> {
+pub fn tell(path: &Path, text: &str) -> Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(path)).map_err(|e| e.to_string())?;
     write(path, text.as_bytes())?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())

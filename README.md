@@ -757,6 +757,8 @@ sudo a5os-snapshot delete 12
 
 A5OS deletes old snapshots by itself, but never the newest one, one that you created or kept,
 or a system that you left. When the disk is nearly full, `list` shows how much space those take.
+On an encrypted computer, the oldest of those can leave the boot menu to make room for new
+kernels. `restore` still works with them.
 **A snapshot is not a backup.** It is on the same disk and does not contain home folders.
 The [snapshot guide](docs/snapshots.md) explains the limits.
 

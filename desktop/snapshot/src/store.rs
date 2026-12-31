@@ -98,7 +98,7 @@ impl Info {
         write(&disk.folder(id).join("info"), self.text().as_bytes())
     }
 
-    fn automatic(&self) -> bool {
+    pub fn automatic(&self) -> bool {
         self.kind == Kind::Update && !self.keep
     }
 }
@@ -200,8 +200,6 @@ impl Disk {
     /// `needed` is what the coming update writes. Without the snapshot, the files
     /// that it replaces would make room for that. With it, they stay.
     pub fn create(&self, kind: Kind, text: &str, needed: u64, running: &str) -> Result<u32> {
-        // Whatever goes wrong with older ones, this one can still be taken.
-        self.make_room(needed, Duration::from_secs(10));
         let (_, free) = disk::space(self.top())?;
         if free < needed + 2 * GIB {
             return Err(format!(
@@ -272,24 +270,27 @@ impl Disk {
         result
     }
 
-    /// Whether old snapshots should make room.
-    pub fn short(&self, needed: u64) -> bool {
-        disk::space(self.top()).is_ok_and(|(total, free)| free < reserve(total) + needed)
-            || self.check_boot_space().is_err()
+    /// How much more of the disk should be free.
+    pub fn missing(&self, needed: u64) -> u64 {
+        disk::space(self.top()).map_or(0, |(total, free)| {
+            (reserve(total) + needed).saturating_sub(free)
+        })
     }
 
     /// Remove the oldest ones until there is room, each at most once. Btrfs frees the
-    /// space in the background, so wait a moment before the next one goes.
-    fn make_room(&self, needed: u64, patience: Duration) {
+    /// space in the background, so wait a moment before the next one goes. Whatever goes
+    /// wrong here, a new one can still be taken.
+    pub fn make_room(&self, needed: u64, patience: Duration) {
         let end = Instant::now() + patience;
         let mut tried = HashSet::new();
-        while self.short(needed) && Instant::now() < end {
+        while (self.missing(needed) > 0 || self.check_boot_space().is_err()) && Instant::now() < end
+        {
             let list = self.list();
             let Some(oldest) = expendable(&list)
                 .into_iter()
                 .rfind(|s| !tried.contains(&s.id))
             else {
-                return;
+                break;
             };
             tried.insert(oldest.id);
             if let Err(error) = self.remove(&[oldest.id]) {
@@ -313,11 +314,12 @@ impl Disk {
                 )
             });
         }
+        self.move_kernels(&|| self.check_boot_space().is_ok(), None, patience);
     }
 
     /// A separate /boot has 2 GB. Leave room for the next kernel and its initramfs,
     /// and for rebuilding another one. A failure there would stop the update.
-    fn check_boot_space(&self) -> Result<()> {
+    pub fn check_boot_space(&self) -> Result<()> {
         if self.boot.is_none() {
             return Ok(());
         }
@@ -414,7 +416,13 @@ impl Disk {
             let busy = journal
                 .as_ref()
                 .is_some_and(|journal| [journal.id, journal.new].contains(&id));
-            if busy || self.folder(id).join("info").exists() {
+            if busy {
+                continue;
+            }
+            if self.folder(id).join("info").exists() {
+                if let Err(error) = self.finish_move(id) {
+                    eprintln!("{error}.");
+                }
                 continue;
             }
             let everything = self.folder(id).join("deleting-all").exists();
@@ -472,10 +480,10 @@ impl Disk {
 
     /// How much space only this snapshot takes. Reading that can take long.
     pub fn size(&self, id: u32) -> Option<u64> {
-        let root = self.folder(id).join("root");
+        let folder = self.folder(id);
         let words = ["15", "btrfs", "filesystem", "du", "--summarize", "--raw"].map(OsStr::new);
         let mut words = words.to_vec();
-        words.push(root.as_os_str());
+        words.push(folder.as_os_str());
         // Total, exclusive and shared bytes under a line of headings.
         run("timeout", &words)
             .ok()?

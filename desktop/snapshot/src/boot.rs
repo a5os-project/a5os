@@ -2,12 +2,12 @@
 //! The menu lies next to the snapshots, not in `@`. An old grub.cfg therefore shows
 //! the current list, and a new snapshot does not have to rebuild grub.cfg.
 use crate::disk::Disk;
-use crate::store::{Info, Snapshot};
-use crate::{Result, run, write};
+use crate::store::{GIB, Info, Snapshot};
+use crate::{Result, disk, restore, run, write};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const KERNEL_FILES: [&str; 4] = ["vmlinuz-", "initrd.img-", "config-", "System.map-"];
 /// On a separate /boot. Without one, everything lies in `@snapshots`.
@@ -62,11 +62,12 @@ fn kernel_files(folder: &Path) -> Result<Vec<String>> {
 /// Debian copies a rebuilt kernel into the file that is there, so a second name would
 /// change with it. dracut writes a new file instead, and those are the large ones.
 fn duplicate(from: &Path, to: &Path) -> io::Result<()> {
-    if from
+    let image = from
         .file_name()
-        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"initrd.img-"))
-    {
-        return fs::hard_link(from, to);
+        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"initrd.img-"));
+    // On another disk there is no second name.
+    if image && fs::hard_link(from, to).is_ok() {
+        return Ok(());
     }
     fs::copy(from, to)?;
     let file = File::options().write(true).open(to)?;
@@ -74,11 +75,38 @@ fn duplicate(from: &Path, to: &Path) -> io::Result<()> {
     file.sync_all()
 }
 
+fn size(folder: &Path) -> u64 {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let sizes = entries.filter_map(|entry| entry.metadata().ok());
+    sizes.map(|data| data.len()).sum()
+}
+
 fn same(a: &Path, b: &Path) -> bool {
     let (Ok(a), Ok(b)) = (fs::metadata(a), fs::metadata(b)) else {
         return false;
     };
     a.len() == b.len() && a.modified().ok() == b.modified().ok()
+}
+
+/// Fill a new folder with kernels and their menu. If one of the other folders has the same
+/// file, that one gets a second name, because saved kernels never change.
+fn save_kernels(from: &Path, menu: &Path, to: &Path, others: &[PathBuf]) -> Result<()> {
+    let copy = || -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        for name in kernel_files(from).map_err(io::Error::other)? {
+            let (source, target) = (from.join(&name), to.join(&name));
+            let mut same = others.iter().map(|other| other.join(&name));
+            match same.find(|other| self::same(other, &source)) {
+                Some(other) => fs::hard_link(other, target)?,
+                None => duplicate(&source, &target)?,
+            }
+        }
+        fs::copy(menu, to.join("grub.cfg")).map(drop)
+    };
+    copy().map_err(|error| {
+        let _ = fs::remove_dir_all(to);
+        format!("Cannot save the kernels: {error}")
+    })
 }
 
 impl Disk {
@@ -158,32 +186,154 @@ impl Disk {
         if self.boot.is_none() {
             return Ok(());
         }
-        let (boot, folder) = (self.boot_path(), self.menu_folder().join(id.to_string()));
+        let (boot, folder) = (self.boot_path(), self.saved(id));
         self.drop_boot(id)?;
-        let failed = |e: io::Error| format!("Cannot save the kernels: {e}");
-        fs::create_dir_all(&folder).map_err(failed)?;
-        let others: Vec<_> = self
-            .list()
-            .iter()
-            .map(|s| self.menu_folder().join(s.id.to_string()))
-            .collect();
-        for name in kernel_files(&boot)? {
-            let same = others
-                .iter()
-                .map(|other| other.join(&name))
-                .find(|other| same(other, &boot.join(&name)));
-            match same {
-                Some(other) => fs::hard_link(other, folder.join(&name)),
-                None => duplicate(&boot.join(&name), &folder.join(&name)),
+        save_kernels(
+            &boot,
+            &boot.join("grub/grub.cfg"),
+            &folder,
+            &self.each(|id| self.saved(id)),
+        )
+    }
+
+    fn each(&self, folder: impl Fn(u32) -> PathBuf) -> Vec<PathBuf> {
+        self.list().iter().map(|s| folder(s.id)).collect()
+    }
+
+    /// The kernels of a snapshot on a separate /boot.
+    fn saved(&self, id: u32) -> PathBuf {
+        self.menu_folder().join(id.to_string())
+    }
+
+    /// Where they are instead if /boot had no room. This folder is only there when it is
+    /// complete, and then it counts, whatever /boot has.
+    fn moved(&self, id: u32) -> PathBuf {
+        self.folder(id).join("boot")
+    }
+
+    /// Whether the boot menu can start a snapshot.
+    pub fn startable(&self, id: u32) -> bool {
+        !self.moved(id).exists()
+    }
+
+    /// Whether /boot has startup images that only snapshots use. Those are the large files.
+    pub fn takes_room(&self, id: u32) -> bool {
+        let (boot, saved) = (self.boot_path(), self.saved(id));
+        let names = kernel_files(&saved).unwrap_or_default();
+        names.iter().any(|name| {
+            name.starts_with("initrd.img-") && !same(&saved.join(name), &boot.join(name))
+        })
+    }
+
+    /// Only a person deletes a system that was left, made or kept, but its kernels must
+    /// not stop an update. They can wait on the large disk. The oldest go first, and
+    /// those that the present system uses too go last, because that frees little.
+    pub fn move_kernels(&self, enough: &dyn Fn() -> bool, except: Option<u32>, patience: Duration) {
+        let end = Instant::now() + patience;
+        let journal = restore::journal(self);
+        let needed = [
+            except,
+            self.planned(),
+            journal.as_ref().map(|journal| journal.id),
+            journal.as_ref().map(|journal| journal.new),
+        ];
+        let mut kept = self.list();
+        kept.retain(|s| {
+            !s.info.automatic() && !needed.contains(&Some(s.id)) && self.saved(s.id).exists()
+        });
+        kept.sort_by_key(|s| (!self.takes_room(s.id), s.id));
+        for Snapshot { id, .. } in kept {
+            if enough() || Instant::now() > end {
+                return;
             }
-            .map_err(failed)?;
+            if let Err(error) = self.move_out(id) {
+                eprintln!("{error}.");
+            }
         }
-        fs::copy(boot.join("grub/grub.cfg"), folder.join("grub.cfg")).map_err(failed)?;
+    }
+
+    /// Copy, make sure of it, and only then remove. The new name decides.
+    fn move_out(&self, id: u32) -> Result<()> {
+        let (saved, moved) = (self.saved(id), self.moved(id));
+        if !moved.exists() {
+            if disk::space(self.top())?.1 < size(&saved) + GIB {
+                return Err(format!(
+                    "The disk has no room for the kernels of snapshot {id}"
+                ));
+            }
+            let new = moved.with_extension("new");
+            let _ = fs::remove_dir_all(&new);
+            save_kernels(
+                &saved,
+                &saved.join("grub.cfg"),
+                &new,
+                &self.each(|id| self.moved(id)),
+            )?;
+            self.flush()?;
+            fs::rename(&new, &moved).map_err(|e| e.to_string())?;
+        }
+        // Out of the menu first. A full /boot has no room for a new menu until later.
+        let written = self.write_menu(&self.list());
+        self.flush()?;
+        self.drop_boot(id)?;
+        if written.is_err() {
+            self.write_menu(&self.list())?;
+        }
+        self.flush()
+    }
+
+    /// Bring the kernels of a snapshot back to /boot, so that the computer can start it.
+    pub fn move_in(&self, id: u32) -> Result<()> {
+        let (saved, moved) = (self.saved(id), self.moved(id));
+        if self.startable(id) {
+            return Ok(());
+        }
+        self.finish_move(id)?;
+        // Going back saves the present kernels too, which takes a little more.
+        let needed = size(&moved) + (100 << 20);
+        let enough = || disk::space(&self.boot_path()).is_ok_and(|(_, free)| free >= needed);
+        self.move_kernels(&enough, Some(id), Duration::from_secs(60));
+        if !enough() {
+            let other = self.list().into_iter().rfind(|s| self.takes_room(s.id));
+            let advice = other.map_or_else(
+                || "Remove old kernels first: sudo apt autoremove".into(),
+                |s| {
+                    format!(
+                        "Delete another one first: sudo a5os-snapshot delete {}",
+                        s.id
+                    )
+                },
+            );
+            return Err(format!(
+                "There is no room in /boot for the kernels of snapshot {id}. {advice}"
+            ));
+        }
+        save_kernels(
+            &moved,
+            &moved.join("grub.cfg"),
+            &saved,
+            &self.each(|id| self.saved(id)),
+        )?;
+        self.flush()?;
+        let old = moved.with_extension("new");
+        let _ = fs::remove_dir_all(&old);
+        fs::rename(&moved, &old).map_err(|e| e.to_string())?;
+        self.flush()?;
+        let _ = fs::remove_dir_all(old);
         Ok(())
     }
 
+    /// Finish or drop what an interrupted move left. The menu can still name its kernels.
+    pub fn finish_move(&self, id: u32) -> Result<()> {
+        let _ = fs::remove_dir_all(self.moved(id).with_extension("new"));
+        if self.startable(id) || !self.saved(id).exists() {
+            return Ok(());
+        }
+        self.move_out(id)
+    }
+
     pub fn drop_boot(&self, id: u32) -> Result<()> {
-        let folder = self.menu_folder().join(id.to_string());
+        let folder = self.saved(id);
         if self.boot.is_some() && folder.exists() {
             fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
@@ -196,7 +346,7 @@ impl Disk {
         if self.boot.is_none() {
             return Ok(());
         }
-        let (boot, folder) = (self.boot_path(), self.menu_folder().join(id.to_string()));
+        let (boot, folder) = (self.boot_path(), self.saved(id));
         let failed = |e: io::Error| format!("Cannot restore the kernels: {e}");
         let wanted = kernel_files(&folder)?;
         for name in kernel_files(&boot)?
@@ -251,9 +401,10 @@ impl Disk {
     /// never replaces the system. The last line only informs, and returns like the first.
     pub fn write_menu(&self, snapshots: &[Snapshot]) -> Result<()> {
         let mut text = String::from("# Written by a5os-snapshot, which replaces any change.\n");
-        if !snapshots.is_empty() {
+        let offered: Vec<_> = snapshots.iter().filter(|s| self.startable(s.id)).collect();
+        if !offered.is_empty() {
             text += "submenu 'Go back to an earlier system' --id a5os-snapshots {\n";
-            for Snapshot { id, info } in snapshots {
+            for Snapshot { id, info } in offered {
                 text += &format!(
                     "submenu '{date}, {}' {{\n\
                      menuentry 'Cancel' {{\n  configfile $prefix/grub.cfg\n}}\n\

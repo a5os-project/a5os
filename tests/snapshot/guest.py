@@ -3,6 +3,7 @@
 
 repository    write the test packages, while the image is built
 interrupt     stop `a5os-snapshot apply` at each of its system calls, on loop devices
+moves         the same while kernels move out of a full /boot and back, on this system
 """
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -278,6 +279,89 @@ def interrupt_all():
             sys.exit('The cases did not cover both sides of the exchange')
 
 
+def moves():
+    """Two kept systems with small files instead of kernels, on the real /boot."""
+    boot, saved, work = Path('/boot/a5os-snapshots'), Path('/.snapshots'), Path('/root/moves')
+    fake = work / 'bin/systemctl'
+    fake.parent.mkdir(parents=True)
+    fake.write_text('#!/bin/sh\n')
+    fake.chmod(0o755)
+    environment = {**os.environ, 'PATH': f'{fake.parent}:/usr/bin:/usr/sbin'}
+    for number in ('1', '2'):
+        run('a5os-snapshot', 'create', number)
+        for path in (boot / number).iterdir():
+            path.unlink()
+            if number == '2' and path.name.startswith('config'):
+                os.link(boot / '1' / path.name, path)
+            else:
+                path.write_text(f'{path.name} of {number}\n')
+    run('sync')
+
+    def content(folder):
+        """The times of kernels count, because they tell whether two files are the same."""
+        return {path.name: (path.read_text(), path.name == 'grub.cfg' or path.stat().st_mtime_ns)
+                for path in folder.iterdir()} if folder.is_dir() else None
+
+    wanted = {number: content(boot / number) for number in ('1', '2')}
+    for number in wanted:
+        run('cp', '-a', boot / number, work / number)
+
+    def reset(moved):
+        for number in wanted:
+            for folder in (boot / number, *(saved / number).glob('boot*')):
+                shutil.rmtree(folder, ignore_errors=True)
+            run('cp', '-a', work / number, saved / number / 'boot' if moved else boot / number)
+        (boot / 'pending.cfg').unlink(missing_ok=True)
+        offered = '' if moved else ''.join(f'a5os.snapshot={number}:\n' for number in wanted)
+        (boot / 'menu.cfg').write_text(offered)
+
+    def problems(command, done):
+        """What is wrong, after a stop or at the end."""
+        found, menu = [], (boot / 'menu.cfg').read_text()
+        plan = (boot / 'pending.cfg').read_text() if (boot / 'pending.cfg').exists() else ''
+        for number, files in wanted.items():
+            here, there = content(boot / number), content(saved / number / 'boot')
+            if files not in (here, there):
+                found.append(f'the kernels of {number} are lost: {files}, {here}, {there}')
+            if there is not None and there != files:
+                found.append(f'{number} counts as moved and is not complete')
+            if here != files and f'a5os.snapshot={number}:' in menu + plan:
+                found.append(f'the menu offers {number} without its kernels')
+            if done and (here, there) != ((files, None) if command == 'restore' and number == '1' else (None, files)):
+                found.append(f'{number} is in the wrong place')
+            if done and command == 'prune' and (saved / number / 'boot.new').exists():
+                found.append('something was left behind')
+        if done and command == 'restore' and 'a5os.snapshot=1:' not in plan:
+            found.append('there is no plan')
+        return found
+
+    for command in (['prune'], ['restore', '1', '--yes']):
+        name = command[0]
+        if name == 'prune':
+            free = shutil.disk_usage('/boot').free
+            run('fallocate', '-l', free - (20 << 20), '/boot/filler')
+        else:
+            Path('/boot/filler').unlink()
+        command = ['a5os-snapshot', *command]
+        reset(name == 'restore')
+        log = work / 'calls'
+        run('strace', '-o', log, '-e', f'trace={CALLS}', *command, env=environment)
+        if wrong := problems(name, True):
+            raise SystemExit(f'{name}, undisturbed: {wrong}')
+        names = re.findall(r'^(\w+)\(', log.read_text(), re.M)
+        for call in sorted(set(names)):
+            for number in range(1, names.count(call) + 1):
+                reset(name == 'restore')
+                subprocess.run(['strace', '-o', '/dev/null', '-e', f'trace={call}', '-e', f'inject={call}:signal=KILL:when={number}', *command],
+                               capture_output=True, timeout=60, env=environment)
+                if wrong := problems(name, False):
+                    raise SystemExit(f'{name}, {call} {number}: {wrong}')
+                run(*command, env=environment)
+                if wrong := problems(name, True):
+                    raise SystemExit(f'{name} again after {call} {number}: {wrong}')
+        print(f'{name}: {len(names)} calls', flush=True)
+
+
 def verify(loop, strict=True):
     """What must be true once the work is done, however often it was interrupted."""
     system, left = loop.top / '@', loop.snapshots()
@@ -309,6 +393,9 @@ if __name__ == '__main__':
     elif sys.argv[1:] == ['interrupt']:
         interrupt_all()
         print('INTERRUPTIONS PASSED')
+    elif sys.argv[1:] == ['moves']:
+        moves()
+        print('MOVES PASSED')
     elif sys.argv[1:2] == ['worker']:
         worker(sys.argv[2] == '1', int(sys.argv[3]))
     else:

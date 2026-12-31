@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 const RUN: &str = "/run/a5os-snapshot-apt";
 /// For everything that happens before APT may go on.
 const LIMIT: Duration = Duration::from_secs(30);
+/// For older snapshots to go, and again for kernels to move.
+pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What APT tells its hooks, in version 3 of that format.
 #[derive(Debug, Default, PartialEq)]
@@ -139,6 +141,8 @@ fn snapshot(text: &str, needed: u64) -> Result<Option<u32>> {
     let Some(disk) = disk::running()? else {
         return Ok(None);
     };
+    // The unfinished installation can be one that found no room in /boot.
+    disk.make_room(needed, PATIENCE);
     if interrupted()? {
         // The snapshot from before the interrupted run is the one worth keeping.
         return Err("An earlier installation is unfinished".into());

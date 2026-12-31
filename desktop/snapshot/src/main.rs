@@ -19,7 +19,7 @@ use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use store::{Kind, Snapshot};
+use store::{GIB, Kind, Snapshot};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -61,8 +61,7 @@ fn main() -> ExitCode {
         ["apply"] => return apply(&asked()),
         ["apply", what] => return apply(what),
         ["prune"] => prune(),
-        ["settle"] => disk::running()
-            .and_then(|disk| disk.map_or(Ok(()), |disk| restore::settle(&disk, wanted()))),
+        ["settle"] => settle(),
         ["images"] => images(),
         ["list"] => list(),
         ["create"] => create("made by hand"),
@@ -120,8 +119,26 @@ fn prune() -> Result<()> {
         restore::correct_time(&disk);
     }
     let result = disk.prune(if right { now() } else { 0 });
-    if let Some(text) = large(&disk) {
+    let large = large(&disk);
+    if let Some((text, _)) = &large {
         println!("{text}");
+    }
+    let file = disk.system().join(restore::FULL);
+    match large {
+        Some((text, true)) => restore::tell(&file, &text)?,
+        _ => drop(fs::remove_file(file)),
+    }
+    result
+}
+
+/// After a start that went back or was meant to.
+fn settle() -> Result<()> {
+    let Some(disk) = disk::running()? else {
+        return Ok(());
+    };
+    let result = restore::settle(&disk, wanted());
+    if tools() {
+        disk.make_room(0, apt::PATIENCE);
     }
     result
 }
@@ -137,23 +154,39 @@ fn images() -> Result<()> {
     Ok(())
 }
 
-/// What only a person can delete, if the disk needs the space.
-fn large(disk: &Disk) -> Option<String> {
-    if !disk.short(0) {
+/// What only a person can delete, if there is too little room, and whether that may help.
+fn large(disk: &Disk) -> Option<(String, bool)> {
+    let missing = disk.missing(0);
+    let boot = disk.check_boot_space().is_err();
+    if missing == 0 && !boot {
         return None;
     }
-    let mut text = String::new();
-    for Snapshot { id, info } in disk.list() {
-        if info.kind == Kind::Update && !info.keep {
-            continue;
-        }
-        let size = disk.size(id).map_or_else(String::new, |size| {
+    let mut kept = disk.list();
+    // Those whose kernels were moved take nothing from /boot.
+    kept.retain(|s| !s.info.automatic() && (missing > 0 || disk.takes_room(s.id)));
+    let sizes: Vec<_> = kept.iter().map(|s| disk.size(s.id)).collect();
+    let helps = reason(&sizes, missing) || boot && kept.iter().any(|s| disk.takes_room(s.id));
+    let full = if missing > 0 { "The disk" } else { "/boot" };
+    let mut text = format!("{full} is nearly full.");
+    for (Snapshot { id, .. }, size) in kept.iter().zip(sizes) {
+        let size = size.map_or_else(String::new, |size| {
             format!(", which takes {}", megabytes(size))
         });
         text +=
             &format!("\nOnly you can delete snapshot {id}{size}: sudo a5os-snapshot delete {id}");
     }
-    (!text.is_empty()).then(|| format!("The disk is nearly full.{text}"))
+    (!kept.is_empty()).then_some((text, helps))
+}
+
+/// Whether deleting may help. What several share counts for none of them, so only a
+/// single one can be ruled out.
+fn reason(sizes: &[Option<u64>], missing: u64) -> bool {
+    missing > 0
+        && match sizes {
+            [] => false,
+            [Some(size)] => *size >= missing.min(GIB),
+            _ => true,
+        }
 }
 
 fn megabytes(size: u64) -> String {
@@ -192,11 +225,7 @@ fn list() -> Result<()> {
         println!("There are no snapshots yet. APT takes one before it changes packages.");
     }
     for Snapshot { id, info } in snapshots {
-        let kept = if info.kind == Kind::Update && !info.keep {
-            ""
-        } else {
-            " (kept)"
-        };
+        let kept = if info.automatic() { "" } else { " (kept)" };
         println!("{id:>4}  {:<26} {}{kept}", info.date, info.text);
         if !info.holds.is_empty() {
             println!(
@@ -204,8 +233,13 @@ fn list() -> Result<()> {
                 folders(id, &info.holds)
             );
         }
+        if !disk.startable(id) {
+            println!(
+                "      Not in the boot menu, because /boot is small. To start it: sudo a5os-snapshot restore {id}"
+            );
+        }
     }
-    if let Some(text) = tools().then(|| large(&disk)).flatten() {
+    if let Some((text, _)) = tools().then(|| large(&disk)).flatten() {
         println!("\n{text}");
     }
     if let Some(reason) = restore::why_not(&disk) {
@@ -227,7 +261,9 @@ fn create(name: &str) -> Result<()> {
     if apt::busy() {
         return Err("Packages are being installed. Try again when that is finished".into());
     }
-    let id = open_with_tools()?.create(Kind::Made, name, 0, &running_kernel()?)?;
+    let disk = open_with_tools()?;
+    disk.make_room(0, apt::PATIENCE);
+    let id = disk.create(Kind::Made, name, 0, &running_kernel()?)?;
     println!("Snapshot {id} is ready. It stays until you delete it.");
     Ok(())
 }
@@ -314,6 +350,7 @@ fn go_back(id: &str, yes: bool) -> Result<()> {
     let disk = open()?;
     working()?;
     let snapshot = find(&disk, id)?;
+    disk.move_in(snapshot.id)?;
     let restart = disk
         .write_pending(snapshot.id, &snapshot.info, false)
         .and_then(|()| disk.flush())
@@ -466,4 +503,17 @@ fn write(path: &Path, data: &[u8]) -> Result<()> {
         fs::rename(&new, path)
     })();
     result.map_err(|error: io::Error| format!("{}: {error}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_small_snapshot_is_no_reason() {
+        let (small, large) = (Some(50 << 20), Some(3 * GIB));
+        assert!(reason(&[large], 2 * GIB) && reason(&[None], 1) && reason(&[small], 1 << 20));
+        assert!(reason(&[small, small], 2 * GIB));
+        assert!(!reason(&[small], 2 * GIB) && !reason(&[], 1) && !reason(&[large, large], 0));
+    }
 }

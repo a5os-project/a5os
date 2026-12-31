@@ -52,6 +52,16 @@ The daily check prunes too, because a disk also fills up without updates.
 **These are never deleted automatically:** the newest one, those that a person made or marked
 with `keep`, and every system that someone left by going back. The last can hold the only copy
 of a file in `/srv`. When the disk is short, `list` and the daily check say how much they take.
+Unless it is a single small one, a notification says so too, and again only after there was room.
+
+**Their kernels must not fill a separate `/boot`,** because Debian's kernel package fails without
+room. One kernel with its initramfs takes about 240 MB of the 2 GiB. When too little is left and
+the others are gone, the kernels of kept systems move to `/.snapshots/NUMBER/boot` on the
+encrypted disk, the oldest first. Such a system leaves the boot menu and stays in `list`.
+`a5os-snapshot restore` brings its kernels back first, or says what to delete.
+
+- This happens before APT continues, in the daily check and after going back. It never concerns the newest automatic snapshot or one that a plan or an unfinished return needs.
+- The program copies, syncs and only then removes. The folder gets its name when it is complete, and that name alone decides where the kernels are.
 
 The hook only counts. Age waits for the daily check, needs a clock that `systemd-timesyncd`
 has set, and takes one snapshot a day at most. A clock that jumps by years costs no more
@@ -165,7 +175,7 @@ tests/snapshot/run back:encrypted   # one check with one layout
 ```
 
 It needs KVM, QEMU, OVMF and rootless Podman. A small Debian guest starts through
-Debian's signed GRUB with Secure Boot, with and without encryption. `loops` stops the
+Debian's signed GRUB with Secure Boot, with and without encryption. `loops` and `moves` stop the
 program at each of its system calls, and `power` cuts the power while a slow disk goes
 back. `make sources` has to run first. `tests/snapshot/desktop.py`
 repeats the main path on an A5OS that its installer put on a virtual disk.
